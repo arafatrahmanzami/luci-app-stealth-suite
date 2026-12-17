@@ -24,7 +24,7 @@ x:value("allow", translate("Allow"))
 x.default = "block"
 
 x = s:option(ListValue, "category", translate("Category"))
-for _, v in ipairs({"ads", "tracking", "analytics", "malware", "phishing", "fraud", "telemetry", "cryptomining", "custom"}) do x:value(v) end
+for _, v in ipairs({"ads", "tracking", "analytics", "malware", "phishing", "threat-intelligence", "fraud", "telemetry", "cryptomining", "custom"}) do x:value(v) end
 x.default = "ads"
 
 x = s:option(Value, "sha256", translate("Expected SHA-256 (optional)"))

@@ -107,11 +107,53 @@ sa_dns_state() {
         n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
         [ "${n:-0}" -eq 1 ] || { sa_err "Expected one unambiguous UCI dnsmasq instance; found ${n:-0}"; return 1; }
         SA_DNS_SECTION=$(printf '%s\n' "$sections" | head -n1)
+        dns_port=$(uci -q get "dhcp.$SA_DNS_SECTION.port" 2>/dev/null)
+        [ -n "$dns_port" ] || dns_port=53
+        case "$dns_port" in
+                53) :;;
+                *) sa_err "Selected dnsmasq section '$SA_DNS_SECTION' listens on port $dns_port, not the standard client DNS port 53; select the active frontend instead"; return 1;;
+        esac
         SA_DNS_CONFDIR=$(sa_dnsmasq_confdir_for "$SA_DNS_SECTION") || { sa_err 'Cannot determine dnsmasq confdir safely'; return 1; }
         command -v "$SA_DNSMASQ_BIN" >/dev/null 2>&1 || { sa_err 'dnsmasq executable not found'; return 1; }
         [ -x "$SA_DNSMASQ_INIT" ] || { sa_err 'OpenWrt dnsmasq init service not found'; return 1; }
         "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 || { sa_err 'dnsmasq configuration testing is not available'; return 1; }
         return 0
+}
+
+sa_write_enabled_source() {
+        es_section="$1"
+        config_get es_enabled "$es_section" enabled 0
+        [ "$es_enabled" = 1 ] && printf '%s\n' "$es_section" >> "$SA_RUNTIME_DIR/enabled.sources"
+        return 0
+}
+
+sa_prepare_enabled_sources() {
+        command -v config_load >/dev/null 2>&1 || . "$SA_UCI_FUNCTIONS"
+        config_load stealth-adblock || { sa_err 'Cannot load stealth-adblock UCI configuration'; return 1; }
+        : > "$SA_RUNTIME_DIR/enabled.sources" || return 1
+        config_foreach sa_write_enabled_source source
+        return 0
+}
+
+sa_cache_source_enabled() {
+        sa_valid_id "$1" || return 1
+        [ -f "$SA_RUNTIME_DIR/enabled.sources" ] || return 1
+        grep -Fqx "$1" "$SA_RUNTIME_DIR/enabled.sources"
+}
+
+sa_prune_disabled_caches() {
+        for cache in "$SA_CACHE_DIR"/*.rules; do
+                [ -f "$cache" ] || continue
+                cache_id=${cache##*/}; cache_id=${cache_id%.rules}
+                sa_cache_source_enabled "$cache_id" && continue
+                rm -f "$cache" || { sa_log "Could not prune disabled feed cache $cache_id"; continue; }
+                rm -f "$SA_DATA_DIR/source.$cache_id.status" || :
+        done
+        for status_file in "$SA_DATA_DIR"/source.*.status; do
+                [ -f "$status_file" ] || continue
+                status_id=${status_file##*/}; status_id=${status_id#source.}; status_id=${status_id%.status}
+                sa_cache_source_enabled "$status_id" || rm -f "$status_file"
+        done
 }
 
 sa_expire_temp_allow() {
@@ -142,6 +184,8 @@ sa_collect_remote_rules() {
         found=0
         for cache in "$SA_CACHE_DIR"/*.rules; do
                 [ -f "$cache" ] || continue
+                cache_id=${cache##*/}; cache_id=${cache_id%.rules}
+                sa_cache_source_enabled "$cache_id" || continue
                 awk '$1 == "A" { print "30 A", $2 } $1 == "B" { print "40 B", $2 }' "$cache" >> "$SA_RUNTIME_DIR/remote.rules" || return 1
         done
         return 0
@@ -149,6 +193,7 @@ sa_collect_remote_rules() {
 
 sa_build_fragment() {
         sa_mkdirs || return 1
+        sa_prepare_enabled_sources || return 1
         sa_expire_temp_allow
         sa_local_rules || return 1
         sa_collect_remote_rules || return 1
@@ -157,8 +202,8 @@ sa_build_fragment() {
         awk -f "$SA_LIB_DIR/compile.awk" "$SA_RUNTIME_DIR/all.rules" > "$SA_RUNTIME_DIR/compiled.unsorted" || return 1
         LC_ALL=C sort -k3,3 "$SA_RUNTIME_DIR/compiled.unsorted" > "$SA_RUNTIME_DIR/compiled.rules" || return 1
         entries=$(sa_file_lines "$SA_RUNTIME_DIR/compiled.rules")
-        max_entries=$(sa_bounded_uint "$(sa_cfg max_entries)" 1 2000000 100000)
-        min_entries=$(sa_bounded_uint "$(sa_cfg min_valid_entries)" 1 2000000 1)
+        max_entries=$(sa_bounded_uint "$(sa_cfg max_entries)" 1 2000000 250000)
+        min_entries=$(sa_bounded_uint "$(sa_cfg min_valid_entries)" 1 2000000 3000)
         [ "$entries" -ge "$min_entries" ] || { sa_err "Candidate has too few entries ($entries < $min_entries)"; return 1; }
         [ "$entries" -le "$max_entries" ] || { sa_err "Candidate exceeds entry limit ($entries > $max_entries)"; return 1; }
 
@@ -215,6 +260,7 @@ sa_apply_fragment() {
         fi
         cp "$target" "$SA_DATA_DIR/last-good.conf" || :
         cp "$target" "$SA_DATA_DIR/active.conf" || :
+        sa_prune_disabled_caches
         date +%s > "$SA_DATA_DIR/last_apply_epoch" 2>/dev/null || :
         printf 'active_entries=%s\n' "$(cat "$SA_RUNTIME_DIR/candidate.entries")"
         return 0
@@ -227,10 +273,19 @@ sa_cache_candidate_ok() {
         for f in "$SA_CACHE_DIR"/*.rules; do
                 [ -f "$f" ] || continue
                 [ "$f" = "$SA_CACHE_DIR/$section.rules" ] && continue
+                cache_id=${f##*/}; cache_id=${cache_id%.rules}
+                sa_cache_source_enabled "$cache_id" || continue
                 size=$(sa_file_bytes "$f"); sa_uint "$size" || return 1
                 total=$((total + size))
         done
         [ "$total" -le "$max_total" ] || { sa_err "Feed $section would exceed the normalized cache budget ($total > $max_total bytes); previous cache retained"; return 1; }
+}
+
+sa_count_enabled_source() {
+        section="$1"
+        config_get enabled "$section" enabled 0
+        [ "$enabled" = 1 ] && SA_SOURCE_COUNT=$((SA_SOURCE_COUNT + 1))
+        return 0
 }
 
 sa_refresh_one_source() {
@@ -250,7 +305,7 @@ sa_refresh_one_source() {
         timeout=$(sa_bounded_uint "$timeout" 1 1800 30)
         retries=$(sa_bounded_uint "$retries" 0 5 "$(sa_cfg retries)")
         retries=$(sa_bounded_uint "$retries" 0 5 2)
-        max_source=$(sa_bounded_uint "$(sa_cfg max_source_bytes)" 1024 104857600 2097152)
+        max_source=$(sa_bounded_uint "$(sa_cfg max_source_bytes)" 1024 104857600 4194304)
         if [ -n "$expected_sha" ]; then
                 case "$expected_sha" in *[!0-9A-Fa-f]* ) sa_err "Invalid SHA-256 value for source $section"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0;; esac
                 [ ${#expected_sha} -eq 64 ] || { sa_err "Invalid SHA-256 length for source $section"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0; }
@@ -323,6 +378,8 @@ sa_cache_size_ok() {
         total=0
         for f in "$SA_CACHE_DIR"/*.rules; do
                 [ -f "$f" ] || continue
+                cache_id=${f##*/}; cache_id=${cache_id%.rules}
+                sa_cache_source_enabled "$cache_id" || continue
                 size=$(sa_file_bytes "$f"); sa_uint "$size" || return 1
                 total=$((total + size))
         done
@@ -341,11 +398,23 @@ sa_cmd_refresh() {
         date +%s > "$SA_DATA_DIR/last_attempt_epoch" 2>/dev/null || :
         sa_wan_ready || return 1
         command -v config_load >/dev/null 2>&1 || . "$SA_UCI_FUNCTIONS"
-        config_load stealth-adblock || { sa_err 'Cannot load stealth-adblock UCI configuration'; return 1; }
+        sa_prepare_enabled_sources || return 1
+        SA_SOURCE_COUNT=0
+        config_foreach sa_count_enabled_source source
+        max_sources=$(sa_bounded_uint "$(sa_cfg max_sources)" 1 256 32)
+        [ "$SA_SOURCE_COUNT" -le "$max_sources" ] || {
+                sa_err "Enabled feed count exceeds configured source limit ($SA_SOURCE_COUNT > $max_sources)"
+                return 1
+        }
         SA_REFRESH_OK=0; SA_REFRESH_ERRORS=0
         config_foreach sa_refresh_one_source source
         sa_cache_size_ok || return 1
-        cache_found=$(find "$SA_CACHE_DIR" -type f -name '*.rules' -size +0c 2>/dev/null | head -n1)
+        cache_found=''
+        for cache in "$SA_CACHE_DIR"/*.rules; do
+                [ -s "$cache" ] || continue
+                cache_id=${cache##*/}; cache_id=${cache_id%.rules}
+                if sa_cache_source_enabled "$cache_id"; then cache_found="$cache"; break; fi
+        done
         [ "$SA_REFRESH_OK" -gt 0 ] || [ -n "$cache_found" ] || {
                 sa_err 'No successful feeds and no usable cached feeds'; return 1;
         }
@@ -397,17 +466,27 @@ sa_cmd_status() {
         else
                 printf 'scheduled_refresh=not-installed\n'
         fi
-        sections=$(sa_dnsmasq_section 2>/dev/null); n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
-        printf 'dnsmasq_instances=%s\n' "${n:-0}"
-        if [ "${n:-0}" -eq 1 ]; then
+        all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
+        configured_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        sections=$(sa_dnsmasq_section 2>/dev/null)
+        selected_n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        printf 'dnsmasq_instances_configured=%s\n' "${configured_n:-0}"
+        if [ -n "$(sa_cfg dnsmasq_section)" ]; then printf 'dnsmasq_selection=explicit\n'; else printf 'dnsmasq_selection=automatic\n'; fi
+        if [ "${selected_n:-0}" -eq 1 ]; then
                 section=$(printf '%s\n' "$sections" | head -n1)
                 dir=$(sa_dnsmasq_confdir_for "$section" 2>/dev/null)
+                printf 'dnsmasq_section=%s\n' "$section"
+                dns_port=$(uci -q get "dhcp.$section.port" 2>/dev/null); [ -n "$dns_port" ] || dns_port=53
+                printf 'dnsmasq_port=%s\n' "$dns_port"
                 printf 'dnsmasq_confdir=%s\n' "$dir"
                 [ -f "$dir/$SA_MANAGED_NAME" ] && printf 'managed_fragment_present=1\n' || printf 'managed_fragment_present=0\n'
         else printf 'managed_fragment_present=unknown\n'; fi
         cache_entries=0; cache_bytes=0
+        sa_prepare_enabled_sources >/dev/null 2>&1 || :
         for f in "$SA_CACHE_DIR"/*.rules; do
                 [ -f "$f" ] || continue
+                cache_id=${f##*/}; cache_id=${cache_id%.rules}
+                sa_cache_source_enabled "$cache_id" || continue
                 lines=$(sa_file_lines "$f"); bytes=$(sa_file_bytes "$f")
                 cache_entries=$((cache_entries + lines)); cache_bytes=$((cache_bytes + bytes))
         done
@@ -545,6 +624,13 @@ sa_cmd_disable() {
         sa_cache_txn_recover || return 1
         sections=$(sa_dnsmasq_section 2>/dev/null)
         n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        if [ "${n:-0}" -eq 0 ] && [ "$(sa_cfg enabled)" != 1 ]; then
+                # No dnsmasq instance and no active policy: nothing can be
+                # installed in the managed dnsmasq path, so remove only our
+                # scheduler entry and permit clean uninstall on other resolvers.
+                sa_schedule_remove || return 1
+                return 0
+        fi
         [ "${n:-0}" -eq 1 ] || { sa_err 'Cannot safely identify one dnsmasq instance; no changes made'; return 1; }
         section=$(printf '%s\n' "$sections" | head -n1)
         dir=$(sa_dnsmasq_confdir_for "$section") || return 1
@@ -580,9 +666,15 @@ sa_cmd_enable() {
         trap 'sa_refresh_lock_release' 0
         trap 'exit 1' HUP INT TERM
         sa_cache_txn_recover || return 1
+        sa_prepare_enabled_sources || return 1
         uci -q set stealth-adblock.main.enabled='1' && uci -q set stealth-adblock.main.paused='0' && uci -q commit stealth-adblock || return 1
         sa_schedule_update || sa_log 'Automatic refresh schedule could not be installed'
-        have_cache=$(find "$SA_CACHE_DIR" -type f -name '*.rules' -size +0c 2>/dev/null | head -n1)
+        have_cache=''
+        for cache in "$SA_CACHE_DIR"/*.rules; do
+                [ -s "$cache" ] || continue
+                cache_id=${cache##*/}; cache_id=${cache_id%.rules}
+                if sa_cache_source_enabled "$cache_id"; then have_cache="$cache"; break; fi
+        done
         if [ -n "$have_cache" ]; then
                 if ! sa_apply_fragment; then
                         uci -q set stealth-adblock.main.enabled='0' && uci -q commit stealth-adblock

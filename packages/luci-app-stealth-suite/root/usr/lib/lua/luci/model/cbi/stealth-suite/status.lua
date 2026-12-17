@@ -6,18 +6,28 @@ local m = Map("stealth-adblock", translate("Stealth Suite – AdBlock"),
 local s = m:section(NamedSection, "main", "core", translate("Protection and scheduling"))
 s.addremove = false
 
-local x = s:option(Value, "refresh_interval", translate("Refresh interval (seconds)"))
+local x = s:option(Value, "dnsmasq_section", translate("dnsmasq UCI section (optional)"))
+x.rmempty = true
+x.description = translate("Leave blank when exactly one dnsmasq instance is configured. For multi-instance setups, enter the exact section name (for example cfg01411c) to select the DNS instance that serves clients. The engine validates the section before making changes.")
+function x.validate(self, value, section)
+        if value and value ~= "" and not value:match("^[A-Za-z0-9_]+$") then
+                return nil, translate("Use only letters, numbers and underscore.")
+        end
+        return value
+end
+
+x = s:option(Value, "refresh_interval", translate("Refresh interval (seconds)"))
 x.datatype = "uinteger"
 x.default = "28800"
-x.description = translate("Use whole minutes up to 59 minutes, whole hours up to 23 hours, or 24 hours.")
+x.description = translate("Use sub-hour intervals that divide evenly into 60 minutes, whole hours up to 23 hours, or 24 hours.")
 function x.validate(self, value, section)
         local n = tonumber(value)
         if not n or n < 60 or n ~= math.floor(n) or n % 60 ~= 0 then
                 return nil, translate("Enter a whole-minute interval of at least 60 seconds.")
         end
         local minutes = n / 60
-        if not (minutes < 60 or (minutes <= 1380 and minutes % 60 == 0) or minutes == 1440) then
-                return nil, translate("This interval cannot be represented by the current cron scheduler.")
+        if not ((minutes < 60 and 60 % minutes == 0) or (minutes <= 1380 and minutes % 60 == 0) or minutes == 1440) then
+                return nil, translate("Use a sub-hour interval that divides evenly into 60, a whole-hour interval up to 23 hours, or 24 hours.")
         end
         return value
 end
@@ -89,9 +99,21 @@ function x.validate(self, value, section)
         return value
 end
 
+x = s:option(Value, "max_sources", translate("Maximum enabled feed sources"))
+x.datatype = "uinteger"
+x.default = "32"
+x.description = translate("Rejects refresh before downloading when the enabled source count exceeds this bound. Range: 1–256.")
+function x.validate(self, value, section)
+        local n = tonumber(value)
+        if not n or n < 1 or n > 256 or n ~= math.floor(n) then
+                return nil, translate("Enter a whole number from 1 to 256.")
+        end
+        return value
+end
+
 x = s:option(Value, "max_source_bytes", translate("Maximum downloaded source size (bytes)"))
 x.datatype = "uinteger"
-x.default = "2097152"
+x.default = "4194304"
 x.description = translate("Hard limit for each raw feed download; bounded to 1 KiB–100 MiB.")
 function x.validate(self, value, section)
         local n = tonumber(value)
@@ -115,8 +137,8 @@ end
 
 x = s:option(Value, "max_entries", translate("Maximum active domain rules"))
 x.datatype = "uinteger"
-x.default = "100000"
-x.description = translate("Caps the combined active rule set. Range: 1–2000000.")
+x.default = "250000"
+x.description = translate("Caps the combined active rule set. Range: 1–2000000. The starter feeds are sized for this default; lower it for smaller routers or fewer sources.")
 function x.validate(self, value, section)
         local n = tonumber(value)
         if not n or n < 1 or n > 2000000 or n ~= math.floor(n) then
@@ -127,7 +149,7 @@ end
 
 x = s:option(Value, "min_valid_entries", translate("Minimum valid entries per applied policy"))
 x.datatype = "uinteger"
-x.default = "1"
+x.default = "3000"
 x.description = translate("Rejects empty or unexpectedly small merged results. Range: 1–2000000.")
 function x.validate(self, value, section)
         local n = tonumber(value)
@@ -143,6 +165,19 @@ x.rmempty = false
 x.description = translate("Applied only when the installed dnsmasq build reports IPv6 support.")
 
 local function run_action(self, action)
+        if action == "refresh" then
+                -- Feed downloads may take several timeouts. Spawn a detached one-shot
+                -- job so the LuCI HTTP request returns immediately; the engine's
+                -- own mkdir lock prevents overlapping refreshes.
+                local rc = sys.call("/bin/sh -c '/usr/sbin/stealth-adblock refresh </dev/null >/tmp/stealth-adblock-refresh.log 2>&1 &'")
+                if rc ~= 0 then
+                        self.description = translate("Could not start the refresh job. Check router logs.")
+                else
+                        self.description = translate("Refresh started in the background. Runtime status and output appear below.")
+                end
+                return
+        end
+
         local log = "/tmp/stealth-adblock-luci-action.log"
         local rc = sys.call("/usr/sbin/stealth-adblock " .. action .. " >" .. log .. " 2>&1")
         local f = io.open(log, "a")

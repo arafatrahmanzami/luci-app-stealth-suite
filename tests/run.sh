@@ -6,5 +6,6 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-normalize.sh"
 "$ROOT/tests/test-compile.sh"
 "$ROOT/tests/test-state-and-schedule.sh"
+"$ROOT/tests/test-init-boot.sh"
 "$ROOT/tests/test-engine-mocked.sh"
 printf '\nAll Stealth Suite host tests passed.\n'

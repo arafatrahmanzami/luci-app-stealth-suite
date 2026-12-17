@@ -6,13 +6,13 @@
 2. Fetch each enabled feed into a bounded staging file.
 3. Verify optional SHA-256, normalize supported syntax and enforce entry/size limits.
 4. Atomically replace that source's normalized cache only after successful validation.
-5. Merge local and cached remote rules.
+5. Merge local rules with caches for currently enabled source sections only. A disabled or deleted feed cannot remain active just because an old cache file exists; its cache/status file is pruned after the replacement policy applies successfully.
 6. Resolve same-domain conflicts by source tier; allow/block rules for more-specific domains are emitted independently so dnsmasq's suffix specificity supports child exceptions.
 7. Generate a candidate dnsmasq fragment.
 8. Run `dnsmasq --test --conf-file=<candidate>`.
 9. Atomically place the managed fragment in the detected dnsmasq `confdir` and reload dnsmasq.
 10. Verify that the service remains available; retain a prior fragment for rollback.
-11. A refresh lock prevents overlapping feed jobs; scheduler changes rewrite only a marked block in the root crontab. Boot refresh uses a one-shot procd instance rather than relying on optional cron `@reboot` syntax.
+11. A refresh lock prevents overlapping feed jobs; scheduler changes rewrite only a marked block in the root crontab. One one-shot procd boot process reapplies cached policy first and then performs the optional delayed refresh, avoiding competing boot jobs.
 
 ## Rule semantics
 
@@ -34,11 +34,11 @@ The more-specific allow forwards that subtree through dnsmasq's normal upstream 
 
 ## dnsmasq adapter
 
-The OpenWrt adapter reads the first `config dnsmasq` section from `/etc/config/dhcp` and resolves its `confdir` option. When unset, it uses the OpenWrt dnsmasq init-script default `/tmp/dnsmasq.<section>.d`. It writes only `stealth-adblock-managed.conf` and refuses to overwrite a file that does not carry the project's ownership marker.
+The OpenWrt adapter reads `/etc/config/dhcp`. If there is exactly one `config dnsmasq` section, it can select it automatically. With multiple instances, the administrator must configure the exact UCI section name; the engine validates that it exists and is of type `dnsmasq`. The selected section must use the standard client DNS port 53 (or leave `port` unset, which defaults to 53). A secondary dnsmasq on port 1053 behind Unbound is rejected rather than mistaken for the client-facing resolver. The adapter then resolves the selected section's `confdir`; when unset, it uses the OpenWrt dnsmasq init-script default `/tmp/dnsmasq.<section>.d`. It writes only `stealth-adblock-managed.conf` and refuses to overwrite a file that does not carry the project's ownership marker.
 
 The standard dnsmasq `address` and `server` directives are used. IPv6 null-address rules are included only when the active dnsmasq build advertises IPv6 support and IPv6 blocking is enabled. The adapter does not change `confdir`, `addnhosts`, interfaces, firewall rules, DHCP ranges or upstream resolver configuration.
 
-If there is no OpenWrt-style UCI dnsmasq section, if multiple dnsmasq instances make selection ambiguous, or if a usable `confdir` cannot be established, the adapter reports unsupported rather than guessing.
+If there is no OpenWrt-style UCI dnsmasq section, if multiple dnsmasq instances exist without an explicit selection, if the selected instance does not listen on port 53, or if a usable `confdir` cannot be established, the adapter reports unsupported rather than guessing.
 
 ## Persistence and temporary data
 

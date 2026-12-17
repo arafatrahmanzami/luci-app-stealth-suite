@@ -9,7 +9,7 @@ cat > "$tmp/bin/uci" <<'EOF'
 case "$*" in
   *stealth-adblock.main.enabled*) echo 1 ;;
   *stealth-adblock.main.paused*) echo 0 ;;
-  *stealth-adblock.main.refresh_interval*) echo 28800 ;;
+  *stealth-adblock.main.refresh_interval*) echo "${TEST_INTERVAL:-28800}" ;;
   *stealth-adblock.main.refresh_on_boot*) echo 1 ;;
   *stealth-adblock.main.boot_delay*) echo 17 ;;
   *) exit 1 ;;
@@ -43,6 +43,21 @@ grep -Fx '# administrator job' "$SA_CRONTAB"
 grep -F '/usr/bin/keep-this-job' "$SA_CRONTAB"
 grep -F '0 */8 * * * /usr/sbin/stealth-adblock refresh' "$SA_CRONTAB"
 ! grep -F '@reboot' "$SA_CRONTAB"
+TEST_INTERVAL=900
+export TEST_INTERVAL
+sa_schedule_update
+grep -F '*/15 * * * * /usr/sbin/stealth-adblock refresh' "$SA_CRONTAB"
+cp "$SA_CRONTAB" "$SA_CRONTAB.before-invalid"
+TEST_INTERVAL=3540
+export TEST_INTERVAL
+if sa_schedule_update 2>/dev/null; then
+  echo '59-minute cron interval was incorrectly accepted' >&2
+  exit 1
+fi
+cmp -s "$SA_CRONTAB" "$SA_CRONTAB.before-invalid"
+rm -f "$SA_CRONTAB.before-invalid"
+TEST_INTERVAL=28800
+export TEST_INTERVAL
 sa_schedule_remove
 grep -Fx '# administrator job' "$SA_CRONTAB"
 grep -F '/usr/bin/keep-this-job' "$SA_CRONTAB"

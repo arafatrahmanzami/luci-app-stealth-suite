@@ -23,18 +23,18 @@ Included in this first increment:
 
 - POSIX-shell CLI and library, using BusyBox-compatible tools where practical.
 - Hosts/domain/AdBlock-basic feed normalization.
-- Two preconfigured starter feeds (Block List Project Ads and Phishing), enabled as sources while global protection remains OFF until the administrator turns it on. Their data is fetched at runtime, not included in the package.
+- Two preconfigured starter feeds (HaGeZi Multi LIGHT for ads/tracking and HaGeZi Threat Intelligence Feeds Mini for phishing/malware), enabled as sources while global protection remains OFF until the administrator turns it on. Their data is fetched at runtime, not included in the package.
 - Multiple independent UCI-configured feeds with block/allow action, categories, checksum option, retries and timeout.
-- Cached normalized feeds; a failed feed does not overwrite its last successful cache.
+- Cached normalized feeds; a failed feed does not overwrite its last successful cache, and disabled/deleted sources are excluded from the active policy and pruned after successful application.
 - Local allow and block rules, with temporary allow support in the CLI.
 - DNSmasq `confdir` adapter using standard `address=/domain/0.0.0.0`, optional IPv6 `address=/domain/::`, and `server=/domain/#` allow exceptions.
 - Candidate fragment syntax test before activation, atomic replacement, a last-known-good copy and rollback command.
-- Enable/disable/pause/resume, status and capability detection.
-- A legacy LuCI CBI interface foundation with working protection controls, source management and validated local-rule add/remove actions.
+- Enable/disable/pause/resume, status and capability detection; the LuCI manual-refresh action runs asynchronously and exposes current job state/output.
+- A LuCI CBI interface with working protection controls, source management and validated local-rule add/remove actions.
 - Optional WAN reachability gating before feed refresh.
 - Local feed-update outcome history with configurable retention, a 500-record cap and no feed URL or queried-domain logging.
 - Managed crontab scheduling that preserves unrelated administrator jobs and reports whether a scheduler is detected.
-- One-shot procd boot apply/refresh hooks; package install enables the boot hook but leaves global protection disabled.
+- A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
 Not yet implemented in this increment: Unbound/SmartDNS adapters, DoT/DoQ/DoH enforcement, detailed query accounting, per-network profiles, browser URL/cosmetic filtering, package CI for all targets, and live-router resource measurements. These are planned modules and must not be advertised as complete.
@@ -104,7 +104,7 @@ Unsupported filter syntax is ignored rather than interpreted as a wildcard. This
 
 ## Resource defaults
 
-The initial defaults are conservative for low-memory devices: 2 MiB maximum per downloaded feed, 8 MiB maximum normalized cache, 100,000 active entries, no query logging, no always-running statistics collector and a refresh interval of 8 hours. These are configuration limits, not claims of measured MIR3 performance. The target router requires a dedicated benchmark before release.
+The initial defaults are bounded for low-memory devices: 4 MiB maximum per downloaded feed, 8 MiB maximum normalized cache, 250,000 active entries, 32 enabled sources, a 3,000-entry minimum candidate, no query logging, no always-running statistics collector and a refresh interval of 8 hours. The starter feeds currently contain approximately 91,545 and 126,284 entries respectively; upstream content changes over time. These are configuration limits, not claims of measured MIR3 performance. The target router requires a dedicated benchmark before release. See [starter-feed provenance](docs/starter-feeds.md).
 
 ## Tests
 

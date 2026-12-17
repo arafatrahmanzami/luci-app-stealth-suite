@@ -1,21 +1,27 @@
 # Starter feed provenance (reviewed 2026-12-17)
 
 The package contains only source metadata; it does not bundle third-party feed data.
-The initial UCI configuration preconfigures two feed records. They are enabled as
-sources, but global protection remains disabled until the administrator enables it.
+Two sources are enabled by default, but global protection remains disabled until
+the administrator enables it. These were chosen to fit the first release's bounded
+low-resource defaults while providing advertising/tracking coverage and a separate
+threat-intelligence feed.
 
-| Name | URL | Category | Source license/terms reviewed |
-|---|---|---|---|
-| Block List Project Ads | `https://blocklistproject.github.io/Lists/ads.txt` | Ads | Project root `LICENSE` is Unlicense; feed README describes project as free/open-source |
-| Block List Project Phishing | `https://blocklistproject.github.io/Lists/phishing.txt` | Phishing | Feed header identifies MIT |
+| Name | URL | Category | Upstream format/coverage | License |
+|---|---|---|---|---|
+| HaGeZi Multi LIGHT | `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt` | Ads | Adblock domain rules; ads, trackers, metrics, telemetry and some badware | GPL-3.0 (upstream repository) |
+| HaGeZi Threat Intelligence Feeds - Mini | `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt` | Threat intelligence | Adblock domain rules; a size-optimized threat feed including phishing and malware domains | GPL-3.0 (upstream repository) |
 
-Upstream projects:
+Upstream project and license: https://github.com/hagezi/dns-blocklists
 
-- https://github.com/blocklistproject/Lists
-- https://github.com/blocklistproject/Lists/blob/main/LICENSE
+The default source files are fetched at runtime from upstream. They are not copied
+into or redistributed with this package. Their licenses apply to the feed data and
+any separate redistribution of that data; they do not change the license of the
+independently implemented Stealth Suite software. Upstream contents and sizes change
+over time. The engine enforces 4 MiB per-source, 8 MiB aggregate normalized-cache,
+250,000 active-rule and 32-enabled-source defaults; adjust these bounds only after
+considering available RAM, temporary storage and DNS resolver capacity.
 
-The feed data is downloaded directly from upstream at runtime. The project does not
-copy or redistribute the feed contents. Upstream lists can change; administrators
-should review each source and its current license/terms before enabling it in a
-commercial or sensitive environment. A feed's license does not establish its
-accuracy or guarantee that every domain is malicious.
+Administrators should review each source's current license, coverage and update
+behavior before using it in a commercial or sensitive environment. A feed's
+license does not establish its accuracy or guarantee that every listed domain is
+malicious.

@@ -10,8 +10,15 @@ printf 'ads.test.example\ntracker.test.example\n' > "$tmp/feed.txt"
 cat > "$tmp/bin/uci" <<'MOCK_UCI'
 #!/bin/sh
 case "$*" in
-  "-q show dhcp") printf 'dhcp.cfg001=dnsmasq\n';;
+  "-q show dhcp")
+    [ "${TEST_NO_DNSMASQ:-0}" = 1 ] && exit 0
+    printf 'dhcp.cfg001=dnsmasq\n'
+    [ "${TEST_MULTI_DNSMASQ:-0}" = 1 ] && printf 'dhcp.cfg002=dnsmasq\n'
+    ;;
+  "-q get stealth-adblock.main.dnsmasq_section") cat "$TEST_DNSMASQ_SECTION_FILE" 2>/dev/null || :;;
   "-q get dhcp.cfg001.confdir") printf '%s\n' "$TEST_DNSMASQ_DIR";;
+  "-q get dhcp.cfg002.confdir") printf '%s\n' "$TEST_DNSMASQ_DIR_2";;
+  "-q get dhcp.cfg001.port"|"-q get dhcp.cfg002.port") cat "$TEST_DNSMASQ_PORT_FILE" 2>/dev/null || :;;
   "-q get stealth-adblock.main.enabled") cat "$TEST_ENABLED_FILE" 2>/dev/null || printf '0\n';;
   "-q get stealth-adblock.main.paused") printf '0\n';;
   "-q get stealth-adblock.main.refresh_interval") printf '28800\n';;
@@ -19,9 +26,10 @@ case "$*" in
   "-q get stealth-adblock.main.boot_delay") printf '20\n';;
   "-q get stealth-adblock.main.timeout") printf '30\n';;
   "-q get stealth-adblock.main.retries") printf '1\n';;
-  "-q get stealth-adblock.main.max_source_bytes") printf '2097152\n';;
+  "-q get stealth-adblock.main.max_sources") cat "$TEST_MAX_SOURCES_FILE" 2>/dev/null || printf '32\n';;
+  "-q get stealth-adblock.main.max_source_bytes") printf '4194304\n';;
   "-q get stealth-adblock.main.max_total_bytes") printf '8388608\n';;
-  "-q get stealth-adblock.main.max_entries") printf '100000\n';;
+  "-q get stealth-adblock.main.max_entries") printf '250000\n';;
   "-q get stealth-adblock.main.min_valid_entries") printf '1\n';;
   "-q get stealth-adblock.main.block_ipv6") printf '1\n';;
   "-q get stealth-adblock.main.require_wan") printf '0\n';;
@@ -75,14 +83,17 @@ chmod +x "$tmp/init.d/dnsmasq"
 
 cat > "$tmp/lib-functions.sh" <<'MOCK_UCI_FUNCTIONS'
 config_load() { return 0; }
-config_foreach() { "$1" source_test; }
+config_foreach() {
+  "$1" source_test
+  [ "${TEST_SOURCE_COUNT:-1}" -lt 2 ] || "$1" source_extra
+}
 config_get() {
   var=$1; section=$2; option=$3; default=$4
   case "$option" in
     name) value='Mock feed';;
     url) value='https://feed.invalid/mock.txt';;
     action) value='block';;
-    enabled) value='1';;
+    enabled) value="${TEST_SOURCE_ENABLED:-1}";;
     timeout) value='';;
     retries) value='';;
     sha256) value='';;
@@ -94,6 +105,13 @@ MOCK_UCI_FUNCTIONS
 
 export PATH="$tmp/bin:$PATH"
 export TEST_DNSMASQ_DIR="$tmp/dnsmasq.d"
+export TEST_DNSMASQ_DIR_2="$tmp/dnsmasq.2.d"
+export TEST_DNSMASQ_SECTION_FILE="$tmp/dnsmasq-section"
+export TEST_DNSMASQ_PORT_FILE="$tmp/dnsmasq-port"
+export TEST_MAX_SOURCES_FILE="$tmp/max-sources"
+export TEST_SOURCE_COUNT=1
+export TEST_MULTI_DNSMASQ=0
+mkdir -p "$TEST_DNSMASQ_DIR_2"
 export TEST_ENABLED_FILE="$tmp/enabled"
 export TEST_FEED_FILE="$tmp/feed.txt"
 export TEST_FAIL_RELOAD="$tmp/fail-reload"
@@ -127,8 +145,27 @@ grep -Fx '# managed by Stealth AdBlock; do not edit' "$fragment" >/dev/null
 grep -Fx 'address=/ads.test.example/0.0.0.0' "$fragment" >/dev/null
 grep -Fx 'address=/ads.test.example/::' "$fragment" >/dev/null
 grep -Fx 'address=/tracker.test.example/0.0.0.0' "$fragment" >/dev/null
+# A stale cache from a deleted/unknown source must never be merged.
+printf 'B orphaned-feed.example\n' > "$tmp/cache/orphan.rules"
+run_cli apply > "$tmp/apply-orphan-cache.out"
+! grep -Fx 'address=/orphaned-feed.example/0.0.0.0' "$fragment" >/dev/null
+[ ! -e "$tmp/cache/orphan.rules" ]
 cp "$fragment" "$tmp/first-good.conf"
 cp "$tmp/cache/source_test.rules" "$tmp/first-cache.rules"
+# The source ceiling is checked before feed download or cache replacement.
+printf '1\n' > "$TEST_MAX_SOURCES_FILE"
+TEST_SOURCE_COUNT=2
+export TEST_SOURCE_COUNT
+if run_cli refresh > "$tmp/source-limit.out" 2>&1; then
+  echo 'refresh unexpectedly accepted more enabled sources than configured' >&2
+  exit 1
+fi
+grep -F 'feed count exceeds configured source limit' "$tmp/source-limit.out" >/dev/null
+cmp -s "$fragment" "$tmp/first-good.conf"
+cmp -s "$tmp/cache/source_test.rules" "$tmp/first-cache.rules"
+rm -f "$TEST_MAX_SOURCES_FILE"
+TEST_SOURCE_COUNT=1
+export TEST_SOURCE_COUNT
 [ -s "$tmp/data/history.tsv" ]
 [ "$(wc -l < "$tmp/data/history.tsv" | tr -d ' ')" = 500 ]
 grep -F "source_test" "$tmp/data/history.tsv" | grep -F "ok" >/dev/null
@@ -178,7 +215,6 @@ rm -f "$TEST_FAIL_RELOAD"
 run_cli refresh > "$tmp/second-refresh.out"
 grep -Fx 'address=/new.test.example/0.0.0.0' "$fragment" >/dev/null
 ! grep -Fx 'address=/ads.test.example/0.0.0.0' "$fragment" >/dev/null
-cp "$fragment" "$tmp/pre-failed-disable.conf"
 
 # Rollback restores only an owned, syntax-valid previous policy and swaps the
 # current policy into the previous slot so the operation is reversible.
@@ -196,6 +232,22 @@ fi
 cmp -s "$fragment" "$tmp/before-invalid-rollback.conf"
 # Restore the known previous file for subsequent lifecycle checks.
 cp "$tmp/before-invalid-rollback.conf" "$tmp/data/previous.conf"
+
+# Disabling a source removes its cached contribution after a successful apply.
+run_cli rule add block local-keep.test.example >/dev/null
+grep -Fx 'address=/local-keep.test.example/0.0.0.0' "$fragment" >/dev/null
+TEST_SOURCE_ENABLED=0
+export TEST_SOURCE_ENABLED
+run_cli apply > "$tmp/apply-disabled-source.out"
+! grep -Fx 'address=/new.test.example/0.0.0.0' "$fragment" >/dev/null
+[ ! -e "$tmp/cache/source_test.rules" ]
+TEST_SOURCE_ENABLED=1
+export TEST_SOURCE_ENABLED
+# Re-enable with no cache: the enable action must fetch the feed instead of
+# trying to apply the disabled source's old cache.
+run_cli enable > "$tmp/re-enabled-source.out"
+grep -Fx 'address=/new.test.example/0.0.0.0' "$fragment" >/dev/null
+cp "$fragment" "$tmp/pre-failed-disable.conf"
 
 # The CLI history is source-level only and never stores feed URLs or queried domains.
 run_cli history > "$tmp/history.out"
@@ -217,6 +269,69 @@ rm -f "$TEST_FAIL_RELOAD"
 run_cli disable
 [ ! -e "$fragment" ]
 [ "$(cat "$TEST_ENABLED_FILE")" = '0' ]
+
+# A disabled installation without a dnsmasq frontend can remove its scheduler
+# and package safely because no dnsmasq-owned policy is active.
+TEST_NO_DNSMASQ=1
+export TEST_NO_DNSMASQ
+run_cli disable > "$tmp/disable-without-dnsmasq.out"
+TEST_NO_DNSMASQ=0
+export TEST_NO_DNSMASQ
+
+# Multiple dnsmasq instances are never guessed. Diagnostics show the full
+# configured count, and enforcement stays untouched until an exact section is selected.
+TEST_MULTI_DNSMASQ=1
+export TEST_MULTI_DNSMASQ
+: > "$TEST_DNSMASQ_SECTION_FILE"
+run_cli detect > "$tmp/multi-detect-ambiguous.out"
+grep -Fx 'uci_dnsmasq_sections=2' "$tmp/multi-detect-ambiguous.out" >/dev/null
+grep -Fx 'dnsmasq_selected_instances=2' "$tmp/multi-detect-ambiguous.out" >/dev/null
+if run_cli enable > "$tmp/multi-enable-ambiguous.out" 2>&1; then
+  echo 'enable unexpectedly guessed between multiple dnsmasq instances' >&2
+  exit 1
+fi
+[ ! -e "$TEST_DNSMASQ_DIR/stealth-adblock-managed.conf" ]
+[ ! -e "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf" ]
+
+# Explicit selection safely targets one dnsmasq instance when several exist.
+printf 'cfg002\n' > "$TEST_DNSMASQ_SECTION_FILE"
+run_cli detect > "$tmp/multi-detect.out"
+grep -Fx 'uci_dnsmasq_sections=2' "$tmp/multi-detect.out" >/dev/null
+grep -Fx 'dnsmasq_selection=explicit' "$tmp/multi-detect.out" >/dev/null
+grep -Fx 'dnsmasq_section=cfg002' "$tmp/multi-detect.out" >/dev/null
+multi_status=$(run_cli status)
+printf '%s\n' "$multi_status" | grep -Fx 'dnsmasq_instances_configured=2' >/dev/null
+printf '%s\n' "$multi_status" | grep -Fx 'dnsmasq_section=cfg002' >/dev/null
+[ "$(printf '%s\n' "$multi_status" | sed -n 's/^dnsmasq_confdir=//p')" = "$TEST_DNSMASQ_DIR_2" ]
+# Do not apply to a dnsmasq instance configured as a secondary resolver on a
+# nonstandard port (e.g. dnsmasq behind Unbound on 1053).
+printf '1053\n' > "$TEST_DNSMASQ_PORT_FILE"
+run_cli detect > "$tmp/nonstandard-port.out"
+grep -Fx 'dnsmasq_client_dns_port=nonstandard' "$tmp/nonstandard-port.out" >/dev/null
+if run_cli enable > "$tmp/nonstandard-port-enable.out" 2>&1; then
+  echo 'enable unexpectedly targeted a dnsmasq instance on port 1053' >&2
+  exit 1
+fi
+[ ! -e "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf" ]
+rm -f "$TEST_DNSMASQ_PORT_FILE"
+run_cli enable > "$tmp/multi-enable.out"
+[ -f "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf" ]
+[ ! -e "$TEST_DNSMASQ_DIR/stealth-adblock-managed.conf" ]
+[ ! -e "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf.unexpected" ]
+run_cli disable
+[ ! -e "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf" ]
+# A stale/incorrect explicit selector must fail closed and leave both instances untouched.
+printf 'cfg999\n' > "$TEST_DNSMASQ_SECTION_FILE"
+if run_cli enable > "$tmp/invalid-instance.out" 2>&1; then
+  echo 'invalid dnsmasq section was unexpectedly accepted' >&2
+  exit 1
+fi
+[ ! -e "$TEST_DNSMASQ_DIR/stealth-adblock-managed.conf" ]
+[ ! -e "$TEST_DNSMASQ_DIR_2/stealth-adblock-managed.conf" ]
+[ "$(cat "$TEST_ENABLED_FILE")" = '0' ]
+rm -f "$TEST_DNSMASQ_SECTION_FILE"
+TEST_MULTI_DNSMASQ=0
+export TEST_MULTI_DNSMASQ
 
 # An unowned file at the managed path is never overwritten or removed.
 printf 'administrator-owned\n' > "$fragment"

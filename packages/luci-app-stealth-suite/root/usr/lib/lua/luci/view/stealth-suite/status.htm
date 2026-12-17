@@ -7,6 +7,7 @@ local detection = sys.exec("/usr/sbin/stealth-adblock detect 2>&1") or "Resolver
 local action = sys.exec("cat /tmp/stealth-adblock-luci-action.log 2>/dev/null") or "No action has been run in this session."
 local schedule = sys.exec("cat /tmp/stealth-adblock-schedule.log 2>/dev/null") or "No schedule update output."
 local history = sys.exec("/usr/sbin/stealth-adblock history 2>&1") or "Feed history unavailable."
+local refresh = sys.exec("tail -n 60 /tmp/stealth-adblock-refresh.log 2>/dev/null") or "No refresh job has been run in this session."
 %>
 <div class="cbi-section">
   <h3><%:Stealth AdBlock status%></h3>
@@ -17,6 +18,8 @@ local history = sys.exec("/usr/sbin/stealth-adblock history 2>&1") or "Feed hist
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(action)%></pre>
   <h3><%:Scheduler update result%></h3>
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(schedule)%></pre>
+  <h3><%:Current / latest refresh output%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(refresh)%></pre>
   <h3><%:Feed update history%></h3>
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(history)%></pre>
   <p class="alert-message warning"><%:Query totals and per-device attribution remain unavailable until a compatible metrics adapter is installed. The interface will not display fabricated counters.%></p>

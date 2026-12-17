@@ -95,9 +95,27 @@ sa_normalize_file() {
         action="$1"; input="$2"; output="$3"
         awk -v default_action="$action" -f "$SA_LIB_DIR/normalize.awk" "$input" > "$output"
 }
-sa_dnsmasq_section() {
+sa_all_dnsmasq_sections() {
         [ -r "$SA_DHCP_CONFIG" ] || return 1
-        uci -q show dhcp 2>/dev/null | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p' | head -n 2
+        uci -q show dhcp 2>/dev/null | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p'
+}
+sa_dnsmasq_section() {
+        all_sections=$(sa_all_dnsmasq_sections) || return 1
+        configured=$(sa_cfg dnsmasq_section)
+        if [ -n "$configured" ]; then
+                case "$configured" in *[!A-Za-z0-9_]* )
+                        sa_err 'Configured dnsmasq section name contains unsupported characters'
+                        return 1
+                        ;;
+                esac
+                if printf '%s\n' "$all_sections" | grep -Fqx "$configured"; then
+                        printf '%s\n' "$configured"
+                        return 0
+                fi
+                sa_err "Configured dnsmasq section '$configured' does not exist or is not a dnsmasq section"
+                return 1
+        fi
+        printf '%s\n' "$all_sections" | sed -n '1,2p'
 }
 sa_dnsmasq_confdir_for() {
         section="$1"
@@ -125,13 +143,21 @@ sa_detect_dnsmasq() {
                 "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && printf 'ipv6=1\n' || printf 'ipv6=0\n'
                 "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 && printf 'config_test=1\n' || printf 'config_test=0\n'
         fi
+        all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
+        configured_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
         sections=$(sa_dnsmasq_section 2>/dev/null)
-        n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
-        printf 'uci_dnsmasq_sections=%s\n' "${n:-0}"
-        if [ "${n:-0}" -eq 1 ]; then
+        selected_n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        printf 'uci_dnsmasq_sections=%s\n' "${configured_n:-0}"
+        if [ -n "$(sa_cfg dnsmasq_section)" ]; then printf 'dnsmasq_selection=explicit\n'; else printf 'dnsmasq_selection=automatic\n'; fi
+        if [ "${selected_n:-0}" -eq 1 ]; then
                 section=$(printf '%s\n' "$sections" | head -n1)
+                dns_port=$(uci -q get "dhcp.$section.port" 2>/dev/null); [ -n "$dns_port" ] || dns_port=53
                 printf 'dnsmasq_section=%s\n' "$section"
+                printf 'dnsmasq_port=%s\n' "$dns_port"
+                if [ "$dns_port" = 53 ]; then printf 'dnsmasq_client_dns_port=standard\n'; else printf 'dnsmasq_client_dns_port=nonstandard\n'; fi
                 printf 'dnsmasq_confdir=%s\n' "$(sa_dnsmasq_confdir_for "$section" 2>/dev/null)"
+        else
+                printf 'dnsmasq_selected_instances=%s\n' "${selected_n:-0}"
         fi
         if command -v uclient-fetch >/dev/null 2>&1; then printf 'downloader=uclient-fetch\n'
         elif command -v wget >/dev/null 2>&1; then printf 'downloader=wget\n'
@@ -224,6 +250,10 @@ sa_schedule_update() {
         fi
         minutes=$((interval / 60))
         if [ "$minutes" -lt 60 ]; then
+                if [ $((60 % minutes)) -ne 0 ]; then
+                        sa_err 'Sub-hour refresh intervals must divide evenly into 60 minutes for cron scheduling'
+                        return 1
+                fi
                 expr="*/$minutes * * * *"
         elif [ $((minutes % 60)) -eq 0 ] && [ "$((minutes / 60))" -le 23 ]; then
                 hours=$((minutes / 60))

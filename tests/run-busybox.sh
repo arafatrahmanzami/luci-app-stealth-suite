@@ -8,5 +8,6 @@ busybox ash "$ROOT/tests/test-shell-syntax.sh"
 busybox ash "$ROOT/tests/test-normalize.sh"
 busybox ash "$ROOT/tests/test-compile.sh"
 busybox ash "$ROOT/tests/test-state-and-schedule.sh"
+busybox ash "$ROOT/tests/test-init-boot.sh"
 busybox ash "$ROOT/tests/test-engine-mocked.sh"
 printf '\nAll BusyBox ash/awk host tests passed.\n'
