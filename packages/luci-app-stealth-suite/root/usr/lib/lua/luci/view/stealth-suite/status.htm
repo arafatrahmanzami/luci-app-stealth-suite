@@ -8,6 +8,8 @@ local action = sys.exec("cat /tmp/stealth-adblock-luci-action.log 2>/dev/null") 
 local schedule = sys.exec("cat /tmp/stealth-adblock-schedule.log 2>/dev/null") or "No schedule update output."
 local history = sys.exec("/usr/sbin/stealth-adblock history 2>&1") or "Feed history unavailable."
 local refresh = sys.exec("tail -n 60 /tmp/stealth-adblock-refresh.log 2>/dev/null") or "No refresh job has been run in this session."
+local metrics = sys.exec("/usr/sbin/stealth-adblock stats 2>&1") or "DNS statistics unavailable."
+local metrics_history = sys.exec("/usr/sbin/stealth-adblock history stats 2>&1") or "DNS statistics history unavailable."
 %>
 <div class="cbi-section">
   <h3><%:Stealth AdBlock status%></h3>
@@ -22,6 +24,10 @@ local refresh = sys.exec("tail -n 60 /tmp/stealth-adblock-refresh.log 2>/dev/nul
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(refresh)%></pre>
   <h3><%:Feed update history%></h3>
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(history)%></pre>
-  <p class="alert-message warning"><%:Query totals and per-device attribution remain unavailable until a compatible metrics adapter is installed. The interface will not display fabricated counters.%></p>
+  <h3><%:DNS statistics (when supported)%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(metrics)%></pre>
+  <h3><%:Historical aggregate snapshots%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(metrics_history)%></pre>
+  <p class="alert-message warning"><%:The Unbound adapter reports cumulative total-query, cache and NXDOMAIN counters only when an administrator has already enabled unbound-control. These counters reset when Unbound restarts. NXDOMAIN is not an ad-block count. Stock dnsmasq and current resolver adapters do not expose reliable per-device or dedicated blocked-query counters, so those values remain unavailable rather than being estimated. Historical snapshots store aggregate counters only, never queried domain names.%></p>
 </div>
 <%+footer%>

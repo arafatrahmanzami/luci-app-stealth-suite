@@ -16,14 +16,17 @@ Compatibility is capability-based, not a blanket claim for every OpenWrt derivat
 | SmartDNS | Detected when present; enforcement adapter not implemented |
 | APK packaging metadata | OpenWrt package Makefiles provided; actual target build not yet run |
 | IPK packaging | Same source package Makefiles; actual target build not yet run |
-| Scheduled refresh | BusyBox/OpenWrt crond with a managed `/etc/crontabs/root` block; unrelated entries preserved |
+| Scheduled refresh | BusyBox/OpenWrt crond with a managed `/etc/crontabs/root` block; unrelated entries preserved and `cron.update` queues an immediate root crontab reload |
 | WAN-gated refresh | Optional; uses `ifstatus` and a configurable logical interface |
 | Feed update history | Local source-level outcomes only; capped and retention-controlled; no query names or feed URL history |
 | Boot refresh | One-shot procd job applies cached rules first, then performs an optional delayed refresh sequentially |
 | HTTPS feeds | Requires a working TLS-capable downloader and CA trust on the target |
 | DoH/DoT/DoQ network enforcement | Not implemented |
 | Per-network/per-device profiles | Not implemented |
-| DNS query/block statistics | Not implemented; UI reports unavailable rather than inventing counters |
+| Unbound aggregate query/cache/NXDOMAIN counters | Optional; uses `unbound-control stats_noreset` only when administrator has already enabled its control interface |
+| Dedicated blocked-query counts | Not available from the supported adapters; NXDOMAIN is not treated as a block count |
+| dnsmasq query counters | Not exposed by this standard adapter; UI reports unavailable |
+| Per-device query counters | Not implemented; no reliable attribution is claimed |
 | Browser URL/cosmetic filtering | Not implemented; intended as a separate optional client-side component |
 
 ## dnsmasq runtime detection
@@ -62,3 +65,13 @@ Unbound configuration uses repeated `server:` clauses and `local-zone` rules. Bl
 ## Release claims
 
 Do not publish a target as supported until build/install/upgrade/disable/uninstall tests pass on that firmware and resolver combination. Package format alone does not prove kernel or firmware ABI compatibility. Host mocks and parser tests are useful checks, not substitutes for live-router tests.
+
+## Optional Unbound aggregate statistics
+
+The statistics module is disabled by default. When enabled, it uses `unbound-control stats_noreset` against the active generated Unbound configuration only if the administrator has already configured and enabled Unbound's control interface, including its required control key/certificate setup. It never creates control keys, changes `control-enable`, enables query logging, or sends counters off-router. The adapter exposes Unbound's total-query, cache-hit, cache-miss, general NXDOMAIN and uptime counters.
+
+These counters are cumulative since the Unbound process start or its last reset. Historical snapshots are scheduled at a configurable whole-hour interval (1, 2, 3, 4, 6, 12 or 24 hours), retain aggregate values only, and are capped at 720 rows and 30 days. Pausing feed updates does not suppress an enabled statistics schedule; disabling protection removes all Stealth Suite scheduled jobs.
+
+The adapter does not report `blocked_queries`: Unbound's general NXDOMAIN counter includes naturally nonexistent names and is not a dedicated local-zone policy-hit counter. Standard dnsmasq query counters and per-device attribution are likewise not available through this implementation. The UI leaves these values unavailable instead of estimating them.
+
+Scheduler cadence: sub-hour intervals must divide evenly into 60 minutes, and whole-hour intervals must divide evenly into 24 hours. Unsupported intervals are rejected rather than approximated.

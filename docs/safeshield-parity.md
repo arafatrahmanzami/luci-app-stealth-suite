@@ -25,8 +25,9 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Source health/history | Implemented (basic history) | Source-level outcome/count history; detailed per-domain diagnostics are not retained |
 | Candidate validation | Implemented | `dnsmasq --test` or `unbound-checkconf` depending on selected adapter |
 | Atomic activation/rollback | Implemented | Resolver-specific fragment backup, last-good and rollback |
-| Query/block counters | Not implemented | Dashboard explicitly reports unavailable until a real metrics adapter is available |
-| Historical/hourly DNS statistics | Not implemented | Feed update history exists; DNS query history requires a separate metrics adapter |
+| Query counters | Partial | Optional Unbound aggregate total-query/cache counters require an already enabled `unbound-control` interface; standard dnsmasq counters unavailable |
+| Dedicated block counters | Not implemented | NXDOMAIN totals are not equivalent to ad-block hits; UI reports unavailable |
+| Historical DNS statistics | Partial | Optional cumulative Unbound counter snapshots; aggregate values only, default off |
 | Per-device statistics | Not implemented | Requires reliable resolver client attribution |
 | LuCI dashboard | Initial interface implemented | Status/source/local-rule pages, engine actions, async refresh output and resource/schedule controls; full analytics and backup/restore remain planned |
 | Hub/device credential dependency | Removed | No cloud registration |

@@ -19,10 +19,18 @@ SA_UNBOUND_VARDIR=${STEALTH_ADBLOCK_UNBOUND_VARDIR:-/var/lib/unbound}
 SA_UNBOUND_ACTIVE_CONF=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF:-$SA_UNBOUND_VARDIR/unbound.conf}
 SA_UNBOUND_ACTIVE_EXT=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT:-$SA_UNBOUND_VARDIR/unbound_ext.conf}
 SA_UNBOUND_CHECKCONF=${STEALTH_ADBLOCK_UNBOUND_CHECKCONF:-unbound-checkconf}
+SA_UNBOUND_CONTROL=${STEALTH_ADBLOCK_UNBOUND_CONTROL:-unbound-control}
 SA_UNBOUND_DEFAULTS=${STEALTH_ADBLOCK_UNBOUND_DEFAULTS:-/usr/lib/unbound/defaults.sh}
 SA_UNBOUND_GENERATOR=${STEALTH_ADBLOCK_UNBOUND_GENERATOR:-/usr/lib/unbound/unbound.sh}
 SA_UNBOUND_BEGIN='# BEGIN STEALTH-ADBLOCK MANAGED'
 SA_UNBOUND_END='# END STEALTH-ADBLOCK MANAGED'
+SA_SMARTDNS_BIN=${STEALTH_ADBLOCK_SMARTDNS_BIN:-smartdns}
+SA_SMARTDNS_INIT=${STEALTH_ADBLOCK_SMARTDNS_INIT:-/etc/init.d/smartdns}
+SA_SMARTDNS_ETC=${STEALTH_ADBLOCK_SMARTDNS_ETC:-/etc/smartdns}
+SA_SMARTDNS_CUSTOM=${STEALTH_ADBLOCK_SMARTDNS_CUSTOM:-$SA_SMARTDNS_ETC/custom.conf}
+SA_SMARTDNS_ACTIVE_CONF=${STEALTH_ADBLOCK_SMARTDNS_ACTIVE_CONF:-/var/etc/smartdns/smartdns.conf}
+SA_SMARTDNS_BEGIN='# BEGIN STEALTH-ADBLOCK MANAGED'
+SA_SMARTDNS_END='# END STEALTH-ADBLOCK MANAGED'
 SA_UCI_FUNCTIONS=${STEALTH_ADBLOCK_UCI_FUNCTIONS:-/lib/functions.sh}
 SA_MANAGED_NAME=stealth-adblock-managed.conf
 SA_MARKER='# managed by Stealth AdBlock; do not edit'
@@ -87,6 +95,46 @@ sa_refresh_lock_release() {
                 rmdir "$lock" 2>/dev/null || :
         fi
         SA_REFRESH_LOCK_HELD=0
+}
+
+# Statistics snapshots have their own lock: they read resolver counters and
+# write a separate history file, so a scheduled refresh must not cause them
+# to be skipped when both jobs fire at the same cron minute.
+sa_stats_lock_acquire() {
+        lock="$SA_RUNTIME_DIR/statistics.lock"
+        if mkdir "$lock" 2>/dev/null; then
+                printf '%s\n' "$$" > "$lock/pid" || { rmdir "$lock" 2>/dev/null; return 1; }
+                SA_STATS_LOCK_HELD=1
+                return 0
+        fi
+        owner=''
+        [ -r "$lock/pid" ] && owner=$(cat "$lock/pid" 2>/dev/null)
+        [ -n "$owner" ] || { sleep 1; [ -r "$lock/pid" ] && owner=$(cat "$lock/pid" 2>/dev/null); }
+        case "$owner" in
+                ''|*[!0-9]*) ;;
+                *)
+                        if kill -0 "$owner" 2>/dev/null; then
+                                sa_err "A statistics snapshot is already running (PID $owner)"
+                                return 1
+                        fi
+                        ;;
+        esac
+        rm -f "$lock/pid" 2>/dev/null
+        rmdir "$lock" 2>/dev/null || { sa_err 'Could not recover stale statistics lock'; return 1; }
+        mkdir "$lock" 2>/dev/null || { sa_err 'Another statistics snapshot started concurrently'; return 1; }
+        printf '%s\n' "$$" > "$lock/pid" || { rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null; return 1; }
+        SA_STATS_LOCK_HELD=1
+}
+sa_stats_lock_release() {
+        [ "${SA_STATS_LOCK_HELD:-0}" = 1 ] || return 0
+        lock="$SA_RUNTIME_DIR/statistics.lock"
+        owner=''
+        [ -r "$lock/pid" ] && owner=$(cat "$lock/pid" 2>/dev/null)
+        if [ "$owner" = "$$" ]; then
+                rm -f "$lock/pid"
+                rmdir "$lock" 2>/dev/null || :
+        fi
+        SA_STATS_LOCK_HELD=0
 }
 sa_valid_id() { case "$1" in ''|*[!A-Za-z0-9_-]*) return 1;; esac; [ ${#1} -le 48 ]; }
 sa_hash_file() {
@@ -176,6 +224,80 @@ sa_reload_unbound() {
         grep -Fqx "include: $SA_UNBOUND_ACTIVE_EXT" "$SA_UNBOUND_ACTIVE_CONF" || return 1
         "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || return 1
         return 0
+}
+
+sa_smartdns_adapter_available() {
+        [ -x "$SA_SMARTDNS_INIT" ] || return 1
+        command -v "$SA_SMARTDNS_BIN" >/dev/null 2>&1 || return 1
+        # Restrict support to the OpenWrt package integration that always
+        # includes /etc/smartdns/custom.conf in its generated active config.
+        grep -Fq 'SMARTDNS_CONF_DIR="/etc/smartdns"' "$SA_SMARTDNS_INIT" || return 1
+        grep -Fq 'SMARTDNS_VAR_CONF_DIR="/var/etc/smartdns"' "$SA_SMARTDNS_INIT" || return 1
+        grep -Fq 'CUSTOM_CONF="$SMARTDNS_CONF_DIR/custom.conf"' "$SA_SMARTDNS_INIT" || return 1
+        grep -Fq 'echo "conf-file $CUSTOM_CONF"' "$SA_SMARTDNS_INIT" || return 1
+        return 0
+}
+
+sa_smartdns_state() {
+        sa_smartdns_adapter_available || { sa_err 'SmartDNS adapter requires the OpenWrt SmartDNS init integration with the custom.conf include'; return 1; }
+        sections=$(uci -q show smartdns 2>/dev/null | sed -n 's/^smartdns\.\([^.=]*\)=smartdns$/\1/p')
+        section_count=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        [ "${section_count:-0}" -eq 1 ] || { sa_err "SmartDNS adapter requires one unambiguous UCI smartdns instance; found ${section_count:-0}"; return 1; }
+        section=$(printf '%s\n' "$sections" | head -n1)
+        enabled=$(uci -q get "smartdns.$section.enabled" 2>/dev/null)
+        [ "$enabled" = 1 ] || { sa_err 'SmartDNS service is not enabled in UCI'; return 1; }
+        port=$(uci -q get "smartdns.$section.port" 2>/dev/null); [ -n "$port" ] || port=53
+        [ "$port" = 53 ] || { sa_err "SmartDNS listens on port $port; direct client-facing filtering requires port 53"; return 1; }
+        auto_dns=$(uci -q get "smartdns.$section.auto_set_dnsmasq" 2>/dev/null); [ -n "$auto_dns" ] || auto_dns=1
+        [ "$auto_dns" = 1 ] || { sa_err 'SmartDNS auto_set_dnsmasq is disabled; the adapter cannot verify network-wide client DNS delivery'; return 1; }
+        "$SA_SMARTDNS_INIT" enabled >/dev/null 2>&1 || { sa_err 'SmartDNS service is not enabled'; return 1; }
+        command -v pidof >/dev/null 2>&1 && pidof smartdns >/dev/null 2>&1 || { sa_err 'SmartDNS is not running'; return 1; }
+        [ -r "$SA_SMARTDNS_ACTIVE_CONF" ] || { sa_err 'SmartDNS generated active configuration is missing'; return 1; }
+        grep -Fqx "conf-file $SA_SMARTDNS_CUSTOM" "$SA_SMARTDNS_ACTIVE_CONF" || { sa_err 'SmartDNS active configuration does not include the supported custom.conf path'; return 1; }
+        [ ! -L "$SA_SMARTDNS_CUSTOM" ] || { sa_err 'Refusing to manage a symlinked SmartDNS custom.conf'; return 1; }
+        [ ! -e "$SA_SMARTDNS_CUSTOM" ] || [ -f "$SA_SMARTDNS_CUSTOM" ] || { sa_err 'SmartDNS custom.conf exists but is not a regular file'; return 1; }
+        SA_SMARTDNS_SECTION=$section
+        SA_RESOLVER_KIND=smartdns
+        SA_RESOLVER_TARGET=$SA_SMARTDNS_CUSTOM
+        SA_RESOLVER_PORT=53
+        return 0
+}
+
+sa_reload_smartdns() {
+        "$SA_SMARTDNS_INIT" restart >/dev/null 2>&1 || return 1
+        attempt=0
+        while [ "$attempt" -lt 5 ]; do
+                if command -v pidof >/dev/null 2>&1 && pidof smartdns >/dev/null 2>&1 \
+                        && [ -r "$SA_SMARTDNS_ACTIVE_CONF" ] \
+                        && grep -Fqx "conf-file $SA_SMARTDNS_CUSTOM" "$SA_SMARTDNS_ACTIVE_CONF"; then
+                        return 0
+                fi
+                attempt=$((attempt + 1))
+                sleep 1
+        done
+        return 1
+}
+
+sa_smartdns_markers_valid() {
+        [ -f "$1" ] || return 0
+        awk -v begin="$SA_SMARTDNS_BEGIN" -v end="$SA_SMARTDNS_END" '
+          $0 == begin { if (inside || seen) bad=1; inside=1; seen=1; next }
+          $0 == end { if (!inside || ended) bad=1; inside=0; ended=1; next }
+          END { if (inside || bad) exit 1 }
+        ' "$1"
+}
+
+sa_smartdns_strip_managed() {
+        input="$1"; output="$2"
+        if [ -f "$input" ]; then
+                awk -v begin="$SA_SMARTDNS_BEGIN" -v end="$SA_SMARTDNS_END" '
+                  $0 == begin { skip=1; next }
+                  $0 == end { skip=0; next }
+                  !skip { print }
+                ' "$input" > "$output"
+        else
+                : > "$output"
+        fi
 }
 
 sa_detect_dnsmasq() {
@@ -302,28 +424,63 @@ sa_crontab_markers_valid() {
         ' "$1"
 }
 
+sa_scheduler_notify() {
+        # BusyBox crond reloads named crontabs listed in its cron.update queue.
+        # Append one short line instead of replacing the queue: unrelated
+        # packages may add their own usernames concurrently.
+        cron_dir=$(dirname "$SA_CRONTAB")
+        update_file="$cron_dir/cron.update"
+        [ ! -L "$update_file" ] || { sa_err 'Refusing to write through a symlinked cron.update queue'; return 1; }
+        if [ -f "$update_file" ] && grep -Fxq root "$update_file"; then
+                return 0
+        fi
+        ( umask 077; printf 'root\n' >> "$update_file" ) || { sa_err 'Could not queue root crontab reload'; return 1; }
+}
+
 sa_schedule_update() {
-        [ "$(sa_cfg enabled)" = 1 ] && [ "$(sa_cfg paused)" != 1 ] || { sa_schedule_remove; return 0; }
-        interval=$(sa_cfg refresh_interval); sa_uint "$interval" || interval=28800
-        if [ "$interval" -lt 60 ] || [ $((interval % 60)) -ne 0 ]; then
-                sa_err 'Refresh interval must be at least 60 seconds and divisible by 60'; return 1
-        fi
-        minutes=$((interval / 60))
-        if [ "$minutes" -lt 60 ]; then
-                if [ $((60 % minutes)) -ne 0 ]; then
-                        sa_err 'Sub-hour refresh intervals must divide evenly into 60 minutes for cron scheduling'
-                        return 1
-                fi
-                expr="*/$minutes * * * *"
-        elif [ $((minutes % 60)) -eq 0 ] && [ "$((minutes / 60))" -le 23 ]; then
-                hours=$((minutes / 60))
-                if [ "$hours" -eq 24 ]; then expr='0 0 * * *'; else expr="0 */$hours * * *"; fi
-        elif [ "$minutes" -eq 1440 ]; then
-                expr='0 0 * * *'
-        else
-                sa_err 'This cron implementation cannot represent the configured interval; automatic refresh not installed'
-                return 1
-        fi
+	[ "$(sa_cfg enabled)" = 1 ] || { sa_schedule_remove || return 1; return 0; }
+	refresh_expr=''
+	if [ "$(sa_cfg paused)" != 1 ]; then
+		interval=$(sa_cfg refresh_interval); sa_uint "$interval" || interval=28800
+		if [ "$interval" -lt 60 ] || [ $((interval % 60)) -ne 0 ]; then
+			sa_err 'Refresh interval must be at least 60 seconds and divisible by 60'; return 1
+		fi
+		minutes=$((interval / 60))
+		if [ "$minutes" -lt 60 ]; then
+			if [ $((60 % minutes)) -ne 0 ]; then
+				sa_err 'Sub-hour refresh intervals must divide evenly into 60 minutes for cron scheduling'
+				return 1
+			fi
+			refresh_expr="*/$minutes * * * *"
+		elif [ "$minutes" -le 1380 ] && [ $((minutes % 60)) -eq 0 ]; then
+			hours=$((minutes / 60))
+			if [ $((24 % hours)) -ne 0 ]; then
+				sa_err 'Whole-hour refresh intervals must divide evenly into 24 hours for cron scheduling'
+				return 1
+			fi
+			refresh_expr="0 */$hours * * *"
+		elif [ "$minutes" -eq 1440 ]; then
+			refresh_expr='0 0 * * *'
+		else
+			sa_err 'This cron implementation cannot represent the configured interval; automatic refresh not installed'
+			return 1
+		fi
+	fi
+	stats_expr=''
+	if [ "$(sa_cfg statistics_enabled)" = 1 ] && [ "$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)" = unbound ]; then
+		stats_minutes=$(sa_cfg statistics_interval_minutes); sa_uint "$stats_minutes" || stats_minutes=60
+		if [ "$stats_minutes" -lt 60 ] || [ "$stats_minutes" -gt 1440 ] || [ $((stats_minutes % 60)) -ne 0 ]; then
+			sa_err 'Statistics interval must be a whole number of hours from 1 to 24'; return 1
+		fi
+		stats_hours=$((stats_minutes / 60))
+		if [ $((24 % stats_hours)) -ne 0 ]; then
+			sa_err 'Statistics intervals must divide evenly into 24 hours for cron scheduling'; return 1
+		fi
+		if [ "$stats_hours" -eq 24 ]; then stats_expr='0 0 * * *'
+		elif [ "$stats_hours" -eq 1 ]; then stats_expr='0 * * * *'
+		else stats_expr="0 */$stats_hours * * *"; fi
+	fi
+	[ -n "$refresh_expr" ] || [ -n "$stats_expr" ] || { sa_schedule_remove || return 1; return 0; }
         mkdir -p "$(dirname "$SA_CRONTAB")" || return 1
         tmp="$SA_CRONTAB.stealth-adblock.$$"
         if [ -f "$SA_CRONTAB" ]; then
@@ -343,16 +500,18 @@ sa_schedule_update() {
                 cat "$tmp"
                 [ ! -s "$tmp" ] || printf '\n'
                 printf '%s\n' '# BEGIN STEALTH-ADBLOCK MANAGED'
-                printf '%s\n' "$expr /usr/sbin/stealth-adblock refresh >/dev/null 2>&1"
+			[ -z "$refresh_expr" ] || printf '%s\n' "$refresh_expr /usr/sbin/stealth-adblock refresh >/dev/null 2>&1"
+			[ -z "$stats_expr" ] || printf '%s\n' "$stats_expr /usr/sbin/stealth-adblock stats snapshot >/dev/null 2>&1"
                 printf '%s\n' '# END STEALTH-ADBLOCK MANAGED'
         } > "$tmp.new" || { rm -f "$tmp" "$tmp.new"; return 1; }
         chmod 600 "$tmp.new" 2>/dev/null || :
         mv -f "$tmp.new" "$SA_CRONTAB" || { rm -f "$tmp" "$tmp.new"; return 1; }
         rm -f "$tmp"
+        sa_scheduler_notify || { sa_err 'Updated crontab but could not queue an immediate BusyBox crond reload'; return 1; }
 }
 
 sa_schedule_remove() {
-        [ -f "$SA_CRONTAB" ] || return 0
+        [ -f "$SA_CRONTAB" ] || { sa_scheduler_notify; return $?; }
         if ! sa_crontab_markers_valid "$SA_CRONTAB"; then
                 sa_err 'Existing crontab has malformed or duplicate Stealth Suite markers; refusing to rewrite it'
                 return 1
@@ -369,4 +528,5 @@ sa_schedule_remove() {
         else
                 rm -f "$SA_CRONTAB" "$tmp"
         fi
+        sa_scheduler_notify || { sa_err 'Removed managed crontab entries but could not queue an immediate BusyBox crond reload'; return 1; }
 }

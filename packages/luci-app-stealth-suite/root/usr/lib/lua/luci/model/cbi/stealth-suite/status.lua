@@ -175,6 +175,38 @@ x.description = translate("Applied only when the selected dnsmasq build reports 
 x:depends("resolver", "dnsmasq")
 x:depends("resolver", "auto")
 
+local stats = m:section(NamedSection, "main", "core", translate("Statistics (optional)"))
+stats.addremove = false
+
+x = stats:option(Flag, "statistics_enabled", translate("Collect historical DNS statistics"))
+x.default = "0"
+x.rmempty = false
+x.description = translate("Opt-in, low-frequency snapshots through an already enabled Unbound control interface. This does not enable DNS query logging or store queried domain names. dnsmasq query counters are not available through the standard adapter.")
+
+x = stats:option(ListValue, "statistics_interval_minutes", translate("Statistics snapshot interval"))
+x:value("60", translate("Every hour"))
+x:value("120", translate("Every 2 hours"))
+x:value("180", translate("Every 3 hours"))
+x:value("240", translate("Every 4 hours"))
+x:value("360", translate("Every 6 hours"))
+x:value("720", translate("Every 12 hours"))
+x:value("1440", translate("Every 24 hours"))
+x.default = "60"
+x:depends("statistics_enabled", "1")
+
+x = stats:option(Value, "statistics_retention_days", translate("Statistics history retention (days)"))
+x.datatype = "uinteger"
+x.default = "7"
+x:depends("statistics_enabled", "1")
+x.description = translate("Stores aggregate counters only; maximum 30 days and 720 rows.")
+function x.validate(self, value, section)
+        local n = tonumber(value)
+        if not n or n < 1 or n > 30 or n ~= math.floor(n) then
+                return nil, translate("Enter a whole number from 1 to 30.")
+        end
+        return value
+end
+
 local function run_action(self, action)
         if action == "refresh" then
                 -- Feed downloads may take several timeouts. Spawn a detached one-shot
@@ -244,7 +276,10 @@ b.write = function(self, section) run_action(self, "rollback") end
 m.on_after_commit = function(self)
         -- Rebuild only the managed scheduler block after a settings save.
         -- The engine preserves all unrelated root-crontab entries.
-        sys.call("/usr/sbin/stealth-adblock schedule update >/tmp/stealth-adblock-schedule.log 2>&1")
+        local rc = sys.call("/usr/sbin/stealth-adblock schedule update >/tmp/stealth-adblock-schedule.log 2>&1")
+        if rc ~= 0 then
+                sys.call("logger -t stealth-suite 'Could not update managed AdBlock schedule after LuCI settings commit'")
+        end
 end
 
 local status = m:section(SimpleSection)

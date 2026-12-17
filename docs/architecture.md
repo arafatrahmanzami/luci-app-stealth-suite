@@ -61,13 +61,19 @@ Stealth Suite manages `/etc/unbound/unbound_ext.conf` only. It preserves all byt
 
 The adapter requires a running/enabled UCI-managed Unbound instance listening on port 53. `manual_conf` mode, custom unrelated configuration generators, missing parser/include hooks and non-client-facing ports are unsupported. The adapter does not install Unbound, change its upstream behavior, or alter DNS/firewall routing.
 
+### Optional Unbound statistics
+
+When the administrator opts in, the engine calls `unbound-control -c /var/lib/unbound/unbound.conf stats_noreset` on a scheduled one-shot basis. It does not modify Unbound control settings or key material. Only numeric aggregate counters are parsed and retained. `stats_noreset` avoids resetting the resolver's counters; samples are cumulative and may restart from zero when Unbound restarts. A pause suppresses feed refresh jobs while preserving the explicitly enabled statistics job. Disabling protection removes the managed jobs. Because Unbound's general NXDOMAIN counter includes ordinary nonexistent names and the local-zone integration exposes no dedicated block-hit count, the suite reports blocked queries as unavailable.
+
 ## Persistence and temporary data
 
 - `/etc/stealth-adblock/cache`: last successfully normalized source snapshots.
 - `/etc/stealth-adblock/local.allow`: local allow rules.
 - `/etc/stealth-adblock/local.block`: local block rules.
 - `/etc/stealth-adblock/temporary.allow`: temporary allows with expiry epoch.
-- `/tmp/stealth-adblock`: staging, candidate fragments and current runtime metadata.
+- `/tmp/stealth-adblock`: staging, candidate fragments, refresh locks and transient Unbound statistics output (counter values only).
+- `/etc/stealth-adblock/statistics.tsv`: optional aggregate Unbound counter snapshots (default off; bounded retention and row count; no queried domains).
+- `/etc/crontabs/cron.update`: BusyBox `crond` reload queue; Stealth Suite adds `root` without removing other queued users.
 - `<dnsmasq-confdir>/stealth-adblock-managed.conf`: live dnsmasq rules.
 - `/etc/unbound/unbound_ext.conf`: Unbound extension containing an isolated managed block plus any administrator-owned directives; the OpenWrt generator copies it into `/var/lib/unbound` during service start.
 
@@ -75,6 +81,6 @@ The persistent cache has a configurable aggregate size limit. Staging files are 
 
 ## Deliberate boundaries
 
-- Query counters are not fabricated. Generic dnsmasq installations and the currently supported Unbound integration do not yet have a Stealth Suite metrics adapter. The dashboard must report query statistics as unavailable until a real, low-overhead metrics adapter exists.
+- Query counters are not fabricated. An optional Unbound metrics adapter invokes `unbound-control stats_noreset` only when the administrator has already enabled Unbound's control interface. It records cumulative total-query, cache-hit, cache-miss, general NXDOMAIN and uptime counters. It does not enable control access or query logging, and stores no queried names. `NXDOMAIN` includes naturally nonexistent names and is not a policy block count; dedicated blocked-query counts remain unavailable. Standard dnsmasq and per-device counters remain unsupported.
 - DoH over ordinary HTTPS and VPN-tunneled DNS cannot be reliably identified by a simple router port rule. Any future enforcement module must be optional and state its detection limits.
 - DNS filtering cannot perform URL-path or cosmetic webpage filtering.

@@ -18,7 +18,7 @@
 - Bounded enabled-source count (default 32), source download size (4 MiB), normalized cache (8 MiB), candidate size (250,000 entries), minimum candidate count (3,000) and optional WAN-up gate.
 - Feed staging, cache transactions, refresh lock, enabled-source-only cache merging/pruning, source-level update status and capped retention-controlled history.
 - Candidate syntax validation, atomic managed-fragment replacement, last-known-good recovery and explicit rollback for dnsmasq; Unbound candidate/active config validation and extension rollback.
-- Enable/disable, pause/resume, manual refresh/apply and marked cron scheduling that preserves unrelated root crontab entries.
+- Enable/disable, pause/resume, manual refresh/apply and marked cron scheduling that preserves unrelated root crontab entries and queues immediate BusyBox `crond` reloads through `cron.update`.
 - One-shot procd boot job applies cached rules first, then optionally performs a delayed refresh without competing for the refresh lock; package installation enables the boot hook but not protection.
 - LuCI overview/control page, asynchronous manual refresh with job state/output, source CRUD, local rule editor and resolver/health diagnostics.
 - Architecture-independent package metadata for the shell engine and a zero-overhead `stealth-suite` convenience meta-package.
@@ -27,8 +27,8 @@
 ## Not implemented yet
 
 - SmartDNS enforcement adapter.
-- Detailed DNS query/blocked counters, hourly DNS analytics or per-device attribution.
-- A metrics adapter for dnsmasq or Unbound query counters.
+- Dedicated ad-block-hit counters, resolver-independent query/block metrics, or per-device attribution. Generic NXDOMAIN totals are not treated as blocked-domain counts.
+- A dnsmasq metrics adapter; standard dnsmasq does not provide the aggregate counters used by this optional Unbound adapter.
 - Browser/client URL filtering and cosmetic page-element hiding.
 - Router-wide DoT/DoQ/known-DoH endpoint enforcement and bypass reporting.
 - Per-network or per-device profiles.
@@ -40,11 +40,11 @@ These features remain planned; no inactive control is presented as implemented.
 
 ## Tests run in the local development container
 
-- `./tests/run.sh` — host regression suite for shell syntax, Lua parsing when a parser is provided, feed normalization, domain policy precedence, scheduler preservation, refresh locking, history privacy, mocked dnsmasq lifecycle, Unbound lifecycle, rollback and ownership protection.
+- `./tests/run.sh` — host regression suite for shell syntax, Lua parsing when a parser is provided, feed normalization, domain policy precedence, scheduler preservation (including pause-with-statistics), refresh locking, feed-history privacy, Unbound counter parsing/snapshot retention, mocked dnsmasq lifecycle, Unbound lifecycle, rollback and ownership protection.
 - `./tests/run-busybox.sh` — corresponding engine tests using BusyBox ash and awk.
 - `./tests/test-unbound-config.sh` — real Unbound parser test; it is run in CI after installing the `unbound` package. On hosts without `unbound-checkconf`, it reports a skip.
 
-The lifecycle tests mock UCI, init services and resolver processes. They are not live router tests. The parser test validates Unbound configuration syntax, not actual LAN traffic or firewall integration.
+The lifecycle and `unbound-control` counter tests mock UCI, init services and resolver processes. They are not live router tests. The parser test validates Unbound configuration syntax, not actual LAN traffic or firewall integration. Real Unbound statistics require its control interface to have been enabled independently by the administrator; Stealth Suite does not enable it.
 
 ## Current compatibility boundary
 

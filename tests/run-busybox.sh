@@ -11,4 +11,5 @@ busybox ash "$ROOT/tests/test-state-and-schedule.sh"
 busybox ash "$ROOT/tests/test-init-boot.sh"
 busybox ash "$ROOT/tests/test-engine-mocked.sh"
 "$ROOT/tests/test-unbound-mocked.sh"
+"$ROOT/tests/test-unbound-stats.sh"
 printf '\nAll BusyBox ash/awk host tests passed.\n'

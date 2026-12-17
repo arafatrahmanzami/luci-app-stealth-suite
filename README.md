@@ -34,17 +34,18 @@ Included in this first increment:
 - A LuCI CBI interface with working protection controls, source management and validated local-rule add/remove actions.
 - Optional WAN reachability gating before feed refresh.
 - Local feed-update outcome history with configurable retention, a 500-record cap and no feed URL or queried-domain logging.
-- Managed crontab scheduling that preserves unrelated administrator jobs and reports whether a scheduler is detected.
+- Optional Unbound aggregate query/cache/NXDOMAIN counters and historical snapshots, using an already enabled `unbound-control` interface; no query logging or domain history is enabled.
+- Managed crontab scheduling that preserves unrelated administrator jobs and queues an immediate BusyBox `crond` reload through `cron.update` while preserving other queued users.
 - A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
-Not yet implemented in this increment: SmartDNS enforcement, DoT/DoQ/DoH network enforcement, detailed query accounting, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. These remain planned modules and must not be advertised as complete.
+Not yet implemented in this increment: SmartDNS enforcement, DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
 
 ## Repository layout
 
 ```text
 packages/
-  stealth-adblock/            # feed engine + dnsmasq and OpenWrt Unbound adapters
+  stealth-adblock/            # feed engine + dnsmasq, OpenWrt Unbound and opt-in stats adapter
   luci-app-stealth-suite/     # LuCI interface
   stealth-suite/             # zero-overhead convenience meta-package
 
@@ -63,6 +64,8 @@ The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`
 ```sh
 stealth-adblock detect
 stealth-adblock status
+stealth-adblock stats
+stealth-adblock history stats
 stealth-adblock refresh
 stealth-adblock apply
 stealth-adblock pause
@@ -76,7 +79,7 @@ stealth-adblock rule remove allow example.org
 stealth-adblock rule list
 ```
 
-`refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN.
+`refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN. `stats` reads live aggregate counters when Unbound is the active adapter and its administrator has already enabled `unbound-control`; `history stats` displays opt-in snapshots, and `stats snapshot` is used by the scheduled collector only when statistics are enabled in LuCI/UCI.
 
 ## Source configuration
 
@@ -116,7 +119,7 @@ Run on a Linux development host:
 ./tests/run-busybox.sh
 ```
 
-The tests exercise parsing, source precedence, history privacy, scheduler preservation, mocked dnsmasq and Unbound activation/rollback, and BusyBox ash/awk behavior. CI also installs Unbound and runs `unbound-checkconf` against a representative generated extension. The resolver lifecycle tests are mocked; none of these tests replace a real OpenWrt package build or live firmware/resolver integration test.
+The tests exercise parsing, source precedence, feed-history privacy, Unbound statistics parsing and snapshot retention, scheduler preservation, mocked dnsmasq and Unbound activation/rollback, and BusyBox ash/awk behavior. CI also installs Unbound and runs `unbound-checkconf` against a representative generated extension. The resolver lifecycle and control-counter tests are mocked; none of these tests replace a real OpenWrt package build or live firmware/resolver integration test.
 
 ## License and feed attribution
 
