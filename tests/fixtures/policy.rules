@@ -1,7 +1,7 @@
-20 B block.example
-10 A allow.example
-40 B tie.example
-30 A tie.example
-40 B parent.example
-30 A safe.parent.example
-20 B child.safe.parent.example
+20 B block.example source-threat
+10 A allow.example local-allow
+40 B tie.example source-ads
+30 A tie.example source-exceptions
+40 B parent.example source-parent
+30 A safe.parent.example local-allow
+20 B child.safe.parent.example local-block

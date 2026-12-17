@@ -1,7 +1,25 @@
 {
   "luci-app-stealth-suite": {
-    "description": "Manage Stealth Suite AdBlock configuration",
-    "read": { "uci": [ "stealth-adblock" ] },
-    "write": { "uci": [ "stealth-adblock" ] }
+    "description": "Manage Stealth Suite DNS protection, local rules and private backup files",
+    "read": {
+      "uci": [ "stealth-adblock" ],
+      "file": {
+        "/tmp/stealth-adblock-backups": [ "list" ],
+        "/tmp/stealth-adblock-backups/*": [ "read" ],
+        "/tmp/stealth-adblock-restore": [ "list" ]
+      },
+      "ubus": {
+        "file": [ "list", "read", "stat" ]
+      }
+    },
+    "write": {
+      "uci": [ "stealth-adblock" ],
+      "file": {
+        "/tmp/stealth-adblock-restore/*": [ "write" ]
+      },
+      "ubus": {
+        "file": [ "write" ]
+      }
+    }
   }
 }

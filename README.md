@@ -40,7 +40,7 @@ Included in this first increment:
 - A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
-Not yet implemented in this increment: DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. SmartDNS remains a constrained, host-mocked adapter; it has no documented non-starting parser check and still needs real SmartDNS parser, query-response and DHCP-delivery tests before production support is claimed. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
+Still pending: DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, X-WRT SDK/package validation, live resolver tests and MIR3 resource measurements. A read-only Network DNS Audit page reports DHCP/RA/resolver topology but does not enforce per-network policies. Backup/restore is implemented with archive validation and rollback; target LuCI upload/download validation remains pending. SmartDNS remains a constrained, host-mocked adapter; it has no documented non-starting parser check and still needs real SmartDNS parser, query-response and DHCP-delivery tests before production support is claimed. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
 
 ## Repository layout
 
@@ -78,9 +78,15 @@ stealth-adblock rule add allow example.org 3600
 stealth-adblock rule add block ads.example.org
 stealth-adblock rule remove allow example.org
 stealth-adblock rule list
+stealth-adblock explain example.org
+stealth-adblock network-policy inspect
+stealth-adblock backup create
+stealth-adblock backup restore /tmp/stealth-adblock-restore/backup.tar.gz
 ```
 
-`refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN. `stats` reads live aggregate counters when Unbound is the active adapter and its administrator has already enabled `unbound-control`; `history stats` displays opt-in snapshots, and `stats snapshot` is used by the scheduled collector only when statistics are enabled in LuCI/UCI.
+`network-policy inspect` produces a read-only inventory of the configured network/DHCP/RA/dnsmasq topology; it does not alter DNS, DHCP, firewall or RA settings. See [the network policy roadmap](docs/network-policy.md). `backup create` writes a versioned archive under `/tmp/stealth-adblock-backups`; `backup restore` validates a version-1 archive and restores persistent Stealth Suite settings/rules while preserving the currently selected resolver and live enable/pause state. The LuCI Backup / Restore page supports exporting and restoring these archives; downloaded backups should be kept private because source URLs may include credentials.
+
+`explain DOMAIN` evaluates the effective exact/parent suffix rule from currently enabled feed caches and local exceptions, reporting the winning source IDs without storing the queried name. `refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN. `stats` reads live aggregate counters when Unbound is the active adapter and its administrator has already enabled `unbound-control`; `history stats` displays opt-in snapshots, and `stats snapshot` is used by the scheduled collector only when statistics are enabled in LuCI/UCI.
 
 ## Source configuration
 
@@ -133,3 +139,7 @@ DNS filtering blocks hostnames at name-resolution time. It cannot remove cosmeti
 ## Current implementation status
 
 See [docs/current-status.md](docs/current-status.md) for the exact implemented/unfinished feature list, test coverage and compatibility boundary. The project is an early development snapshot, not a release.
+
+## Backup and restore
+
+The LuCI **Network → Stealth Suite → Backup / Restore** page exports a versioned archive of Stealth Suite settings, feed definitions, normalized feed caches and local allow/block/temporary-allow rules. Restore validates archive paths and file types, verifies SHA-256 checksums, parses UCI and validates rules before replacing persistent files with rollback protection. It preserves the current protection enabled/paused state and resolver selection, and it does not change the active DNS fragment; review the imported rules and choose Apply or Disable explicitly. Archives are stored temporarily in RAM and must be downloaded off-router before reboot. Feed URLs may contain private credentials, so keep archives private.

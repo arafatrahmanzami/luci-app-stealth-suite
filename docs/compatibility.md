@@ -14,6 +14,9 @@ Compatibility is capability-based, not a blanket claim for every OpenWrt derivat
 | IPv6 null-address blocking | Conditional on the selected dnsmasq binary reporting IPv6 support and the option being enabled |
 | OpenWrt UCI-managed Unbound extension adapter | Implemented for the OpenWrt `unbound_ext.conf` generator layout described below; host lifecycle mock and real `unbound-checkconf` CI test included |
 | OpenWrt SmartDNS | Capability-limited adapter implemented; host-mocked lifecycle tests; real SmartDNS parser/runtime query test still pending |
+| Safe backup/restore | Implemented for version 1 archives; BusyBox and host tests cover checksums, unsafe paths/types, size limits, semantic source validation and rollback; LuCI upload/download integration awaits target LuCI validation |
+| Network topology audit | Implemented read-only; host/BusyBox fixtures cover IPv4 DNS option 6, RA/DHCPv6 and dnsmasq inventory; no network/firewall settings are written |
+| OpenWrt SDK CI | Workflow added for OpenWrt 25.12.6 ramips/mt7620; first successful workflow run and resulting APK/IPK artifacts are still pending |
 | APK packaging metadata | OpenWrt package Makefiles provided; actual target build not yet run |
 | IPK packaging | Same source package Makefiles; actual target build not yet run |
 | Scheduled refresh | BusyBox/OpenWrt crond with a managed `/etc/crontabs/root` block; unrelated entries preserved and `cron.update` queues an immediate root crontab reload |
@@ -28,6 +31,10 @@ Compatibility is capability-based, not a blanket claim for every OpenWrt derivat
 | dnsmasq query counters | Not exposed by this standard adapter; UI reports unavailable |
 | Per-device query counters | Not implemented; no reliable attribution is claimed |
 | Browser URL/cosmetic filtering | Not implemented; intended as a separate optional client-side component |
+
+## Firmware build and package validation
+
+The repository now includes `.github/workflows/openwrt-sdk.yml`, which downloads the official OpenWrt 25.12.6 `ramips/mt7620` SDK, verifies its pinned SHA-256, installs the LuCI feed, and attempts to compile the engine, LuCI and convenience meta-packages. This is a CI build target, not a declaration that the packages are compatible with X-WRT. The workflow must complete and produce all three artifacts before the OpenWrt SDK build is considered validated. X-WRT buildroot/SDK validation is separate: the X-WRT package ABI, package manager metadata, kernel/build version, and actual resolver integration must match the intended router firmware. Do not install either artifact on the MIR3 until the exact firmware/buildroot match and live-router tests are complete.
 
 ## dnsmasq runtime detection
 

@@ -1,0 +1,64 @@
+name: OpenWrt MT7620 SDK packages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build-openwrt-25-12:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDK host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip \
+            zlib1g-dev file curl zstd
+      - name: Download and verify OpenWrt 25.12.6 ramips/mt7620 SDK
+        env:
+          SDK_FILE: openwrt-sdk-25.12.6-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: 2739c633c09be77d37078892fdec01e6094e3fcc5e83d9e95e6dc8edd7a33112
+        run: |
+          curl --fail --location --retry 3 \
+            "https://downloads.openwrt.org/releases/25.12.6/targets/ramips/mt7620/${SDK_FILE}" \
+            --output "$RUNNER_TEMP/${SDK_FILE}"
+          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
+          mkdir "$RUNNER_TEMP/sdk"
+          tar --zstd -xf "$RUNNER_TEMP/${SDK_FILE}" -C "$RUNNER_TEMP/sdk" --strip-components=1
+      - name: Prepare LuCI feed and local packages
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          ./scripts/feeds update luci
+          ./scripts/feeds install -a -p luci
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+      - name: Compile all three packages
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          make -j2 package/stealth-adblock/compile \
+            package/luci-app-stealth-suite/compile \
+            package/stealth-suite/compile V=s
+      - name: Verify package artifacts
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
+          for package in stealth-adblock luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin/packages -type f \
+              \( -name "${package}_*.apk" -o -name "${package}_*.ipk" \) -print -quit)
+            test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/package-artifacts/"
+          done
+          ls -lh "$GITHUB_WORKSPACE/package-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-openwrt-25.12.6-ramips-mt7620
+          path: package-artifacts/*
+          if-no-files-found: error

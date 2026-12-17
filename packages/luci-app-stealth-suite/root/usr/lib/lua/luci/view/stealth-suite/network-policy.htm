@@ -1,0 +1,13 @@
+<%+header%>
+<%
+local util = require "luci.util"
+local output = "Network DNS inspection has not run."
+local f = io.open("/tmp/stealth-adblock-network-policy.log", "r")
+if f then output = f:read("*a") or output; f:close() end
+%>
+<div class="cbi-section">
+        <h3><%:Read-only network topology%></h3>
+        <p class="alert-message warning"><%:This is a diagnostic inventory only. Per-network profiles, DoT/DoQ/DoH firewall enforcement and bypass reporting are not implemented. No DHCP, router advertisement, firewall or resolver settings are changed by this page.%></p>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:30em;overflow:auto"><%=util.pcdata(output)%></pre>
+</div>
+<%+footer%>

@@ -1,0 +1,12 @@
+<%+header%>
+<%
+local util = require "luci.util"
+local output = "No policy explanation has been requested."
+local f = io.open("/tmp/stealth-adblock-luci-explain.log", "r")
+if f then output = f:read("*a") or output; f:close() end
+%>
+<div class="cbi-section">
+        <h3><%:Policy explanation%></h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18em;overflow:auto"><%=util.pcdata(output)%></pre>
+</div>
+<%+footer%>

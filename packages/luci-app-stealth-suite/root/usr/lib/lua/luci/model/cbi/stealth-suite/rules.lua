@@ -87,6 +87,37 @@ remove.write = function(self, section)
         run_rule(self, "remove", section)
 end
 
+local inspect = m:section(NamedSection, "main", "core", translate("Explain an effective DNS rule"))
+inspect.addremove = false
+
+local explain_domain = inspect:option(Value, "_explain_domain", translate("Hostname to explain"))
+explain_domain.placeholder = "sub.example.org"
+explain_domain.rmempty = true
+explain_domain.description = translate("Shows whether an exact or parent-domain rule applies and which enabled feed or local rule wins. The query is evaluated locally and is not written to DNS history.")
+function explain_domain.write(self, section, value) end
+function explain_domain.remove(self, section) end
+
+local explain = inspect:option(Button, "_explain_rule", translate("Explain policy"))
+explain.inputtitle = translate("Explain this hostname")
+explain.inputstyle = "action"
+explain.write = function(self, section)
+        local value = explain_domain:formvalue(section) or ""
+        if value == "" or value:match("[^A-Za-z0-9%.%-]") or value:find("%.%.") then
+                self.description = translate("Enter a hostname only, without a URL, port or path.")
+                return
+        end
+        local log = "/tmp/stealth-adblock-luci-explain.log"
+        local rc = sys.call("/usr/sbin/stealth-adblock explain " .. util.shellquote(value) .. " >" .. util.shellquote(log) .. " 2>&1")
+        if rc ~= 0 then
+                self.description = translate("Could not explain this hostname. Check the hostname and active feed configuration.")
+        else
+                self.description = translate("Policy explanation generated below.")
+        end
+end
+
+local explanation = m:section(SimpleSection)
+explanation.template = "stealth-suite/explain"
+
 local current = m:section(SimpleSection)
 current.title = translate("Current local rules")
 current.template = "stealth-suite/rules"

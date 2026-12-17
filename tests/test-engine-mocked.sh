@@ -145,6 +145,12 @@ grep -Fx '# managed by Stealth AdBlock; do not edit' "$fragment" >/dev/null
 grep -Fx 'address=/ads.test.example/0.0.0.0' "$fragment" >/dev/null
 grep -Fx 'address=/ads.test.example/::' "$fragment" >/dev/null
 grep -Fx 'address=/tracker.test.example/0.0.0.0' "$fragment" >/dev/null
+# On-demand explanation resolves the effective suffix rule and identifies the
+# winning feed or local rule without recording queried names in history.
+run_cli explain ads.test.example > "$tmp/explain-feed.out"
+grep -Fx 'decision=block' "$tmp/explain-feed.out" >/dev/null
+grep -Fx 'scope=exact' "$tmp/explain-feed.out" >/dev/null
+grep -Fx 'source_ids=source_test' "$tmp/explain-feed.out" >/dev/null
 # A stale cache from a deleted/unknown source must never be merged.
 printf 'B orphaned-feed.example\n' > "$tmp/cache/orphan.rules"
 run_cli apply > "$tmp/apply-orphan-cache.out"
@@ -177,6 +183,9 @@ grep -F "source_test" "$tmp/data/history.tsv" | grep -F "ok" >/dev/null
 run_cli rule add allow ads.test.example
  grep -Fx 'server=/ads.test.example/#' "$fragment" >/dev/null
 ! grep -Fx 'address=/ads.test.example/0.0.0.0' "$fragment" >/dev/null
+run_cli explain ads.test.example > "$tmp/explain-local.out"
+grep -Fx 'decision=allow' "$tmp/explain-local.out" >/dev/null
+grep -Fx 'source_ids=local-allow' "$tmp/explain-local.out" >/dev/null
 run_cli rule add block manual-block.test.example
 grep -Fx 'address=/manual-block.test.example/0.0.0.0' "$fragment" >/dev/null
 run_cli rule add allow temporary.test.example 3600

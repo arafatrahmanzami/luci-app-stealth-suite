@@ -1,0 +1,18 @@
+<%+header%>
+<%
+local util = require "luci.util"
+local create = "No backup has been created in this session."
+local restore = "No restore has been attempted in this session."
+local f = io.open("/tmp/stealth-adblock-backup-create.log", "r")
+if f then create = f:read("*a") or create; f:close() end
+f = io.open("/tmp/stealth-adblock-backup-restore.log", "r")
+if f then restore = f:read("*a") or restore; f:close() end
+%>
+<div class="cbi-section">
+        <h3><%:Backup creation output%></h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18em;overflow:auto"><%=util.pcdata(create)%></pre>
+        <h3><%:Restore output%></h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18em;overflow:auto"><%=util.pcdata(restore)%></pre>
+        <p class="alert-message warning"><%:Archives may contain feed URLs with private credentials. Keep downloaded backups private. Restore does not change the active resolver policy, the current protection enabled/paused state, or the selected resolver. After reviewing restored source and rule settings, use Apply on the Status page to activate them. Use Disable separately to turn protection off.%></p>
+</div>
+<%+footer%>

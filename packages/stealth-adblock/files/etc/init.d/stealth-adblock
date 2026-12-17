@@ -5,6 +5,8 @@ START=95
 STOP=10
 
 start_service() {
+        mkdir -p /tmp/stealth-adblock-backups /tmp/stealth-adblock-restore
+        chmod 700 /tmp/stealth-adblock-backups /tmp/stealth-adblock-restore 2>/dev/null || :
         [ "$(uci -q get stealth-adblock.main.enabled)" = 1 ] || return 0
 
         # Use one one-shot process so cached-policy application and optional

@@ -54,6 +54,8 @@ define Package/stealth-adblock/install
 	$(INSTALL_BIN) ./files/usr/sbin/stealth-adblock $(1)/usr/sbin/stealth-adblock
 	$(INSTALL_DIR) $(1)/usr/lib/stealth-adblock
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/lib.sh $(1)/usr/lib/stealth-adblock/lib.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/backup.sh $(1)/usr/lib/stealth-adblock/backup.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/network-policy.sh $(1)/usr/lib/stealth-adblock/network-policy.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/normalize.awk $(1)/usr/lib/stealth-adblock/normalize.awk
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/compile.awk $(1)/usr/lib/stealth-adblock/compile.awk
 endef
