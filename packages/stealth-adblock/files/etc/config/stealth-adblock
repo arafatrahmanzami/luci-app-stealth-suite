@@ -1,5 +1,6 @@
 config core 'main'
         option enabled '0'
+        option resolver 'auto'
         option paused '0'
         option refresh_on_boot '1'
         option boot_delay '20'

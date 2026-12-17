@@ -1,48 +1,64 @@
 # Compatibility policy
 
-Compatibility is capability-based, not a blanket claim for every OpenWrt derivative.
+Compatibility is capability-based, not a blanket claim for every OpenWrt derivative. A resolver is supported only when its exact integration path is detected, its configuration can be validated, and a live apply/restart/disable test is available for that adapter.
 
-## Implemented in this increment
+## Implemented in this development snapshot
 
 | Capability | Current state |
 |---|---|
-| POSIX shell / BusyBox-style processing | Implemented; tests run with host shell/awk and BusyBox ash/awk |
-| Standard dnsmasq `address` and `server` directives | Implemented in config-fragment adapter; selected instance must serve standard client DNS port 53 |
-| OpenWrt `/etc/config/dhcp` dnsmasq section | Implemented for one unambiguous section; multi-instance systems can explicitly select a validated UCI section |
-| Configured/default dnsmasq `confdir` | Implemented |
-| IPv4 null address | Implemented |
-| IPv6 null address | Conditional on dnsmasq reporting IPv6 support |
-| APK packaging metadata | OpenWrt package Makefile provided; build not yet run |
-| IPK packaging | Same package Makefile; build not yet run |
-| Scheduled refresh | BusyBox/OpenWrt crond with managed `/etc/crontabs/root` block; crontab is preserved and scheduler presence is reported |
-| WAN-gated refresh | Optional; uses `ifstatus` and configurable logical interface |
-| Feed update history | Local source-level outcomes only; capped at 500 records and configurable retention |
-| Boot refresh | One-shot procd process applies cached rules first, then refreshes sequentially with bounded delay; runtime test pending |
-| HTTPS feeds | Downloader capability required; TLS/CA availability must be verified |
-| Unbound | Not implemented |
-| SmartDNS | Not implemented |
-| Multi-instance dnsmasq | Supported only with an explicit, validated UCI section selection; automatic selection remains intentionally disabled |
+| POSIX shell / BusyBox-style processing | Implemented; host and BusyBox ash/awk suites are included |
+| Standard dnsmasq `address` and `server` directives | Implemented; no custom dnsmasq extension, nftset or ipset required |
+| OpenWrt `/etc/config/dhcp` dnsmasq section | Implemented for one unambiguous section; multi-instance systems require an explicit validated section |
+| Configured/default dnsmasq `confdir` | Implemented without changing the existing UCI option or include paths |
+| IPv4 null-address blocking | Implemented |
+| IPv6 null-address blocking | Conditional on the selected dnsmasq binary reporting IPv6 support and the option being enabled |
+| OpenWrt UCI-managed Unbound extension adapter | Implemented for the OpenWrt `unbound_ext.conf` generator layout described below; host lifecycle mock and real `unbound-checkconf` CI test included |
+| SmartDNS | Detected when present; enforcement adapter not implemented |
+| APK packaging metadata | OpenWrt package Makefiles provided; actual target build not yet run |
+| IPK packaging | Same source package Makefiles; actual target build not yet run |
+| Scheduled refresh | BusyBox/OpenWrt crond with a managed `/etc/crontabs/root` block; unrelated entries preserved |
+| WAN-gated refresh | Optional; uses `ifstatus` and a configurable logical interface |
+| Feed update history | Local source-level outcomes only; capped and retention-controlled; no query names or feed URL history |
+| Boot refresh | One-shot procd job applies cached rules first, then performs an optional delayed refresh sequentially |
+| HTTPS feeds | Requires a working TLS-capable downloader and CA trust on the target |
 | DoH/DoT/DoQ network enforcement | Not implemented |
 | Per-network/per-device profiles | Not implemented |
-| Query statistics | Not implemented; must display unavailable |
-| Browser URL/cosmetic filtering | Not implemented; planned as a separate optional client component |
+| DNS query/block statistics | Not implemented; UI reports unavailable rather than inventing counters |
+| Browser URL/cosmetic filtering | Not implemented; intended as a separate optional client-side component |
 
-## Runtime detection
+## dnsmasq runtime detection
 
 Before applying, the engine checks:
 
-- dnsmasq executable and version/build feature output.
-- UCI availability and `/etc/config/dhcp` structure.
-- Number of configured dnsmasq instances.
-- Optional explicit dnsmasq UCI section selector; the selected section must exist, have type `dnsmasq`, and use DNS port 53 (an unset port uses the dnsmasq default 53).
-- Active `confdir` or the OpenWrt init-script default for the selected section.
-- Presence of the dnsmasq service reload action.
-- `dnsmasq --test` support.
-- Optional IPv6 build feature.
-- A working downloader and checksum utility for the selected feed.
+- dnsmasq executable and version/build feature output;
+- UCI availability and `/etc/config/dhcp` structure;
+- number of configured dnsmasq instances;
+- optional explicit dnsmasq UCI section selector; selected section must exist and have type `dnsmasq`;
+- selected section's DNS listening port (unset means the standard dnsmasq default, 53);
+- selected section's configured `confdir` or the OpenWrt init-script default for that section;
+- presence of the dnsmasq service reload action;
+- `dnsmasq --test` support;
+- optional IPv6 build feature;
+- downloader and checksum capabilities needed by configured feeds.
 
-It refuses unsafe/ambiguous configurations and leaves the prior managed fragment untouched. When more than one dnsmasq section is present, the administrator must select the exact instance that actually serves the target clients; the package does not guess based on section order. It also refuses a selected instance configured on a nonstandard port, such as port 1053 when dnsmasq is used behind Unbound.
+It refuses ambiguous or unsafe configurations and leaves the prior managed fragment untouched. With multiple dnsmasq instances, the administrator must select the exact instance serving the target clients. A secondary dnsmasq on port 1053 behind another resolver is not mistaken for the client-facing resolver.
+
+## Unbound runtime detection and boundary
+
+The Unbound adapter is **not** a generic arbitrary-Unbound adapter. It supports the OpenWrt packages integration only when all of the following are verified:
+
+- `/etc/init.d/unbound` exists and the service is enabled and running;
+- `unbound-checkconf` is available;
+- `/usr/lib/unbound/defaults.sh` and `/usr/lib/unbound/unbound.sh` expose the expected `UB_EXT_CONF` / `include:` integration;
+- the UCI-managed Unbound instance is not in `manual_conf` mode;
+- its configured listener port is 53;
+- the active generated config passes `unbound-checkconf`;
+- `/etc/unbound/unbound_ext.conf` is a regular non-symlink file or can be safely created.
+
+The OpenWrt package's current generator sets `UB_EXT_CONF` to `/var/lib/unbound/unbound_ext.conf`, copies `/etc/unbound/*.conf` into `/var/lib/unbound`, and conditionally includes that extension in the generated configuration. Stealth Suite edits only its own marked block in `/etc/unbound/unbound_ext.conf`, validates candidate syntax, restarts Unbound, and verifies that the runtime copy matches the persistent file. Administrator-owned content is preserved. If the extension file did not previously exist, disable leaves an empty extension file so the package's `/var/lib/unbound` copy step cannot leave a stale tmpfs copy active across restarts.
+
+Unbound configuration uses repeated `server:` clauses and `local-zone` rules. Block rules use `always_nxdomain`; allow exceptions use `transparent`. Parent/child behavior follows Unbound's local-zone matching rules and is verified through a real parser test plus a mocked lifecycle test. Manual Unbound configurations, custom unrelated generators, non-standard client-facing ports, and unverified layouts are refused rather than guessed.
 
 ## Release claims
 
-Do not publish a target as supported until build/install/upgrade/disable/uninstall tests pass on that firmware and resolver combination. Package format alone does not prove kernel or firmware ABI compatibility.
+Do not publish a target as supported until build/install/upgrade/disable/uninstall tests pass on that firmware and resolver combination. Package format alone does not prove kernel or firmware ABI compatibility. Host mocks and parser tests are useful checks, not substitutes for live-router tests.

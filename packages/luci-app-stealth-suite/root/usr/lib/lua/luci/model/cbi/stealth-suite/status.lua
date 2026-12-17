@@ -6,9 +6,18 @@ local m = Map("stealth-adblock", translate("Stealth Suite – AdBlock"),
 local s = m:section(NamedSection, "main", "core", translate("Protection and scheduling"))
 s.addremove = false
 
-local x = s:option(Value, "dnsmasq_section", translate("dnsmasq UCI section (optional)"))
+local x = s:option(ListValue, "resolver", translate("DNS resolver adapter"))
+x:value("auto", translate("Automatic (dnsmasq first, then supported Unbound)"))
+x:value("dnsmasq", translate("dnsmasq"))
+x:value("unbound", translate("Unbound (OpenWrt UCI-managed configuration)"))
+x.default = "auto"
+x.description = translate("Automatic mode selects a single client-facing dnsmasq instance, or Unbound when no client-facing dnsmasq exists. Unbound support requires the OpenWrt UCI extension include and is unavailable in manual_conf mode.")
+
+x = s:option(Value, "dnsmasq_section", translate("dnsmasq UCI section (optional)"))
 x.rmempty = true
-x.description = translate("Leave blank when exactly one dnsmasq instance is configured. For multi-instance setups, enter the exact section name (for example cfg01411c) to select the DNS instance that serves clients. The engine validates the section before making changes.")
+x:depends("resolver", "dnsmasq")
+x:depends("resolver", "auto")
+x.description = translate("Leave blank when exactly one dnsmasq instance serves clients. For multi-instance setups, enter the exact client-facing section name. The engine validates it before making changes.")
 function x.validate(self, value, section)
         if value and value ~= "" and not value:match("^[A-Za-z0-9_]+$") then
                 return nil, translate("Use only letters, numbers and underscore.")
@@ -162,7 +171,9 @@ end
 x = s:option(Flag, "block_ipv6", translate("Return null IPv6 answers for blocked domains"))
 x.default = "1"
 x.rmempty = false
-x.description = translate("Applied only when the installed dnsmasq build reports IPv6 support.")
+x.description = translate("Applied only when the selected dnsmasq build reports IPv6 support. Unbound returns NXDOMAIN for blocked names on both address families.")
+x:depends("resolver", "dnsmasq")
+x:depends("resolver", "auto")
 
 local function run_action(self, action)
         if action == "refresh" then

@@ -2,16 +2,16 @@
 
 **Lightweight, DNS-based protection for OpenWrt — block ads and phishing sites with a powerful Web UI.**
 
-Stealth Suite is an independent, modular network-protection project. Its first implementation increment is `stealth-adblock`: a local, feed-driven DNS filtering engine designed to work with the standard OpenWrt dnsmasq integration without SmartSafeHub registration, a patched dnsmasq, or a mandatory client application.
+Stealth Suite is an independent, modular network-protection project. Its first implementation increment is `stealth-adblock`: a local, feed-driven DNS filtering engine with a standard OpenWrt dnsmasq adapter and an optional adapter for the OpenWrt UCI-managed Unbound extension integration. It works without SmartSafeHub registration, a patched dnsmasq, or a mandatory client application.
 
-> **Development status:** early development (`0.1.0-dev`). The first dnsmasq/feed-processing increment has host-side and BusyBox regression coverage; firmware integration and package builds remain pending. This is not yet a release and has not been installed on a router.
+> **Development status:** early development (`0.1.0-dev`). dnsmasq and the OpenWrt UCI-managed Unbound adapter have host-side lifecycle coverage. A real Unbound configuration parser check is included in CI. Firmware integration, real package builds and live-router testing remain pending. This is not a release and has not been installed on a router.
 
 ## Project rules
 
 - This repository is independent of OpenLink and has no OpenLink/openNDS dependency.
 - No SmartSafeHub account, credential, cloud API, or cloud telemetry is required.
 - The DNS baseline is router-wide. Devices using the router's DNS service need no per-device setup.
-- Standard dnsmasq configuration is used; the SafeShield custom `safeshield-block` directive is not required.
+- Standard dnsmasq configuration is used; the SafeShield custom `safeshield-block` directive is not required. An optional Unbound adapter uses the detected OpenWrt UCI-managed `unbound_ext.conf` include.
 - Existing dnsmasq configuration is inspected and preserved. The adapter writes only its uniquely named managed fragment in the active dnsmasq `confdir`.
 - A more-specific domain rule takes precedence over a parent-domain rule. Source priority breaks ties for the same domain: local allow, local block, remote allow, remote block. This allows an explicit child-domain exception under a blocked parent.
 - A resolver feature is enabled only after its capabilities and configuration path are detected. Unsupported resolvers are reported, not silently treated as protected.
@@ -27,7 +27,8 @@ Included in this first increment:
 - Multiple independent UCI-configured feeds with block/allow action, categories, checksum option, retries and timeout.
 - Cached normalized feeds; a failed feed does not overwrite its last successful cache, and disabled/deleted sources are excluded from the active policy and pruned after successful application.
 - Local allow and block rules, with temporary allow support in the CLI.
-- DNSmasq `confdir` adapter using standard `address=/domain/0.0.0.0`, optional IPv6 `address=/domain/::`, and `server=/domain/#` allow exceptions.
+- dnsmasq `confdir` adapter using standard `address=/domain/0.0.0.0`, optional IPv6 `address=/domain/::`, and `server=/domain/#` allow exceptions.
+- Optional OpenWrt UCI-managed Unbound adapter with `local-zone: ... always_nxdomain` blocks and more-specific `transparent` exceptions; administrator-owned extension content is preserved and the active generated configuration is checked.
 - Candidate fragment syntax test before activation, atomic replacement, a last-known-good copy and rollback command.
 - Enable/disable/pause/resume, status and capability detection; the LuCI manual-refresh action runs asynchronously and exposes current job state/output.
 - A LuCI CBI interface with working protection controls, source management and validated local-rule add/remove actions.
@@ -37,13 +38,13 @@ Included in this first increment:
 - A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
-Not yet implemented in this increment: Unbound/SmartDNS adapters, DoT/DoQ/DoH enforcement, detailed query accounting, per-network profiles, browser URL/cosmetic filtering, package CI for all targets, and live-router resource measurements. These are planned modules and must not be advertised as complete.
+Not yet implemented in this increment: SmartDNS enforcement, DoT/DoQ/DoH network enforcement, detailed query accounting, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. These remain planned modules and must not be advertised as complete.
 
 ## Repository layout
 
 ```text
 packages/
-  stealth-adblock/            # resolver-independent feed engine + dnsmasq adapter
+  stealth-adblock/            # feed engine + dnsmasq and OpenWrt Unbound adapters
   luci-app-stealth-suite/     # LuCI interface
   stealth-suite/             # zero-overhead convenience meta-package
 
@@ -55,7 +56,7 @@ tests/                        # host-side regression tests
 
 Copy/link the two package directories into an OpenWrt/X-WRT buildroot's package feed, run `make menuconfig`, select `stealth-suite` (convenience meta-package), or select `stealth-adblock` and `luci-app-stealth-suite` separately, then build against that exact buildroot/SDK.
 
-The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`, `uclient-fetch`, `rpcd-mod-ucode`, Python, Node.js or Go. It detects an available downloader (`uclient-fetch`, `wget`, or `curl`) and the dnsmasq UCI integration at runtime. For HTTPS sources, a working TLS-capable downloader and CA bundle are needed on the router.
+The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`, `uclient-fetch`, `rpcd-mod-ucode`, Python, Node.js or Go. It detects an available downloader (`uclient-fetch`, `wget`, or `curl`) and the configured resolver integration at runtime. The Unbound adapter supports only the OpenWrt UCI-managed extension generator; it refuses `manual_conf` mode and custom layouts it cannot verify. For HTTPS sources, a working TLS-capable downloader and CA bundle are needed on the router.
 
 ## CLI
 
@@ -115,7 +116,7 @@ Run on a Linux development host:
 ./tests/run-busybox.sh
 ```
 
-The tests exercise parsing, source precedence, history privacy, scheduler preservation, mocked DNS activation and rollback, and BusyBox ash/awk behavior. The dnsmasq service and UCI layer in the lifecycle test are mocked; these tests do not replace a real OpenWrt package build or firmware/dnsmasq integration test.
+The tests exercise parsing, source precedence, history privacy, scheduler preservation, mocked dnsmasq and Unbound activation/rollback, and BusyBox ash/awk behavior. CI also installs Unbound and runs `unbound-checkconf` against a representative generated extension. The resolver lifecycle tests are mocked; none of these tests replace a real OpenWrt package build or live firmware/resolver integration test.
 
 ## License and feed attribution
 

@@ -9,8 +9,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install host compatibility test tools
-        run: sudo apt-get update && sudo apt-get install -y busybox lua5.1
+        run: sudo apt-get update && sudo apt-get install -y busybox lua5.1 unbound
       - name: Run POSIX shell, Lua syntax and feed-rule tests
         run: ./tests/run.sh
+      - name: Run real Unbound configuration parser test
+        run: ./tests/test-unbound-config.sh
       - name: Run BusyBox ash/awk compatibility tests
         run: ./tests/run-busybox.sh

@@ -2,17 +2,18 @@
 
 ## Core flow
 
-1. Read UCI source records.
+1. Read UCI source records and determine which configured sources are enabled.
 2. Fetch each enabled feed into a bounded staging file.
 3. Verify optional SHA-256, normalize supported syntax and enforce entry/size limits.
 4. Atomically replace that source's normalized cache only after successful validation.
-5. Merge local rules with caches for currently enabled source sections only. A disabled or deleted feed cannot remain active just because an old cache file exists; its cache/status file is pruned after the replacement policy applies successfully.
-6. Resolve same-domain conflicts by source tier; allow/block rules for more-specific domains are emitted independently so dnsmasq's suffix specificity supports child exceptions.
-7. Generate a candidate dnsmasq fragment.
-8. Run `dnsmasq --test --conf-file=<candidate>`.
-9. Atomically place the managed fragment in the detected dnsmasq `confdir` and reload dnsmasq.
-10. Verify that the service remains available; retain a prior fragment for rollback.
-11. A refresh lock prevents overlapping feed jobs; scheduler changes rewrite only a marked block in the root crontab. One one-shot procd boot process reapplies cached policy first and then performs the optional delayed refresh, avoiding competing boot jobs.
+5. Merge local rules with caches for currently enabled source sections only. A disabled or deleted feed cannot remain active because an old cache file exists; its cache/status file is pruned after the replacement policy applies successfully.
+6. Resolve same-domain conflicts by source tier; keep more-specific child policies so supported resolvers can apply explicit exceptions.
+7. Detect the selected DNS adapter and validate its current configuration.
+8. Generate a candidate resolver-specific policy and validate syntax.
+9. Atomically install only the uniquely named/marked Stealth Suite fragment.
+10. Reload/restart the resolver and verify that the active configuration includes the candidate.
+11. Retain the prior working policy and restore it if activation or runtime validation fails.
+12. A refresh lock prevents overlapping feed jobs; scheduler changes rewrite only a marked block in the root crontab. One one-shot procd boot process reapplies cached policy first and then performs the optional delayed refresh.
 
 ## Rule semantics
 
@@ -23,22 +24,42 @@ For the same exact domain, policy priority is:
 3. Remote allow.
 4. Remote block.
 
-Across parent/child domains, dnsmasq's more-specific domain match takes precedence. Therefore a more-specific child policy overrides a broader parent policy even when its source tier is normally lower; source priority is the tie-breaker for the same exact domain. This deliberate specificity rule is what makes parent/child exceptions representable in a standard dnsmasq configuration. For example, a block rule for `example.org` and an allow exception for `safe.example.org` become:
+More-specific domain policies are retained so a child exception can override a broader parent policy. For dnsmasq, the more-specific domain-scoped rule takes precedence. For Unbound, local-zone selection uses the matching zone behavior; the generated `transparent` child zone allows the query to continue through normal resolution while a broader `always_nxdomain` zone blocks other names under its suffix.
+
+For example, a block for `example.org` and allow exception for `safe.example.org` are represented as:
+
+**dnsmasq:**
 
 ```text
 address=/example.org/0.0.0.0
 server=/safe.example.org/#
 ```
 
-The more-specific allow forwards that subtree through dnsmasq's normal upstream servers. Conversely, a more-specific block can override a parent allow. This is deliberate, documented exception behavior. It differs from a simplistic global list-priority merge and avoids making a broad parent rule impossible to override.
+**Unbound:**
+
+```text
+server:
+  local-zone: "example.org." always_nxdomain
+  local-zone: "safe.example.org." transparent
+```
+
+For both adapters, source tier resolves conflicts for the same exact domain; the more-specific child domain remains available as an explicit exception.
 
 ## dnsmasq adapter
 
-The OpenWrt adapter reads `/etc/config/dhcp`. If there is exactly one `config dnsmasq` section, it can select it automatically. With multiple instances, the administrator must configure the exact UCI section name; the engine validates that it exists and is of type `dnsmasq`. The selected section must use the standard client DNS port 53 (or leave `port` unset, which defaults to 53). A secondary dnsmasq on port 1053 behind Unbound is rejected rather than mistaken for the client-facing resolver. The adapter then resolves the selected section's `confdir`; when unset, it uses the OpenWrt dnsmasq init-script default `/tmp/dnsmasq.<section>.d`. It writes only `stealth-adblock-managed.conf` and refuses to overwrite a file that does not carry the project's ownership marker.
+The OpenWrt adapter reads `/etc/config/dhcp`. If there is exactly one `config dnsmasq` section, it can select it automatically. With multiple instances, the administrator must configure the exact UCI section name; the engine validates it. The selected section must use the standard client DNS port 53 (or leave `port` unset, which defaults to 53). A secondary dnsmasq on port 1053 behind Unbound is rejected rather than mistaken for the client-facing resolver. The adapter resolves the selected section's `confdir`; when unset, it uses the OpenWrt dnsmasq init-script default `/tmp/dnsmasq.<section>.d`. It writes only `stealth-adblock-managed.conf` and refuses to overwrite a file that does not carry the project's ownership marker.
 
 The standard dnsmasq `address` and `server` directives are used. IPv6 null-address rules are included only when the active dnsmasq build advertises IPv6 support and IPv6 blocking is enabled. The adapter does not change `confdir`, `addnhosts`, interfaces, firewall rules, DHCP ranges or upstream resolver configuration.
 
-If there is no OpenWrt-style UCI dnsmasq section, if multiple dnsmasq instances exist without an explicit selection, if the selected instance does not listen on port 53, or if a usable `confdir` cannot be established, the adapter reports unsupported rather than guessing.
+If the OpenWrt UCI dnsmasq integration is absent, if multiple instances exist without an explicit selection, if the selected instance does not listen on port 53, or if a usable `confdir` cannot be established, the adapter reports unsupported rather than guessing.
+
+## OpenWrt UCI-managed Unbound adapter
+
+The adapter is restricted to the OpenWrt packages integration that exposes `/usr/lib/unbound/defaults.sh` and `/usr/lib/unbound/unbound.sh` with the `UB_EXT_CONF` include path. In the inspected implementation, `UB_EXT_CONF` resolves to `/var/lib/unbound/unbound_ext.conf`; `unbound_mkdir()` copies `/etc/unbound/*.conf` into that runtime directory, and the generated `unbound.conf` includes the extension when the file exists.
+
+Stealth Suite manages `/etc/unbound/unbound_ext.conf` only. It preserves all bytes outside its begin/end markers, rejects malformed or duplicate markers, validates the candidate with `unbound-checkconf`, atomically replaces the persistent extension, restarts Unbound, and checks that the generated runtime copy matches the persistent file. A failed restart restores the previous extension and attempts to restore the previous resolver state. Disable removes only the marked block. When Stealth Suite created the extension file because none existed, it leaves the resulting empty file after disable so that the OpenWrt UCI generator cannot keep using a stale tmpfs copy from a prior service restart.
+
+The adapter requires a running/enabled UCI-managed Unbound instance listening on port 53. `manual_conf` mode, custom unrelated configuration generators, missing parser/include hooks and non-client-facing ports are unsupported. The adapter does not install Unbound, change its upstream behavior, or alter DNS/firewall routing.
 
 ## Persistence and temporary data
 
@@ -47,12 +68,13 @@ If there is no OpenWrt-style UCI dnsmasq section, if multiple dnsmasq instances 
 - `/etc/stealth-adblock/local.block`: local block rules.
 - `/etc/stealth-adblock/temporary.allow`: temporary allows with expiry epoch.
 - `/tmp/stealth-adblock`: staging, candidate fragments and current runtime metadata.
-- `<dnsmasq-confdir>/stealth-adblock-managed.conf`: live resolver rules.
+- `<dnsmasq-confdir>/stealth-adblock-managed.conf`: live dnsmasq rules.
+- `/etc/unbound/unbound_ext.conf`: Unbound extension containing an isolated managed block plus any administrator-owned directives; the OpenWrt generator copies it into `/var/lib/unbound` during service start.
 
 The persistent cache has a configurable aggregate size limit. Staging files are deleted after processing.
 
 ## Deliberate boundaries
 
-- Query counters are not fabricated. Generic dnsmasq installations do not expose a safe, low-overhead, resolver-independent blocked-query counter. Dashboard statistics must report unavailable until a supported metrics adapter exists.
+- Query counters are not fabricated. Generic dnsmasq installations and the currently supported Unbound integration do not yet have a Stealth Suite metrics adapter. The dashboard must report query statistics as unavailable until a real, low-overhead metrics adapter exists.
 - DoH over ordinary HTTPS and VPN-tunneled DNS cannot be reliably identified by a simple router port rule. Any future enforcement module must be optional and state its detection limits.
 - DNS filtering cannot perform URL-path or cosmetic webpage filtering.

@@ -12,6 +12,17 @@ SA_CRONTAB=${STEALTH_ADBLOCK_CRONTAB:-/etc/crontabs/root}
 SA_DHCP_CONFIG=${STEALTH_ADBLOCK_DHCP_CONFIG:-/etc/config/dhcp}
 SA_DNSMASQ_BIN=${STEALTH_ADBLOCK_DNSMASQ_BIN:-dnsmasq}
 SA_DNSMASQ_INIT=${STEALTH_ADBLOCK_DNSMASQ_INIT:-/etc/init.d/dnsmasq}
+SA_UNBOUND_INIT=${STEALTH_ADBLOCK_UNBOUND_INIT:-/etc/init.d/unbound}
+SA_UNBOUND_ETC=${STEALTH_ADBLOCK_UNBOUND_ETC:-/etc/unbound}
+SA_UNBOUND_EXT=${STEALTH_ADBLOCK_UNBOUND_EXT:-$SA_UNBOUND_ETC/unbound_ext.conf}
+SA_UNBOUND_VARDIR=${STEALTH_ADBLOCK_UNBOUND_VARDIR:-/var/lib/unbound}
+SA_UNBOUND_ACTIVE_CONF=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF:-$SA_UNBOUND_VARDIR/unbound.conf}
+SA_UNBOUND_ACTIVE_EXT=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT:-$SA_UNBOUND_VARDIR/unbound_ext.conf}
+SA_UNBOUND_CHECKCONF=${STEALTH_ADBLOCK_UNBOUND_CHECKCONF:-unbound-checkconf}
+SA_UNBOUND_DEFAULTS=${STEALTH_ADBLOCK_UNBOUND_DEFAULTS:-/usr/lib/unbound/defaults.sh}
+SA_UNBOUND_GENERATOR=${STEALTH_ADBLOCK_UNBOUND_GENERATOR:-/usr/lib/unbound/unbound.sh}
+SA_UNBOUND_BEGIN='# BEGIN STEALTH-ADBLOCK MANAGED'
+SA_UNBOUND_END='# END STEALTH-ADBLOCK MANAGED'
 SA_UCI_FUNCTIONS=${STEALTH_ADBLOCK_UCI_FUNCTIONS:-/lib/functions.sh}
 SA_MANAGED_NAME=stealth-adblock-managed.conf
 SA_MARKER='# managed by Stealth AdBlock; do not edit'
@@ -128,21 +139,70 @@ sa_dnsmasq_confdir_for() {
         [ -n "$dir" ] || return 1
         printf '%s\n' "$dir"
 }
+sa_unbound_adapter_available() {
+        [ -x "$SA_UNBOUND_INIT" ] || return 1
+        command -v "$SA_UNBOUND_CHECKCONF" >/dev/null 2>&1 || return 1
+        [ -r "$SA_UNBOUND_DEFAULTS" ] && [ -r "$SA_UNBOUND_GENERATOR" ] || return 1
+        # Only integrate with the OpenWrt UCI generator whose documented
+        # unbound_ext.conf include is copied into /var/lib/unbound.
+        grep -q 'UB_EXT_CONF=.*unbound_ext.conf' "$SA_UNBOUND_DEFAULTS" || return 1
+        grep -q 'include:.*UB_EXT_CONF' "$SA_UNBOUND_GENERATOR" || return 1
+        return 0
+}
+
+sa_unbound_state() {
+        sa_unbound_adapter_available || { sa_err 'Unbound adapter requires the OpenWrt UCI integration with unbound_ext.conf support and unbound-checkconf'; return 1; }
+        "$SA_UNBOUND_INIT" enabled >/dev/null 2>&1 || { sa_err 'Unbound service is not enabled'; return 1; }
+        command -v pidof >/dev/null 2>&1 && pidof unbound >/dev/null 2>&1 || { sa_err 'Unbound is not running'; return 1; }
+        manual=$(uci -q get unbound.@unbound[0].manual_conf 2>/dev/null)
+        [ "$manual" != 1 ] || { sa_err 'Unbound manual_conf mode is not supported by this adapter'; return 1; }
+        port=$(uci -q get unbound.@unbound[0].listen_port 2>/dev/null); [ -n "$port" ] || port=53
+        [ "$port" = 53 ] || { sa_err "Unbound listens on port $port; direct client-facing filtering requires port 53"; return 1; }
+        [ -d "$SA_UNBOUND_ETC" ] && [ -d "$SA_UNBOUND_VARDIR" ] || { sa_err 'Unbound configuration directories are missing'; return 1; }
+        [ ! -L "$SA_UNBOUND_EXT" ] || { sa_err 'Refusing to manage a symlinked unbound_ext.conf'; return 1; }
+        [ ! -e "$SA_UNBOUND_EXT" ] || [ -f "$SA_UNBOUND_EXT" ] || { sa_err 'unbound_ext.conf exists but is not a regular file'; return 1; }
+        "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || { sa_err 'The active Unbound configuration does not pass unbound-checkconf'; return 1; }
+        SA_RESOLVER_KIND=unbound
+        SA_RESOLVER_TARGET=$SA_UNBOUND_EXT
+        SA_RESOLVER_PORT=$port
+        return 0
+}
+
+sa_reload_unbound() {
+        "$SA_UNBOUND_INIT" restart >/dev/null 2>&1 || return 1
+        command -v pidof >/dev/null 2>&1 && pidof unbound >/dev/null 2>&1 || return 1
+        [ -f "$SA_UNBOUND_EXT" ] && [ -f "$SA_UNBOUND_ACTIVE_EXT" ] || return 1
+        cmp -s "$SA_UNBOUND_EXT" "$SA_UNBOUND_ACTIVE_EXT" || return 1
+        grep -Fqx "include: $SA_UNBOUND_ACTIVE_EXT" "$SA_UNBOUND_ACTIVE_CONF" || return 1
+        "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || return 1
+        return 0
+}
+
 sa_detect_dnsmasq() {
+        resolver=$(sa_cfg resolver); [ -n "$resolver" ] || resolver=auto
+        printf 'resolver_requested=%s\n' "$resolver"
         if command -v "$SA_DNSMASQ_BIN" >/dev/null 2>&1; then
-                printf 'resolver_candidate=dnsmasq\ndnsmasq_adapter=available\n'
-        elif command -v unbound-checkconf >/dev/null 2>&1 || command -v unbound >/dev/null 2>&1; then
-                printf 'resolver_candidate=unbound\ndnsmasq_adapter=unavailable\nunbound_adapter=not-implemented\n'
-        elif command -v smartdns >/dev/null 2>&1; then
-                printf 'resolver_candidate=smartdns\ndnsmasq_adapter=unavailable\nsmartdns_adapter=not-implemented\n'
-        else
-                printf 'resolver_candidate=unknown\ndnsmasq_adapter=unavailable\n'
-        fi
-        if command -v "$SA_DNSMASQ_BIN" >/dev/null 2>&1; then
+                printf 'dnsmasq_adapter=available\n'
                 "$SA_DNSMASQ_BIN" --version 2>&1 | sed -n '1,2p'
-                "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && printf 'ipv6=1\n' || printf 'ipv6=0\n'
-                "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 && printf 'config_test=1\n' || printf 'config_test=0\n'
+                "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && printf 'dnsmasq_ipv6=1\n' || printf 'dnsmasq_ipv6=0\n'
+                "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 && printf 'dnsmasq_config_test=1\n' || printf 'dnsmasq_config_test=0\n'
+        else
+                printf 'dnsmasq_adapter=unavailable\n'
         fi
+        if sa_unbound_adapter_available; then
+                printf 'unbound_adapter=available\n'
+                manual=$(uci -q get unbound.@unbound[0].manual_conf 2>/dev/null)
+                port=$(uci -q get unbound.@unbound[0].listen_port 2>/dev/null); [ -n "$port" ] || port=53
+                printf 'unbound_manual_conf=%s\nunbound_port=%s\n' "${manual:-0}" "$port"
+                if "$SA_UNBOUND_INIT" enabled >/dev/null 2>&1 && pidof unbound >/dev/null 2>&1; then
+                        printf 'unbound_runtime=running\n'
+                else
+                        printf 'unbound_runtime=not-running-or-disabled\n'
+                fi
+        else
+                printf 'unbound_adapter=unavailable\n'
+        fi
+        if command -v smartdns >/dev/null 2>&1; then printf 'smartdns_adapter=detected-not-implemented\n'; else printf 'smartdns_adapter=not-detected\n'; fi
         all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
         configured_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
         sections=$(sa_dnsmasq_section 2>/dev/null)
@@ -152,8 +212,7 @@ sa_detect_dnsmasq() {
         if [ "${selected_n:-0}" -eq 1 ]; then
                 section=$(printf '%s\n' "$sections" | head -n1)
                 dns_port=$(uci -q get "dhcp.$section.port" 2>/dev/null); [ -n "$dns_port" ] || dns_port=53
-                printf 'dnsmasq_section=%s\n' "$section"
-                printf 'dnsmasq_port=%s\n' "$dns_port"
+                printf 'dnsmasq_section=%s\ndnsmasq_port=%s\n' "$section" "$dns_port"
                 if [ "$dns_port" = 53 ]; then printf 'dnsmasq_client_dns_port=standard\n'; else printf 'dnsmasq_client_dns_port=nonstandard\n'; fi
                 printf 'dnsmasq_confdir=%s\n' "$(sa_dnsmasq_confdir_for "$section" 2>/dev/null)"
         else
@@ -170,6 +229,7 @@ sa_detect_dnsmasq() {
         fi
         if sa_hash_file /dev/null >/dev/null 2>&1; then printf 'sha256=1\n'; else printf 'sha256=0\n'; fi
 }
+
 sa_wan_ready() {
         require=$(sa_cfg require_wan)
         [ "$require" = 1 ] || return 0

@@ -102,22 +102,181 @@ sa_history_record() {
         rm -f "$tmp"
 }
 
-sa_dns_state() {
+sa_dnsmasq_state() {
         sections=$(sa_dnsmasq_section 2>/dev/null)
         n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
         [ "${n:-0}" -eq 1 ] || { sa_err "Expected one unambiguous UCI dnsmasq instance; found ${n:-0}"; return 1; }
         SA_DNS_SECTION=$(printf '%s\n' "$sections" | head -n1)
         dns_port=$(uci -q get "dhcp.$SA_DNS_SECTION.port" 2>/dev/null)
         [ -n "$dns_port" ] || dns_port=53
-        case "$dns_port" in
-                53) :;;
-                *) sa_err "Selected dnsmasq section '$SA_DNS_SECTION' listens on port $dns_port, not the standard client DNS port 53; select the active frontend instead"; return 1;;
-        esac
+        [ "$dns_port" = 53 ] || { sa_err "Selected dnsmasq section '$SA_DNS_SECTION' listens on port $dns_port, not client-facing port 53"; return 1; }
         SA_DNS_CONFDIR=$(sa_dnsmasq_confdir_for "$SA_DNS_SECTION") || { sa_err 'Cannot determine dnsmasq confdir safely'; return 1; }
         command -v "$SA_DNSMASQ_BIN" >/dev/null 2>&1 || { sa_err 'dnsmasq executable not found'; return 1; }
         [ -x "$SA_DNSMASQ_INIT" ] || { sa_err 'OpenWrt dnsmasq init service not found'; return 1; }
         "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 || { sa_err 'dnsmasq configuration testing is not available'; return 1; }
+        SA_RESOLVER_KIND=dnsmasq
+        SA_RESOLVER_TARGET="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
+        SA_RESOLVER_PORT=53
         return 0
+}
+
+sa_dns_state() {
+        mode=$(sa_cfg resolver); [ -n "$mode" ] || mode=auto
+        case "$mode" in
+                auto)
+                        all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
+                        all_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
+                        configured=$(sa_cfg dnsmasq_section)
+                        if [ -n "$configured" ]; then
+                                sa_dnsmasq_state || return 1
+                        elif [ "${all_n:-0}" -eq 1 ]; then
+                                only=$(printf '%s\n' "$all_sections" | head -n1)
+                                port=$(uci -q get "dhcp.$only.port" 2>/dev/null); [ -n "$port" ] || port=53
+                                if [ "$port" = 53 ]; then
+                                        sa_dnsmasq_state || return 1
+                                else
+                                        sa_unbound_state || { sa_err 'Only a non-client-facing dnsmasq instance was found; select a resolver explicitly'; return 1; }
+                                fi
+                        elif [ "${all_n:-0}" -eq 0 ]; then
+                                sa_unbound_state || { sa_err 'No supported client-facing dnsmasq or Unbound resolver was detected'; return 1; }
+                        else
+                                sa_err "Multiple dnsmasq instances are configured ($all_n); select dnsmasq and its exact section, or select Unbound explicitly"
+                                return 1
+                        fi
+                        ;;
+                dnsmasq) sa_dnsmasq_state || return 1;;
+                unbound) sa_unbound_state || return 1;;
+                *) sa_err "Unsupported resolver selection '$mode' (use auto, dnsmasq or unbound)"; return 1;;
+        esac
+        active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+        if [ "$(sa_cfg enabled)" = 1 ] && [ -n "$active" ] && [ "$active" != "$SA_RESOLVER_KIND" ]; then
+                sa_err "Protection is active on $active; disable it before switching to $SA_RESOLVER_KIND"
+                return 1
+        fi
+        return 0
+}
+
+sa_unbound_markers_valid() {
+        [ -f "$1" ] || return 0
+        awk -v begin="$SA_UNBOUND_BEGIN" -v end="$SA_UNBOUND_END" '
+          $0 == begin { if (inside || seen) bad=1; inside=1; seen=1; next }
+          $0 == end { if (!inside || ended) bad=1; inside=0; ended=1; next }
+          END { if (inside || bad) exit 1 }
+        ' "$1"
+}
+
+sa_unbound_strip_managed() {
+        input="$1"; output="$2"
+        if [ -f "$input" ]; then
+                awk -v begin="$SA_UNBOUND_BEGIN" -v end="$SA_UNBOUND_END" '
+                  $0 == begin { skip=1; next }
+                  $0 == end { skip=0; next }
+                  !skip { print }
+                ' "$input" > "$output"
+        else
+                : > "$output"
+        fi
+}
+
+sa_apply_unbound_fragment() {
+        target="$SA_UNBOUND_EXT"
+        [ ! -L "$target" ] || { sa_err 'Refusing to replace symlinked unbound_ext.conf'; return 1; }
+        [ ! -e "$target" ] || [ -f "$target" ] || { sa_err 'unbound_ext.conf is not a regular file'; return 1; }
+        sa_unbound_markers_valid "$target" || { sa_err 'unbound_ext.conf has malformed/duplicate Stealth Suite markers; refusing to edit it'; return 1; }
+        existed=0
+        if [ -f "$target" ]; then
+                existed=1
+                cp "$target" "$SA_RUNTIME_DIR/unbound-before.conf" || return 1
+        else
+                : > "$SA_RUNTIME_DIR/unbound-before.conf" || return 1
+        fi
+        sa_unbound_strip_managed "$target" "$SA_RUNTIME_DIR/unbound-base.conf" || return 1
+        {
+                cat "$SA_RUNTIME_DIR/unbound-base.conf"
+                [ ! -s "$SA_RUNTIME_DIR/unbound-base.conf" ] || printf '\n'
+                printf '%s\n' "$SA_UNBOUND_BEGIN" 'server:'
+                awk '
+                  $2 == "A" { printf "  local-zone: \"%s.\" transparent\n", $3; next }
+                  $2 == "B" { printf "  local-zone: \"%s.\" always_nxdomain\n", $3 }
+                ' "$SA_RUNTIME_DIR/compiled.rules"
+                printf '%s\n' "$SA_UNBOUND_END"
+        } > "$SA_RUNTIME_DIR/unbound-ext.candidate" || return 1
+        "$SA_UNBOUND_CHECKCONF" "$SA_RUNTIME_DIR/unbound-ext.candidate" >/dev/null 2>&1 || { sa_err 'Unbound rejected the candidate extension; active rules unchanged'; return 1; }
+        if [ "$existed" -eq 1 ] && grep -Fqx "$SA_UNBOUND_BEGIN" "$target"; then
+                cp "$target" "$SA_DATA_DIR/previous.conf" || return 1
+                printf 'unbound\n' > "$SA_DATA_DIR/previous-kind"
+        else
+                rm -f "$SA_DATA_DIR/previous.conf" "$SA_DATA_DIR/previous-kind"
+        fi
+        if [ "$existed" -eq 0 ]; then printf '1\n' > "$SA_DATA_DIR/unbound-ext-was-absent"; fi
+        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-ext.candidate" "$target" 600 || return 1
+        if ! sa_reload_unbound; then
+                sa_err 'Unbound rejected the policy during restart; restoring the previous extension'
+                if [ "$existed" -eq 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.conf" "$target" 600 || :
+                else
+                        rm -f "$target"
+                fi
+                sa_reload_unbound || :
+                return 1
+        fi
+        cp "$target" "$SA_DATA_DIR/last-good.conf" || :
+        cp "$target" "$SA_DATA_DIR/active.conf" || :
+        printf 'unbound\n' > "$SA_DATA_DIR/active-resolver"
+        printf '%s\n' "$target" > "$SA_DATA_DIR/active-target"
+        sa_prune_disabled_caches
+        date +%s > "$SA_DATA_DIR/last_apply_epoch" 2>/dev/null || :
+        printf 'active_entries=%s\n' "$(cat "$SA_RUNTIME_DIR/candidate.entries")"
+        return 0
+}
+
+sa_disable_unbound() {
+        target="$SA_UNBOUND_EXT"
+        [ ! -L "$target" ] || { sa_err 'Refusing to edit symlinked unbound_ext.conf'; return 1; }
+        [ ! -e "$target" ] || [ -f "$target" ] || { sa_err 'unbound_ext.conf is not a regular file'; return 1; }
+        sa_unbound_markers_valid "$target" || { sa_err 'unbound_ext.conf has malformed Stealth Suite markers; refusing to disable'; return 1; }
+        existed=0
+        if [ -f "$target" ]; then
+                existed=1
+                cp "$target" "$SA_RUNTIME_DIR/unbound-disable-before.conf" || return 1
+                if grep -Fqx "$SA_UNBOUND_BEGIN" "$target"; then
+                        sa_unbound_strip_managed "$target" "$SA_RUNTIME_DIR/unbound-disable.candidate" || return 1
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable.candidate" "$target" 600 || return 1
+                fi
+        else
+                # The persistent file may have been removed manually while
+                # Unbound still has a stale tmpfs copy. Recreate an empty source
+                # so the OpenWrt generator overwrites that stale runtime copy.
+                : > "$SA_RUNTIME_DIR/unbound-disable.candidate" || return 1
+                sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable.candidate" "$target" 600 || return 1
+        fi
+        # Always restart and verify the runtime copy while this resolver is
+        # the active adapter, even if an administrator already removed our
+        # markers. This prevents old tmpfs extension content remaining active.
+        if ! sa_reload_unbound; then
+                if [ "$existed" -eq 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before.conf" "$target" 600 || :
+                        sa_reload_unbound || :
+                fi
+                sa_err 'Unbound failed after removing the managed rules; the previous extension was restored where possible'
+                return 1
+        fi
+        if ! uci -q set stealth-adblock.main.enabled='0' || ! uci -q commit stealth-adblock; then
+                if [ -f "$SA_RUNTIME_DIR/unbound-disable-before.conf" ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before.conf" "$target" 600 || :
+                        sa_reload_unbound || :
+                elif [ -f "$SA_DATA_DIR/active.conf" ]; then
+                        # The source file was missing before disable. Restore
+                        # the last applied snapshot if persisting the disabled
+                        # UCI state fails, then verify that it is active again.
+                        sa_atomic_replace "$SA_DATA_DIR/active.conf" "$target" 600 || :
+                        sa_reload_unbound || :
+                fi
+                sa_err 'Could not save disabled state; previous Unbound extension restored where possible'
+                return 1
+        fi
+        rm -f "$SA_DATA_DIR/active-resolver" "$SA_DATA_DIR/active-target" "$SA_DATA_DIR/unbound-ext-was-absent"
+        sa_schedule_remove
 }
 
 sa_write_enabled_source() {
@@ -207,27 +366,41 @@ sa_build_fragment() {
         [ "$entries" -ge "$min_entries" ] || { sa_err "Candidate has too few entries ($entries < $min_entries)"; return 1; }
         [ "$entries" -le "$max_entries" ] || { sa_err "Candidate exceeds entry limit ($entries > $max_entries)"; return 1; }
 
-        cat > "$SA_RUNTIME_DIR/fragment.candidate" <<EOF
+        printf '%s\n' "$entries" > "$SA_RUNTIME_DIR/candidate.entries"
+        case "$SA_RESOLVER_KIND" in
+                dnsmasq)
+                        cat > "$SA_RUNTIME_DIR/fragment.candidate" <<EOF
 $SA_MARKER
 # Generated by Stealth AdBlock. Changes will be replaced on refresh.
 EOF
-        ipv6=0
-        block_ipv6=$(sa_cfg block_ipv6); [ "$block_ipv6" = 1 ] && "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && ipv6=1
-        awk -v ipv6="$ipv6" '
-                $2 == "A" { printf "server=/%s/#\n", $3; next }
-                $2 == "B" {
-                        printf "address=/%s/0.0.0.0\n", $3
-                        if (ipv6 == 1) printf "address=/%s/::\n", $3
-                }
-        ' "$SA_RUNTIME_DIR/compiled.rules" >> "$SA_RUNTIME_DIR/fragment.candidate" || return 1
-        printf '%s\n' "$entries" > "$SA_RUNTIME_DIR/candidate.entries"
-        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_RUNTIME_DIR/fragment.candidate" >/dev/null 2>&1 || { sa_err 'dnsmasq rejected the candidate fragment; active rules unchanged'; return 1; }
+                        ipv6=0
+                        block_ipv6=$(sa_cfg block_ipv6); [ "$block_ipv6" = 1 ] && "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && ipv6=1
+                        awk -v ipv6="$ipv6" '
+                                $2 == "A" { printf "server=/%s/#\n", $3; next }
+                                $2 == "B" {
+                                        printf "address=/%s/0.0.0.0\n", $3
+                                        if (ipv6 == 1) printf "address=/%s/::\n", $3
+                                }
+                        ' "$SA_RUNTIME_DIR/compiled.rules" >> "$SA_RUNTIME_DIR/fragment.candidate" || return 1
+                        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_RUNTIME_DIR/fragment.candidate" >/dev/null 2>&1 || { sa_err 'dnsmasq rejected the candidate fragment; active rules unchanged'; return 1; }
+                        ;;
+                unbound)
+                        cat > "$SA_RUNTIME_DIR/fragment.candidate" <<EOF
+# Candidate generated by Stealth AdBlock.
+server:
+EOF
+                        awk '
+                                $2 == "A" { printf "  local-zone: \"%s.\" transparent\n", $3; next }
+                                $2 == "B" { printf "  local-zone: \"%s.\" always_nxdomain\n", $3 }
+                        ' "$SA_RUNTIME_DIR/compiled.rules" >> "$SA_RUNTIME_DIR/fragment.candidate" || return 1
+                        "$SA_UNBOUND_CHECKCONF" "$SA_RUNTIME_DIR/fragment.candidate" >/dev/null 2>&1 || { sa_err 'Unbound rejected the candidate policy; active rules unchanged'; return 1; }
+                        ;;
+                *) sa_err 'No supported resolver adapter is selected'; return 1;;
+        esac
         return 0
 }
 
-sa_apply_fragment() {
-        sa_dns_state || return 1
-        sa_build_fragment || return 1
+sa_apply_dnsmasq_fragment() {
         mkdir -p "$SA_DNS_CONFDIR" || return 1
         target="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
         if [ -L "$target" ]; then
@@ -263,7 +436,19 @@ sa_apply_fragment() {
         sa_prune_disabled_caches
         date +%s > "$SA_DATA_DIR/last_apply_epoch" 2>/dev/null || :
         printf 'active_entries=%s\n' "$(cat "$SA_RUNTIME_DIR/candidate.entries")"
+        printf 'dnsmasq\n' > "$SA_DATA_DIR/active-resolver"
+        printf '%s\n' "$target" > "$SA_DATA_DIR/active-target"
         return 0
+}
+
+sa_apply_fragment() {
+        sa_dns_state || return 1
+        sa_build_fragment || return 1
+        case "$SA_RESOLVER_KIND" in
+                dnsmasq) sa_apply_dnsmasq_fragment;;
+                unbound) sa_apply_unbound_fragment;;
+                *) sa_err 'No supported resolver adapter is selected'; return 1;;
+        esac
 }
 
 sa_cache_candidate_ok() {
@@ -452,7 +637,9 @@ sa_cmd_status() {
         sa_mkdirs || return 1
         enabled=$(sa_cfg enabled); paused=$(sa_cfg paused)
         [ -n "$enabled" ] || enabled=0; [ -n "$paused" ] || paused=0
-        printf 'enabled=%s\nupdates_paused=%s\n' "$enabled" "$paused"
+        requested=$(sa_cfg resolver); [ -n "$requested" ] || requested=auto
+        active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null); [ -n "$active" ] || active=none
+        printf 'enabled=%s\nupdates_paused=%s\nresolver_requested=%s\nresolver_active=%s\n' "$enabled" "$paused" "$requested" "$active"
         [ -d "$SA_RUNTIME_DIR/refresh.lock" ] && printf 'refresh_running=1\n' || printf 'refresh_running=0\n'
         if command -v pidof >/dev/null 2>&1 && pidof crond >/dev/null 2>&1; then
                 printf 'scheduler=crond-running\n'
@@ -468,19 +655,22 @@ sa_cmd_status() {
         fi
         all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
         configured_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
-        sections=$(sa_dnsmasq_section 2>/dev/null)
-        selected_n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
         printf 'dnsmasq_instances_configured=%s\n' "${configured_n:-0}"
-        if [ -n "$(sa_cfg dnsmasq_section)" ]; then printf 'dnsmasq_selection=explicit\n'; else printf 'dnsmasq_selection=automatic\n'; fi
-        if [ "${selected_n:-0}" -eq 1 ]; then
-                section=$(printf '%s\n' "$sections" | head -n1)
-                dir=$(sa_dnsmasq_confdir_for "$section" 2>/dev/null)
-                printf 'dnsmasq_section=%s\n' "$section"
-                dns_port=$(uci -q get "dhcp.$section.port" 2>/dev/null); [ -n "$dns_port" ] || dns_port=53
-                printf 'dnsmasq_port=%s\n' "$dns_port"
-                printf 'dnsmasq_confdir=%s\n' "$dir"
-                [ -f "$dir/$SA_MANAGED_NAME" ] && printf 'managed_fragment_present=1\n' || printf 'managed_fragment_present=0\n'
-        else printf 'managed_fragment_present=unknown\n'; fi
+        if sa_dns_state >/dev/null 2>&1; then
+                printf 'resolver_detected=%s\nresolver_port=%s\n' "$SA_RESOLVER_KIND" "$SA_RESOLVER_PORT"
+                case "$SA_RESOLVER_KIND" in
+                        dnsmasq)
+                                printf 'dnsmasq_section=%s\ndnsmasq_confdir=%s\n' "$SA_DNS_SECTION" "$SA_DNS_CONFDIR"
+                                [ -f "$SA_RESOLVER_TARGET" ] && printf 'managed_fragment_present=1\n' || printf 'managed_fragment_present=0\n'
+                                ;;
+                        unbound)
+                                printf 'unbound_extension=%s\n' "$SA_UNBOUND_EXT"
+                                if [ -f "$SA_UNBOUND_EXT" ] && grep -Fqx "$SA_UNBOUND_BEGIN" "$SA_UNBOUND_EXT"; then printf 'managed_fragment_present=1\n'; else printf 'managed_fragment_present=0\n'; fi
+                                ;;
+                esac
+        else
+                printf 'resolver_detected=unsupported-or-ambiguous\nmanaged_fragment_present=unknown\n'
+        fi
         cache_entries=0; cache_bytes=0
         sa_prepare_enabled_sources >/dev/null 2>&1 || :
         for f in "$SA_CACHE_DIR"/*.rules; do
@@ -588,33 +778,56 @@ sa_cmd_rollback() {
         sa_cache_txn_recover || return 1
         [ "$(sa_cfg enabled)" = 1 ] || { sa_err 'Cannot roll back DNS rules while protection is disabled'; return 1; }
         sa_dns_state || return 1
-        target="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
-        [ ! -L "$target" ] || { sa_err 'Refusing to replace a symlink at the managed resolver path'; return 1; }
-        if [ -e "$target" ] && ! sa_owned_file "$target"; then sa_err 'Refusing to overwrite unowned resolver file'; return 1; fi
         [ -f "$SA_DATA_DIR/previous.conf" ] || { sa_err 'No previous policy is available'; return 1; }
-        sa_owned_file "$SA_DATA_DIR/previous.conf" || { sa_err 'Previous policy ownership marker is invalid; refusing rollback'; return 1; }
-        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_DATA_DIR/previous.conf" >/dev/null 2>&1 || {
-                sa_err 'Previous policy failed dnsmasq syntax validation; active policy left unchanged'
-                return 1
-        }
-        if [ -f "$target" ]; then cp "$target" "$SA_RUNTIME_DIR/rollback-current.conf" || return 1; fi
-        sa_atomic_replace "$SA_DATA_DIR/previous.conf" "$target" 600 || return 1
-        if sa_reload_dnsmasq; then
-                [ ! -f "$SA_RUNTIME_DIR/rollback-current.conf" ] || cp "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_DATA_DIR/previous.conf"
-                cp "$target" "$SA_DATA_DIR/last-good.conf" || :
-                rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
-                return 0
-        fi
-        if [ -f "$SA_RUNTIME_DIR/rollback-current.conf" ]; then
-                sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.conf" "$target" 600 || :
-                sa_reload_dnsmasq || :
-        else
-                rm -f "$target"
-                sa_reload_dnsmasq || :
-        fi
-        rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
-        sa_err 'Rollback failed; the prior active fragment was restored where possible'
-        return 1
+        case "$SA_RESOLVER_KIND" in
+                dnsmasq)
+                        target="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
+                        [ ! -L "$target" ] || { sa_err 'Refusing to replace a symlink at the managed resolver path'; return 1; }
+                        if [ -e "$target" ] && ! sa_owned_file "$target"; then sa_err 'Refusing to overwrite unowned resolver file'; return 1; fi
+                        sa_owned_file "$SA_DATA_DIR/previous.conf" || { sa_err 'Previous policy ownership marker is invalid; refusing rollback'; return 1; }
+                        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_DATA_DIR/previous.conf" >/dev/null 2>&1 || { sa_err 'Previous policy failed dnsmasq syntax validation; active policy left unchanged'; return 1; }
+                        if [ -f "$target" ]; then cp "$target" "$SA_RUNTIME_DIR/rollback-current.conf" || return 1; fi
+                        sa_atomic_replace "$SA_DATA_DIR/previous.conf" "$target" 600 || return 1
+                        if sa_reload_dnsmasq; then
+                                [ ! -f "$SA_RUNTIME_DIR/rollback-current.conf" ] || cp "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_DATA_DIR/previous.conf"
+                                cp "$target" "$SA_DATA_DIR/last-good.conf" || :
+                                rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+                                return 0
+                        fi
+                        if [ -f "$SA_RUNTIME_DIR/rollback-current.conf" ]; then
+                                sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.conf" "$target" 600 || :
+                                sa_reload_dnsmasq || :
+                        else
+                                rm -f "$target"
+                                sa_reload_dnsmasq || :
+                        fi
+                        rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+                        sa_err 'Rollback failed; the prior active fragment was restored where possible'
+                        return 1
+                        ;;
+                unbound)
+                        [ "$(cat "$SA_DATA_DIR/previous-kind" 2>/dev/null)" = unbound ] || { sa_err 'Previous policy is not an Unbound policy'; return 1; }
+                        target="$SA_UNBOUND_EXT"
+                        [ ! -L "$target" ] || { sa_err 'Refusing to replace symlinked unbound_ext.conf'; return 1; }
+                        "$SA_UNBOUND_CHECKCONF" "$SA_DATA_DIR/previous.conf" >/dev/null 2>&1 || { sa_err 'Previous Unbound extension failed validation; active policy left unchanged'; return 1; }
+                        [ -f "$target" ] && cp "$target" "$SA_RUNTIME_DIR/rollback-current.conf" || return 1
+                        sa_atomic_replace "$SA_DATA_DIR/previous.conf" "$target" 600 || return 1
+                        if sa_reload_unbound; then
+                                cp "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_DATA_DIR/previous.conf" || :
+                                printf 'unbound\n' > "$SA_DATA_DIR/previous-kind"
+                                cp "$target" "$SA_DATA_DIR/last-good.conf" || :
+                                cp "$target" "$SA_DATA_DIR/active.conf" || :
+                                rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+                                return 0
+                        fi
+                        sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.conf" "$target" 600 || :
+                        sa_reload_unbound || :
+                        rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+                        sa_err 'Unbound rollback failed; the prior active extension was restored where possible'
+                        return 1
+                        ;;
+                *) sa_err 'Unsupported resolver'; return 1;;
+        esac
 }
 
 sa_cmd_disable() {
@@ -622,6 +835,18 @@ sa_cmd_disable() {
         trap 'sa_refresh_lock_release' 0
         trap 'exit 1' HUP INT TERM
         sa_cache_txn_recover || return 1
+        active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+        mode=$(sa_cfg resolver); [ -n "$mode" ] || mode=auto
+        if [ "$active" = unbound ] || { [ -z "$active" ] && [ "$mode" = unbound ] && [ "$(sa_cfg enabled)" = 1 ]; }; then
+                sa_unbound_state || return 1
+                sa_disable_unbound
+                return $?
+        fi
+        if [ -z "$active" ] && [ "$(sa_cfg enabled)" != 1 ]; then
+                sa_schedule_remove || return 1
+                return 0
+        fi
+        [ -z "$active" ] || [ "$active" = dnsmasq ] || { sa_err "Cannot safely disable unknown active resolver '$active'"; return 1; }
         sections=$(sa_dnsmasq_section 2>/dev/null)
         n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
         if [ "${n:-0}" -eq 0 ] && [ "$(sa_cfg enabled)" != 1 ]; then
@@ -658,6 +883,7 @@ sa_cmd_disable() {
                 return 1
         fi
         rm -f "$SA_RUNTIME_DIR/disable-restore.conf"
+        rm -f "$SA_DATA_DIR/active-resolver" "$SA_DATA_DIR/active-target"
         sa_schedule_remove
 }
 
