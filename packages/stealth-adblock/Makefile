@@ -56,6 +56,17 @@ define Package/stealth-adblock/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/lib.sh $(1)/usr/lib/stealth-adblock/lib.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/backup.sh $(1)/usr/lib/stealth-adblock/backup.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/network-policy.sh $(1)/usr/lib/stealth-adblock/network-policy.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-core.sh $(1)/usr/lib/stealth-adblock/cli-core.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-unbound.sh $(1)/usr/lib/stealth-adblock/cli-unbound.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-feed-build.sh $(1)/usr/lib/stealth-adblock/cli-feed-build.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-dnsmasq.sh $(1)/usr/lib/stealth-adblock/cli-dnsmasq.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-smartdns.sh $(1)/usr/lib/stealth-adblock/cli-smartdns.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-refresh.sh $(1)/usr/lib/stealth-adblock/cli-refresh.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-explain.sh $(1)/usr/lib/stealth-adblock/cli-explain.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-stats.sh $(1)/usr/lib/stealth-adblock/cli-stats.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-rules.sh $(1)/usr/lib/stealth-adblock/cli-rules.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-state.sh $(1)/usr/lib/stealth-adblock/cli-state.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/cli-main.sh $(1)/usr/lib/stealth-adblock/cli-main.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/normalize.awk $(1)/usr/lib/stealth-adblock/normalize.awk
 	$(INSTALL_DATA) ./files/usr/lib/stealth-adblock/compile.awk $(1)/usr/lib/stealth-adblock/compile.awk
 endef
