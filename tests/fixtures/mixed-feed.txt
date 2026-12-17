@@ -1,0 +1,11 @@
+# comments and hosts entries
+0.0.0.0 Ads.Example.com tracker.example.net
+127.0.0.1 malware.example.org
+||adblock.example^$third-party
+@@||safe.adblock.example^
+plain-domain.example
+invalid_domain.example
+https://not-a-domain.example/path
+address=/dnsmasq-block.example/0.0.0.0
+server=/dnsmasq-allow.example/#
+.dot-wildcard.example

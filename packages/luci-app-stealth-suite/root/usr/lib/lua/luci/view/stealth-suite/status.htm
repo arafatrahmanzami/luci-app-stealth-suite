@@ -1,0 +1,24 @@
+<%+header%>
+<%
+local sys = require "luci.sys"
+local util = require "luci.util"
+local status = sys.exec("/usr/sbin/stealth-adblock status 2>&1") or "Status unavailable"
+local detection = sys.exec("/usr/sbin/stealth-adblock detect 2>&1") or "Resolver detection unavailable"
+local action = sys.exec("cat /tmp/stealth-adblock-luci-action.log 2>/dev/null") or "No action has been run in this session."
+local schedule = sys.exec("cat /tmp/stealth-adblock-schedule.log 2>/dev/null") or "No schedule update output."
+local history = sys.exec("/usr/sbin/stealth-adblock history 2>&1") or "Feed history unavailable."
+%>
+<div class="cbi-section">
+  <h3><%:Stealth AdBlock status%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(status)%></pre>
+  <h3><%:Detected platform capabilities%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(detection)%></pre>
+  <h3><%:Latest action result%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(action)%></pre>
+  <h3><%:Scheduler update result%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(schedule)%></pre>
+  <h3><%:Feed update history%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(history)%></pre>
+  <p class="alert-message warning"><%:Query totals and per-device attribution remain unavailable until a compatible metrics adapter is installed. The interface will not display fabricated counters.%></p>
+</div>
+<%+footer%>

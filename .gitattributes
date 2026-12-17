@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.awk text eol=lf
+*.lua text eol=lf
+*.htm text eol=lf
+*.uci text eol=lf

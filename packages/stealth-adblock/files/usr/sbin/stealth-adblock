@@ -1,0 +1,650 @@
+#!/bin/sh
+
+SA_LIB_DIR=${STEALTH_ADBLOCK_LIB_DIR:-/usr/lib/stealth-adblock}
+. "$SA_LIB_DIR/lib.sh" || exit 1
+
+sa_usage() {
+        cat <<'EOF'
+Stealth AdBlock - lightweight DNS filtering
+Usage:
+  stealth-adblock detect
+  stealth-adblock status
+  stealth-adblock history
+  stealth-adblock refresh
+  stealth-adblock apply
+  stealth-adblock enable | disable | pause | resume
+  stealth-adblock rollback
+  stealth-adblock rule add allow DOMAIN [TTL_SECONDS]
+  stealth-adblock rule add block DOMAIN
+  stealth-adblock rule remove allow|block DOMAIN
+  stealth-adblock rule list
+EOF
+}
+
+sa_domain_valid() {
+        printf '%s\n' "$1" | awk -v default_action=block -f "$SA_LIB_DIR/normalize.awk" | awk -v d="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/\.$//')" '$2 == d { found=1 } END { exit !found }'
+}
+
+SA_CACHE_TXN_DIR=''
+SA_CACHE_TXN_ACTIVE=0
+sa_cache_txn_recover() {
+        dir="$SA_DATA_DIR/cache-transaction"
+        [ -d "$dir" ] || return 0
+        sa_err 'Recovering an interrupted feed-cache transaction'
+        for marker in "$dir"/new/*; do
+                [ -f "$marker" ] || continue
+                id=${marker##*/}
+                rm -f "$SA_CACHE_DIR/$id.rules"
+        done
+        for backup in "$dir"/old/*.rules; do
+                [ -f "$backup" ] || continue
+                id=${backup##*/}; id=${id%.rules}
+                rm -f "$SA_CACHE_DIR/$id.rules"
+                mv "$backup" "$SA_CACHE_DIR/$id.rules" || return 1
+        done
+        rm -rf "$dir"
+}
+
+sa_cache_txn_begin() {
+        sa_cache_txn_recover || return 1
+        SA_CACHE_TXN_DIR="$SA_DATA_DIR/cache-transaction"
+        mkdir -p "$SA_CACHE_TXN_DIR/old" "$SA_CACHE_TXN_DIR/new" || return 1
+        chmod 700 "$SA_CACHE_TXN_DIR" "$SA_CACHE_TXN_DIR/old" "$SA_CACHE_TXN_DIR/new" 2>/dev/null || :
+        SA_CACHE_TXN_ACTIVE=1
+}
+
+sa_cache_txn_prepare() {
+        section="$1"
+        target="$SA_CACHE_DIR/$section.rules"
+        if [ -f "$target" ]; then
+                [ ! -e "$SA_CACHE_TXN_DIR/old/$section.rules" ] || return 1
+                mv "$target" "$SA_CACHE_TXN_DIR/old/$section.rules" || return 1
+        else
+                : > "$SA_CACHE_TXN_DIR/new/$section"
+        fi
+}
+
+sa_cache_txn_commit() {
+        [ "${SA_CACHE_TXN_ACTIVE:-0}" = 1 ] || return 0
+        rm -rf "$SA_CACHE_TXN_DIR" || return 1
+        SA_CACHE_TXN_ACTIVE=0
+}
+
+sa_cache_txn_restore() {
+        [ "${SA_CACHE_TXN_ACTIVE:-0}" = 1 ] || return 0
+        sa_cache_txn_recover || return 1
+        SA_CACHE_TXN_ACTIVE=0
+}
+
+sa_refresh_process_cleanup() {
+        sa_cache_txn_restore || sa_err 'Feed-cache transaction recovery needs attention'
+        sa_refresh_lock_release
+}
+
+sa_history_record() {
+        id="$1"; result="$2"; entries="${3:-0}"
+        sa_valid_id "$id" || return 1
+        sa_uint "$entries" || entries=0
+        now=$(date +%s 2>/dev/null); sa_uint "$now" || return 1
+        days=$(sa_bounded_uint "$(sa_cfg history_retention_days)" 1 3650 30)
+        cutoff=$((now - days * 86400))
+        history="$SA_DATA_DIR/history.tsv"
+        tmp="$SA_RUNTIME_DIR/history.new"
+        : > "$tmp" || return 1
+        if [ -f "$history" ]; then
+                awk -F '\t' -v cutoff="$cutoff" 'NF == 4 && $1 ~ /^[0-9]+$/ && $1 >= cutoff { print }' "$history" > "$tmp" || return 1
+        fi
+        printf '%s\t%s\t%s\t%s\n' "$now" "$id" "$result" "$entries" >> "$tmp" || return 1
+        # A hard row cap bounds persistent flash writes and view rendering.
+        awk 'NR > 500 { a[NR % 500] = $0; next } { a[NR] = $0 } END { start=(NR > 500 ? NR - 499 : 1); for (i=start; i<=NR; i++) { k=(i > 500 ? i % 500 : i); if (a[k] != "") print a[k] } }' "$tmp" > "$tmp.capped" || { rm -f "$tmp"; return 1; }
+        chmod 600 "$tmp.capped" 2>/dev/null || :
+        mv -f "$tmp.capped" "$history" || { rm -f "$tmp" "$tmp.capped"; return 1; }
+        rm -f "$tmp"
+}
+
+sa_dns_state() {
+        sections=$(sa_dnsmasq_section 2>/dev/null)
+        n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        [ "${n:-0}" -eq 1 ] || { sa_err "Expected one unambiguous UCI dnsmasq instance; found ${n:-0}"; return 1; }
+        SA_DNS_SECTION=$(printf '%s\n' "$sections" | head -n1)
+        SA_DNS_CONFDIR=$(sa_dnsmasq_confdir_for "$SA_DNS_SECTION") || { sa_err 'Cannot determine dnsmasq confdir safely'; return 1; }
+        command -v "$SA_DNSMASQ_BIN" >/dev/null 2>&1 || { sa_err 'dnsmasq executable not found'; return 1; }
+        [ -x "$SA_DNSMASQ_INIT" ] || { sa_err 'OpenWrt dnsmasq init service not found'; return 1; }
+        "$SA_DNSMASQ_BIN" --test --conf-file=/dev/null >/dev/null 2>&1 || { sa_err 'dnsmasq configuration testing is not available'; return 1; }
+        return 0
+}
+
+sa_expire_temp_allow() {
+        now=$(date +%s 2>/dev/null); sa_uint "$now" || now=0
+        tmp="$SA_RUNTIME_DIR/temporary.allow"
+        : > "$tmp"
+        [ -f "$SA_TEMP_ALLOW" ] || { : > "$SA_TEMP_ALLOW"; return 0; }
+        awk -v now="$now" 'NF >= 2 && $2 ~ /^[0-9]+$/ && $2 > now { print $1, $2 }' "$SA_TEMP_ALLOW" > "$tmp"
+        cp "$tmp" "$SA_TEMP_ALLOW.new" && mv "$SA_TEMP_ALLOW.new" "$SA_TEMP_ALLOW"
+}
+
+sa_local_rules() {
+        # Local files are one domain per line. The same conservative parser is used.
+        [ -f "$SA_LOCAL_ALLOW" ] || : > "$SA_LOCAL_ALLOW"
+        [ -f "$SA_LOCAL_BLOCK" ] || : > "$SA_LOCAL_BLOCK"
+        sa_normalize_file allow "$SA_LOCAL_ALLOW" "$SA_RUNTIME_DIR/local.allow.rules" || return 1
+        sa_normalize_file block "$SA_LOCAL_BLOCK" "$SA_RUNTIME_DIR/local.block.rules" || return 1
+        : > "$SA_RUNTIME_DIR/all.rules"
+        awk '{ print "5", $1, $2 }' "$SA_RUNTIME_DIR/local.allow.rules" >> "$SA_RUNTIME_DIR/all.rules"
+        awk '{ print "20", $1, $2 }' "$SA_RUNTIME_DIR/local.block.rules" >> "$SA_RUNTIME_DIR/all.rules"
+        if [ -s "$SA_TEMP_ALLOW" ]; then
+                awk '{ print "5", "A", $1 }' "$SA_TEMP_ALLOW" >> "$SA_RUNTIME_DIR/all.rules"
+        fi
+}
+
+sa_collect_remote_rules() {
+        : > "$SA_RUNTIME_DIR/remote.rules"
+        found=0
+        for cache in "$SA_CACHE_DIR"/*.rules; do
+                [ -f "$cache" ] || continue
+                awk '$1 == "A" { print "30 A", $2 } $1 == "B" { print "40 B", $2 }' "$cache" >> "$SA_RUNTIME_DIR/remote.rules" || return 1
+        done
+        return 0
+}
+
+sa_build_fragment() {
+        sa_mkdirs || return 1
+        sa_expire_temp_allow
+        sa_local_rules || return 1
+        sa_collect_remote_rules || return 1
+        cat "$SA_RUNTIME_DIR/remote.rules" >> "$SA_RUNTIME_DIR/all.rules"
+        [ -s "$SA_RUNTIME_DIR/all.rules" ] || { sa_err 'No usable local rules or cached feeds'; return 1; }
+        awk -f "$SA_LIB_DIR/compile.awk" "$SA_RUNTIME_DIR/all.rules" > "$SA_RUNTIME_DIR/compiled.unsorted" || return 1
+        LC_ALL=C sort -k3,3 "$SA_RUNTIME_DIR/compiled.unsorted" > "$SA_RUNTIME_DIR/compiled.rules" || return 1
+        entries=$(sa_file_lines "$SA_RUNTIME_DIR/compiled.rules")
+        max_entries=$(sa_bounded_uint "$(sa_cfg max_entries)" 1 2000000 100000)
+        min_entries=$(sa_bounded_uint "$(sa_cfg min_valid_entries)" 1 2000000 1)
+        [ "$entries" -ge "$min_entries" ] || { sa_err "Candidate has too few entries ($entries < $min_entries)"; return 1; }
+        [ "$entries" -le "$max_entries" ] || { sa_err "Candidate exceeds entry limit ($entries > $max_entries)"; return 1; }
+
+        cat > "$SA_RUNTIME_DIR/fragment.candidate" <<EOF
+$SA_MARKER
+# Generated by Stealth AdBlock. Changes will be replaced on refresh.
+EOF
+        ipv6=0
+        block_ipv6=$(sa_cfg block_ipv6); [ "$block_ipv6" = 1 ] && "$SA_DNSMASQ_BIN" --version 2>&1 | grep -q 'IPv6' && ipv6=1
+        awk -v ipv6="$ipv6" '
+                $2 == "A" { printf "server=/%s/#\n", $3; next }
+                $2 == "B" {
+                        printf "address=/%s/0.0.0.0\n", $3
+                        if (ipv6 == 1) printf "address=/%s/::\n", $3
+                }
+        ' "$SA_RUNTIME_DIR/compiled.rules" >> "$SA_RUNTIME_DIR/fragment.candidate" || return 1
+        printf '%s\n' "$entries" > "$SA_RUNTIME_DIR/candidate.entries"
+        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_RUNTIME_DIR/fragment.candidate" >/dev/null 2>&1 || { sa_err 'dnsmasq rejected the candidate fragment; active rules unchanged'; return 1; }
+        return 0
+}
+
+sa_apply_fragment() {
+        sa_dns_state || return 1
+        sa_build_fragment || return 1
+        mkdir -p "$SA_DNS_CONFDIR" || return 1
+        target="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
+        if [ -L "$target" ]; then
+                sa_err "Refusing to replace a symlink at the managed resolver path: $target"
+                return 1
+        fi
+        if [ -e "$target" ] && ! sa_owned_file "$target"; then
+                sa_err "Refusing to overwrite unowned file: $target"
+                return 1
+        fi
+        current_exists=0
+        if sa_owned_file "$target"; then
+                cp "$target" "$SA_DATA_DIR/previous.conf" || return 1
+                current_exists=1
+        fi
+        sa_atomic_replace "$SA_RUNTIME_DIR/fragment.candidate" "$target" 600 || return 1
+        if ! sa_reload_dnsmasq; then
+                sa_err 'dnsmasq reload failed; restoring previous managed fragment'
+                if [ "$current_exists" -eq 1 ] && [ -f "$SA_DATA_DIR/previous.conf" ]; then
+                        sa_atomic_replace "$SA_DATA_DIR/previous.conf" "$target" 600 || :
+                        sa_reload_dnsmasq || :
+                elif [ -f "$SA_DATA_DIR/last-good.conf" ]; then
+                        sa_atomic_replace "$SA_DATA_DIR/last-good.conf" "$target" 600 || :
+                        sa_reload_dnsmasq || :
+                else
+                        rm -f "$target"
+                        sa_reload_dnsmasq || :
+                fi
+                return 1
+        fi
+        cp "$target" "$SA_DATA_DIR/last-good.conf" || :
+        cp "$target" "$SA_DATA_DIR/active.conf" || :
+        date +%s > "$SA_DATA_DIR/last_apply_epoch" 2>/dev/null || :
+        printf 'active_entries=%s\n' "$(cat "$SA_RUNTIME_DIR/candidate.entries")"
+        return 0
+}
+
+sa_cache_candidate_ok() {
+        section="$1"; candidate="$2"
+        max_total=$(sa_bounded_uint "$(sa_cfg max_total_bytes)" 1024 134217728 8388608)
+        total=$(sa_file_bytes "$candidate")
+        for f in "$SA_CACHE_DIR"/*.rules; do
+                [ -f "$f" ] || continue
+                [ "$f" = "$SA_CACHE_DIR/$section.rules" ] && continue
+                size=$(sa_file_bytes "$f"); sa_uint "$size" || return 1
+                total=$((total + size))
+        done
+        [ "$total" -le "$max_total" ] || { sa_err "Feed $section would exceed the normalized cache budget ($total > $max_total bytes); previous cache retained"; return 1; }
+}
+
+sa_refresh_one_source() {
+        section="$1"
+        config_get name "$section" name "$section"
+        config_get url "$section" url ''
+        config_get action "$section" action block
+        config_get enabled "$section" enabled 0
+        config_get timeout "$section" timeout ''
+        config_get retries "$section" retries ''
+        config_get expected_sha "$section" sha256 ''
+        [ "$enabled" = 1 ] || return 0
+        sa_valid_id "$section" || { sa_err "Invalid source section id: $section"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0; }
+        [ -n "$url" ] || { sa_err "Source $section has no URL"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0; }
+        case "$action" in allow|block) :;; *) sa_err "Source $section has invalid action"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0;; esac
+        timeout=$(sa_bounded_uint "$timeout" 1 1800 "$(sa_cfg timeout)")
+        timeout=$(sa_bounded_uint "$timeout" 1 1800 30)
+        retries=$(sa_bounded_uint "$retries" 0 5 "$(sa_cfg retries)")
+        retries=$(sa_bounded_uint "$retries" 0 5 2)
+        max_source=$(sa_bounded_uint "$(sa_cfg max_source_bytes)" 1024 104857600 2097152)
+        if [ -n "$expected_sha" ]; then
+                case "$expected_sha" in *[!0-9A-Fa-f]* ) sa_err "Invalid SHA-256 value for source $section"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0;; esac
+                [ ${#expected_sha} -eq 64 ] || { sa_err "Invalid SHA-256 length for source $section"; SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1)); return 0; }
+        fi
+        raw="$SA_RUNTIME_DIR/raw.$section"
+        parsed="$SA_RUNTIME_DIR/parsed.$section"
+        ok=0
+        attempt=1
+        while [ "$attempt" -le "$((retries + 1))" ]; do
+                rm -f "$raw" "$parsed"
+                if sa_download "$url" "$raw" "$timeout" "$max_source"; then
+                        if [ -n "$expected_sha" ]; then
+                                actual=$(sa_hash_file "$raw") || actual=''
+                                [ -n "$actual" ] && [ "$(printf '%s' "$expected_sha" | tr 'A-F' 'a-f')" = "$actual" ] || {
+                                        sa_err "SHA-256 mismatch for source $section"
+                                        attempt=$((attempt + 1)); continue
+                                }
+                        fi
+                        if sa_normalize_file "$action" "$raw" "$parsed"; then
+                                if ! LC_ALL=C sort -u "$parsed" > "$parsed.sorted" || ! mv "$parsed.sorted" "$parsed"; then
+                                        rm -f "$parsed.sorted"
+                                        attempt=$((attempt + 1)); continue
+                                fi
+                                if [ -s "$parsed" ]; then
+                                        count=$(sa_file_lines "$parsed")
+                                        if [ "$count" -gt 0 ] && sa_cache_candidate_ok "$section" "$parsed"; then ok=1; break; fi
+                                fi
+                        fi
+                fi
+                attempt=$((attempt + 1))
+        done
+        if [ "$ok" -eq 1 ]; then
+                target="$SA_CACHE_DIR/$section.rules"
+                tmp="$target.new.$$"
+                if cp "$parsed" "$tmp" && chmod 600 "$tmp"; then
+                        if [ "${SA_CACHE_TXN_ACTIVE:-0}" = 1 ]; then
+                                sa_cache_txn_prepare "$section" || ok=0
+                        fi
+                        if [ "$ok" -eq 1 ]; then
+                                mv "$tmp" "$target" || ok=0
+                        fi
+                else
+                        ok=0
+                fi
+                if [ "$ok" -ne 1 ]; then
+                        rm -f "$tmp"
+                        if [ -f "$SA_CACHE_TXN_DIR/old/$section.rules" ]; then
+                                mv "$SA_CACHE_TXN_DIR/old/$section.rules" "$target" || :
+                        else
+                                rm -f "$SA_CACHE_TXN_DIR/new/$section" "$target"
+                        fi
+                fi
+        fi
+        if [ "$ok" -eq 1 ]; then
+                printf 'id=%s\nstatus=ok\nentries=%s\nupdated=%s\n' "$section" "$count" "$(date +%s)" > "$SA_DATA_DIR/source.$section.status"
+                sa_history_record "$section" ok "$count" || sa_log "Could not record history for feed $section"
+                sa_log "Updated feed $section ($count entries)"
+                SA_REFRESH_OK=$((SA_REFRESH_OK + 1))
+        else
+                printf 'id=%s\nstatus=error\nentries=0\nupdated=%s\n' "$section" "$(date +%s)" > "$SA_DATA_DIR/source.$section.status"
+                sa_history_record "$section" error 0 || sa_log "Could not record history for feed $section"
+                sa_err "Feed $section failed; last successful cache retained"
+                SA_REFRESH_ERRORS=$((SA_REFRESH_ERRORS + 1))
+        fi
+        rm -f "$raw" "$parsed"
+}
+
+sa_cache_size_ok() {
+        max_total=$(sa_bounded_uint "$(sa_cfg max_total_bytes)" 1024 134217728 8388608)
+        total=0
+        for f in "$SA_CACHE_DIR"/*.rules; do
+                [ -f "$f" ] || continue
+                size=$(sa_file_bytes "$f"); sa_uint "$size" || return 1
+                total=$((total + size))
+        done
+        [ "$total" -le "$max_total" ] || { sa_err "Normalized feed cache exceeds configured budget ($total > $max_total bytes)"; return 1; }
+}
+
+sa_cmd_refresh() {
+        sa_mkdirs || return 1
+        if [ "${SA_REFRESH_LOCK_HELD:-0}" != 1 ]; then
+                sa_refresh_lock_acquire || return 1
+        fi
+        trap 'sa_refresh_process_cleanup' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_begin || return 1
+        paused=$(sa_cfg paused); [ "$paused" != 1 ] || { sa_err 'Refresh is paused'; return 1; }
+        date +%s > "$SA_DATA_DIR/last_attempt_epoch" 2>/dev/null || :
+        sa_wan_ready || return 1
+        command -v config_load >/dev/null 2>&1 || . "$SA_UCI_FUNCTIONS"
+        config_load stealth-adblock || { sa_err 'Cannot load stealth-adblock UCI configuration'; return 1; }
+        SA_REFRESH_OK=0; SA_REFRESH_ERRORS=0
+        config_foreach sa_refresh_one_source source
+        sa_cache_size_ok || return 1
+        cache_found=$(find "$SA_CACHE_DIR" -type f -name '*.rules' -size +0c 2>/dev/null | head -n1)
+        [ "$SA_REFRESH_OK" -gt 0 ] || [ -n "$cache_found" ] || {
+                sa_err 'No successful feeds and no usable cached feeds'; return 1;
+        }
+        [ "$SA_REFRESH_OK" -gt 0 ] && date +%s > "$SA_DATA_DIR/last_refresh_epoch" 2>/dev/null || :
+        enabled=$(sa_cfg enabled)
+        if [ "$enabled" = 1 ]; then
+                if ! sa_apply_fragment; then
+                        sa_history_record policy activation-error 0 || :
+                        return 1
+                fi
+        else
+                sa_info "Feeds refreshed: $SA_REFRESH_OK succeeded, $SA_REFRESH_ERRORS failed; protection remains disabled"
+        fi
+        sa_cache_txn_commit || { sa_history_record policy cache-commit-error 0 || :; sa_err 'Could not finalize feed-cache transaction'; return 1; }
+        [ "$SA_REFRESH_OK" -gt 0 ] || { sa_err 'No feed was refreshed successfully; previous cached policy retained'; return 1; }
+        sa_info "Refresh completed: $SA_REFRESH_OK succeeded, $SA_REFRESH_ERRORS failed"
+        return 0
+}
+
+sa_cmd_apply() {
+        enabled=$(sa_cfg enabled)
+        [ "$enabled" = 1 ] || { sa_err 'Protection is disabled'; return 1; }
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        enabled=$(sa_cfg enabled)
+        [ "$enabled" = 1 ] || { sa_err 'Protection is disabled'; return 1; }
+        # Pausing stops scheduled/download refreshes, not enforcement of the
+        # already cached policy.
+        sa_apply_fragment
+}
+
+sa_cmd_status() {
+        sa_mkdirs || return 1
+        enabled=$(sa_cfg enabled); paused=$(sa_cfg paused)
+        [ -n "$enabled" ] || enabled=0; [ -n "$paused" ] || paused=0
+        printf 'enabled=%s\nupdates_paused=%s\n' "$enabled" "$paused"
+        [ -d "$SA_RUNTIME_DIR/refresh.lock" ] && printf 'refresh_running=1\n' || printf 'refresh_running=0\n'
+        if command -v pidof >/dev/null 2>&1 && pidof crond >/dev/null 2>&1; then
+                printf 'scheduler=crond-running\n'
+        elif [ -x /etc/init.d/cron ] && /etc/init.d/cron status >/dev/null 2>&1; then
+                printf 'scheduler=cron-service-running\n'
+        else
+                printf 'scheduler=not-detected\n'
+        fi
+        if [ -f "$SA_CRONTAB" ] && grep -q '^# BEGIN STEALTH-ADBLOCK MANAGED$' "$SA_CRONTAB" 2>/dev/null; then
+                printf 'scheduled_refresh=installed\n'
+        else
+                printf 'scheduled_refresh=not-installed\n'
+        fi
+        sections=$(sa_dnsmasq_section 2>/dev/null); n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        printf 'dnsmasq_instances=%s\n' "${n:-0}"
+        if [ "${n:-0}" -eq 1 ]; then
+                section=$(printf '%s\n' "$sections" | head -n1)
+                dir=$(sa_dnsmasq_confdir_for "$section" 2>/dev/null)
+                printf 'dnsmasq_confdir=%s\n' "$dir"
+                [ -f "$dir/$SA_MANAGED_NAME" ] && printf 'managed_fragment_present=1\n' || printf 'managed_fragment_present=0\n'
+        else printf 'managed_fragment_present=unknown\n'; fi
+        cache_entries=0; cache_bytes=0
+        for f in "$SA_CACHE_DIR"/*.rules; do
+                [ -f "$f" ] || continue
+                lines=$(sa_file_lines "$f"); bytes=$(sa_file_bytes "$f")
+                cache_entries=$((cache_entries + lines)); cache_bytes=$((cache_bytes + bytes))
+        done
+        printf 'cached_rules=%s\ncache_bytes=%s\n' "$cache_entries" "$cache_bytes"
+        for status_file in "$SA_DATA_DIR"/source.*.status; do
+                [ -f "$status_file" ] || continue
+                status_id=${status_file##*/}; status_id=${status_id#source.}; status_id=${status_id%.status}
+                status_value=$(sed -n 's/^status=//p' "$status_file" | head -n1)
+                entry_value=$(sed -n 's/^entries=//p' "$status_file" | head -n1)
+                updated_value=$(sed -n 's/^updated=//p' "$status_file" | head -n1)
+                printf 'feed_%s_status=%s\nfeed_%s_entries=%s\nfeed_%s_updated_epoch=%s\n' \
+                        "$status_id" "${status_value:-unknown}" "$status_id" "${entry_value:-0}" \
+                        "$status_id" "${updated_value:-unknown}"
+        done
+        [ -f "$SA_DATA_DIR/last_attempt_epoch" ] && printf 'last_attempt_epoch=%s\n' "$(cat "$SA_DATA_DIR/last_attempt_epoch")" || printf 'last_attempt_epoch=never\n'
+        [ -f "$SA_DATA_DIR/last_refresh_epoch" ] && printf 'last_successful_refresh_epoch=%s\n' "$(cat "$SA_DATA_DIR/last_refresh_epoch")" || printf 'last_successful_refresh_epoch=never\n'
+        [ -f "$SA_DATA_DIR/last_apply_epoch" ] && printf 'last_apply_epoch=%s\n' "$(cat "$SA_DATA_DIR/last_apply_epoch")" || printf 'last_apply_epoch=never\n'
+        history_rows=0
+        [ ! -f "$SA_DATA_DIR/history.tsv" ] || history_rows=$(wc -l < "$SA_DATA_DIR/history.tsv" | tr -d ' ')
+        printf 'feed_history_rows=%s\n' "${history_rows:-0}"
+        printf 'query_statistics=unavailable\n'
+}
+
+sa_cmd_history() {
+        history="$SA_DATA_DIR/history.tsv"
+        [ -s "$history" ] || { printf 'No feed update history yet.\n'; return 0; }
+        printf 'epoch\tsource_id\tresult\tentries\n'
+        awk -F '\t' 'NF == 4 { printf "%s\t%s\t%s\t%s\n", $1, $2, $3, $4 }' "$history"
+}
+
+sa_restore_rule_files() {
+        for item in allow block temporary; do
+                case "$item" in
+                        allow) source="$SA_RUNTIME_DIR/rules-before.allow"; dest="$SA_LOCAL_ALLOW";;
+                        block) source="$SA_RUNTIME_DIR/rules-before.block"; dest="$SA_LOCAL_BLOCK";;
+                        temporary) source="$SA_RUNTIME_DIR/rules-before.temporary"; dest="$SA_TEMP_ALLOW";;
+                esac
+                [ -f "$source" ] || continue
+                sa_atomic_replace "$source" "$dest" 600 || return 1
+        done
+}
+
+sa_cmd_rule() {
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        op="$1"; list="$2"; domain="$3"; ttl="$4"
+        case "$list" in allow) path="$SA_LOCAL_ALLOW";; block) path="$SA_LOCAL_BLOCK";; *) sa_err 'Rule type must be allow or block'; return 1;; esac
+        [ -n "$domain" ] || { sa_err 'A domain is required'; return 1; }
+        sa_domain_valid "$domain" || { sa_err "Invalid domain: $domain"; return 1; }
+        domain=$(printf '%s' "$domain" | tr 'A-Z' 'a-z' | sed 's/\.$//')
+        cp "$SA_LOCAL_ALLOW" "$SA_RUNTIME_DIR/rules-before.allow" || return 1
+        cp "$SA_LOCAL_BLOCK" "$SA_RUNTIME_DIR/rules-before.block" || { rm -f "$SA_RUNTIME_DIR/rules-before.allow"; return 1; }
+        cp "$SA_TEMP_ALLOW" "$SA_RUNTIME_DIR/rules-before.temporary" || {
+                rm -f "$SA_RUNTIME_DIR/rules-before.allow" "$SA_RUNTIME_DIR/rules-before.block"
+                return 1
+        }
+        case "$op" in
+                add)
+                        if [ "$list" = allow ] && [ -n "$ttl" ]; then
+                                ttl=$(sa_bounded_uint "$ttl" 1 31536000 0)
+                                [ "$ttl" -gt 0 ] || { rm -f "$SA_RUNTIME_DIR"/rules-before.*; sa_err 'TTL must be between 1 second and 365 days'; return 1; }
+                                now=$(date +%s); expiry=$((now + ttl))
+                                awk -v d="$domain" '$1 != d { print }' "$SA_TEMP_ALLOW" > "$SA_RUNTIME_DIR/temp.allow.new" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                                printf '%s %s\n' "$domain" "$expiry" >> "$SA_RUNTIME_DIR/temp.allow.new" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                                mv "$SA_RUNTIME_DIR/temp.allow.new" "$SA_TEMP_ALLOW" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                        else
+                                grep -Fxv "$domain" "$path" > "$SA_RUNTIME_DIR/local.rules.new" 2>/dev/null || :
+                                printf '%s\n' "$domain" >> "$SA_RUNTIME_DIR/local.rules.new" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                                mv "$SA_RUNTIME_DIR/local.rules.new" "$path" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                        fi
+                        ;;
+                remove)
+                        grep -Fxv "$domain" "$path" > "$SA_RUNTIME_DIR/local.rules.new" 2>/dev/null || :
+                        mv "$SA_RUNTIME_DIR/local.rules.new" "$path" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                        if [ "$list" = allow ]; then
+                                awk -v d="$domain" '$1 != d { print }' "$SA_TEMP_ALLOW" > "$SA_RUNTIME_DIR/temp.allow.new" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                                mv "$SA_RUNTIME_DIR/temp.allow.new" "$SA_TEMP_ALLOW" || { sa_restore_rule_files; rm -f "$SA_RUNTIME_DIR"/rules-before.*; return 1; }
+                        fi
+                        ;;
+                *) rm -f "$SA_RUNTIME_DIR"/rules-before.*; sa_err 'Rule operation must be add or remove'; return 1;;
+        esac
+        enabled=$(sa_cfg enabled)
+        if [ "$enabled" = 1 ] && ! sa_apply_fragment; then
+                sa_err 'Rule change was not activated; restoring previous local rule files'
+                sa_restore_rule_files || sa_err 'Could not fully restore previous local rule files'
+                rm -f "$SA_RUNTIME_DIR"/rules-before.*
+                return 1
+        fi
+        rm -f "$SA_RUNTIME_DIR"/rules-before.*
+        sa_info "Rule $op completed: $list $domain"
+}
+
+sa_cmd_rollback() {
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        [ "$(sa_cfg enabled)" = 1 ] || { sa_err 'Cannot roll back DNS rules while protection is disabled'; return 1; }
+        sa_dns_state || return 1
+        target="$SA_DNS_CONFDIR/$SA_MANAGED_NAME"
+        [ ! -L "$target" ] || { sa_err 'Refusing to replace a symlink at the managed resolver path'; return 1; }
+        if [ -e "$target" ] && ! sa_owned_file "$target"; then sa_err 'Refusing to overwrite unowned resolver file'; return 1; fi
+        [ -f "$SA_DATA_DIR/previous.conf" ] || { sa_err 'No previous policy is available'; return 1; }
+        sa_owned_file "$SA_DATA_DIR/previous.conf" || { sa_err 'Previous policy ownership marker is invalid; refusing rollback'; return 1; }
+        "$SA_DNSMASQ_BIN" --test --conf-file="$SA_DATA_DIR/previous.conf" >/dev/null 2>&1 || {
+                sa_err 'Previous policy failed dnsmasq syntax validation; active policy left unchanged'
+                return 1
+        }
+        if [ -f "$target" ]; then cp "$target" "$SA_RUNTIME_DIR/rollback-current.conf" || return 1; fi
+        sa_atomic_replace "$SA_DATA_DIR/previous.conf" "$target" 600 || return 1
+        if sa_reload_dnsmasq; then
+                [ ! -f "$SA_RUNTIME_DIR/rollback-current.conf" ] || cp "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_DATA_DIR/previous.conf"
+                cp "$target" "$SA_DATA_DIR/last-good.conf" || :
+                rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+                return 0
+        fi
+        if [ -f "$SA_RUNTIME_DIR/rollback-current.conf" ]; then
+                sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.conf" "$target" 600 || :
+                sa_reload_dnsmasq || :
+        else
+                rm -f "$target"
+                sa_reload_dnsmasq || :
+        fi
+        rm -f "$SA_RUNTIME_DIR/rollback-current.conf"
+        sa_err 'Rollback failed; the prior active fragment was restored where possible'
+        return 1
+}
+
+sa_cmd_disable() {
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        sections=$(sa_dnsmasq_section 2>/dev/null)
+        n=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        [ "${n:-0}" -eq 1 ] || { sa_err 'Cannot safely identify one dnsmasq instance; no changes made'; return 1; }
+        section=$(printf '%s\n' "$sections" | head -n1)
+        dir=$(sa_dnsmasq_confdir_for "$section") || return 1
+        target="$dir/$SA_MANAGED_NAME"
+        if [ -e "$target" ] || [ -L "$target" ]; then
+                [ ! -L "$target" ] || { sa_err 'Refusing to remove a symlink at the managed resolver path'; return 1; }
+                sa_owned_file "$target" || { sa_err 'Managed filename exists but ownership marker does not match; refusing removal'; return 1; }
+                cp "$target" "$SA_RUNTIME_DIR/disable-restore.conf" || return 1
+                rm -f "$target" || return 1
+                if ! sa_reload_dnsmasq; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/disable-restore.conf" "$target" 600 || :
+                        sa_reload_dnsmasq || :
+                        rm -f "$SA_RUNTIME_DIR/disable-restore.conf"
+                        sa_err 'dnsmasq failed to reload without the managed fragment; prior protection was restored where possible'
+                        return 1
+                fi
+        fi
+        if ! uci -q set stealth-adblock.main.enabled='0' || ! uci -q commit stealth-adblock; then
+                if [ -f "$SA_RUNTIME_DIR/disable-restore.conf" ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/disable-restore.conf" "$target" 600 || :
+                        sa_reload_dnsmasq || :
+                        rm -f "$SA_RUNTIME_DIR/disable-restore.conf"
+                fi
+                sa_err 'Could not save disabled state; previous DNS policy was restored where possible'
+                return 1
+        fi
+        rm -f "$SA_RUNTIME_DIR/disable-restore.conf"
+        sa_schedule_remove
+}
+
+sa_cmd_enable() {
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        uci -q set stealth-adblock.main.enabled='1' && uci -q set stealth-adblock.main.paused='0' && uci -q commit stealth-adblock || return 1
+        sa_schedule_update || sa_log 'Automatic refresh schedule could not be installed'
+        have_cache=$(find "$SA_CACHE_DIR" -type f -name '*.rules' -size +0c 2>/dev/null | head -n1)
+        if [ -n "$have_cache" ]; then
+                if ! sa_apply_fragment; then
+                        uci -q set stealth-adblock.main.enabled='0' && uci -q commit stealth-adblock
+                        sa_schedule_remove
+                        sa_err 'Protection was left disabled because cached rules could not be applied'
+                        return 1
+                fi
+        else
+                if ! sa_cmd_refresh; then
+                        uci -q set stealth-adblock.main.enabled='0' && uci -q commit stealth-adblock
+                        sa_schedule_remove
+                        sa_err 'Protection was left disabled because no initial feed could be activated'
+                        return 1
+                fi
+        fi
+        return 0
+}
+
+sa_cmd_toggle() {
+        sa_refresh_lock_acquire || return 1
+        trap 'sa_refresh_lock_release' 0
+        trap 'exit 1' HUP INT TERM
+        sa_cache_txn_recover || return 1
+        val="$1"
+        uci -q set "stealth-adblock.main.paused=$val" && uci -q commit stealth-adblock || return 1
+        if [ "$val" = 1 ]; then
+                sa_schedule_remove
+        elif [ "$(sa_cfg enabled)" = 1 ]; then
+                sa_schedule_update || :
+                sa_apply_fragment
+        fi
+}
+
+main() {
+        cmd="$1"; shift || :
+        sa_mkdirs || { sa_err 'Cannot initialize state directories'; return 1; }
+        case "$cmd" in
+                help|-h|--help|'') sa_usage ;;
+                detect) sa_detect_dnsmasq ;;
+                status) sa_cmd_status ;;
+                history) sa_cmd_history ;;
+                refresh) sa_cmd_refresh ;;
+                apply) sa_cmd_apply ;;
+                enable) sa_cmd_enable ;;
+                disable) sa_cmd_disable ;;
+                pause) sa_cmd_toggle 1 ;;
+                resume) sa_cmd_toggle 0 ;;
+                rollback) sa_cmd_rollback ;;
+                schedule)
+                        case "$1" in update) sa_schedule_update;; remove) sa_schedule_remove;; *) sa_err 'schedule requires update or remove'; return 2;; esac
+                        ;;
+                rule)
+                        sub="$1"; type="$2"; domain="$3"; ttl="$4"
+                        if [ "$sub" = list ]; then
+                                printf '[allow]\n'; cat "$SA_LOCAL_ALLOW" 2>/dev/null
+                                printf '[temporary allow]\n'; cat "$SA_TEMP_ALLOW" 2>/dev/null
+                                printf '[block]\n'; cat "$SA_LOCAL_BLOCK" 2>/dev/null
+                        else sa_cmd_rule "$sub" "$type" "$domain" "$ttl"; fi
+                        ;;
+                *) sa_usage >&2; return 2 ;;
+        esac
+}
+
+main "$@"
+exit $?

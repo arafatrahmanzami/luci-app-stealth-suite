@@ -1,0 +1,7 @@
+{
+  "luci-app-stealth-suite": {
+    "description": "Manage Stealth Suite AdBlock configuration",
+    "read": { "uci": [ "stealth-adblock" ] },
+    "write": { "uci": [ "stealth-adblock" ] }
+  }
+}
