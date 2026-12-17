@@ -4,7 +4,7 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 
 | SafeShield capability | Stealth Suite status | Notes |
 |---|---|---|
-| DNS ad-domain blocking | Implemented (development) | dnsmasq and detected OpenWrt UCI-managed Unbound adapters |
+| DNS ad-domain blocking | Implemented (development) | dnsmasq and detected OpenWrt UCI-managed Unbound; constrained OpenWrt SmartDNS adapter |
 | Tracking-domain blocking | Implemented through feeds | Category metadata is source-managed |
 | Phishing/malware domain blocking | Implemented through feeds | No feed data bundled by default |
 | Multiple feeds | Implemented | UCI source sections; only enabled sources contribute rules |
@@ -13,7 +13,7 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Normalization/deduplication | Implemented | Domain, hosts and basic AdBlock syntax |
 | Local allow/block | Implemented in CLI and LuCI | Local files; validated CBI add/remove actions |
 | Temporary exceptions | Implemented in CLI and LuCI | Temporary allow with selectable 1h/24h/7d or permanent lifetime |
-| Parent/child policy | Implemented | More-specific child policy overrides broad parent; resolver-specific behavior is syntax checked |
+| Parent/child policy | Implemented with resolver-specific guard | dnsmasq/Unbound preserve more-specific exceptions; SmartDNS rejects allow-ancestor/block-descendant policies that its suffix ignore flags cannot represent safely |
 | Enable/disable | Implemented | CLI and LuCI actions call the engine |
 | Manual refresh | Implemented | CLI and LuCI action; LuCI refresh starts a background job |
 | Scheduled refresh | Implemented (host-tested) | Managed crontab block; existing administrator entries preserved |
@@ -23,7 +23,7 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Pause/resume | Implemented | Stops scheduler/feed refresh; active rules remain enforced |
 | Download timeout/retries | Implemented | Detected downloader |
 | Source health/history | Implemented (basic history) | Source-level outcome/count history; detailed per-domain diagnostics are not retained |
-| Candidate validation | Implemented | `dnsmasq --test` or `unbound-checkconf` depending on selected adapter |
+| Candidate validation | Implemented with adapter-specific guarantees | `dnsmasq --test`, `unbound-checkconf`, or narrow SmartDNS generated-rule grammar validation (SmartDNS has no documented non-starting parser test) |
 | Atomic activation/rollback | Implemented | Resolver-specific fragment backup, last-good and rollback |
 | Query counters | Partial | Optional Unbound aggregate total-query/cache counters require an already enabled `unbound-control` interface; standard dnsmasq counters unavailable |
 | Dedicated block counters | Not implemented | NXDOMAIN totals are not equivalent to ad-block hits; UI reports unavailable |
@@ -34,6 +34,6 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Hub artifact API | Removed | User-managed UCI feeds |
 | Custom dnsmasq extension | Removed | Standard directives only |
 
-The dnsmasq adapter supports an automatically selected single instance or an explicitly selected instance in a multi-instance router; the selected instance must serve client DNS on port 53. The Unbound adapter supports only the OpenWrt UCI-managed generator that copies `unbound_ext.conf` into `/var/lib/unbound`; it does not support `manual_conf` mode or arbitrary Unbound installations. SmartDNS is not yet supported for enforcement.
+The dnsmasq adapter supports an automatically selected single instance or an explicitly selected instance in a multi-instance router; the selected instance must serve client DNS on port 53. The Unbound adapter supports only the OpenWrt UCI-managed generator that copies `unbound_ext.conf` into `/var/lib/unbound`; it does not support `manual_conf` mode or arbitrary Unbound installations. The SmartDNS adapter is limited to the OpenWrt package `custom.conf` include and standard single-LAN DHCP handoff; it requires SmartDNS port 53, exactly one service instance, `auto_set_dnsmasq=1`, the primary dnsmasq DNS port set to 0, and DHCP advertising the router LAN address. It separately verifies IPv6 DNS announcement only for standard odhcpd local RA/DHCPv6 server modes with SmartDNS IPv6 listening enabled; custom DNS lists and relay/hybrid modes are refused. It also refuses any policy with an allowed ancestor and blocked descendant, because SmartDNS suffix ignore flags can mask that child block. The adapter is lifecycle-mocked; a real SmartDNS configuration parser, live IPv4/IPv6 DNS query, DHCP/RA delivery and resource test remain release gates.
 
 “Implemented” means the relevant host-side tests and resolver syntax checks exist. It does not mean the package has passed a real firmware, LAN traffic or performance test.

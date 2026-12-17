@@ -65,6 +65,14 @@ The adapter requires a running/enabled UCI-managed Unbound instance listening on
 
 When the administrator opts in, the engine calls `unbound-control -c /var/lib/unbound/unbound.conf stats_noreset` on a scheduled one-shot basis. It does not modify Unbound control settings or key material. Only numeric aggregate counters are parsed and retained. `stats_noreset` avoids resetting the resolver's counters; samples are cumulative and may restart from zero when Unbound restarts. A pause suppresses feed refresh jobs while preserving the explicitly enabled statistics job. Disabling protection removes the managed jobs. Because Unbound's general NXDOMAIN counter includes ordinary nonexistent names and the local-zone integration exposes no dedicated block-hit count, the suite reports blocked queries as unavailable.
 
+## OpenWrt SmartDNS adapter
+
+The optional SmartDNS adapter recognizes only the upstream OpenWrt package layout with the standard `conf-file /etc/smartdns/custom.conf` include. It verifies the generated config path, one UCI SmartDNS instance on port 53, enabled `auto_set_dnsmasq`, the primary dnsmasq DNS port set to 0, and the default `lan` DHCP option advertising the router's IPv4 address. It does not modify those UCI/firewall/DHCP settings. It separately reports IPv6 DNS handoff as verified only when odhcpd uses server mode with default local DNS announcement (RA RDNSS and/or DHCPv6), no explicit `dhcp.lan.dns` list, and SmartDNS IPv6 listening enabled. If IPv6 DNS is not advertised, status says `not-advertised`; explicit custom DNS lists and odhcpd relay/hybrid modes are refused because they may bypass the filtering resolver.
+
+Stealth AdBlock owns only a begin/end marker block inside `custom.conf`. Block rules use SmartDNS `address /domain/#` or `address /domain/#4`; allow rules use `address /domain/-`. SmartDNS's suffix `-` rule can mask a more-specific blocked descendant, so the adapter checks compiled rules and refuses any allowed-ancestor/blocked-descendant combination. This avoids silently changing the policy, but means SmartDNS is not a drop-in replacement for dnsmasq or Unbound for every nested exception topology.
+
+SmartDNS has no documented no-start parser check. The engine validates only its intentionally narrow generated syntax, then restarts the service and verifies process/include presence. The host lifecycle test is mocked; a real resolver parser/query, IPv4 and IPv6 DNS delivery, disable/rollback and resource test remain required before production support can be claimed.
+
 ## Persistence and temporary data
 
 - `/etc/stealth-adblock/cache`: last successfully normalized source snapshots.

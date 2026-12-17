@@ -29,6 +29,7 @@ Included in this first increment:
 - Local allow and block rules, with temporary allow support in the CLI.
 - dnsmasq `confdir` adapter using standard `address=/domain/0.0.0.0`, optional IPv6 `address=/domain/::`, and `server=/domain/#` allow exceptions.
 - Optional OpenWrt UCI-managed Unbound adapter with `local-zone: ... always_nxdomain` blocks and more-specific `transparent` exceptions; administrator-owned extension content is preserved and the active generated configuration is checked.
+- Optional SmartDNS adapter using its existing OpenWrt `custom.conf` include and native `address` rules; verifies the standard IPv4 DHCP handoff and reports IPv6 RA/DHCPv6 handoff separately, preserves administrator-owned content, and rejects DNS relay/custom handoffs and nested allow-parent/block-child policies that SmartDNS cannot represent safely.
 - Candidate fragment syntax test before activation, atomic replacement, a last-known-good copy and rollback command.
 - Enable/disable/pause/resume, status and capability detection; the LuCI manual-refresh action runs asynchronously and exposes current job state/output.
 - A LuCI CBI interface with working protection controls, source management and validated local-rule add/remove actions.
@@ -39,7 +40,7 @@ Included in this first increment:
 - A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
-Not yet implemented in this increment: SmartDNS enforcement, DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
+Not yet implemented in this increment: DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, complete backup/restore UI, package CI for all targets, and live-router resource measurements. SmartDNS remains a constrained, host-mocked adapter; it has no documented non-starting parser check and still needs real SmartDNS parser, query-response and DHCP-delivery tests before production support is claimed. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
 
 ## Repository layout
 
@@ -57,7 +58,7 @@ tests/                        # host-side regression tests
 
 Copy/link the two package directories into an OpenWrt/X-WRT buildroot's package feed, run `make menuconfig`, select `stealth-suite` (convenience meta-package), or select `stealth-adblock` and `luci-app-stealth-suite` separately, then build against that exact buildroot/SDK.
 
-The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`, `uclient-fetch`, `rpcd-mod-ucode`, Python, Node.js or Go. It detects an available downloader (`uclient-fetch`, `wget`, or `curl`) and the configured resolver integration at runtime. The Unbound adapter supports only the OpenWrt UCI-managed extension generator; it refuses `manual_conf` mode and custom layouts it cannot verify. For HTTPS sources, a working TLS-capable downloader and CA bundle are needed on the router.
+The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`, `uclient-fetch`, `rpcd-mod-ucode`, Python, Node.js or Go. It detects an available downloader (`uclient-fetch`, `wget`, or `curl`) and the configured resolver integration at runtime. The Unbound adapter supports only the OpenWrt UCI-managed extension generator; it refuses `manual_conf` mode and custom layouts it cannot verify. The SmartDNS adapter supports only the standard OpenWrt init integration with the `custom.conf` include and verified single-LAN DHCP handoff; it does not reconfigure DHCP, checks IPv6 RA/DHCPv6 DNS advertisement and SmartDNS IPv6 listening before reporting IPv6 handoff as verified, and refuses custom DNS lists/relay layouts and unrepresentable nested allow-parent/block-child policies. For HTTPS sources, a working TLS-capable downloader and CA bundle are needed on the router.
 
 ## CLI
 
@@ -119,7 +120,7 @@ Run on a Linux development host:
 ./tests/run-busybox.sh
 ```
 
-The tests exercise parsing, source precedence, feed-history privacy, Unbound statistics parsing and snapshot retention, scheduler preservation, mocked dnsmasq and Unbound activation/rollback, and BusyBox ash/awk behavior. CI also installs Unbound and runs `unbound-checkconf` against a representative generated extension. The resolver lifecycle and control-counter tests are mocked; none of these tests replace a real OpenWrt package build or live firmware/resolver integration test.
+The tests exercise parsing, source precedence, feed-history privacy, Unbound statistics parsing and snapshot retention, scheduler preservation, mocked dnsmasq, Unbound and SmartDNS activation/rollback, DHCP handoff refusal, and BusyBox ash/awk behavior. CI also installs Unbound and runs `unbound-checkconf` against a representative generated extension. The resolver lifecycle and control-counter tests are mocked; the SmartDNS adapter has no non-starting parser gate and has not yet been verified against a running SmartDNS daemon. None of these tests replace a real OpenWrt package build or live firmware/resolver integration test.
 
 ## License and feed attribution
 

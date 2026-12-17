@@ -1,6 +1,6 @@
 # Compatibility policy
 
-Compatibility is capability-based, not a blanket claim for every OpenWrt derivative. A resolver is supported only when its exact integration path is detected, its configuration can be validated, and a live apply/restart/disable test is available for that adapter.
+Compatibility is capability-based, not a blanket claim for every OpenWrt derivative. A resolver is supported only when its exact integration path is detected and a safe apply/restart/disable path is tested. Use the resolver parser for candidate validation where one exists. If a resolver has no documented non-starting parser check, use a narrow generated-rule validator and runtime verification, publish that limitation, and require a live DNS-query test before production support is claimed.
 
 ## Implemented in this development snapshot
 
@@ -13,7 +13,7 @@ Compatibility is capability-based, not a blanket claim for every OpenWrt derivat
 | IPv4 null-address blocking | Implemented |
 | IPv6 null-address blocking | Conditional on the selected dnsmasq binary reporting IPv6 support and the option being enabled |
 | OpenWrt UCI-managed Unbound extension adapter | Implemented for the OpenWrt `unbound_ext.conf` generator layout described below; host lifecycle mock and real `unbound-checkconf` CI test included |
-| SmartDNS | Detected when present; enforcement adapter not implemented |
+| OpenWrt SmartDNS | Capability-limited adapter implemented; host-mocked lifecycle tests; real SmartDNS parser/runtime query test still pending |
 | APK packaging metadata | OpenWrt package Makefiles provided; actual target build not yet run |
 | IPK packaging | Same source package Makefiles; actual target build not yet run |
 | Scheduled refresh | BusyBox/OpenWrt crond with a managed `/etc/crontabs/root` block; unrelated entries preserved and `cron.update` queues an immediate root crontab reload |
@@ -61,6 +61,27 @@ The Unbound adapter is **not** a generic arbitrary-Unbound adapter. It supports 
 The OpenWrt package's current generator sets `UB_EXT_CONF` to `/var/lib/unbound/unbound_ext.conf`, copies `/etc/unbound/*.conf` into `/var/lib/unbound`, and conditionally includes that extension in the generated configuration. Stealth Suite edits only its own marked block in `/etc/unbound/unbound_ext.conf`, validates candidate syntax, restarts Unbound, and verifies that the runtime copy matches the persistent file. Administrator-owned content is preserved. If the extension file did not previously exist, disable leaves an empty extension file so the package's `/var/lib/unbound` copy step cannot leave a stale tmpfs copy active across restarts.
 
 Unbound configuration uses repeated `server:` clauses and `local-zone` rules. Block rules use `always_nxdomain`; allow exceptions use `transparent`. Parent/child behavior follows Unbound's local-zone matching rules and is verified through a real parser test plus a mocked lifecycle test. Manual Unbound configurations, custom unrelated generators, non-standard client-facing ports, and unverified layouts are refused rather than guessed.
+
+
+## SmartDNS runtime detection and boundary
+
+The SmartDNS adapter is deliberately limited to the standard OpenWrt package integration. It does not treat the presence of a `smartdns` executable as sufficient. Before application it requires:
+
+- the SmartDNS init script to match the known OpenWrt integration that generates `/var/etc/smartdns/smartdns.conf` and includes `/etc/smartdns/custom.conf` through `conf-file`;
+- exactly one UCI `smartdns` instance, enabled and running, listening on port 53;
+- `auto_set_dnsmasq=1`;
+- exactly one configured dnsmasq DHCP frontend with its DNS port set to `0`, as performed by the standard SmartDNS handoff;
+- a configured IPv4 `network.lan.ipaddr` and a matching `6,<router-address>` DHCP option in `dhcp.lan`;
+- no explicit `dhcp.lan.dns` list, and no odhcpd relay/hybrid mode that could advertise upstream IPv6 DNS;
+- when RA RDNSS and/or DHCPv6 DNS is enabled, odhcpd's default local DNS announcement and SmartDNS `ipv6_server=1` must both be active; otherwise the adapter reports IPv6 handoff as `not-advertised` rather than claiming dual-stack coverage; and
+- a readable generated SmartDNS configuration containing the expected `custom.conf` include; and
+- a regular, non-symlink custom configuration file (or a path that can safely be created).
+
+It edits only a marker-delimited block in `/etc/smartdns/custom.conf`; administrator-owned content outside that block is preserved. It does not change DHCP, firewall, interface, or SmartDNS UCI settings. This adapter therefore does not claim support for custom multi-LAN/DHCP layouts, multiple SmartDNS instances, alternate ports, custom IPv6 DNS lists, odhcpd relay/hybrid modes, or manual DNS handoffs. The status output distinguishes verified IPv6 DNS handoff from `not-advertised`; an IPv4 DHCP handoff alone is not presented as proof that IPv6 clients use the router resolver.
+
+The generated rules use SmartDNS native `address` directives: blocks use `address /domain/#` for A+AAAA or `address /domain/#4` for A-only; allow exceptions use `address /domain/-` to pass the name to upstream resolution. SmartDNS's `-` rule sets an ignore-address flag which is accumulated during suffix matching. As a result, an allowed parent domain could mask a more-specific blocked descendant. The adapter detects and rejects any compiled policy containing an allowed ancestor with a blocked descendant rather than silently weakening the child block. Use dnsmasq or Unbound for such nested policies.
+
+SmartDNS does not expose a documented non-starting syntax-check mode in the supported OpenWrt build. The adapter checks the narrow grammar it emits, applies atomically, restarts SmartDNS, and verifies that the process and generated include are present. This is not equivalent to a resolver parser test or a live DNS-policy query. The current lifecycle test mocks these operations; real SmartDNS parser, DNS response, IPv4/IPv6 DHCP/RA delivery, disable and rollback tests remain a release gate. Relevant upstream implementation references reviewed: [OpenWrt SmartDNS package/init integration](https://github.com/openwrt/packages/tree/master/net/smartdns), [SmartDNS configuration examples](https://github.com/pymumu/smartdns/blob/master/etc/smartdns/smartdns.conf), [address-rule parser](https://github.com/pymumu/smartdns/blob/master/src/dns_conf/address.c), and [suffix-rule processing](https://github.com/pymumu/smartdns/blob/master/src/dns_server/rules.c).
 
 ## Release claims
 

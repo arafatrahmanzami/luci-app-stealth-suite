@@ -9,6 +9,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-init-boot.sh"
 "$ROOT/tests/test-engine-mocked.sh"
 "$ROOT/tests/test-unbound-mocked.sh"
+"$ROOT/tests/test-smartdns-mocked.sh"
 "$ROOT/tests/test-unbound-stats.sh"
 "$ROOT/tests/test-unbound-config.sh"
 printf '\nAll Stealth Suite host tests passed.\n'

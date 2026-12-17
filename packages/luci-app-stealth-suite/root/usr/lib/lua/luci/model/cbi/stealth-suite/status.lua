@@ -7,11 +7,12 @@ local s = m:section(NamedSection, "main", "core", translate("Protection and sche
 s.addremove = false
 
 local x = s:option(ListValue, "resolver", translate("DNS resolver adapter"))
-x:value("auto", translate("Automatic (dnsmasq first, then supported Unbound)"))
+x:value("auto", translate("Automatic (dnsmasq first, then supported Unbound/SmartDNS)"))
 x:value("dnsmasq", translate("dnsmasq"))
 x:value("unbound", translate("Unbound (OpenWrt UCI-managed configuration)"))
+x:value("smartdns", translate("SmartDNS (OpenWrt package integration)"))
 x.default = "auto"
-x.description = translate("Automatic mode selects a single client-facing dnsmasq instance, or Unbound when no client-facing dnsmasq exists. Unbound support requires the OpenWrt UCI extension include and is unavailable in manual_conf mode.")
+x.description = translate("Automatic mode prefers one client-facing dnsmasq instance, then a supported UCI-managed Unbound or SmartDNS service. SmartDNS requires the OpenWrt custom.conf include, one service on port 53, auto_set_dnsmasq, one dnsmasq DHCP frontend redirected to port 0, and the standard lan DHCP DNS option. Its runtime diagnostics separately report IPv6 RA/DHCPv6 handoff; custom DNS lists and odhcpd relay/hybrid modes are refused. It also refuses allow-parent/block-child combinations that its suffix rules cannot express safely; choose dnsmasq or Unbound for those policies.")
 
 x = s:option(Value, "dnsmasq_section", translate("dnsmasq UCI section (optional)"))
 x.rmempty = true
@@ -171,9 +172,10 @@ end
 x = s:option(Flag, "block_ipv6", translate("Return null IPv6 answers for blocked domains"))
 x.default = "1"
 x.rmempty = false
-x.description = translate("Applied only when the selected dnsmasq build reports IPv6 support. Unbound returns NXDOMAIN for blocked names on both address families.")
+x.description = translate("For dnsmasq, applies only when IPv6 support is detected. Unbound blocks both address families. SmartDNS uses its #4 rule when disabled and # (A+AAAA) when enabled.")
 x:depends("resolver", "dnsmasq")
 x:depends("resolver", "auto")
+x:depends("resolver", "smartdns")
 
 local stats = m:section(NamedSection, "main", "core", translate("Statistics (optional)"))
 stats.addremove = false

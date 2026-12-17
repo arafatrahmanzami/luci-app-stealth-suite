@@ -226,6 +226,11 @@ sa_reload_unbound() {
         return 0
 }
 
+sa_smartdns_process_running() {
+        process_name=${SA_SMARTDNS_BIN##*/}
+        command -v pidof >/dev/null 2>&1 && pidof "$process_name" >/dev/null 2>&1
+}
+
 sa_smartdns_adapter_available() {
         [ -x "$SA_SMARTDNS_INIT" ] || return 1
         command -v "$SA_SMARTDNS_BIN" >/dev/null 2>&1 || return 1
@@ -250,8 +255,45 @@ sa_smartdns_state() {
         [ "$port" = 53 ] || { sa_err "SmartDNS listens on port $port; direct client-facing filtering requires port 53"; return 1; }
         auto_dns=$(uci -q get "smartdns.$section.auto_set_dnsmasq" 2>/dev/null); [ -n "$auto_dns" ] || auto_dns=1
         [ "$auto_dns" = 1 ] || { sa_err 'SmartDNS auto_set_dnsmasq is disabled; the adapter cannot verify network-wide client DNS delivery'; return 1; }
+        # The upstream OpenWrt SmartDNS init integration redirects the primary
+        # dnsmasq DNS service and advertises the router LAN address through
+        # the default lan DHCP section. Verify that exact managed state rather
+        # than assuming a SmartDNS process automatically protects LAN clients.
+        dhcp_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
+        dhcp_section_count=$(printf '%s\n' "$dhcp_sections" | sed '/^$/d' | wc -l | tr -d ' ')
+        [ "${dhcp_section_count:-0}" -eq 1 ] || { sa_err 'SmartDNS network-wide mode requires one unambiguous OpenWrt dnsmasq DHCP frontend'; return 1; }
+        dhcp_section=$(printf '%s\n' "$dhcp_sections" | head -n1)
+        dhcp_dns_port=$(uci -q get "dhcp.$dhcp_section.port" 2>/dev/null); [ -n "$dhcp_dns_port" ] || dhcp_dns_port=53
+        [ "$dhcp_dns_port" = 0 ] || { sa_err 'SmartDNS is not confirmed as the client-facing DNS resolver: the managed dnsmasq DNS port is not disabled'; return 1; }
+        lan_ip=$(uci -q get network.lan.ipaddr 2>/dev/null | sed 's|/.*||')
+        [ -n "$lan_ip" ] || { sa_err 'The standard SmartDNS integration requires a configured IPv4 network.lan address for DHCP DNS advertisement'; return 1; }
+        dhcp_options=$(uci -q get dhcp.lan.dhcp_option 2>/dev/null)
+        printf '%s\n' "$dhcp_options" | tr ' ' '\n' | grep -Fqx "6,$lan_ip" || { sa_err 'DHCP lan does not advertise the router DNS address configured by the SmartDNS integration'; return 1; }
+        # odhcpd advertises its local interface address as DNS by default.
+        # Refuse custom DNS lists because they may point IPv6 clients around
+        # SmartDNS, and verify that SmartDNS actually listens on IPv6 whenever
+        # the LAN advertises DNS through RA or DHCPv6.
+        ipv6_dns_list=$(uci -q get dhcp.lan.dns 2>/dev/null)
+        [ -z "$ipv6_dns_list" ] || { sa_err 'Custom DHCPv6/RA DNS servers are configured on lan; cannot verify that IPv6 clients use SmartDNS'; return 1; }
+        dns_service=$(uci -q get dhcp.lan.dns_service 2>/dev/null); [ -n "$dns_service" ] || dns_service=1
+        ra_mode=$(uci -q get dhcp.lan.ra 2>/dev/null); [ -n "$ra_mode" ] || ra_mode=disabled
+        ra_dns=$(uci -q get dhcp.lan.ra_dns 2>/dev/null); [ -n "$ra_dns" ] || ra_dns=1
+        dhcpv6_mode=$(uci -q get dhcp.lan.dhcpv6 2>/dev/null); [ -n "$dhcpv6_mode" ] || dhcpv6_mode=disabled
+        case "$ra_mode:$dhcpv6_mode" in
+                relay:*|hybrid:*|*:relay|*:hybrid)
+                        sa_err 'odhcpd relay/hybrid mode can advertise upstream IPv6 DNS; SmartDNS IPv6 delivery cannot be verified safely'
+                        return 1
+                        ;;
+        esac
+        SA_SMARTDNS_IPV6_HANDOFF=not-advertised
+        if { [ "$ra_mode" = server ] && [ "$ra_dns" != 0 ]; } || [ "$dhcpv6_mode" = server ]; then
+                [ "$dns_service" != 0 ] || { sa_err 'odhcpd DNS service is disabled while IPv6 DNS advertisement is enabled'; return 1; }
+                ipv6_server=$(uci -q get "smartdns.$section.ipv6_server" 2>/dev/null); [ -n "$ipv6_server" ] || ipv6_server=1
+                [ "$ipv6_server" = 1 ] || { sa_err 'IPv6 DNS is advertised on lan but SmartDNS IPv6 listening is disabled'; return 1; }
+                SA_SMARTDNS_IPV6_HANDOFF=verified
+        fi
         "$SA_SMARTDNS_INIT" enabled >/dev/null 2>&1 || { sa_err 'SmartDNS service is not enabled'; return 1; }
-        command -v pidof >/dev/null 2>&1 && pidof smartdns >/dev/null 2>&1 || { sa_err 'SmartDNS is not running'; return 1; }
+        sa_smartdns_process_running || { sa_err 'SmartDNS is not running'; return 1; }
         [ -r "$SA_SMARTDNS_ACTIVE_CONF" ] || { sa_err 'SmartDNS generated active configuration is missing'; return 1; }
         grep -Fqx "conf-file $SA_SMARTDNS_CUSTOM" "$SA_SMARTDNS_ACTIVE_CONF" || { sa_err 'SmartDNS active configuration does not include the supported custom.conf path'; return 1; }
         [ ! -L "$SA_SMARTDNS_CUSTOM" ] || { sa_err 'Refusing to manage a symlinked SmartDNS custom.conf'; return 1; }
@@ -267,7 +309,7 @@ sa_reload_smartdns() {
         "$SA_SMARTDNS_INIT" restart >/dev/null 2>&1 || return 1
         attempt=0
         while [ "$attempt" -lt 5 ]; do
-                if command -v pidof >/dev/null 2>&1 && pidof smartdns >/dev/null 2>&1 \
+                if sa_smartdns_process_running \
                         && [ -r "$SA_SMARTDNS_ACTIVE_CONF" ] \
                         && grep -Fqx "conf-file $SA_SMARTDNS_CUSTOM" "$SA_SMARTDNS_ACTIVE_CONF"; then
                         return 0
@@ -324,7 +366,32 @@ sa_detect_dnsmasq() {
         else
                 printf 'unbound_adapter=unavailable\n'
         fi
-        if command -v smartdns >/dev/null 2>&1; then printf 'smartdns_adapter=detected-not-implemented\n'; else printf 'smartdns_adapter=not-detected\n'; fi
+        if sa_smartdns_adapter_available; then
+                printf 'smartdns_adapter=available\n'
+                sections=$(uci -q show smartdns 2>/dev/null | sed -n 's/^smartdns\.\([^.=]*\)=smartdns$/\1/p')
+                section_count=$(printf '%s\n' "$sections" | sed '/^$/d' | wc -l | tr -d ' ')
+                printf 'smartdns_instances=%s\n' "${section_count:-0}"
+                if [ "${section_count:-0}" -eq 1 ]; then
+                        section=$(printf '%s\n' "$sections" | head -n1)
+                        port=$(uci -q get "smartdns.$section.port" 2>/dev/null); [ -n "$port" ] || port=53
+                        auto_dns=$(uci -q get "smartdns.$section.auto_set_dnsmasq" 2>/dev/null); [ -n "$auto_dns" ] || auto_dns=1
+                        printf 'smartdns_port=%s\nsmartdns_auto_set_dnsmasq=%s\n' "$port" "$auto_dns"
+                fi
+                if "$SA_SMARTDNS_INIT" enabled >/dev/null 2>&1 && sa_smartdns_process_running; then
+                        printf 'smartdns_runtime=running\n'
+                else
+                        printf 'smartdns_runtime=not-running-or-disabled\n'
+                fi
+                if sa_smartdns_state >/dev/null 2>&1; then
+                        printf 'smartdns_ipv6_handoff=%s\n' "$SA_SMARTDNS_IPV6_HANDOFF"
+                else
+                        printf 'smartdns_ipv6_handoff=unverified\n'
+                fi
+        elif command -v "$SA_SMARTDNS_BIN" >/dev/null 2>&1; then
+                printf 'smartdns_adapter=unsupported-init-integration\n'
+        else
+                printf 'smartdns_adapter=unavailable\n'
+        fi
         all_sections=$(sa_all_dnsmasq_sections 2>/dev/null)
         configured_n=$(printf '%s\n' "$all_sections" | sed '/^$/d' | wc -l | tr -d ' ')
         sections=$(sa_dnsmasq_section 2>/dev/null)
