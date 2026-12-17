@@ -12,8 +12,9 @@ Compatibility is capability-based, not a blanket claim for every OpenWrt derivat
 | Configured/default dnsmasq `confdir` | Implemented without changing the existing UCI option or include paths |
 | IPv4 null-address blocking | Implemented |
 | IPv6 null-address blocking | Conditional on the selected dnsmasq binary reporting IPv6 support and the option being enabled |
-| OpenWrt UCI-managed Unbound extension adapter | Implemented for the OpenWrt `unbound_ext.conf` generator layout described below; host lifecycle mock and real `unbound-checkconf` CI test included |
+| OpenWrt UCI-managed Unbound extension adapter | Implemented for the OpenWrt `unbound_ext.conf` generator layout described below; host lifecycle mock and real `unbound-checkconf` CI test included; DNSSEC validator/module/trust-anchor configuration is reported separately and still needs live signed/bogus query verification |
 | OpenWrt SmartDNS | Capability-limited adapter implemented; host-mocked lifecycle tests; real SmartDNS parser/runtime query test still pending |
+| SmartDNS + Unbound on separate ports | Not implemented; documented as a future opt-in chain with loopback listeners, loop prevention, per-domain validation-path reporting and an atomic dual-service rollback gate |
 | Safe backup/restore | Implemented for version 1 archives; BusyBox and host tests cover checksums, unsafe paths/types, size limits, semantic source validation and rollback; LuCI upload/download integration awaits target LuCI validation |
 | Network topology audit | Implemented read-only; host/BusyBox fixtures cover IPv4 DNS option 6, RA/DHCPv6 and dnsmasq inventory; no network/firewall settings are written |
 | OpenWrt SDK CI | Workflow added for OpenWrt 25.12.6 ramips/mt7620; first successful workflow run and resulting APK/IPK artifacts are still pending |
@@ -69,6 +70,8 @@ The OpenWrt package's current generator sets `UB_EXT_CONF` to `/var/lib/unbound/
 
 Unbound configuration uses repeated `server:` clauses and `local-zone` rules. Block rules use `always_nxdomain`; allow exceptions use `transparent`. Parent/child behavior follows Unbound's local-zone matching rules and is verified through a real parser test plus a mocked lifecycle test. Manual Unbound configurations, custom unrelated generators, non-standard client-facing ports, and unverified layouts are refused rather than guessed.
 
+The OpenWrt package UCI template exposes `validator` as a boolean and currently documents its default as `0`. Stealth Suite therefore reports the UCI validator option, the generated `module-config` validator module and the configured trust-anchor file separately. A present module and anchor are only configuration evidence; DNSSEC must be tested against a known-valid signed name and a deliberately bogus signed name on the actual router before being called verified. See [the resolver guide](resolver-comparison.md).
+
 
 ## SmartDNS runtime detection and boundary
 
@@ -89,6 +92,10 @@ It edits only a marker-delimited block in `/etc/smartdns/custom.conf`; administr
 The generated rules use SmartDNS native `address` directives: blocks use `address /domain/#` for A+AAAA or `address /domain/#4` for A-only; allow exceptions use `address /domain/-` to pass the name to upstream resolution. SmartDNS's `-` rule sets an ignore-address flag which is accumulated during suffix matching. As a result, an allowed parent domain could mask a more-specific blocked descendant. The adapter detects and rejects any compiled policy containing an allowed ancestor with a blocked descendant rather than silently weakening the child block. Use dnsmasq or Unbound for such nested policies.
 
 SmartDNS does not expose a documented non-starting syntax-check mode in the supported OpenWrt build. The adapter checks the narrow grammar it emits, applies atomically, restarts SmartDNS, and verifies that the process and generated include are present. This is not equivalent to a resolver parser test or a live DNS-policy query. The current lifecycle test mocks these operations; real SmartDNS parser, DNS response, IPv4/IPv6 DHCP/RA delivery, disable and rollback tests remain a release gate. Relevant upstream implementation references reviewed: [OpenWrt SmartDNS package/init integration](https://github.com/openwrt/packages/tree/master/net/smartdns), [SmartDNS configuration examples](https://github.com/pymumu/smartdns/blob/master/etc/smartdns/smartdns.conf), [address-rule parser](https://github.com/pymumu/smartdns/blob/master/src/dns_conf/address.c), and [suffix-rule processing](https://github.com/pymumu/smartdns/blob/master/src/dns_server/rules.c).
+
+## Resolver combination boundary
+
+The current adapter selector activates one client-facing resolver only. It does not automatically configure SmartDNS to forward to Unbound, nor Unbound to forward to SmartDNS. A dual-service chain must use separate loopback listeners, verify the route direction and prevent circular forwarding; it must also distinguish queries that pass through Unbound's validator from SmartDNS domains routed directly to another upstream. This is not implemented. Refer to [the resolver comparison](resolver-comparison.md) for the candidate topology and low-resource acceptance gates.
 
 ## Release claims
 

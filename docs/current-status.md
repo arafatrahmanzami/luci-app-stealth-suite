@@ -9,7 +9,7 @@
 - Independent POSIX-shell feed engine with BusyBox ash/awk regression coverage.
 - dnsmasq adapter for standard OpenWrt UCI dnsmasq integration, with exact section selection for multi-instance systems and standard `address`/`server` rules only.
 - Optional Unbound adapter for the OpenWrt UCI-managed `unbound_ext.conf` generator layout; refuses manual configuration mode, unsupported custom layouts and non-client-facing listener ports.
-- Optional SmartDNS adapter for the detected OpenWrt SmartDNS init integration and its standard `custom.conf` include; verifies the single-LAN IPv4 DHCP handoff, separately reports IPv6 RA/DHCPv6 handoff, refuses relay/custom DNS handoffs and unrepresentable nested allow/block precedence.
+- Optional SmartDNS adapter for the detected OpenWrt SmartDNS init integration and its standard `custom.conf` include; verifies the single-LAN IPv4 DHCP handoff, separately reports IPv6 RA/DHCPv6 handoff, refuses relay/custom DNS handoffs and unrepresentable nested allow/block precedence. SmartDNS/Unbound dual-resolver chaining is documented as a future opt-in design, not implemented.
 - Resolver auto-selection prefers one unambiguous client-facing dnsmasq instance, then supported OpenWrt Unbound, then supported SmartDNS; the active resolver is recorded to prevent silent resolver switching while protection is enabled.
 - Default HaGeZi Multi LIGHT and Threat Intelligence Feeds Mini source metadata; data is downloaded at runtime and not bundled. Source size, license, category and coverage are recorded in `docs/starter-feeds.md`.
 - Multiple configurable HTTP(S) sources, block/allow source actions, category metadata, per-source timeout/retry and optional SHA-256.
@@ -47,7 +47,7 @@ These features remain planned; no inactive control is presented as implemented.
 
 - `./tests/run.sh` — host regression suite for shell syntax, Lua parsing when a parser is provided, feed normalization, domain policy precedence, scheduler preservation (including pause-with-statistics), refresh locking, safe backup/restore, read-only network audit, feed-history privacy, Unbound counter parsing/snapshot retention, mocked dnsmasq lifecycle, Unbound lifecycle, rollback and ownership protection.
 - `./tests/run-busybox.sh` — corresponding engine tests using BusyBox ash and awk, including archive validation and restore.
-- `./tests/test-unbound-config.sh` — real Unbound parser test; it is run in CI after installing the `unbound` package. On hosts without `unbound-checkconf`, it reports a skip.
+- `./tests/test-unbound-config.sh` — real Unbound parser test; it is run in CI after installing the `unbound` package. On hosts without `unbound-checkconf`, it reports a skip. `./tests/test-unbound-dnssec-status.sh` exercises the truthful configuration-status report; it is not a live DNSSEC validation test.
 
 The lifecycle and `unbound-control` counter tests mock UCI, init services and resolver processes. They are not live router tests. The network-policy audit test uses fixture UCI output and asserts that no mutation commands are attempted. The dnsmasq parser test is run in CI when `dnsmasq` is installed; it skips locally when unavailable. The parser test validates configuration syntax, not actual LAN traffic or firewall integration. Real Unbound statistics require its control interface to have been enabled independently by the administrator; Stealth Suite does not enable it.
 

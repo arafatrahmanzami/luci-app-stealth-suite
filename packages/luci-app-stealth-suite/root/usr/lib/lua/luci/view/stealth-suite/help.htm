@@ -1,0 +1,16 @@
+<%+header%>
+<div class="cbi-section">
+  <h3><%:Choose one resolver for the low-resource baseline%></h3>
+  <p><%:dnsmasq is the lightest default for basic router DNS and DHCP integration. SmartDNS is useful for upstream selection, domain-based routing, encrypted upstream protocols and caching. Unbound is useful for independent recursive resolution, caching and DNSSEC validation when its validator module and trust anchor are actually enabled.%></p>
+  <p><%:The current adapters are mutually exclusive. Automatic selection chooses one supported client-facing resolver; it does not start multiple daemons or chain them together.%></p>
+  <h3><%:SmartDNS and Unbound together%></h3>
+  <p><%:A future optional chain can put SmartDNS on the client-facing port and Unbound on a separate loopback-only port such as 127.0.0.1:5335. SmartDNS can send ordinary queries to Unbound and route explicitly selected domains to other upstream groups. This is not implemented or validated yet. Different ports alone do not prevent forwarding loops, accidental listener exposure or bypass of Unbound's DNSSEC path.%></p>
+  <h3><%:DNSSEC is not automatic%></h3>
+  <p><%:Unbound supports DNSSEC validation, but the OpenWrt package's UCI validator option can be disabled. The Status page reports UCI/module/trust-anchor configuration where it can inspect it. That is configuration evidence only; the target router still needs a successful signed-domain test and a deliberately-bogus test before DNSSEC protection can be declared verified.%></p>
+  <h3><%:What DNS filtering can and cannot do%></h3>
+  <p><%:Stealth Suite blocks hostnames for clients using the router's DNS. It does not remove page elements, filter URL paths or guarantee that streaming services change region. DNS-based blocklists complement, but do not replace, device security and software updates.%></p>
+  <h3><%:MIR3 resource policy%></h3>
+  <p><%:Keep one resolver active, use bounded feed/cache sizes, avoid unnecessary query logging and background pollers, and leave cache prefetch/persistent cache writes disabled unless measured. Do not enable the two-resolver chain until peak RAM, CPU, flash writes and real query latency have been measured on the target router.%></p>
+  <p><a href="https://github.com/arafatrahmanzami/luci-app-stealth-suite/blob/dev/initial-core/docs/resolver-comparison.md"><%:Full resolver comparison and hybrid design notes%></a></p>
+</div>
+<%+footer%>

@@ -68,6 +68,7 @@ sa_cmd_status() {
                         unbound)
                                 printf 'unbound_extension=%s\n' "$SA_UNBOUND_EXT"
                                 if [ -f "$SA_UNBOUND_EXT" ] && grep -Fqx "$SA_UNBOUND_BEGIN" "$SA_UNBOUND_EXT"; then printf 'managed_fragment_present=1\n'; else printf 'managed_fragment_present=0\n'; fi
+                                sa_unbound_dnssec_status
                                 ;;
                         smartdns)
                                 printf 'smartdns_custom_config=%s\n' "$SA_SMARTDNS_CUSTOM"

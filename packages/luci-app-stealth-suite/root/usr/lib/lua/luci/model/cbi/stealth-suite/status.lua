@@ -12,7 +12,7 @@ x:value("dnsmasq", translate("dnsmasq"))
 x:value("unbound", translate("Unbound (OpenWrt UCI-managed configuration)"))
 x:value("smartdns", translate("SmartDNS (OpenWrt package integration)"))
 x.default = "auto"
-x.description = translate("Automatic mode prefers one client-facing dnsmasq instance, then a supported UCI-managed Unbound or SmartDNS service. SmartDNS requires the OpenWrt custom.conf include, one service on port 53, auto_set_dnsmasq, one dnsmasq DHCP frontend redirected to port 0, and the standard lan DHCP DNS option. Its runtime diagnostics separately report IPv6 RA/DHCPv6 handoff; custom DNS lists and odhcpd relay/hybrid modes are refused. It also refuses allow-parent/block-child combinations that its suffix rules cannot express safely; choose dnsmasq or Unbound for those policies.")
+x.description = translate("Choose one resolver engine for the client-facing DNS path. dnsmasq is the low-resource baseline. SmartDNS is an upstream-selection/cache proxy with domain groups and optional DoT/DoH/DoQ upstreams. Unbound is a recursive caching resolver and can validate DNSSEC only when its validator module and trust anchor are configured; the Status page reports configuration evidence, not a passed live DNSSEC test. SmartDNS and Unbound running together on separate ports is a future mode, not implemented here. See Help & Resolver Guide before switching.")
 
 x = s:option(Value, "dnsmasq_section", translate("dnsmasq UCI section (optional)"))
 x.rmempty = true

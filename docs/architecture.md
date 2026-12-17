@@ -92,3 +92,27 @@ The persistent cache has a configurable aggregate size limit. Staging files are 
 - Query counters are not fabricated. An optional Unbound metrics adapter invokes `unbound-control stats_noreset` only when the administrator has already enabled Unbound's control interface. It records cumulative total-query, cache-hit, cache-miss, general NXDOMAIN and uptime counters. It does not enable control access or query logging, and stores no queried names. `NXDOMAIN` includes naturally nonexistent names and is not a policy block count; dedicated blocked-query counts remain unavailable. Standard dnsmasq and per-device counters remain unsupported.
 - DoH over ordinary HTTPS and VPN-tunneled DNS cannot be reliably identified by a simple router port rule. Any future enforcement module must be optional and state its detection limits.
 - DNS filtering cannot perform URL-path or cosmetic webpage filtering.
+
+## Resolver choice and optional SmartDNS/Unbound chain
+
+SmartDNS and Unbound are separate resolver roles, not duplicate implementations of the same feature. SmartDNS is an upstream-selecting DNS proxy: it can use multiple UDP/TCP/DoT/DoH/DoQ/DoH3 servers, group upstreams by domain, check response speed, and cache answers. Unbound is a recursive validating caching resolver: when configured for recursion it follows root/TLD/authoritative delegations itself, caches answers, and can validate DNSSEC. OpenWrt's Unbound UCI package exposes a `validator` switch; the installed package's active setting and trust-anchor state must be checked. The package template currently documents `validator` as default-off, so Stealth Suite must not infer DNSSEC validation merely from Unbound being installed.
+
+An optional dual-resolver topology is technically possible with distinct, loopback-only listener ports:
+
+```text
+LAN clients
+    |
+    v
+SmartDNS 127.0.0.1:53  (client-facing; cache + optional domain routing)
+    |
+    +---- default nameserver group ----> Unbound 127.0.0.1:5335
+    |                                      (recursive + cache + DNSSEC if enabled)
+    |
+    +---- explicitly selected domain groups ----> configured SmartDNS upstreams
+```
+
+This diagram is an architectural option, not a currently implemented or tested Stealth Suite mode. It requires the SmartDNS listener, the Unbound UCI listener port/interface, dnsmasq DHCP handoff, resolver bootstrap, firewall exposure and startup ordering to be managed as one transaction. A forwarding loop must be impossible: Unbound must not forward its default route back to SmartDNS when SmartDNS's default route points to Unbound. Any SmartDNS domain routed directly to a public upstream bypasses Unbound's validation path unless a separate validating design is proven; it must be displayed as such, not silently treated as DNSSEC-validated.
+
+For the low-memory MIR3 baseline, use only one active resolver engine: keep dnsmasq for the smallest footprint, or explicitly choose SmartDNS or Unbound after a target benchmark. The dual-resolver option must remain disabled by default. Two daemon processes and two caches add RAM/CPU and may not provide a measurable benefit on a 580 MHz MT7620A. Do not enable SmartDNS cache prefetch or persistent cache writes by default; upstream SmartDNS documentation states that prefetch consumes more CPU and cache persistence writes a cache file. A memory-derived cache size is safer than blindly choosing a large fixed cache, but it still needs measurement on target hardware.
+
+A future hybrid implementation must provide independent listener-address/port fields, loop prevention, validated chain order, per-domain route rules, explicit DNSSEC status for each path, atomic apply/rollback of both resolver configs, boot-order handling and real query tests. It must refuse to activate if any listener overlaps, the route graph contains a cycle, either daemon cannot be bound to loopback as required, or a client network advertises the wrong resolver. It must also show a clear memory budget before activation. Until those tests exist, the supported product modes remain mutually exclusive.

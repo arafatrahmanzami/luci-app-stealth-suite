@@ -88,6 +88,13 @@ stealth-adblock backup restore /tmp/stealth-adblock-restore/backup.tar.gz
 
 `explain DOMAIN` evaluates the effective exact/parent suffix rule from currently enabled feed caches and local exceptions, reporting the winning source IDs without storing the queried name. `refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN. `stats` reads live aggregate counters when Unbound is the active adapter and its administrator has already enabled `unbound-control`; `history stats` displays opt-in snapshots, and `stats snapshot` is used by the scheduled collector only when statistics are enabled in LuCI/UCI.
 
+
+## Resolver choices
+
+Stealth Suite currently activates one resolver adapter at a time. dnsmasq is the low-resource baseline; SmartDNS offers upstream selection, domain-based upstream groups, encrypted upstream transports and caching; Unbound offers recursive caching and DNSSEC validation when the installed OpenWrt package has its validator module and trust anchor configured (the current package template documents its validator default as off). The Status page reports Unbound DNSSEC configuration evidence where available; it does not call DNSSEC verified until live signed/bogus query tests have passed.
+
+SmartDNS plus Unbound on separate ports is a valid future hybrid design, but is not implemented or supported yet. See [the resolver comparison and hybrid design](docs/resolver-comparison.md). On the MIR3, keep a single resolver active until measured tests prove that two daemons and two caches fit the RAM/CPU/flash budget.
+
 ## Source configuration
 
 Add a `config source` section to `/etc/config/stealth-adblock`:
