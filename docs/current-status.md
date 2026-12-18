@@ -30,6 +30,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Network interface inventory via `ubus network.interface dump`, with `ip` fallback.
 - Read-only firewall diagnostics for fw4/nftables tables and flow-offload configuration.
 - Read-only routing diagnostics for IPv4/IPv6 rules and routing tables; detects the package-level mwan3+mwan4 conflict and reports PBR/multi-WAN integration candidates.
+- Read-only conntrack diagnostics for current entries, configured maximum, occupancy, hash buckets where exposed, table-interface presence and selected timeout values; never enumerates tuples.
 - Presence telemetry inspection from wireless station and ARP/NDP data when available; explicitly not treated as authentication or enforcement.
 - Validated six-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - New LuCI pages for overview, network inventory, firewall diagnostics, routing/multi-WAN diagnostics, system tunables and presence telemetry. DNS pages remain available as a separate product area.
@@ -38,7 +39,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 ## Partially implemented / read-only only
 
 - Firewall4/nftables: capability and existing table inspection only. No Stealth Suite firewall rules are applied yet.
-- Network control: interface/route inventory only; no interface-group policy enforcement, bridge/VLAN changes, NAT, conntrack or QoS/SQM control yet.
+- Network control: interface/route inventory plus read-only conntrack counters/timeouts; no interface-group policy enforcement, bridge/VLAN changes, NAT, conntrack tuning/control or QoS/SQM control yet.
 - Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. A complete dynamic catalogue, per-interface and driver/module tunables, type/range discovery and boot-only parameter management are not implemented.
 - Presence: telemetry inputs only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
 - PBR/mwan: package presence, installed version where package manager reports it, route/rule inventory and basic conflict warnings only. No write adapter and no verified coexistence matrix yet.
@@ -48,7 +49,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 ## Not implemented yet
 
 - Reversible WAN input/ICMP policy and user-defined nftables Filter/Raw rules with transactional apply/confirm/rollback.
-- Reusable address sets, NAT, conntrack controls, per-interface/network/client policy selectors, mark registry and traffic classification.
+- Reusable address sets, NAT, conntrack tuning/control, per-interface/network/client policy selectors, mark registry and traffic classification. Conntrack diagnostics alone do not change limits/timeouts or expose individual connection records.
 - MSS/DSCP/QoS/queue/SQM controls and hardware-offload compatibility testing.
 - Full bridge/VLAN/port-isolation/STP/IGMP/MLD management and driver-specific NIC controls.
 - Dynamic sysctl discovery/catalogue and tunable manager beyond the six allowlisted global settings.

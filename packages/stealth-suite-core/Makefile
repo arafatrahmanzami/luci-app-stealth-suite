@@ -46,6 +46,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/inventory.sh $(1)/usr/lib/stealth-suite/inventory.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/routing.sh $(1)/usr/lib/stealth-suite/routing.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/conntrack.sh $(1)/usr/lib/stealth-suite/conntrack.sh
 endef
 
 $(eval $(call BuildPackage,stealth-suite-core))

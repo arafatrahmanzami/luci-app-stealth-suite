@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters"
 : > "$TMP/mutations"
 cat > "$TMP/bin/apk" <<'STUB'
 #!/bin/sh
@@ -88,6 +88,8 @@ export SS_TEST_MUTATIONS="$TMP/mutations"
 export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
 export STEALTH_SUITE_SYSCTL_BIN=sysctl
+export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
+export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 CLI="$CORE/usr/sbin/stealth-suite"
 run_cli() {
   if [ "${STEALTH_SUITE_TEST_BUSYBOX:-0}" = 1 ]; then busybox ash "$CLI" "$@"; else "$CLI" "$@"; fi
@@ -100,6 +102,26 @@ grep -F '"mwan3":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan4":true' "$TMP/capabilities.json" >/dev/null
 run_cli interfaces > "$TMP/interfaces.json"
 grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null
+printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
+printf '1000\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_max"
+printf '256\n' > "$TMP/sys/module/nf_conntrack/parameters/hashsize"
+printf '432000\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established"
+printf '30\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_udp_timeout"
+: > "$TMP/proc/net/nf_conntrack"
+run_cli conntrack inspect > "$TMP/conntrack"
+grep -F 'Current entries:                    880' "$TMP/conntrack" >/dev/null
+grep -F 'Configured maximum:                 1000' "$TMP/conntrack" >/dev/null
+grep -F 'Table occupancy:                    88%' "$TMP/conntrack" >/dev/null
+grep -F 'Hash buckets:                       256' "$TMP/conntrack" >/dev/null
+grep -F 'Connection table interface:         present (not enumerated)' "$TMP/conntrack" >/dev/null
+grep -E 'TCP established timeout +432000' "$TMP/conntrack" >/dev/null
+grep -E 'UDP timeout +30' "$TMP/conntrack" >/dev/null
+grep -F 'No conntrack entries are flushed' "$TMP/conntrack" >/dev/null
+# Malformed counters are reported unavailable rather than interpreted as shell arithmetic.
+printf 'unknown\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
+run_cli conntrack inspect > "$TMP/conntrack-unavailable"
+grep -F 'count/max unavailable' "$TMP/conntrack-unavailable" >/dev/null
+printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 run_cli multiwan inspect > "$TMP/multiwan"
 grep -F 'CONFLICT: mwan3 and mwan4' "$TMP/multiwan" >/dev/null
 run_cli firewall inspect > "$TMP/firewall"
@@ -110,10 +132,11 @@ run_cli presence inspect > "$TMP/presence"
 grep -F 'not identity proof' "$TMP/presence" >/dev/null
 run_cli status > "$TMP/status"
 grep -F '6-key managed subset' "$TMP/status" >/dev/null
+grep -F 'Conntrack diagnostics' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
-for module in lib capabilities inventory routing tunables; do
+for module in lib capabilities inventory routing tunables conntrack; do
   [ -r "$CORE/usr/lib/stealth-suite/$module.sh" ]
   grep -F "files/usr/lib/stealth-suite/$module.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 done

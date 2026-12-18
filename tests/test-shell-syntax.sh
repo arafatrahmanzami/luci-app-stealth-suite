@@ -23,6 +23,7 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/inventory.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
   "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"; do
   sh -n "$file"

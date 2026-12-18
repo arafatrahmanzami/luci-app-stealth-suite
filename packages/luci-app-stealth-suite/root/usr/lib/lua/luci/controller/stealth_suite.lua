@@ -11,6 +11,7 @@ function index()
         if has_core then
                 entry({"admin", "network", "stealth-suite", "network"}, cbi("stealth-suite/network-inventory"), _("Network & Interfaces"), 10).dependent = true
                 entry({"admin", "network", "stealth-suite", "firewall"}, cbi("stealth-suite/firewall"), _("Firewall Diagnostics"), 20).dependent = true
+                entry({"admin", "network", "stealth-suite", "conntrack"}, cbi("stealth-suite/conntrack"), _("Connection Tracking"), 25).dependent = true
                 entry({"admin", "network", "stealth-suite", "multiwan"}, cbi("stealth-suite/multiwan"), _("Routing & Multi-WAN"), 30).dependent = true
                 entry({"admin", "network", "stealth-suite", "tunables"}, cbi("stealth-suite/tunables"), _("System Tunables"), 40).dependent = true
                 entry({"admin", "network", "stealth-suite", "presence"}, cbi("stealth-suite/presence"), _("Presence & Trusted Devices"), 50).dependent = true

@@ -11,7 +11,7 @@ This file keeps the complete 18 December 2026 handoff in scope. â€œImplementedâ€
 | Bridge/VLAN and flow offload | Read-only capability/flow-offload inspection only | No bridge/VLAN control; kernel support must be detected and offload policy behavior tested |
 | Per-interface/network/client selectors | Partial inventory only | Live interface discovery exists; policy targeting, hotplug and absent-interface lifecycle are outstanding |
 | Linux sysctl tunables | Partial: six global allowlisted parameters | Runtime/persistent apply, original-value ownership and restore are tested with mocks; dynamic catalogue, per-interface/driver/module and boot-only parameters remain open |
-| MikroTik-inspired filter/raw/address lists/mangle/NAT/conntrack | Not implemented | Native Linux/nftables equivalents must be implemented behind capability checks |
+| MikroTik-inspired filter/raw/address lists/mangle/NAT/conntrack | Partial: read-only conntrack diagnostics | Current count/maximum/occupancy/hash buckets and selected timeouts are inspected without tuple enumeration or writes. Address lists, Filter/Raw, Mangle, NAT, conntrack tuning and enforcement remain outstanding |
 | Routing/PBR/mwan3/mwan4 | Read-only package/rule/table inspection | No configuration adapter and no verified coexistence. Recheck exact upstream versions/feeds at each build |
 | PCC and weighted multi-WAN | Design only | Must implement complete conntrack affinity, collision-safe marks, route tables, NAT/return path and health/failover testing with exactly one WAN manager |
 | Presence and Trusted Device Control | Read-only ARP/NDP/wireless observations | Not authentication; anchor groups, confidence, grace, schedules, enforcement and recovery remain outstanding |
