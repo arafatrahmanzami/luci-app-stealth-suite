@@ -32,25 +32,28 @@ jobs:
           ./scripts/feeds update luci
           ./scripts/feeds install -a -p luci
           cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
           cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
           CONFIG_PACKAGE_luci-app-stealth-suite=m
           CONFIG_PACKAGE_stealth-suite=m
           CONFIG
           make defconfig
-      - name: Compile all three packages
+      - name: Compile all four packages
         run: |
           cd "$RUNNER_TEMP/sdk"
           make -j2 package/stealth-adblock/compile \
+            package/stealth-suite-core/compile \
             package/luci-app-stealth-suite/compile \
             package/stealth-suite/compile V=s
       - name: Verify package artifacts
         run: |
           cd "$RUNNER_TEMP/sdk"
           mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
-          for package in stealth-adblock luci-app-stealth-suite stealth-suite; do
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
             artifact=$(find bin/packages -type f \
               \( -name "${package}_*.apk" -o -name "${package}_*.ipk" \) -print -quit)
             test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }

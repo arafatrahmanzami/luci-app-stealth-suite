@@ -1,0 +1,231 @@
+#!/bin/sh
+
+# Linux tunables explicitly carried forward from the project handoff. They are
+# discovered and displayed here; no value is changed by the catalogue command.
+ss_tunables_list() {
+        printf '%-47s %-18s %-14s\n' 'Parameter' 'Runtime value' 'State'
+        printf '%-47s %-18s %-14s\n' '-----------------------------------------------' '------------------' '--------------'
+        for name in \
+                net.ipv4.tcp_syncookies \
+                net.ipv4.conf.all.accept_redirects \
+                net.ipv6.conf.all.accept_redirects \
+                net.ipv4.icmp_ratelimit \
+                net.core.rmem_max \
+                net.core.wmem_max; do
+                if value=$(ss_sysctl_value "$name"); then
+                        state=readable
+                else
+                        value='unavailable'
+                        state=unsupported
+                fi
+                printf '%-47s %-18s %-14s\n' "$name" "$value" "$state"
+        done
+        printf '\n'
+        printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
+        printf 'The original handoff values (1, 0, 0, 1000, 4262144, 4262144) are proposed defaults, not universal recommendations.\n'
+        printf 'Six allowlisted parameters may be applied only after explicit opt-in; the broader dynamic catalogue and per-interface/boot-only controls remain in development.\n'
+}
+
+SS_TUNABLE_STATE=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}
+SS_TUNABLE_CONF=${STEALTH_SUITE_TUNABLE_CONF:-/etc/sysctl.d/99-stealth-suite-managed.conf}
+SS_TUNABLE_TMP=${STEALTH_SUITE_TUNABLE_TMP:-/tmp}
+SS_TUNABLE_LOCK=${STEALTH_SUITE_TUNABLE_LOCK:-/tmp/stealth-suite-tunables.lock}
+
+ss_tunables_cleanup() {
+        [ -n "${state_tmp:-}" ] && rm -f "$state_tmp" 2>/dev/null || :
+        [ -n "${conf_tmp:-}" ] && rm -f "$conf_tmp" 2>/dev/null || :
+        [ -n "${workdir:-}" ] && rm -rf "$workdir" 2>/dev/null || :
+        rm -f "$SS_TUNABLE_LOCK/pid" 2>/dev/null || :
+        rmdir "$SS_TUNABLE_LOCK" 2>/dev/null || :
+}
+
+ss_tunable_section() {
+        case "$1" in
+                net.ipv4.tcp_syncookies) printf 'tcp_syncookies' ;;
+                net.ipv4.conf.all.accept_redirects) printf 'ipv4_redirects' ;;
+                net.ipv6.conf.all.accept_redirects) printf 'ipv6_redirects' ;;
+                net.ipv4.icmp_ratelimit) printf 'icmp_ratelimit' ;;
+                net.core.rmem_max) printf 'rmem_max' ;;
+                net.core.wmem_max) printf 'wmem_max' ;;
+                *) return 1 ;;
+        esac
+}
+
+ss_tunable_validate() {
+        name=$1; value=$2
+        case "$value" in ''|*[!0-9]*) return 1 ;; esac
+        case "$name" in
+                net.ipv4.tcp_syncookies|net.ipv4.conf.all.accept_redirects|net.ipv6.conf.all.accept_redirects)
+                        [ "$value" = 0 ] || [ "$value" = 1 ] ;;
+                net.ipv4.icmp_ratelimit)
+                        [ "${#value}" -le 5 ] && [ "$value" -le 60000 ] ;;
+                net.core.rmem_max|net.core.wmem_max)
+                        [ "${#value}" -le 8 ] && [ "$value" -ge 4096 ] && [ "$value" -le 16777216 ] ;;
+                *) return 1 ;;
+        esac
+}
+
+ss_tunable_old_state() {
+        name=$1
+        [ -f "$SS_TUNABLE_STATE" ] || return 1
+        [ ! -L "$SS_TUNABLE_STATE" ] || return 1
+        result=$(awk -F '|' -v key="$name" '$1 == key { print $2 "|" $3; found=1; exit } END { if (!found) exit 1 }' "$SS_TUNABLE_STATE") || return 1
+        original=${result%%|*}
+        applied=${result#*|}
+        ss_tunable_validate "$name" "$original" || return 1
+        ss_tunable_validate "$name" "$applied" || return 1
+        printf '%s|%s\n' "$original" "$applied"
+}
+
+ss_tunables_apply() {
+        mode=${1:-manual}
+        [ "$mode" = manual ] || [ "$mode" = boot ] || { printf 'Invalid tunables apply mode.\n' >&2; return 2; }
+        ss_has uci || { printf 'UCI is required for managed tunables.\n' >&2; return 1; }
+        ss_has "$SS_SYSCTL_BIN" || { printf 'sysctl is unavailable.\n' >&2; return 1; }
+        mkdir -p "${SS_TUNABLE_LOCK%/*}" "$SS_TUNABLE_TMP" || return 1
+        [ ! -L "$SS_TUNABLE_LOCK" ] || { printf 'Refusing a symbolic-link tunables lock path.\n' >&2; return 1; }
+        if ! mkdir "$SS_TUNABLE_LOCK" 2>/dev/null; then
+                lockpid=$(cat "$SS_TUNABLE_LOCK/pid" 2>/dev/null || printf '')
+                case "$lockpid" in ''|*[!0-9]*) printf 'Tunables transaction is locked; inspect %s.\n' "$SS_TUNABLE_LOCK" >&2; return 1 ;; esac
+                if kill -0 "$lockpid" 2>/dev/null; then
+                        printf 'Tunables transaction is already running (PID %s).\n' "$lockpid" >&2
+                        return 1
+                fi
+                rm -f "$SS_TUNABLE_LOCK/pid" 2>/dev/null || return 1
+                rmdir "$SS_TUNABLE_LOCK" 2>/dev/null || return 1
+                mkdir "$SS_TUNABLE_LOCK" 2>/dev/null || { printf 'Could not acquire tunables lock.\n' >&2; return 1; }
+        fi
+        printf '%s\n' "$$" > "$SS_TUNABLE_LOCK/pid"
+        trap 'ss_tunables_cleanup' 0
+        trap 'exit 1' HUP INT TERM
+        if [ -e "$SS_TUNABLE_CONF" ] && { [ -L "$SS_TUNABLE_CONF" ] || ! grep -q '^# Managed by Stealth Suite; do not edit this file directly\.$' "$SS_TUNABLE_CONF" 2>/dev/null; }; then
+                printf 'Refusing to overwrite a pre-existing sysctl file not owned by Stealth Suite: %s\n' "$SS_TUNABLE_CONF" >&2
+                return 1
+        fi
+        if [ -e "$SS_TUNABLE_STATE" ] && { [ -L "$SS_TUNABLE_STATE" ] || [ ! -f "$SS_TUNABLE_STATE" ]; }; then
+                printf 'Refusing a non-regular tunables state path.\n' >&2
+                return 1
+        fi
+        umask 077
+        mkdir -p "${SS_TUNABLE_STATE%/*}" "${SS_TUNABLE_CONF%/*}" || return 1
+        workdir=$(mktemp -d "$SS_TUNABLE_TMP/stealth-suite-tunables.XXXXXX") || { printf 'Could not create a private tunables work directory.\n' >&2; return 1; }
+        work="$workdir/transaction"
+        new_state="$work.state"
+        new_conf="$work.conf"
+        changes="$work.changes"
+        : > "$new_state"; : > "$new_conf"; : > "$changes"
+        printf '# Managed by Stealth Suite; do not edit this file directly.\n' > "$new_conf"
+        printf '# Runtime values are restored only when ownership can be verified.\n' >> "$new_conf"
+        changed_any=0
+        failed=0
+        module_enabled=$(ss_uci_get stealth-suite.tunables.enabled 0)
+
+        for name in \
+                net.ipv4.tcp_syncookies \
+                net.ipv4.conf.all.accept_redirects \
+                net.ipv6.conf.all.accept_redirects \
+                net.ipv4.icmp_ratelimit \
+                net.core.rmem_max \
+                net.core.wmem_max; do
+                section=$(ss_tunable_section "$name") || { failed=1; break; }
+                enabled=$(ss_uci_get "stealth-suite.$section.enabled" 0)
+                value=$(ss_uci_get "stealth-suite.$section.value" '')
+                [ "$module_enabled" = 1 ] || enabled=0
+                current=$(ss_sysctl_value "$name") || { printf 'Unsupported tunable: %s\n' "$name" >&2; failed=1; break; }
+                old=$(ss_tunable_old_state "$name" 2>/dev/null) || old=
+                old_original=${old%%|*}
+                old_applied=${old#*|}
+                [ "$old" != "$old_applied" ] || old=
+
+                if [ "$enabled" = 1 ]; then
+                        ss_tunable_validate "$name" "$value" || { printf 'Invalid value for %s: %s\n' "$name" "$value" >&2; failed=1; break; }
+                        if [ -n "$old" ]; then
+                                if [ "$current" != "$old_applied" ] && { [ "$mode" = manual ] || [ "$current" != "$old_original" ]; }; then
+                                        printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\n' "$name" "$current" "$old_original" "$old_applied" >&2
+                                        failed=1; break
+                                fi
+                                original=$old_original
+                        else
+                                original=$current
+                        fi
+                        printf '%s|%s|%s\n' "$name" "$original" "$value" >> "$new_state"
+                        printf '%s=%s\n' "$name" "$value" >> "$new_conf"
+                        if [ "$current" != "$value" ]; then
+                                printf '%s|%s|%s\n' "$name" "$current" "$value" >> "$changes"
+                        fi
+                elif [ -n "$old" ]; then
+                        if [ "$current" = "$old_applied" ]; then
+                                if [ "$current" != "$old_original" ]; then
+                                        printf '%s|%s|%s\n' "$name" "$current" "$old_original" >> "$changes"
+                                fi
+                        else
+                                printf 'Preserving administrator change for %s (runtime=%s, Stealth Suite last applied=%s).\n' "$name" "$current" "$old_applied" >&2
+                        fi
+                fi
+        done
+
+        if [ "$failed" = 1 ]; then
+                rm -f "$new_state" "$new_conf" "$changes"
+                return 1
+        fi
+
+        # Apply each validated runtime change. If one fails, reverse the changes
+        # already applied in this transaction before returning an error.
+        applied="$work.applied"
+        : > "$applied"
+        state_tmp=$(mktemp "$SS_TUNABLE_STATE.XXXXXX") || { printf 'Could not create a private state staging file.\n' >&2; return 1; }
+        conf_tmp=$(mktemp "$SS_TUNABLE_CONF.XXXXXX") || { printf 'Could not create a private sysctl staging file.\n' >&2; return 1; }
+        old_conf="$work.oldconf"
+        conf_existed=0
+        if [ -f "$SS_TUNABLE_CONF" ]; then
+                cp "$SS_TUNABLE_CONF" "$old_conf" || { printf 'Could not checkpoint the managed sysctl file.\n' >&2; return 1; }
+                conf_existed=1
+        fi
+        while IFS='|' read -r name before after; do
+                [ -n "$name" ] || continue
+                if ! "$SS_SYSCTL_BIN" -w "$name=$after" >/dev/null 2>&1; then
+                        printf 'sysctl rejected %s=%s; rolling back this tunables transaction.\n' "$name" "$after" >&2
+                        while IFS='|' read -r rname rbefore rafter; do
+                                [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                        done < "$applied"
+                        return 1
+                fi
+                printf '%s|%s|%s\n' "$name" "$before" "$after" >> "$applied"
+                changed_any=1
+        done < "$changes"
+
+        cp "$new_state" "$state_tmp" || failed=1
+        cp "$new_conf" "$conf_tmp" || failed=1
+        if [ "$failed" = 1 ] || ! mv -f "$conf_tmp" "$SS_TUNABLE_CONF"; then
+                while IFS='|' read -r rname rbefore rafter; do
+                        [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                done < "$applied"
+                printf 'Could not stage the tunables configuration; runtime values were rolled back where possible.\n' >&2
+                return 1
+        fi
+        if ! mv -f "$state_tmp" "$SS_TUNABLE_STATE"; then
+                if [ "$conf_existed" = 1 ]; then
+                        mv -f "$old_conf" "$SS_TUNABLE_CONF" 2>/dev/null || :
+                else
+                        rm -f "$SS_TUNABLE_CONF"
+                fi
+                while IFS='|' read -r rname rbefore rafter; do
+                        [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                done < "$applied"
+                printf 'Could not persist tunables ownership state; configuration and runtime changes were rolled back where possible.\n' >&2
+                return 1
+        fi
+        chmod 0600 "$SS_TUNABLE_STATE" "$SS_TUNABLE_CONF" 2>/dev/null || :
+        printf 'Tunables transaction complete; %s runtime value(s) changed. Persistent file: %s\n' "$changed_any" "$SS_TUNABLE_CONF"
+        return 0
+}
+
+ss_tunables_restore() {
+        ss_has uci || { printf 'UCI is required to restore managed tunables.\n' >&2; return 1; }
+        for section in tcp_syncookies ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max; do
+                uci -q set "stealth-suite.$section.enabled=0" || return 1
+        done
+        uci -q set stealth-suite.tunables.enabled=0 >/dev/null 2>&1 || :
+        uci -q commit stealth-suite || return 1
+        ss_tunables_apply manual
+}

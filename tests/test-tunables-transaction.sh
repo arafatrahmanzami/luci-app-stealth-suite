@@ -1,0 +1,117 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+CORE="$ROOT/packages/stealth-suite-core/files"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+mkdir -p "$TMP/bin" "$TMP/sysctl.d" "$TMP/state" "$TMP/tmp"
+printf 'net.ipv4.tcp_syncookies=1\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv6.conf.all.accept_redirects=0\nnet.ipv4.icmp_ratelimit=1000\nnet.core.rmem_max=212992\nnet.core.wmem_max=212992\n' > "$TMP/sysctl.values"
+cat > "$TMP/bin/uci" <<'STUB'
+#!/bin/sh
+[ "$1" = '-q' ] || exit 2
+case "$2" in
+  get)
+    case "$3" in
+      stealth-suite.tunables.enabled) printf '%s\n' "${SS_TEST_MODULE:-1}" ;;
+      stealth-suite.tcp_syncookies.enabled) printf '%s\n' "${SS_TEST_SYNC_ENABLED:-1}" ;;
+      stealth-suite.tcp_syncookies.value) printf '%s\n' "${SS_TEST_SYNC_VALUE:-0}" ;;
+      stealth-suite.ipv4_redirects.enabled) printf '%s\n' "${SS_TEST_IPV4_ENABLED:-0}" ;;
+      stealth-suite.ipv4_redirects.value) printf '%s\n' "${SS_TEST_IPV4_VALUE:-1}" ;;
+      stealth-suite.*.enabled) echo 0 ;;
+      stealth-suite.*.value) echo 0 ;;
+      *) exit 1 ;;
+    esac ;;
+  set|commit|revert) exit 0 ;;
+  *) exit 2 ;;
+esac
+STUB
+cat > "$TMP/bin/sysctl" <<'STUB'
+#!/bin/sh
+file=$SS_TEST_SYSCTL_VALUES
+case "$1" in
+  -n)
+    awk -F= -v k="$2" '$1==k {print $2; found=1; exit} END {if (!found) exit 1}' "$file" ;;
+  -w)
+    pair=$2; key=${pair%%=*}; value=${pair#*=}
+    [ "${SS_TEST_FAIL_KEY:-}" != "$key" ] || exit 1
+    tmp="$file.$$"
+    awk -F= -v k="$key" -v v="$value" 'BEGIN{done=0} $1==k {print k "=" v; done=1; next} {print} END{if(!done) print k "=" v}' "$file" > "$tmp"
+    mv "$tmp" "$file"
+    printf '%s\n' "$pair" ;;
+  *) exit 2 ;;
+esac
+STUB
+chmod +x "$TMP/bin/uci" "$TMP/bin/sysctl"
+export PATH="$TMP/bin:/usr/bin:/bin"
+export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
+export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
+export STEALTH_SUITE_SYSCTL_BIN=sysctl
+export STEALTH_SUITE_TUNABLE_STATE="$TMP/state/tunables.state"
+export STEALTH_SUITE_TUNABLE_CONF="$TMP/sysctl.d/99-stealth-suite-managed.conf"
+export STEALTH_SUITE_TUNABLE_TMP="$TMP/tmp"
+export STEALTH_SUITE_TUNABLE_LOCK="$TMP/tunables.lock"
+export SS_TEST_SYSCTL_VALUES="$TMP/sysctl.values"
+CLI="$CORE/usr/sbin/stealth-suite"
+run_cli() {
+  if [ "${STEALTH_SUITE_TEST_BUSYBOX:-0}" = 1 ]; then busybox ash "$CLI" "$@"; else "$CLI" "$@"; fi
+}
+
+run_cli tunables apply > "$TMP/apply.log"
+grep -F 'net.ipv4.tcp_syncookies=0' "$TMP/sysctl.values" >/dev/null
+grep -F 'net.ipv4.tcp_syncookies|1|0' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+grep -F 'net.ipv4.tcp_syncookies=0' "$STEALTH_SUITE_TUNABLE_CONF" >/dev/null
+
+# An administrator-changed value is never overwritten by a disable/restore.
+SS_TEST_SYNC_ENABLED=0
+SS_TEST_MODULE=1
+export SS_TEST_SYNC_ENABLED SS_TEST_MODULE
+run_cli tunables apply > "$TMP/disable.log" 2>&1
+unset SS_TEST_SYNC_ENABLED SS_TEST_MODULE
+[ "$(awk -F= '$1=="net.ipv4.tcp_syncookies" {print $2}' "$TMP/sysctl.values")" = 1 ]
+[ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
+! grep -F 'net.ipv4.tcp_syncookies=' "$STEALTH_SUITE_TUNABLE_CONF" >/dev/null
+
+# A later sysctl failure rolls back earlier runtime writes and persists no partial state.
+SS_TEST_SYNC_ENABLED=1
+SS_TEST_MODULE=1
+SS_TEST_IPV4_ENABLED=1
+SS_TEST_FAIL_KEY=net.ipv4.conf.all.accept_redirects
+export SS_TEST_SYNC_ENABLED SS_TEST_MODULE SS_TEST_IPV4_ENABLED SS_TEST_FAIL_KEY
+run_cli tunables apply > "$TMP/failure.log" 2>&1 && {
+    echo 'sysctl transaction unexpectedly succeeded after injected failure' >&2
+    exit 1
+  }
+unset SS_TEST_SYNC_ENABLED SS_TEST_MODULE SS_TEST_IPV4_ENABLED SS_TEST_FAIL_KEY
+[ "$(awk -F= '$1=="net.ipv4.tcp_syncookies" {print $2}' "$TMP/sysctl.values")" = 1 ]
+[ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
+
+# A foreign sysctl file is not replaced.
+printf 'administrator-owned\n' > "$STEALTH_SUITE_TUNABLE_CONF"
+if run_cli tunables apply >/dev/null 2>&1; then
+  echo 'foreign sysctl file was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fx 'administrator-owned' "$STEALTH_SUITE_TUNABLE_CONF" >/dev/null
+
+# A bad value and a symlink lock path are rejected before any runtime write.
+rm -f "$STEALTH_SUITE_TUNABLE_CONF"
+SS_TEST_SYNC_ENABLED=1
+SS_TEST_MODULE=1
+SS_TEST_SYNC_VALUE=2
+export SS_TEST_SYNC_ENABLED SS_TEST_MODULE SS_TEST_SYNC_VALUE
+run_cli tunables apply > "$TMP/invalid.log" 2>&1 && {
+  echo 'invalid boolean sysctl value was unexpectedly accepted' >&2
+  exit 1
+}
+unset SS_TEST_SYNC_ENABLED SS_TEST_MODULE SS_TEST_SYNC_VALUE
+[ "$(awk -F= '$1=="net.ipv4.tcp_syncookies" {print $2}' "$TMP/sysctl.values")" = 1 ]
+mkdir -p "$TMP/lock-target"
+ln -s "$TMP/lock-target" "$STEALTH_SUITE_TUNABLE_LOCK"
+run_cli tunables apply > "$TMP/symlink-lock.log" 2>&1 && {
+  echo 'symlink lock path was unexpectedly accepted' >&2
+  exit 1
+}
+[ -d "$TMP/lock-target" ]
+[ ! -e "$TMP/lock-target/pid" ]
+
+printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback and collision tests: PASS\n'

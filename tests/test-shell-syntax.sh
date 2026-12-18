@@ -17,7 +17,14 @@ for file in \
   "$ROOT/packages/stealth-adblock/files/usr/lib/stealth-adblock/cli-state.sh" \
   "$ROOT/packages/stealth-adblock/files/usr/lib/stealth-adblock/cli-main.sh" \
   "$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock" \
-  "$ROOT/packages/stealth-adblock/files/etc/init.d/stealth-adblock"; do
+  "$ROOT/packages/stealth-adblock/files/etc/init.d/stealth-adblock" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/lib.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/capabilities.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/inventory.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
+  "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"; do
   sh -n "$file"
   if command -v busybox >/dev/null 2>&1; then busybox ash -n "$file"; fi
 done

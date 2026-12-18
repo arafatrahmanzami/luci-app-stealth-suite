@@ -1,68 +1,80 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-17
-**Version line:** 0.1.0 development (not a release)
-**Deployment:** No router has been modified or installed from this source tree.
+**Snapshot:** 2026-12-18 (development work in progress)
+**Version line:** 0.2.0 development; not a release
+**Remote publication:** not yet published; the current remote default branch is still the one-file placeholder
+**Deployment:** no router has been modified or installed from this source tree
+
+This status distinguishes host-tested code from runtime integrations and roadmap items. A package compile, UCI field, LuCI label or diagnostic output is not evidence of enforcement.
 
 ## Implemented and host-tested
 
+### DNS protection baseline (recovered and preserved)
+
 - Independent POSIX-shell feed engine with BusyBox ash/awk regression coverage.
-- dnsmasq adapter for standard OpenWrt UCI dnsmasq integration, with exact section selection for multi-instance systems and standard `address`/`server` rules only.
-- Optional Unbound adapter for the OpenWrt UCI-managed `unbound_ext.conf` generator layout; refuses manual configuration mode, unsupported custom layouts and non-client-facing listener ports.
-- Optional SmartDNS adapter for the detected OpenWrt SmartDNS init integration and its standard `custom.conf` include; verifies the single-LAN IPv4 DHCP handoff, separately reports IPv6 RA/DHCPv6 handoff, refuses relay/custom DNS handoffs and unrepresentable nested allow/block precedence. SmartDNS/Unbound dual-resolver chaining is documented as a future opt-in design, not implemented.
-- Resolver auto-selection prefers one unambiguous client-facing dnsmasq instance, then supported OpenWrt Unbound, then supported SmartDNS; the active resolver is recorded to prevent silent resolver switching while protection is enabled.
-- Default HaGeZi Multi LIGHT and Threat Intelligence Feeds Mini source metadata; data is downloaded at runtime and not bundled. Source size, license, category and coverage are recorded in `docs/starter-feeds.md`.
-- Multiple configurable HTTP(S) sources, block/allow source actions, category metadata, per-source timeout/retry and optional SHA-256.
-- Domain/hosts/basic AdBlock normalization, conservative invalid-line rejection and deduplication.
-- Local permanent allow/block and expiring temporary allow rules.
-- On-demand rule explanation: shows the effective exact/parent suffix match and winning feed/local source IDs without retaining queried names.
-- Exact-domain precedence and more-specific parent/child domain exceptions for supported adapters.
-- Bounded enabled-source count (default 32), source download size (4 MiB), normalized cache (8 MiB), candidate size (250,000 entries), minimum candidate count (3,000) and optional WAN-up gate.
-- Feed staging, cache transactions, refresh lock, enabled-source-only cache merging/pruning, source-level update status and capped retention-controlled history.
-- Candidate syntax validation, atomic managed-fragment replacement, last-known-good recovery and explicit rollback for dnsmasq; Unbound candidate/active config validation and extension rollback; SmartDNS narrow-rule grammar validation, restart/include verification and marked-block rollback (SmartDNS exposes no documented non-starting config-test command).
-- Enable/disable, pause/resume, manual refresh/apply and marked cron scheduling that preserves unrelated root crontab entries and queues immediate BusyBox `crond` reloads through `cron.update`.
-- One-shot procd boot job applies cached rules first, then optionally performs a delayed refresh without competing for the refresh lock; package installation enables the boot hook but not protection.
-- LuCI overview/control page, asynchronous manual refresh with job state/output, source CRUD, local rule editor, resolver/health diagnostics and a backup/restore page.
-- Versioned, SHA-256-checked backup archives containing the UCI settings/feed registry, normalized feed caches and local permanent/temporary rules; restore validates archive paths/types, semantic feed settings, UCI syntax and rule data before a staged rollback-capable replacement.
-- LuCI Backup / Restore interface for creating, downloading, uploading and restoring archives; upload/download browser integration still needs a target LuCI test.
-- Read-only Network DNS Audit CLI/LuCI page for interface, DHCPv4, RA/DHCPv6 and dnsmasq topology; it does not enforce per-network policy or modify router settings.
-- Architecture-independent package metadata for the shell engine and a zero-overhead `stealth-suite` convenience meta-package.
-- MIT license for project code; external feed contents remain subject to their own terms.
+- dnsmasq adapter for standard OpenWrt UCI integration, with exact section selection for multi-instance systems and standard `address`/`server` rules.
+- Optional Unbound adapter for the OpenWrt UCI-managed extension generator layout; refuses manual mode and unsupported custom layouts.
+- Optional SmartDNS adapter for the detected OpenWrt init layout and standard `custom.conf` include; verifies the constrained single-LAN IPv4 DHCP handoff and reports IPv6 handoff separately.
+- Resolver auto-selection with a recorded active adapter; no silent resolver switching while protection is enabled.
+- Multiple configurable HTTP(S) block/allow feeds, category metadata, timeout/retry and optional SHA-256; domain/hosts/basic AdBlock normalization and deduplication.
+- Local permanent allow/block and expiring temporary allow rules, exact-domain source precedence and more-specific child exceptions for supported resolvers.
+- Bounded download/cache/candidate sizes, refresh lock, staging, last-known-good data, atomic managed fragments and rollback behavior.
+- Enable/disable/pause/resume, refresh scheduling, source-level update history, safe backup/restore and read-only DNS handoff audit.
+- Optional Unbound aggregate statistics only when the administrator has already enabled the control interface; no query-name retention, fabricated block counts or per-device attribution.
+- Existing host lifecycle tests for dnsmasq/Unbound/SmartDNS are predominantly mocked. The SmartDNS path still requires a live parser/query and DHCP-delivery test.
+
+### Shared suite core and LuCI foundation (new in this increment)
+
+- New architecture-independent `stealth-suite-core` package, independent of the DNS engine and external routing/firewall managers.
+- Read-only capability inventory for fw4, nftables, iproute2, ubus/UCI, DNS resolvers, PBR, mwan3/mwan4, wireless tools, tc, sysctl and CrowdSec package presence.
+- Network interface inventory via `ubus network.interface dump`, with `ip` fallback.
+- Read-only firewall diagnostics for fw4/nftables tables and flow-offload configuration.
+- Read-only routing diagnostics for IPv4/IPv6 rules and routing tables; detects the package-level mwan3+mwan4 conflict and reports PBR/multi-WAN integration candidates.
+- Presence telemetry inspection from wireless station and ARP/NDP data when available; explicitly not treated as authentication or enforcement.
+- Validated six-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
+- New LuCI pages for overview, network inventory, firewall diagnostics, routing/multi-WAN diagnostics, system tunables and presence telemetry. DNS pages remain available as a separate product area.
+- Core, CLI, read-only safety and tunables-ownership regression tests. The complete host test suite passes in this environment.
+
+## Partially implemented / read-only only
+
+- Firewall4/nftables: capability and existing table inspection only. No Stealth Suite firewall rules are applied yet.
+- Network control: interface/route inventory only; no interface-group policy enforcement, bridge/VLAN changes, NAT, conntrack or QoS/SQM control yet.
+- Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. A complete dynamic catalogue, per-interface and driver/module tunables, type/range discovery and boot-only parameter management are not implemented.
+- Presence: telemetry inputs only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
+- PBR/mwan: package presence, installed version where package manager reports it, route/rule inventory and basic conflict warnings only. No write adapter and no verified coexistence matrix yet.
+- PCC: design/specification only; no connection classifier, mark allocation or load-balancing runtime exists.
+- CrowdSec: package detection only; no bouncer configuration or decision synchronization.
 
 ## Not implemented yet
 
-- Dedicated ad-block-hit counters, resolver-independent query/block metrics, or per-device attribution. Generic NXDOMAIN totals are not treated as blocked-domain counts.
-- A dnsmasq metrics adapter; standard dnsmasq does not provide the aggregate counters used by this optional Unbound adapter.
-- Browser/client URL filtering and cosmetic page-element hiding.
-- Router-wide DoT/DoQ/known-DoH endpoint enforcement and bypass reporting.
-- Per-network or per-device profiles.
-- Full per-source event diagnostics and historical per-domain provenance reports; only on-demand effective-rule explanation is implemented.
-- Cross-version configuration migrations and automated migration from future backup formats; version 1 archives are supported, unknown versions are rejected.
-- Per-network/per-device policy enforcement, encrypted-DNS enforcement/reporting, and browser URL/cosmetic filtering.
-- Package build workflow has been added for the official OpenWrt 25.12.6 ramips/mt7620 SDK, but the workflow has not yet run; X-WRT SDK/package ABI validation, live resolver tests and MIR3 resource measurements remain outstanding.
+- Reversible WAN input/ICMP policy and user-defined nftables Filter/Raw rules with transactional apply/confirm/rollback.
+- Reusable address sets, NAT, conntrack controls, per-interface/network/client policy selectors, mark registry and traffic classification.
+- MSS/DSCP/QoS/queue/SQM controls and hardware-offload compatibility testing.
+- Full bridge/VLAN/port-isolation/STP/IGMP/MLD management and driver-specific NIC controls.
+- Dynamic sysctl discovery/catalogue and tunable manager beyond the six allowlisted global settings.
+- Presence/Trusted Device Control enforcement, group expressions, schedules, overrides and history.
+- PBR/mwan3/mwan4 write adapters; exact version/branch detection, mark/table ownership integration and integration acceptance tests.
+- PCC, weighted multi-WAN, health tracking, failover/failback and router-originated vs forwarded connection policies.
+- DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics; CNAME-aware filtering.
+- Browser/client URL and cosmetic filtering (separate optional package); no HTTPS interception.
+- Dedicated dnsmasq blocked-query metrics, reliable per-device attribution and richer source/domain event history.
+- Optional CrowdSec firewall-bouncer coordination.
+- Full backup/restore coverage for the new core, firewall rules, tunables, presence policies, routing adapters and device inventory.
 
-These features remain planned; no inactive control is presented as implemented.
+## Explicit tracked exclusion
 
-## Tests run in the local development container
+The original TTL / IPv6 Hop Limit rewriting request remains documented in the requirements handoff but is excluded from implementation. Safe adjacent capabilities—MSS, DSCP, packet/connection classification, QoS, firewall policies and diagnostics—remain in scope.
 
-- `./tests/run.sh` — host regression suite for shell syntax, Lua parsing when a parser is provided, feed normalization, domain policy precedence, scheduler preservation (including pause-with-statistics), refresh locking, safe backup/restore, read-only network audit, feed-history privacy, Unbound counter parsing/snapshot retention, mocked dnsmasq lifecycle, Unbound lifecycle, rollback and ownership protection.
-- `./tests/run-busybox.sh` — corresponding engine tests using BusyBox ash and awk, including archive validation and restore.
-- `./tests/test-unbound-config.sh` — real Unbound parser test; it is run in CI after installing the `unbound` package. On hosts without `unbound-checkconf`, it reports a skip. `./tests/test-unbound-dnssec-status.sh` exercises the truthful configuration-status report; it is not a live DNSSEC validation test.
+## Tests run in this container
 
-The lifecycle and `unbound-control` counter tests mock UCI, init services and resolver processes. They are not live router tests. The network-policy audit test uses fixture UCI output and asserts that no mutation commands are attempted. The dnsmasq parser test is run in CI when `dnsmasq` is installed; it skips locally when unavailable. The parser test validates configuration syntax, not actual LAN traffic or firewall integration. Real Unbound statistics require its control interface to have been enabled independently by the administrator; Stealth Suite does not enable it.
+- `./tests/run.sh` — PASS. Includes POSIX shell syntax, CLI/package-manifest checks, new core inventory/conflict/read-only guard tests, new tunables ownership/restore/collision tests, DNS normalization, compile generation, source precedence, scheduling, backup/restore, DNS resolver mocks and lifecycle tests.
+- `./tests/run-busybox.sh` — PASS. BusyBox ash/awk engine regression suite.
+- Lua syntax check — SKIP because no Lua compiler/parser is installed in this host environment.
+- dnsmasq parser — SKIP because dnsmasq is not installed in this host environment.
+- Unbound parser — SKIP because `unbound-checkconf` is not installed in this host environment.
 
-## Current compatibility boundary
+All DNS resolver lifecycle tests using mocked processes/UCI/init scripts remain host tests, not real-router acceptance. The new tunables tests use mock sysctl/UCI and do not prove kernel behavior on target firmware.
 
-The dnsmasq adapter supports the standard OpenWrt UCI integration, selecting one unambiguous client-facing instance automatically or requiring an exact validated section name when there are multiple instances. It does not edit UCI dnsmasq settings, `confdir`, firewall rules, interfaces or DHCP ranges.
+## Build and deployment boundary
 
-The Unbound adapter supports only the detected OpenWrt UCI generator that copies `/etc/unbound/*.conf` to `/var/lib/unbound` and conditionally includes `unbound_ext.conf`. It does not support arbitrary manual Unbound installations or `manual_conf` mode.
-
-The SmartDNS adapter is limited to the upstream OpenWrt init layout with `/etc/smartdns/custom.conf` included from `/var/etc/smartdns/smartdns.conf`. It verifies a single SmartDNS instance on port 53, `auto_set_dnsmasq=1`, the primary dnsmasq DNS service disabled on port 0 and the standard `lan` DHCP DNS option advertising `network.lan.ipaddr`. It does not edit these DHCP settings. Custom multi-LAN/manual DNS arrangements, multiple SmartDNS instances, alternate ports and ambiguous handoff are refused. SmartDNS native `address /domain/-` exceptions can mask more-specific blocked descendants; the adapter rejects an allow-parent/block-child candidate rather than weakening the more-specific block. SmartDNS has no documented non-starting config-test command, so this remains a host-mocked adapter requiring a real SmartDNS runtime/query test before claiming production support.
-
-Do not install this development snapshot on the MIR3 until it has been built against the exact active X-WRT/OpenWrt buildroot and validated against the router's installed resolver, configuration and package ABI.
-
-## Backup / restore contract
-
-The LuCI Backup / Restore page creates an archive under `/tmp/stealth-adblock-backups` and exposes it through the restricted LuCI file picker for download. Upload a previously exported `.tar.gz` archive into `/tmp/stealth-adblock-restore` before restoring it. The CBI FileUpload picker and rpcd ACL are implemented but still require a live LuCI target test to verify exact upload/download behavior on the selected firmware. These temporary directories are RAM-backed and are cleared at reboot, so downloaded backups must be kept off-router. Archives include the Stealth Suite UCI file (all feed definitions and options), normalized per-source caches, permanent allow/block rules and temporary allow rules. Feed URLs can contain private credentials; treat the archive as sensitive.
-
-Restore accepts only version 1 archives with a fixed set of relative paths and regular files/directories; it rejects traversal, duplicate names, links and special members before extraction, applies compressed and uncompressed size ceilings, verifies SHA-256 checksums, parses the staged UCI configuration and validates all local rules/caches. Persistent replacements are staged with a rollback copy. Restore deliberately preserves the currently configured `enabled`, `paused` and `resolver` controls and does not edit or activate the live resolver fragment. It also leaves the root crontab outside the archive; after restoring settings it attempts to rebuild only Stealth Suite's managed scheduler block. The administrator reviews the restored sources and selects Apply or Disable explicitly. Unknown backup format versions are rejected rather than guessed or silently migrated.
+The OpenWrt 25.12.6 ramips/mt7620 SDK workflow now includes the new core package, but it has not been run in GitHub Actions from this source snapshot. No IPK/APK artifacts have been built or published in this session. X-WRT package ABI validation, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host tests alone.

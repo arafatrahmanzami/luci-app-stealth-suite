@@ -110,3 +110,11 @@ These counters are cumulative since the Unbound process start or its last reset.
 The adapter does not report `blocked_queries`: Unbound's general NXDOMAIN counter includes naturally nonexistent names and is not a dedicated local-zone policy-hit counter. Standard dnsmasq query counters and per-device attribution are likewise not available through this implementation. The UI leaves these values unavailable instead of estimating them.
 
 Scheduler cadence: sub-hour intervals must divide evenly into 60 minutes, and whole-hour intervals must divide evenly into 24 hours. Unsupported intervals are rejected rather than approximated.
+
+## Shared core and optional subsystem discovery
+
+`stealth-suite-core` is architecture-independent POSIX shell and depends only on UCI at package level. It does not require nftables, fw4, iproute2, PBR, mwan3/mwan4, `iw`, `iwinfo`, `tc`, CrowdSec or a particular DNS resolver. Optional capabilities are checked when their diagnostics run. A detected executable/package means only that the component is present; it does not prove that its kernel modules, service, configuration mode or API are usable.
+
+The current `multiwan inspect` command is read-only. It cannot yet distinguish every official/community mwan3 fork solely by package name; future release adapters must include feed origin, version/commit, firmware family and service state before exposing write operations. Both mwan3 and mwan4 controlling the same WANs is a conflict, and Stealth Suite currently refuses to coordinate writes in that state.
+
+The managed tunables subset uses only six explicitly allowlisted global Linux sysctls. It requires a writable `sysctl` utility and creates the owned file `/etc/sysctl.d/99-stealth-suite-managed.conf`. It will not overwrite an existing file that lacks its exact Stealth Suite ownership marker. It keeps persistent original-value state under `/etc/stealth-suite/` and restores only while the live value still matches the recorded managed value. The wider dynamic catalogue and NIC/module tuning are not yet supported.

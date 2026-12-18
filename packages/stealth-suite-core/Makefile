@@ -1,0 +1,51 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=stealth-suite-core
+PKG_VERSION:=0.2.0
+PKG_RELEASE:=1
+PKG_LICENSE:=MIT
+PKG_MAINTAINER:=Stealth Suite contributors
+PKGARCH:=all
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/stealth-suite-core
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=Stealth Suite capability and network control core
+  URL:=https://github.com/arafatrahmanzami/luci-app-stealth-suite
+  DEPENDS:=+uci
+endef
+
+define Package/stealth-suite-core/description
+ Shared low-resource capability inventory, network/routing diagnostics and
+ capability inventory and validated six-parameter tunables manager for the modular Stealth Suite LuCI application.
+endef
+
+define Package/stealth-suite-core/conffiles
+/etc/config/stealth-suite
+endef
+
+define Package/stealth-suite-core/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+[ -x /etc/init.d/stealth-suite ] && /etc/init.d/stealth-suite enable >/dev/null 2>&1 || :
+exit 0
+endef
+
+define Package/stealth-suite-core/install
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/etc/config/stealth-suite $(1)/etc/config/stealth-suite
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/etc/init.d/stealth-suite $(1)/etc/init.d/stealth-suite
+	$(INSTALL_DIR) $(1)/usr/sbin
+	$(INSTALL_BIN) ./files/usr/sbin/stealth-suite $(1)/usr/sbin/stealth-suite
+	$(INSTALL_DIR) $(1)/usr/lib/stealth-suite
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/lib.sh $(1)/usr/lib/stealth-suite/lib.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/capabilities.sh $(1)/usr/lib/stealth-suite/capabilities.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/inventory.sh $(1)/usr/lib/stealth-suite/inventory.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/routing.sh $(1)/usr/lib/stealth-suite/routing.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
+endef
+
+$(eval $(call BuildPackage,stealth-suite-core))

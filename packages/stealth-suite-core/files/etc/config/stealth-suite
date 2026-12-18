@@ -1,0 +1,52 @@
+config core 'main'
+        option enabled '0'
+        option safe_mode '1'
+        option diagnostics_retention_days '7'
+        option collect_statistics '0'
+
+# Feature modules are deliberately inactive until implemented, detected and
+# explicitly enabled by an administrator. Capability detection is read-only.
+config module 'firewall'
+        option enabled '0'
+
+config module 'network'
+        option enabled '1'
+
+config module 'presence'
+        option enabled '0'
+
+config module 'tunables'
+        option enabled '0'
+
+config module 'multiwan'
+        option enabled '0'
+
+config tunable 'tcp_syncookies'
+        option name 'net.ipv4.tcp_syncookies'
+        option enabled '0'
+        option value '1'
+
+config tunable 'ipv4_redirects'
+        option name 'net.ipv4.conf.all.accept_redirects'
+        option enabled '0'
+        option value '0'
+
+config tunable 'ipv6_redirects'
+        option name 'net.ipv6.conf.all.accept_redirects'
+        option enabled '0'
+        option value '0'
+
+config tunable 'icmp_ratelimit'
+        option name 'net.ipv4.icmp_ratelimit'
+        option enabled '0'
+        option value '1000'
+
+config tunable 'rmem_max'
+        option name 'net.core.rmem_max'
+        option enabled '0'
+        option value '4262144'
+
+config tunable 'wmem_max'
+        option name 'net.core.wmem_max'
+        option enabled '0'
+        option value '4262144'

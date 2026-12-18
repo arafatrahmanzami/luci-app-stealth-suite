@@ -1,8 +1,8 @@
 {
   "luci-app-stealth-suite": {
-    "description": "Manage Stealth Suite DNS protection, local rules and private backup files",
+    "description": "Manage Stealth Suite DNS protection and inspect the network-control core",
     "read": {
-      "uci": [ "stealth-adblock" ],
+      "uci": [ "stealth-adblock", "stealth-suite" ],
       "file": {
         "/tmp/stealth-adblock-backups": [ "list" ],
         "/tmp/stealth-adblock-backups/*": [ "read" ],
@@ -13,7 +13,7 @@
       }
     },
     "write": {
-      "uci": [ "stealth-adblock" ],
+      "uci": [ "stealth-adblock", "stealth-suite" ],
       "file": {
         "/tmp/stealth-adblock-restore/*": [ "write" ]
       },

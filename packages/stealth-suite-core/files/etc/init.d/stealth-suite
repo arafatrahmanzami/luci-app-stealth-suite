@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# Core has no resident daemon. This init script provides a safe boot hook for
+# future optional agents without creating a polling process by default.
+START=98
+STOP=10
+
+start() {
+        # No resident core daemon is needed. Sysctl persistence is handled by
+        # the managed sysctl.d file; this hook only reports optional modules.
+        [ "$(uci -q get stealth-suite.tunables.enabled 2>/dev/null)" = "1" ] || return 0
+        /usr/sbin/stealth-suite tunables apply-runtime >/tmp/stealth-suite-tunables-boot.log 2>&1 || \
+                logger -t stealth-suite "managed tunables could not be reconciled; inspect boot log"
+        return 0
+}
+
+stop() {
+        return 0
+}

@@ -116,3 +116,34 @@ This diagram is an architectural option, not a currently implemented or tested S
 For the low-memory MIR3 baseline, use only one active resolver engine: keep dnsmasq for the smallest footprint, or explicitly choose SmartDNS or Unbound after a target benchmark. The dual-resolver option must remain disabled by default. Two daemon processes and two caches add RAM/CPU and may not provide a measurable benefit on a 580 MHz MT7620A. Do not enable SmartDNS cache prefetch or persistent cache writes by default; upstream SmartDNS documentation states that prefetch consumes more CPU and cache persistence writes a cache file. A memory-derived cache size is safer than blindly choosing a large fixed cache, but it still needs measurement on target hardware.
 
 A future hybrid implementation must provide independent listener-address/port fields, loop prevention, validated chain order, per-domain route rules, explicit DNSSEC status for each path, atomic apply/rollback of both resolver configs, boot-order handling and real query tests. It must refuse to activate if any listener overlaps, the route graph contains a cycle, either daemon cannot be bound to loopback as required, or a client network advertises the wrong resolver. It must also show a clear memory budget before activation. Until those tests exist, the supported product modes remain mutually exclusive.
+
+## Shared suite core (0.2.0 development increment)
+
+The `stealth-suite-core` package is independent of the DNS feed engine. It uses a small POSIX-shell command surface and detects optional subsystems at runtime rather than making fw4, nftables, PBR, mwan3/mwan4, wireless tooling, traffic control or CrowdSec hard dependencies. Its current inventory commands are intentionally read-only:
+
+- `stealth-suite capabilities [--json]` reports binary/package presence. Presence is not a runtime compatibility guarantee.
+- `stealth-suite interfaces` uses `ubus call network.interface dump` where available and falls back to iproute2 address/link output.
+- `stealth-suite firewall inspect` reports fw4/nftables presence, existing table names and flow-offload configuration without changing them.
+- `stealth-suite multiwan inspect` reports PBR/mwan package presence and IPv4/IPv6 route-rule/table state. It warns when both mwan3 and mwan4 packages are installed; package origin and runtime ownership still require deeper adapters.
+- `stealth-suite presence inspect` shows wireless-station and neighbor-cache observations when the driver/tools expose them. This data is not authentication.
+
+No Stealth Suite-owned nftables table, route table, fwmark, `ip rule`, health tracker or chain is created by these diagnostics. The future firewall and routing adapters must use a documented ownership registry and must never flush or repurpose external package state.
+
+## Managed Linux tunables
+
+The initial editable tunables module exposes only six parameters explicitly carried forward from the user's requirements: TCP SYN cookies, IPv4/IPv6 global redirect acceptance, ICMP rate limiting, and core receive/send buffer maxima. All options and the module master switch default to disabled. The original handoff values are editable starting values, not universal hardening recommendations.
+
+The writer:
+
+1. accepts only those six parameter names and validated numeric ranges;
+2. acquires a lock and rejects a concurrent transaction;
+3. refuses to replace a pre-existing sysctl file without its exact ownership marker;
+4. captures each original runtime value in a root-only persistent state file under `/etc/stealth-suite/`;
+5. applies only the requested validated runtime changes;
+6. reverses already-applied runtime changes when a later write or persistence step fails;
+7. writes only `/etc/sysctl.d/99-stealth-suite-managed.conf` with an ownership header;
+8. on disable, restores an original value only when the current value still equals the last value Stealth Suite applied; otherwise it preserves the administrator's changed value and reports the conflict.
+
+The init hook reconciles enabled settings at boot. A boot-time change is accepted only when the runtime value is either the recorded original value or the last Stealth Suite-applied value; an unrelated value is treated as a conflict. The state file is persistent (not under `/var` or `/tmp`). The host tests mock sysctl and UCI and therefore do not replace validation on each supported kernel/firmware.
+
+This is not yet the complete pfSense-style dynamic tunables catalogue. It does not currently expose per-interface sysctls, module/driver parameters, NIC rings/queues, offload controls, bootloader parameters or arbitrary custom tunables. Those must be capability-discovered and separately validated before becoming editable.

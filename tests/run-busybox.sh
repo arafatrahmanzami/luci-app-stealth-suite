@@ -5,8 +5,11 @@ command -v busybox >/dev/null 2>&1 || { echo 'busybox not found' >&2; exit 1; }
 export AWK='busybox awk'
 export TEST_SHELL='busybox ash'
 export TEST_TAR_BUSYBOX=1
+export STEALTH_SUITE_TEST_BUSYBOX=1
 busybox ash "$ROOT/tests/test-shell-syntax.sh"
 busybox ash "$ROOT/tests/test-cli-entrypoint.sh"
+busybox ash "$ROOT/tests/test-core-cli.sh"
+busybox ash "$ROOT/tests/test-tunables-transaction.sh"
 busybox ash "$ROOT/tests/test-normalize.sh"
 busybox ash "$ROOT/tests/test-compile.sh"
 busybox ash "$ROOT/tests/test-dnsmasq-config.sh"

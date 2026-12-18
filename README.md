@@ -1,10 +1,10 @@
 # Stealth Suite for OpenWrt
 
-**Lightweight, DNS-based protection for OpenWrt — block ads and phishing sites with a powerful Web UI.**
+**Modular OpenWrt network protection and control, with router-wide DNS AdBlock.**
 
-Stealth Suite is an independent, modular network-protection project. Its first implementation increment is `stealth-adblock`: a local, feed-driven DNS filtering engine with a standard OpenWrt dnsmasq adapter and an optional adapter for the OpenWrt UCI-managed Unbound extension integration. It works without SmartSafeHub registration, a patched dnsmasq, or a mandatory client application.
+Stealth Suite is an independent LuCI application and modular package suite. It combines a feed-driven DNS protection engine with a new shared core for capability detection, interface and route inventory, firewall diagnostics, PBR/multi-WAN inspection, wireless/neighbor telemetry and ownership-aware system tunables. It works without SmartSafeHub registration, a vendor cloud account, a patched dnsmasq, or a mandatory client application.
 
-> **Development status:** early development (`0.1.0-dev`). dnsmasq and the OpenWrt UCI-managed Unbound adapter have host-side lifecycle coverage. A real Unbound configuration parser check is included in CI. Firmware integration, real package builds and live-router testing remain pending. This is not a release and has not been installed on a router.
+> **Development status:** `0.2.0-dev`, not a release. The existing DNS implementation remains preserved. The new core inventory and six-parameter tunables manager have host-side tests, but most firewall enforcement, traffic control, presence policy, PBR/mwan adapters and PCC functionality remain unimplemented. No firmware package build or live-router acceptance has yet been completed for this increment.
 
 ## Project rules
 
@@ -16,10 +16,13 @@ Stealth Suite is an independent, modular network-protection project. Its first i
 - A more-specific domain rule takes precedence over a parent-domain rule. Source priority breaks ties for the same domain: local allow, local block, remote allow, remote block. This allows an explicit child-domain exception under a blocked parent.
 - A resolver feature is enabled only after its capabilities and configuration path are detected. Unsupported resolvers are reported, not silently treated as protected.
 - No HTTPS interception, compulsory browser extension, mandatory per-device policy, or full web proxy is part of the baseline.
+- The shared core detects installed subsystems and clearly reports diagnostic-only modules; it does not replace fw4, netifd, PBR, mwan3, mwan4, VPN or resolver ownership.
+- Managed sysctl writes are restricted to six explicit Linux parameters, disabled by default, backed by original-value state and restored only when runtime ownership can be verified.
+- TTL / IPv6 Hop Limit rewriting remains a tracked request but is excluded from implementation. MSS, DSCP, classification, QoS and firewall functionality remain in scope.
 
 ## Initial implementation
 
-Included in this first increment:
+Existing DNS implementation retained from the recovered development history:
 
 - POSIX-shell CLI and library, using BusyBox-compatible tools where practical.
 - Hosts/domain/AdBlock-basic feed normalization.
@@ -40,15 +43,26 @@ Included in this first increment:
 - A single one-shot procd boot job reapplies cached policy before an optional delayed refresh; package install enables the hook but leaves global protection disabled.
 - Host-side and BusyBox ash/awk regression tests, including mocked install/refresh/rollback/disable lifecycle.
 
-Still pending: DoT/DoQ/DoH network enforcement, resolver-independent blocked-query or per-device counters, per-network profiles, browser URL/cosmetic filtering, X-WRT SDK/package validation, live resolver tests and MIR3 resource measurements. A read-only Network DNS Audit page reports DHCP/RA/resolver topology but does not enforce per-network policies. Backup/restore is implemented with archive validation and rollback; target LuCI upload/download validation remains pending. SmartDNS remains a constrained, host-mocked adapter; it has no documented non-starting parser check and still needs real SmartDNS parser, query-response and DHCP-delivery tests before production support is claimed. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
+New shared-core increment (`0.2.0-dev`):
+
+- `stealth-suite-core` package with read-only capability detection for fw4/nftables, routing, resolvers, PBR/mwan3/mwan4, wireless tools, tc, sysctl and CrowdSec.
+- Interface inventory using ubus with an iproute2 fallback; IPv4/IPv6 routing-rule and routing-table diagnostics.
+- Read-only firewall table and flow-offload inspection; no foreign firewall state is changed.
+- PBR/multi-WAN package inventory and explicit mwan3+mwan4 conflict detection; no WAN manager configuration is modified.
+- Presence telemetry from AP station and neighbor cache information where available; this is not authentication or access enforcement.
+- Validated sysctl apply/restore for six explicit global parameters, each off by default. Runtime writes use ownership state and only a Stealth Suite-managed sysctl.d file; foreign files and administrator-changed values are preserved.
+- LuCI pages for the shared overview, network inventory, firewall diagnostics, routing/multi-WAN, system tunables and presence telemetry; the DNS pages remain a separate area.
+
+Still pending: active nftables firewall/rule enforcement, reversible WAN policies, network/VLAN/NAT/conntrack/QoS controls, dynamic sysctl catalogue, presence policy enforcement, PBR/mwan3/mwan4 write adapters, PCC balancing/failover, DoT/DoQ/DoH enforcement, resolver-independent blocked-query/per-device counters, CNAME-aware filtering, browser URL/cosmetic filtering, CrowdSec adapter, X-WRT SDK/package validation, live resolver/firewall tests and MIR3 resource measurements. A read-only Network DNS Audit page reports DHCP/RA/resolver topology but does not enforce per-network policies. Backup/restore is implemented with archive validation and rollback; target LuCI upload/download validation remains pending. SmartDNS remains a constrained, host-mocked adapter; it has no documented non-starting parser check and still needs real SmartDNS parser, query-response and DHCP-delivery tests before production support is claimed. Unbound aggregate counters are available only when its administrator has already enabled `unbound-control`; `NXDOMAIN` is not interpreted as a block count. These remaining features must not be advertised as complete.
 
 ## Repository layout
 
 ```text
 packages/
-  stealth-adblock/            # feed engine + dnsmasq, OpenWrt Unbound and opt-in stats adapter
-  luci-app-stealth-suite/     # LuCI interface
-  stealth-suite/             # zero-overhead convenience meta-package
+  stealth-suite-core/        # capability detection, network/routing inventory, tunables
+  stealth-adblock/           # feed engine + dnsmasq, OpenWrt Unbound and opt-in stats adapter
+  luci-app-stealth-suite/     # unified LuCI interface
+  stealth-suite/             # convenience meta-package
 
 docs/                         # architecture, compatibility and parity matrix
 tests/                        # host-side regression tests
@@ -56,7 +70,7 @@ tests/                        # host-side regression tests
 
 ## Build integration
 
-Copy/link the two package directories into an OpenWrt/X-WRT buildroot's package feed, run `make menuconfig`, select `stealth-suite` (convenience meta-package), or select `stealth-adblock` and `luci-app-stealth-suite` separately, then build against that exact buildroot/SDK.
+Copy/link the package directories into an OpenWrt/X-WRT buildroot's package feed, run `make menuconfig`, and select `stealth-suite` (convenience meta-package), or select `stealth-suite-core`, `stealth-adblock` and `luci-app-stealth-suite` separately. Build against the exact target buildroot/SDK and package format; the 25.12.6 MT7620 CI workflow is a build target, not a MIR3/X-WRT compatibility claim.
 
 The core package intentionally does not hard-depend on `dnsmasq`, `curl`, `wget`, `uclient-fetch`, `rpcd-mod-ucode`, Python, Node.js or Go. It detects an available downloader (`uclient-fetch`, `wget`, or `curl`) and the configured resolver integration at runtime. The Unbound adapter supports only the OpenWrt UCI-managed extension generator; it refuses `manual_conf` mode and custom layouts it cannot verify. The SmartDNS adapter supports only the standard OpenWrt init integration with the `custom.conf` include and verified single-LAN DHCP handoff; it does not reconfigure DHCP, checks IPv6 RA/DHCPv6 DNS advertisement and SmartDNS IPv6 listening before reporting IPv6 handoff as verified, and refuses custom DNS lists/relay layouts and unrepresentable nested allow-parent/block-child policies. For HTTPS sources, a working TLS-capable downloader and CA bundle are needed on the router.
 
@@ -84,7 +98,7 @@ stealth-adblock backup create
 stealth-adblock backup restore /tmp/stealth-adblock-restore/backup.tar.gz
 ```
 
-`network-policy inspect` produces a read-only inventory of the configured network/DHCP/RA/dnsmasq topology; it does not alter DNS, DHCP, firewall or RA settings. See [the network policy roadmap](docs/network-policy.md). `backup create` writes a versioned archive under `/tmp/stealth-adblock-backups`; `backup restore` validates a version-1 archive and restores persistent Stealth Suite settings/rules while preserving the currently selected resolver and live enable/pause state. The LuCI Backup / Restore page supports exporting and restoring these archives; downloaded backups should be kept private because source URLs may include credentials.
+`network-policy inspect` produces a read-only inventory of the configured network/DHCP/RA/dnsmasq topology; it does not alter DNS, DHCP, firewall or RA settings. The separate `stealth-suite` core CLI reports active capabilities, interface inventory, firewall backend state, PBR/multi-WAN packages, routing rules/tables, the six supported tunables and presence telemetry. These diagnostics do not claim enforcement. See [the network policy roadmap](docs/network-policy.md). `backup create` writes a versioned archive under `/tmp/stealth-adblock-backups`; `backup restore` validates a version-1 archive and restores persistent Stealth Suite settings/rules while preserving the currently selected resolver and live enable/pause state. The LuCI Backup / Restore page supports exporting and restoring these archives; downloaded backups should be kept private because source URLs may include credentials.
 
 `explain DOMAIN` evaluates the effective exact/parent suffix rule from currently enabled feed caches and local exceptions, reporting the winning source IDs without storing the queried name. `refresh` downloads enabled UCI sources and rebuilds the cached candidate. It only activates a candidate when protection is enabled and not paused. `apply` uses the currently cached feed snapshots and local rules; it does not need the WAN. `stats` reads live aggregate counters when Unbound is the active adapter and its administrator has already enabled `unbound-control`; `history stats` displays opt-in snapshots, and `stats snapshot` is used by the scheduled collector only when statistics are enabled in LuCI/UCI.
 
@@ -145,7 +159,7 @@ DNS filtering blocks hostnames at name-resolution time. It cannot remove cosmeti
 
 ## Current implementation status
 
-See [docs/current-status.md](docs/current-status.md) for the exact implemented/unfinished feature list, test coverage and compatibility boundary. The project is an early development snapshot, not a release.
+See [docs/current-status.md](docs/current-status.md) for the exact implemented/unfinished feature list, test coverage and compatibility boundary, and [docs/requirements-traceability.md](docs/requirements-traceability.md) for the full handoff-to-code status. The project is an early development snapshot, not a release.
 
 ## Backup and restore
 

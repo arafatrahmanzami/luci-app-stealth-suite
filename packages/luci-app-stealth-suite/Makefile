@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=Stealth Suite Network Protection
-LUCI_DESCRIPTION:=Lightweight router-wide DNS protection and feed management
-LUCI_DEPENDS:=+luci-base +luci-compat +stealth-adblock
+LUCI_TITLE:=Stealth Suite Network Protection & Control
+LUCI_DESCRIPTION:=Modular OpenWrt firewall, network, routing and DNS protection suite
+LUCI_DEPENDS:=+luci-base +luci-compat +stealth-suite-core +stealth-adblock
 LUCI_PKGARCH:=all
 
 include $(TOPDIR)/feeds/luci/luci.mk
