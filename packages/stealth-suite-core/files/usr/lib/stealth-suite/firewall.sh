@@ -1,0 +1,822 @@
+#!/bin/sh
+# Typed, additive nftables policy engine. It owns only inet stealth_suite.
+
+SS_NFT_BIN=${STEALTH_SUITE_NFT_BIN:-nft}
+SS_UCI_BIN=${STEALTH_SUITE_UCI_BIN:-uci}
+SS_FW_STATE_DIR=${STEALTH_SUITE_FW_STATE_DIR:-/etc/stealth-suite/firewall}
+SS_FW_TMP=${STEALTH_SUITE_FW_TMP:-/tmp/stealth-suite-firewall}
+SS_FW_LOCK=${STEALTH_SUITE_FW_LOCK:-/var/lock/stealth-suite-firewall.lock}
+SS_FW_PENDING=${STEALTH_SUITE_FW_PENDING:-$SS_FW_STATE_DIR/pending}
+SS_FW_TABLE_FAMILY=inet
+SS_FW_TABLE_NAME=stealth_suite
+SS_FW_OWNER_MARK='comment "stealth-suite-owned"'
+
+ss_fw_get() {
+        _section=$1 _option=$2 _default=${3:-}
+        _value=$("$SS_UCI_BIN" -q get "stealth-suite.$_section.$_option" 2>/dev/null) || _value=
+        [ -n "$_value" ] && { printf '%s\n' "$_value"; return 0; }
+        printf '%s\n' "$_default"
+}
+
+ss_fw_set_enabled() {
+        _enabled=$1
+        case "$_enabled" in 0|1) ;; *) return 1 ;; esac
+        "$SS_UCI_BIN" -q set "stealth-suite.firewall.enabled=$_enabled" || return 1
+        "$SS_UCI_BIN" -q commit stealth-suite || return 1
+}
+
+ss_fw_sections() {
+        _type=$1
+        "$SS_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                sed -n "s/^stealth-suite\\.\\([A-Za-z0-9_][A-Za-z0-9_]*\\)=$_type$/\\1/p"
+}
+
+ss_fw_valid_id() {
+        case "$1" in ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) return 1 ;; esac
+        [ "${#1}" -le 31 ]
+}
+
+ss_fw_valid_ifname() {
+        case "$1" in ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-]*) return 1 ;; esac
+        [ "${#1}" -le 15 ]
+}
+
+ss_fw_valid_ipv4_cidr() {
+        awk -v value="$1" 'BEGIN {
+                n = split(value, p, "/"); if (n > 2 || p[1] == "") exit 1
+                o = split(p[1], a, "."); if (o != 4) exit 1
+                for (i = 1; i <= 4; i++) {
+                        if (a[i] !~ /^[0-9]+$/ || length(a[i]) > 3 || a[i] + 0 > 255) exit 1
+                        if (length(a[i]) > 1 && substr(a[i], 1, 1) == "0") exit 1
+                }
+                if (n == 2 && (p[2] !~ /^[0-9]+$/ || p[2] + 0 > 32)) exit 1
+        }'
+}
+
+ss_fw_valid_port() {
+        awk -v value="$1" 'BEGIN {
+                n = split(value, p, "-"); if (n > 2 || n < 1) exit 1
+                for (i = 1; i <= n; i++) if (p[i] !~ /^[0-9]+$/ || p[i] + 0 < 1 || p[i] + 0 > 65535) exit 1
+                if (n == 2 && p[1] + 0 > p[2] + 0) exit 1
+        }'
+}
+
+ss_fw_valid_states() {
+        _states=$1
+        [ -n "$_states" ] || return 0
+        case "$_states" in ,*|*,|*,,*) return 1 ;; esac
+        case "$_states" in *[!a-z,]*) return 1 ;; esac
+        _old_ifs=$IFS; IFS=,
+        set -- $_states
+        IFS=$_old_ifs
+        [ "$#" -gt 0 ] || return 1
+        for _state do
+                case "$_state" in new|established|related|invalid|untracked) ;; *) return 1 ;; esac
+        done
+}
+
+ss_fw_table_state() {
+        _dump=${1:-$SS_FW_TMP/current.nft}
+        if ! "$SS_NFT_BIN" list tables > "$SS_FW_TMP/tables.out" 2>/dev/null; then
+                printf 'error\n'
+                return 1
+        fi
+        if ! grep -Fx "table $SS_FW_TABLE_FAMILY $SS_FW_TABLE_NAME" "$SS_FW_TMP/tables.out" >/dev/null 2>&1; then
+                printf 'absent\n'
+                return 0
+        fi
+        if ! "$SS_NFT_BIN" list table "$SS_FW_TABLE_FAMILY" "$SS_FW_TABLE_NAME" > "$_dump" 2>/dev/null; then
+                printf 'error\n'
+                return 1
+        fi
+        if grep -F "$SS_FW_OWNER_MARK" "$_dump" >/dev/null 2>&1; then
+                printf 'managed\n'
+        else
+                printf 'foreign\n'
+        fi
+}
+
+ss_fw_prepare_dirs() {
+        umask 077
+        [ ! -L "$SS_FW_STATE_DIR" ] || { printf 'Refusing symlinked firewall state directory.\n' >&2; return 1; }
+        [ ! -L "$SS_FW_TMP" ] || { printf 'Refusing symlinked firewall temporary directory.\n' >&2; return 1; }
+        [ ! -L "$SS_FW_LOCK" ] || { printf 'Refusing symlinked firewall lock path.\n' >&2; return 1; }
+        mkdir -p "$SS_FW_STATE_DIR" "$SS_FW_TMP" 2>/dev/null || return 1
+        chmod 700 "$SS_FW_STATE_DIR" "$SS_FW_TMP" 2>/dev/null || return 1
+}
+
+ss_fw_lock() {
+        [ ! -L "$SS_FW_LOCK" ] || { printf 'Refusing symlinked firewall lock.\n' >&2; return 1; }
+        if ! mkdir "$SS_FW_LOCK" 2>/dev/null; then
+                printf 'Firewall transaction is locked; inspect %s.\n' "$SS_FW_LOCK" >&2
+                return 1
+        fi
+        printf '%s\n' "$$" > "$SS_FW_LOCK/pid"
+        return 0
+}
+
+ss_fw_unlock() {
+        rm -f "$SS_FW_LOCK/pid" 2>/dev/null || :
+        rmdir "$SS_FW_LOCK" 2>/dev/null || :
+}
+
+ss_fw_require_managed_or_absent() {
+        _state=$(ss_fw_table_state "$SS_FW_TMP/current.nft") || {
+                printf 'Cannot inspect nftables tables.\n' >&2; return 1;
+        }
+        case "$_state" in
+                absent|managed) SS_FW_CURRENT_STATE=$_state ;;
+                foreign)
+                        printf 'Refusing to replace foreign table %s %s; ownership marker is missing.\n' "$SS_FW_TABLE_FAMILY" "$SS_FW_TABLE_NAME" >&2
+                        return 1 ;;
+                *) printf 'Could not determine Stealth Suite table state.\n' >&2; return 1 ;;
+        esac
+}
+
+ss_fw_find_list() {
+        _wanted=$1
+        ss_fw_valid_id "$_wanted" || return 1
+        for _list in $(ss_fw_sections address_list); do
+                [ "$_list" = "$_wanted" ] && [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] && return 0
+        done
+        return 1
+}
+
+ss_fw_render_sets() {
+        for _list in $(ss_fw_sections address_list); do
+                [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] || continue
+                ss_fw_valid_id "$_list" || { printf 'Invalid address-list identifier: %s\n' "$_list" >&2; return 1; }
+                _family=$(ss_fw_get "$_list" family ipv4)
+                [ "$_family" = ipv4 ] || { printf 'Address list %s uses unsupported family %s; only IPv4 is enabled in this increment.\n' "$_list" "$_family" >&2; return 1; }
+                printf ' set ss_%s { type ipv4_addr; flags interval;' "$_list"
+                _entries=
+                for _entry in $(ss_fw_sections address_entry); do
+                        [ "$(ss_fw_get "$_entry" enabled 1)" = 1 ] || continue
+                        [ "$(ss_fw_get "$_entry" list '')" = "$_list" ] || continue
+                        _addr=$(ss_fw_get "$_entry" address '')
+                        ss_fw_valid_ipv4_cidr "$_addr" || { printf '\nInvalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2; return 1; }
+                        if [ -n "$_entries" ]; then _entries="$_entries, $_addr"; else _entries=$_addr; fi
+                done
+                [ -z "$_entries" ] || printf ' elements = { %s };' "$_entries"
+                printf ' }\n'
+        done
+}
+
+ss_fw_validate_address_entries() {
+        for _entry in $(ss_fw_sections address_entry); do
+                [ "$(ss_fw_get "$_entry" enabled 1)" = 1 ] || continue
+                _list=$(ss_fw_get "$_entry" list '')
+                ss_fw_find_list "$_list" || {
+                        printf 'Enabled address entry %s references a missing or disabled list.\n' "$_entry" >&2
+                        return 1
+                }
+                _addr=$(ss_fw_get "$_entry" address '')
+                ss_fw_valid_ipv4_cidr "$_addr" || {
+                        printf 'Invalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2
+                        return 1
+                }
+        done
+}
+
+ss_fw_rule_match() {
+        _section=$1
+        SS_FW_MATCH=
+        _family=$(ss_fw_get "$_section" family ipv4)
+        # The table is inet so it can coexist with fw4, but this first rule
+        # engine deliberately exposes IPv4 selectors only.  Do not let an
+        # "inet" label imply tested dual-stack behavior.
+        case "$_family" in ipv4) SS_FW_MATCH='meta nfproto ipv4' ;; *) printf 'Unsupported address family in rule %s; this increment supports IPv4 only.\n' "$_section" >&2; return 1 ;; esac
+        _iif=$(ss_fw_get "$_section" iifname '')
+        _oif=$(ss_fw_get "$_section" oifname '')
+        if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH iifname \"$_iif\""; fi
+        if [ -n "$_oif" ]; then ss_fw_valid_ifname "$_oif" || { printf 'Invalid output interface in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH oifname \"$_oif\""; fi
+        _src=$(ss_fw_get "$_section" src_addr '')
+        _dst=$(ss_fw_get "$_section" dst_addr '')
+        _src_list=$(ss_fw_get "$_section" src_list '')
+        _dst_list=$(ss_fw_get "$_section" dst_list '')
+        if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip saddr $_src"; fi
+        if [ -n "$_dst" ]; then ss_fw_valid_ipv4_cidr "$_dst" || { printf 'Invalid destination IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip daddr $_dst"; fi
+        if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" || { printf 'Unknown or disabled source list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip saddr @ss_${_src_list}"; fi
+        if [ -n "$_dst_list" ]; then ss_fw_find_list "$_dst_list" || { printf 'Unknown or disabled destination list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip daddr @ss_${_dst_list}"; fi
+        _proto=$(ss_fw_get "$_section" protocol all)
+        case "$_proto" in all) ;; tcp|udp|icmp) SS_FW_MATCH="$SS_FW_MATCH meta l4proto $_proto" ;; *) printf 'Invalid or unsupported IPv4 protocol in %s.\n' "$_section" >&2; return 1 ;; esac
+        _sport=$(ss_fw_get "$_section" sport '')
+        _dport=$(ss_fw_get "$_section" dport '')
+        if [ -n "$_sport" ] || [ -n "$_dport" ]; then
+                case "$_proto" in tcp|udp) ;; *) printf 'Ports require TCP or UDP in %s.\n' "$_section" >&2; return 1 ;; esac
+        fi
+        if [ -n "$_sport" ]; then
+                ss_fw_valid_port "$_sport" || { printf 'Invalid source port in %s.\n' "$_section" >&2; return 1; }
+                SS_FW_MATCH="$SS_FW_MATCH $_proto sport $_sport"
+        fi
+        if [ -n "$_dport" ]; then ss_fw_valid_port "$_dport" || { printf 'Invalid destination port in %s.\n' "$_section" >&2; return 1; }; case "$_proto" in tcp|udp) SS_FW_MATCH="$SS_FW_MATCH $_proto dport $_dport" ;; esac; fi
+        _states=$(ss_fw_get "$_section" ct_state '')
+        if [ -n "$_states" ]; then
+                ss_fw_valid_states "$_states" || { printf 'Invalid connection-state selector in %s.\n' "$_section" >&2; return 1; }
+                _state_expr=$(printf '%s' "$_states" | sed 's/,/, /g')
+                SS_FW_MATCH="$SS_FW_MATCH ct state { $_state_expr }"
+        fi
+        [ -n "$SS_FW_MATCH" ] || SS_FW_MATCH='meta nfproto ipv4'
+}
+
+
+ss_fw_valid_single_port() {
+        case "$1" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$1" -ge 1 ] 2>/dev/null && [ "$1" -le 65535 ] 2>/dev/null
+}
+
+ss_fw_render_nat_rules_for_chain() {
+        _wanted_chain=$1
+        for _rule in $(ss_fw_sections nat_rule); do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid NAT-rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _action=$(ss_fw_get "$_rule" action '')
+                case "$_action" in
+                        dnat|redirect) _chain=prerouting ;;
+                        snat) _chain=postrouting ;;
+                        *) printf 'Unsupported NAT action in %s.\n' "$_rule" >&2; return 1 ;;
+                esac
+                [ "$_chain" = "$_wanted_chain" ] || continue
+                ss_fw_rule_match "$_rule" || return 1
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                _proto=$(ss_fw_get "$_rule" protocol all)
+                _to_addr=$(ss_fw_get "$_rule" to_addr '')
+                _to_port=$(ss_fw_get "$_rule" to_port '')
+                case "$_action" in
+                        dnat)
+                                [ -n "$_iif" ] && [ -z "$_oif" ] || { printf 'DNAT rule %s requires an input device and must not select an output device.\n' "$_rule" >&2; return 1; }
+                                case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                if [ -n "$_to_port" ]; then
+                                        case "$_proto" in tcp|udp) ;; *) printf 'DNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        ss_fw_valid_single_port "$_to_port" || { printf 'Invalid DNAT target port in %s.\n' "$_rule" >&2; return 1; }
+                                        _target="$_to_addr:$_to_port"
+                                else
+                                        _target=$_to_addr
+                                fi
+                                printf '  %s counter dnat ip to %s\n' "$SS_FW_MATCH" "$_target"
+                                ;;
+                        snat)
+                                [ -n "$_oif" ] || { printf 'SNAT rule %s requires an output device.\n' "$_rule" >&2; return 1; }
+                                case "$_to_addr" in */*) printf 'SNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                if [ -n "$_to_port" ]; then
+                                        case "$_proto" in tcp|udp) ;; *) printf 'SNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        ss_fw_valid_single_port "$_to_port" || { printf 'Invalid SNAT target port in %s.\n' "$_rule" >&2; return 1; }
+                                        _target="$_to_addr:$_to_port"
+                                else
+                                        _target=$_to_addr
+                                fi
+                                printf '  %s counter snat ip to %s\n' "$SS_FW_MATCH" "$_target"
+                                ;;
+                        redirect)
+                                [ -n "$_iif" ] && [ -z "$_oif" ] || { printf 'Redirect rule %s requires an input device and must not select an output device.\n' "$_rule" >&2; return 1; }
+                                [ -z "$_to_addr" ] || { printf 'Redirect rule %s must not specify a target address.\n' "$_rule" >&2; return 1; }
+                                case "$_proto" in tcp|udp) ;; *) printf 'Redirect rule %s requires TCP or UDP.\n' "$_rule" >&2; return 1 ;; esac
+                                if [ -n "$_to_port" ]; then
+                                        ss_fw_valid_single_port "$_to_port" || { printf 'Invalid redirect target port in %s.\n' "$_rule" >&2; return 1; }
+                                        printf '  %s counter redirect to :%s\n' "$SS_FW_MATCH" "$_to_port"
+                                else
+                                        printf '  %s counter redirect\n' "$SS_FW_MATCH"
+                                fi
+                                ;;
+                esac
+        done
+}
+
+ss_fw_render_masquerade() {
+        for _rule in $(ss_fw_sections masquerade_rule); do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid masquerade-rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                ss_fw_valid_ifname "$_oif" || { printf 'Invalid or missing output interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _src=$(ss_fw_get "$_rule" src_addr '')
+                _src_list=$(ss_fw_get "$_rule" src_list '')
+                # inet NAT rules must be explicitly constrained to the IPv4
+                # packet family in this first supported profile.
+                _match="meta nfproto ipv4 oifname \"$_oif\""
+                if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname \"$_iif\" $_match"; fi
+                if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr $_src $_match"; fi
+                if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" || { printf 'Unknown or disabled source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
+                printf '  %s counter masquerade\n' "$_match"
+        done
+}
+
+ss_fw_render_file() {
+        _output=$1
+        ss_fw_prepare_dirs || return 1
+        ss_fw_require_managed_or_absent || return 1
+        {
+                [ "$SS_FW_CURRENT_STATE" = managed ] && printf 'delete table inet stealth_suite\n'
+                printf 'table inet stealth_suite {\n'
+                printf ' comment "stealth-suite-owned"\n'
+                ss_fw_validate_address_entries || return 1
+                ss_fw_render_sets || return 1
+                printf ' chain raw_prerouting { type filter hook prerouting priority raw; policy accept;\n'
+                ss_fw_render_raw_rules_for_chain prerouting || return 1
+                printf ' }\n'
+                printf ' chain raw_output { type filter hook output priority raw; policy accept;\n'
+                ss_fw_render_raw_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain prerouting { type nat hook prerouting priority dstnat; policy accept;\n'
+                ss_fw_render_nat_rules_for_chain prerouting || return 1
+                printf ' }\n'
+                printf ' chain input { type filter hook input priority -5; policy accept;\n'
+                ss_fw_render_rules_for_chain input || return 1
+                printf ' }\n'
+                printf ' chain forward { type filter hook forward priority -5; policy accept;\n'
+                ss_fw_render_rules_for_chain forward || return 1
+                printf ' }\n'
+                printf ' chain output { type filter hook output priority -5; policy accept;\n'
+                ss_fw_render_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain postrouting { type nat hook postrouting priority srcnat; policy accept;\n'
+                ss_fw_render_nat_rules_for_chain postrouting || return 1
+                ss_fw_render_masquerade || return 1
+                printf ' }\n'
+                printf '}\n'
+        } > "$_output" || return 1
+}
+
+ss_fw_render_raw_rules_for_chain() {
+        _wanted_chain=$1
+        for _rule in $(ss_fw_sections raw_rule); do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid raw-rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _chain=$(ss_fw_get "$_rule" chain '')
+                case "$_chain" in prerouting|output) ;; *) printf 'Unsupported raw hook in rule %s; use prerouting or output.\n' "$_rule" >&2; return 1 ;; esac
+                [ "$_chain" = "$_wanted_chain" ] || continue
+                _states=$(ss_fw_get "$_rule" ct_state '')
+                [ -z "$_states" ] || { printf 'Conntrack state cannot be matched in pre-conntrack raw rule %s.\n' "$_rule" >&2; return 1; }
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                case "$_wanted_chain" in
+                        prerouting) [ -z "$_oif" ] || { printf 'Output device is unavailable in raw prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        output) [ -z "$_iif" ] || { printf 'Input device is unavailable in raw output rule %s.\n' "$_rule" >&2; return 1; } ;;
+                esac
+                ss_fw_rule_match "$_rule" || return 1
+                _action=$(ss_fw_get "$_rule" action '')
+                case "$_action" in accept|drop) ;; *) printf 'Raw rule %s supports only accept or drop.\n' "$_rule" >&2; return 1 ;; esac
+                _log=$(ss_fw_get "$_rule" log 0)
+                case "$_log" in 0|1) ;; *) printf 'Invalid raw-rule log flag in %s.\n' "$_rule" >&2; return 1 ;; esac
+                if [ "$_log" = 1 ]; then
+                        _rate=$(ss_fw_get "$_rule" log_rate 5)
+                        _burst=$(ss_fw_get "$_rule" log_burst 10)
+                        case "$_rate" in ''|*[!0-9]*) return 1 ;; esac
+                        case "$_burst" in ''|*[!0-9]*) return 1 ;; esac
+                        [ "$_rate" -ge 1 ] && [ "$_rate" -le 1000 ] && [ "$_burst" -ge 1 ] && [ "$_burst" -le 1000 ] || { printf 'Invalid raw-rule rate limit in %s.\n' "$_rule" >&2; return 1; }
+                        printf '  %s limit rate %s/second burst %s packets log prefix "StealthSuite raw: " level info\n' "$SS_FW_MATCH" "$_rate" "$_burst"
+                fi
+                printf '  %s counter %s\n' "$SS_FW_MATCH" "$_action"
+        done
+}
+
+ss_fw_render_rules_for_chain() {
+        _wanted_chain=$1
+        for _rule in $(ss_fw_sections filter_rule); do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid filter-rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _chain=$(ss_fw_get "$_rule" chain '')
+                case "$_chain" in input|forward|output) ;; *) printf 'Unsupported hook/chain in rule %s; use input, forward or output.\n' "$_rule" >&2; return 1 ;; esac
+                [ "$_chain" = "$_wanted_chain" ] || continue
+                ss_fw_rule_match "$_rule" || return 1
+                _action=$(ss_fw_get "$_rule" action '')
+                case "$_action" in accept|drop|reject) ;; *) printf 'Invalid action in rule %s.\n' "$_rule" >&2; return 1 ;; esac
+                _log=$(ss_fw_get "$_rule" log 0)
+                case "$_log" in 0|1) ;; *) printf 'Invalid log flag in %s.\n' "$_rule" >&2; return 1 ;; esac
+                if [ "$_log" = 1 ]; then
+                        _rate=$(ss_fw_get "$_rule" log_rate 5)
+                        _burst=$(ss_fw_get "$_rule" log_burst 10)
+                        case "$_rate" in ''|*[!0-9]*) return 1 ;; esac
+                        case "$_burst" in ''|*[!0-9]*) return 1 ;; esac
+                        [ "$_rate" -ge 1 ] && [ "$_rate" -le 1000 ] && [ "$_burst" -ge 1 ] && [ "$_burst" -le 1000 ] || { printf 'Invalid rate-limit in %s.\n' "$_rule" >&2; return 1; }
+                        printf '  %s limit rate %s/second burst %s packets log prefix "StealthSuite: " level info\n' "$SS_FW_MATCH" "$_rate" "$_burst"
+                fi
+                printf '  %s counter %s\n' "$SS_FW_MATCH" "$_action"
+        done
+}
+
+ss_fw_validate() {
+        ss_fw_prepare_dirs || return 1
+        [ "$(ss_fw_get firewall enabled 0)" = 1 ] || { printf 'Firewall module is disabled in UCI.\n' >&2; return 1; }
+        ss_fw_render_file "$SS_FW_TMP/validate.nft" || return 1
+        "$SS_NFT_BIN" -c -f "$SS_FW_TMP/validate.nft" || {
+                printf 'nftables syntax/capability validation failed; no firewall changes were made.\n' >&2
+                return 1
+        }
+        printf 'Firewall policy validated by nftables. No rules were changed.\n'
+}
+
+ss_fw_token() {
+        _token=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+        case "$_token" in *[!a-f0-9]*|'') _token="$(date +%s)$$" ;; esac
+        printf '%s\n' "$_token"
+}
+
+ss_fw_checksum() {
+        # nft lists live counter values, which change naturally as traffic
+        # passes.  Exclude only those volatile numbers so ownership checks
+        # still detect rule/set edits without treating packet activity as drift.
+        sed 's/counter packets [0-9][0-9]* bytes [0-9][0-9]*/counter/g' "$1" | cksum | awk '{print $1 ":" $2}'
+}
+
+ss_fw_monotonic_seconds() {
+        if [ -r /proc/uptime ]; then
+                awk '{ printf "%d\n", $1 }' /proc/uptime
+        else
+                date +%s
+        fi
+}
+
+ss_fw_verify_confirmed_table() {
+        _table_file=$1
+        _manifest=$SS_FW_STATE_DIR/active.nft
+        [ -r "$_manifest" ] || {
+                printf 'Owned table exists without a confirmed policy manifest; refusing to overwrite it.\n' >&2
+                return 1
+        }
+        _expected_checksum=$(sed -n 's/^# STEALTH-SUITE-CONFIRMED-CHECKSUM=//p' "$_manifest" | sed -n '1p')
+        _actual_checksum=$(ss_fw_checksum "$_table_file") || return 1
+        [ -n "$_expected_checksum" ] && [ "$_actual_checksum" = "$_expected_checksum" ] || {
+                printf 'Owned firewall table has drifted since confirmation; refusing to replace or remove administrator changes.\n' >&2
+                return 1
+        }
+}
+
+ss_fw_cleanup_pending() {
+        _cleanup_token=$1
+        # Retire the pending record atomically before removing its snapshots.
+        # The detached watchdog checks this exact file/token after sleeping; an
+        # unlink error must never be silently reported as a completed confirm.
+        if [ -e "$SS_FW_PENDING" ]; then
+                IFS='|' read -r _cleanup_pending_token _cleanup_rest < "$SS_FW_PENDING" || return 1
+                [ "$_cleanup_pending_token" = "$_cleanup_token" ] || {
+                        printf 'Refusing to retire a different pending firewall transaction.\n' >&2
+                        return 1
+                }
+                _cleanup_done="$SS_FW_STATE_DIR/completed-$_cleanup_token"
+                rm -f "$_cleanup_done" || return 1
+                mv "$SS_FW_PENDING" "$_cleanup_done" || return 1
+                rm -f "$_cleanup_done" 2>/dev/null || :
+        fi
+        rm -f "$SS_FW_PENDING.tmp" "$SS_FW_STATE_DIR/snapshot-$_cleanup_token.nft" "$SS_FW_STATE_DIR/applied-$_cleanup_token.nft" 2>/dev/null || :
+        return 0
+}
+
+ss_fw_apply() {
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        _rc=1
+        if [ -e "$SS_FW_PENDING" ]; then
+                printf 'A firewall change is already awaiting confirmation or rollback.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        [ "$(ss_fw_get firewall enabled 0)" = 1 ] || { printf 'Firewall module is disabled in UCI.\n' >&2; ss_fw_unlock; return 1; }
+        _timeout=$(ss_fw_get firewall confirm_timeout 90)
+        case "$_timeout" in ''|*[!0-9]*) printf 'Invalid confirmation timeout.\n' >&2; ss_fw_unlock; return 1 ;; esac
+        [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'Confirmation timeout must be 30-600 seconds.\n' >&2; ss_fw_unlock; return 1; }
+        if ! ss_fw_render_file "$SS_FW_TMP/apply.nft"; then ss_fw_unlock; return 1; fi
+        if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+        fi
+        if ! "$SS_NFT_BIN" -c -f "$SS_FW_TMP/apply.nft"; then
+                printf 'nftables validation failed; no firewall changes were made.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        _token=$(ss_fw_token)
+        _applied_at=$(ss_fw_monotonic_seconds)
+        case "$_applied_at" in ''|*[!0-9]*) printf 'Could not read a monotonic transaction start time.\n' >&2; ss_fw_unlock; return 1 ;; esac
+        _had=0
+        _old_checksum=none
+        if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                _had=1
+                cp "$SS_FW_TMP/current.nft" "$SS_FW_STATE_DIR/snapshot-$_token.nft" || { ss_fw_unlock; return 1; }
+                chmod 600 "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                _old_checksum=$(ss_fw_checksum "$SS_FW_STATE_DIR/snapshot-$_token.nft") || { ss_fw_unlock; return 1; }
+        fi
+        printf '%s|%s|%s|applying|%s|%s\n' "$_token" "$_had" "$_old_checksum" "$_timeout" "$_applied_at" > "$SS_FW_PENDING.tmp" || { ss_fw_unlock; return 1; }
+        chmod 600 "$SS_FW_PENDING.tmp"
+        mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING" || { ss_fw_unlock; return 1; }
+        if ! "$SS_NFT_BIN" -f "$SS_FW_TMP/apply.nft"; then
+                # nft netlink batches are atomic: a rejected batch leaves the old table intact.
+                ss_fw_cleanup_pending "$_token"
+                printf 'nftables rejected the transaction; the previous table remains active.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        _state=$(ss_fw_table_state "$SS_FW_STATE_DIR/applied-$_token.nft") || _state=error
+        if [ "$_state" != managed ]; then
+                printf 'Post-apply ownership verification failed; attempting rollback.\n' >&2
+                ss_fw_rollback_locked "$_token" || :
+                ss_fw_unlock
+                return 1
+        fi
+        _applied_checksum=$(ss_fw_checksum "$SS_FW_STATE_DIR/applied-$_token.nft") || {
+                ss_fw_rollback_locked "$_token" || :; ss_fw_unlock; return 1;
+        }
+        if ! printf '%s|%s|%s|%s|%s|%s\n' "$_token" "$_had" "$_old_checksum" "$_applied_checksum" "$_timeout" "$_applied_at" > "$SS_FW_PENDING.tmp" ||
+                ! chmod 600 "$SS_FW_PENDING.tmp" || ! mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING"; then
+                rm -f "$SS_FW_PENDING.tmp"
+                printf 'Could not persist the applied transaction record; attempting rollback.\n' >&2
+                ss_fw_rollback_locked "$_token" "$_applied_checksum" || :
+                ss_fw_unlock
+                return 1
+        fi
+        if [ "${STEALTH_SUITE_FW_DISABLE_WATCHDOG:-0}" != 1 ]; then
+                _watchdog_ready="$SS_FW_TMP/watchdog-$_token.ready"
+                rm -f "$_watchdog_ready"
+                nohup "${STEALTH_SUITE_FW_WATCHDOG:-/usr/lib/stealth-suite/firewall-watchdog.sh}" "$_token" "$_timeout" "$_watchdog_ready" >/dev/null 2>&1 </dev/null &
+                # A ready-file handshake detects exec/path/validation failures;
+                # kill -0 alone can succeed for a dead-but-unreaped child.
+                sleep 1
+                if ! grep -Fx "$_token" "$_watchdog_ready" >/dev/null 2>&1; then
+                        rm -f "$_watchdog_ready"
+                        printf 'Could not start confirmation watchdog. Rolling back immediately.\n' >&2
+                        ss_fw_rollback_locked "$_token" || :
+                        ss_fw_unlock
+                        return 1
+                fi
+                rm -f "$_watchdog_ready"
+        fi
+        _rc=0
+        printf 'Firewall policy applied only to inet stealth_suite. Confirmation required within %s seconds.\n' "$_timeout"
+        printf 'Run: stealth-suite firewall confirm\n'
+        ss_fw_unlock
+        return "$_rc"
+}
+
+ss_fw_rollback_locked() {
+        _expected=$1
+        _applied_override=${2:-}
+        [ -r "$SS_FW_PENDING" ] || { printf 'No pending firewall transaction.\n' >&2; return 1; }
+        IFS='|' read -r _token _had _old_checksum _applied_checksum _timeout _applied_at < "$SS_FW_PENDING"
+        [ -n "$_token" ] || return 1
+        [ -z "$_expected" ] || [ "$_expected" = "$_token" ] || { printf 'Pending transaction token mismatch.\n' >&2; return 1; }
+        [ -z "$_applied_override" ] || _applied_checksum=$_applied_override
+        _state=$(ss_fw_table_state "$SS_FW_TMP/rollback-current.nft") || return 1
+        if [ "$_state" = foreign ]; then
+                printf 'Current table is no longer Stealth Suite-owned; refusing rollback over a foreign table.\n' >&2
+                return 1
+        fi
+
+        # If the transaction record still says "applying", a crash may have
+        # happened between nft apply and checksum persistence. Only an exact
+        # old-table match proves that the kernel still has the pre-change
+        # state. A different live table cannot safely be assumed to be ours.
+        _already_restored=0
+        if [ "$_had" = 1 ] && [ "$_state" = managed ]; then
+                _current_checksum=$(ss_fw_checksum "$SS_FW_TMP/rollback-current.nft") || return 1
+                if [ "$_applied_checksum" = applying ] || [ "$_applied_checksum" = pending ]; then
+                        if [ "$_current_checksum" = "$_old_checksum" ]; then
+                                _already_restored=1
+                        else
+                                printf 'Pending firewall apply has no durable applied checksum; refusing to overwrite an unverified live table.\n' >&2
+                                return 1
+                        fi
+                elif [ "$_current_checksum" != "$_applied_checksum" ]; then
+                        printf 'Stealth Suite table changed after apply; refusing to overwrite later administrator changes.\n' >&2
+                        return 1
+                fi
+        elif [ "$_had" = 0 ] && [ "$_state" = absent ]; then
+                _already_restored=1
+        elif [ "$_state" = managed ] && { [ "$_applied_checksum" = applying ] || [ "$_applied_checksum" = pending ]; }; then
+                printf 'Pending firewall apply has no durable applied checksum; refusing to remove an unverified live table.\n' >&2
+                return 1
+        elif [ "$_state" = managed ]; then
+                _current_checksum=$(ss_fw_checksum "$SS_FW_TMP/rollback-current.nft") || return 1
+                [ "$_current_checksum" = "$_applied_checksum" ] || {
+                        printf 'Stealth Suite table changed after apply; refusing to overwrite later administrator changes.\n' >&2
+                        return 1
+                }
+        fi
+
+        if [ "$_already_restored" != 1 ]; then
+                if [ "$_had" = 1 ]; then
+                        [ -r "$SS_FW_STATE_DIR/snapshot-$_token.nft" ] || { printf 'Previous firewall snapshot is missing.\n' >&2; return 1; }
+                        {
+                                [ "$_state" = managed ] && printf 'delete table inet stealth_suite\n'
+                                cat "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                        } > "$SS_FW_TMP/rollback.nft" || return 1
+                else
+                        if [ "$_state" = managed ]; then printf 'delete table inet stealth_suite\n' > "$SS_FW_TMP/rollback.nft"; else : > "$SS_FW_TMP/rollback.nft"; fi
+                fi
+                if [ -s "$SS_FW_TMP/rollback.nft" ]; then
+                        "$SS_NFT_BIN" -c -f "$SS_FW_TMP/rollback.nft" || { printf 'Rollback validation failed; pending snapshot retained.\n' >&2; return 1; }
+                        "$SS_NFT_BIN" -f "$SS_FW_TMP/rollback.nft" || { printf 'Rollback apply failed; pending snapshot retained.\n' >&2; return 1; }
+                fi
+        fi
+        if [ "$_had" = 1 ]; then
+                _restored=$(ss_fw_table_state "$SS_FW_TMP/restored.nft") || _restored=error
+                [ "$_restored" = managed ] || { printf 'Rollback verification failed; pending snapshot retained.\n' >&2; return 1; }
+                _restored_checksum=$(ss_fw_checksum "$SS_FW_TMP/restored.nft") || return 1
+                [ "$_restored_checksum" = "$_old_checksum" ] || { printf 'Restored table checksum mismatch; pending snapshot retained.\n' >&2; return 1; }
+        else
+                _restored=$(ss_fw_table_state "$SS_FW_TMP/restored.nft") || _restored=error
+                [ "$_restored" = absent ] || { printf 'New Stealth Suite table remains after rollback.\n' >&2; return 1; }
+        fi
+        ss_fw_cleanup_pending "$_token" || { printf 'Firewall state was restored, but the pending record could not be retired.\n' >&2; return 1; }
+        printf 'Firewall transaction rolled back to its exact previous owned-table state.\n'
+}
+
+ss_fw_rollback() {
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        ss_fw_rollback_locked "${1:-}"
+        _rc=$?
+        ss_fw_unlock
+        return "$_rc"
+}
+
+ss_fw_confirm() {
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        if [ ! -r "$SS_FW_PENDING" ]; then
+                printf 'No firewall transaction is awaiting confirmation.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        [ "$(ss_fw_get firewall enabled 0)" = 1 ] || {
+                printf 'Firewall module is disabled; refusing to confirm a policy while disabled.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
+        IFS='|' read -r _token _had _old_checksum _applied_checksum _timeout _applied_at < "$SS_FW_PENDING"
+        case "$_applied_at" in ''|*[!0-9]*) printf 'Pending transaction has an invalid monotonic timestamp.\n' >&2; ss_fw_unlock; return 1 ;; esac
+        _now=$(ss_fw_monotonic_seconds)
+        case "$_now" in ''|*[!0-9]*) printf 'Could not read monotonic time while confirming.\n' >&2; ss_fw_unlock; return 1 ;; esac
+        if [ "$_now" -gt "$((_applied_at + _timeout))" ]; then
+                printf 'Confirmation deadline has expired; rolling back instead of accepting a late confirmation.\n' >&2
+                ss_fw_rollback_locked "$_token" || { ss_fw_unlock; return 1; }
+                ss_fw_unlock
+                return 1
+        fi
+        _state=$(ss_fw_table_state "$SS_FW_TMP/confirm.nft") || _state=error
+        if [ "$_state" != managed ]; then
+                printf 'The pending Stealth Suite table is missing or no longer owned; refusing to confirm.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        _current_checksum=$(ss_fw_checksum "$SS_FW_TMP/confirm.nft") || { ss_fw_unlock; return 1; }
+        [ "$_current_checksum" = "$_applied_checksum" ] || {
+                printf 'Table changed after apply; refusing to confirm an unreviewed state.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
+        sed '/^delete table inet stealth_suite$/d' "$SS_FW_TMP/apply.nft" > "$SS_FW_STATE_DIR/active.nft.tmp" || { ss_fw_unlock; return 1; }
+        # Check the manifest in the same table-replacement context used by
+        # boot.  Checking a bare `table add` while the live table exists would
+        # fail on real nft even though the policy is valid.
+        {
+                printf 'delete table inet stealth_suite\n'
+                sed '/^# STEALTH-SUITE-CONFIRMED-CHECKSUM=/d' "$SS_FW_STATE_DIR/active.nft.tmp"
+        } > "$SS_FW_TMP/confirm-manifest.nft" || { rm -f "$SS_FW_STATE_DIR/active.nft.tmp"; ss_fw_unlock; return 1; }
+        "$SS_NFT_BIN" -c -f "$SS_FW_TMP/confirm-manifest.nft" || { rm -f "$SS_FW_STATE_DIR/active.nft.tmp" "$SS_FW_TMP/confirm-manifest.nft"; ss_fw_unlock; return 1; }
+        rm -f "$SS_FW_TMP/confirm-manifest.nft"
+        _confirmed_checksum=$(ss_fw_checksum "$SS_FW_TMP/confirm.nft") || { ss_fw_unlock; return 1; }
+        printf '# STEALTH-SUITE-CONFIRMED-CHECKSUM=%s\n' "$_confirmed_checksum" >> "$SS_FW_STATE_DIR/active.nft.tmp" || { ss_fw_unlock; return 1; }
+        chmod 600 "$SS_FW_STATE_DIR/active.nft.tmp"
+        _active_backup="$SS_FW_TMP/active-before-confirm-$_token.nft"
+        _had_active=0
+        if [ -r "$SS_FW_STATE_DIR/active.nft" ]; then
+                cp "$SS_FW_STATE_DIR/active.nft" "$_active_backup" || { ss_fw_unlock; return 1; }
+                _had_active=1
+        fi
+        # The active rules and their integrity marker are one atomic manifest.
+        # If pending-token retirement fails, restore the prior manifest while
+        # leaving the watchdog armed to restore the prior live table.
+        mv "$SS_FW_STATE_DIR/active.nft.tmp" "$SS_FW_STATE_DIR/active.nft" || { rm -f "$_active_backup"; ss_fw_unlock; return 1; }
+        if ! ss_fw_cleanup_pending "$_token"; then
+                if [ "$_had_active" = 1 ]; then
+                        cp "$_active_backup" "$SS_FW_STATE_DIR/active.restore.tmp" && mv "$SS_FW_STATE_DIR/active.restore.tmp" "$SS_FW_STATE_DIR/active.nft" || {
+                                printf 'Pending record could not be retired and the previous manifest could not be restored; manual recovery is required.\n' >&2
+                                rm -f "$_active_backup"
+                                ss_fw_unlock
+                                return 1
+                        }
+                else
+                        rm -f "$SS_FW_STATE_DIR/active.nft" || :
+                fi
+                rm -f "$_active_backup"
+                printf 'Could not retire pending transaction; confirmation was not accepted and the rollback watchdog remains armed.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        rm -f "$_active_backup"
+        rm -f "$SS_FW_STATE_DIR/confirmed.checksum" "$SS_FW_STATE_DIR/confirmed.checksum.tmp" 2>/dev/null || :
+        printf 'Firewall transaction confirmed. The rollback watchdog will no longer restore the previous table.\n'
+        ss_fw_unlock
+}
+
+ss_fw_boot_apply() {
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        if ! ss_fw_require_managed_or_absent; then ss_fw_unlock; return 1; fi
+        if [ "$(ss_fw_get firewall enabled 0)" != 1 ]; then
+                if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                        ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+                        printf 'delete table inet stealth_suite\n' > "$SS_FW_TMP/disabled.nft" || { ss_fw_unlock; return 1; }
+                        "$SS_NFT_BIN" -c -f "$SS_FW_TMP/disabled.nft" && "$SS_NFT_BIN" -f "$SS_FW_TMP/disabled.nft" || {
+                                printf 'Could not remove the owned firewall table while the module is disabled.\n' >&2
+                                ss_fw_unlock
+                                return 1
+                        }
+                fi
+                printf 'Firewall module is disabled; no Stealth Suite firewall table is active.\n'
+                ss_fw_unlock
+                return 0
+        fi
+        [ -r "$SS_FW_STATE_DIR/active.nft" ] || { printf 'No confirmed firewall policy is stored.\n'; ss_fw_unlock; return 0; }
+        if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+                { printf 'delete table inet stealth_suite\n'; cat "$SS_FW_STATE_DIR/active.nft"; } > "$SS_FW_TMP/boot.nft" || { ss_fw_unlock; return 1; }
+        else
+                cp "$SS_FW_STATE_DIR/active.nft" "$SS_FW_TMP/boot.nft" || { ss_fw_unlock; return 1; }
+        fi
+        if ! "$SS_NFT_BIN" -c -f "$SS_FW_TMP/boot.nft"; then
+                printf 'Confirmed firewall policy failed boot-time validation; no table was changed.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        if ! "$SS_NFT_BIN" -f "$SS_FW_TMP/boot.nft"; then
+                printf 'Confirmed firewall policy failed to load; nftables rejected the atomic batch.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        _state=$(ss_fw_table_state "$SS_FW_TMP/boot-verify.nft") || _state=error
+        [ "$_state" = managed ] || { printf 'Boot-time firewall ownership verification failed.\n' >&2; ss_fw_unlock; return 1; }
+        ss_fw_verify_confirmed_table "$SS_FW_TMP/boot-verify.nft" || { ss_fw_unlock; return 1; }
+        printf 'Confirmed Stealth Suite firewall policy loaded.\n'
+        ss_fw_unlock
+}
+
+ss_fw_disable() {
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        if [ -r "$SS_FW_PENDING" ]; then
+                IFS='|' read -r _token _had _old_checksum _applied_checksum _timeout _applied_at < "$SS_FW_PENDING"
+                ss_fw_rollback_locked "$_token" || { ss_fw_unlock; return 1; }
+        fi
+        if ! ss_fw_require_managed_or_absent; then ss_fw_unlock; return 1; fi
+        if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+        fi
+        # Persist the master switch before removing the live table so a reboot
+        # cannot silently reload the saved policy after an explicit disable.
+        if ! ss_fw_set_enabled 0; then
+                printf 'Could not persist firewall.enabled=0; the active table was left unchanged.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
+        if [ "$SS_FW_CURRENT_STATE" = managed ]; then
+                printf 'delete table inet stealth_suite\n' > "$SS_FW_TMP/disable.nft" || { ss_fw_unlock; return 1; }
+                if ! "$SS_NFT_BIN" -c -f "$SS_FW_TMP/disable.nft" || ! "$SS_NFT_BIN" -f "$SS_FW_TMP/disable.nft"; then
+                        printf 'Firewall module is disabled in UCI, but the owned table could not be removed immediately. Boot recovery will retry.\n' >&2
+                        ss_fw_unlock
+                        return 1
+                fi
+        fi
+        _state=$(ss_fw_table_state "$SS_FW_TMP/disable-verify.nft") || _state=error
+        [ "$_state" = absent ] || { printf 'Firewall disable verification failed; active table state is %s.\n' "$_state" >&2; ss_fw_unlock; return 1; }
+        # Keep active.nft as the administrator's saved policy.  Re-enabling
+        # the module and rebooting can restore it; disable never edits fw4.
+        printf 'Stealth Suite firewall module disabled; only inet stealth_suite was removed. Saved confirmed policy retained for explicit re-enable.\n'
+        ss_fw_unlock
+}
+
+ss_fw_status() {
+        ss_fw_prepare_dirs || return 1
+        _state=$(ss_fw_table_state "$SS_FW_TMP/status.nft") || _state=error
+        printf 'Stealth Suite firewall table: %s\n' "$_state"
+        printf 'Owned table: inet stealth_suite\n'
+        if [ -r "$SS_FW_PENDING" ]; then
+                IFS='|' read -r _token _had _old_checksum _applied_checksum _timeout _applied_at < "$SS_FW_PENDING"
+                printf 'Pending confirmation: yes\n'
+                printf 'Confirmation window: %s seconds\n' "$_timeout"
+                printf 'Transaction start (monotonic seconds): %s\n' "$_applied_at"
+        else
+                printf 'Pending confirmation: no\n'
+        fi
+}
+
+ss_fw_dispatch() {
+        _subcommand=${1:-status}; shift 2>/dev/null || :
+        case "$_subcommand" in
+                status) ss_fw_status ;;
+                render)
+                        ss_fw_prepare_dirs || return 1
+                        ss_fw_render_file "$SS_FW_TMP/render.nft" || return 1
+                        cat "$SS_FW_TMP/render.nft"
+                        ;;
+                validate) ss_fw_validate ;;
+                apply) ss_fw_apply ;;
+                confirm) ss_fw_confirm ;;
+                rollback) ss_fw_rollback "${1:-}" ;;
+                boot) ss_fw_boot_apply ;;
+                disable) ss_fw_disable ;;
+                *) printf 'firewall requires status, render, validate, apply, confirm, rollback, disable or boot\n' >&2; return 2 ;;
+        esac
+}

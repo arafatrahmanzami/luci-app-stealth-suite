@@ -1,0 +1,100 @@
+# Firewall policy engine (development increment)
+
+**Status:** Implemented and host-tested for a limited IPv4 Raw/Filter/address-list/NAT profile. Not yet runtime-verified against a real nftables binary/kernel or an OpenWrt router.
+
+## Ownership model
+
+The engine owns exactly one independent table: `inet stealth_suite`. It does not flush the ruleset, edit `inet fw4`, rewrite fw4 UCI zones, create routes, or allocate packet marks. An existing `inet stealth_suite` table is replaceable only when it contains the suite ownership marker and its live content still matches the last confirmed policy manifest. A same-named table without that marker, or a table that has drifted since confirmation, is preserved and causes the operation to fail closed.
+
+The `inet` table family allows IPv4 and IPv6 packet contexts, but this increment deliberately emits IPv4 selectors only (`meta nfproto ipv4`, IPv4 sets, IPv4 masquerading). The UI does not advertise IPv6 selectors or ICMPv6 support. IPv6/dual-stack rules are not implemented by this increment.
+
+## Current supported rule model
+
+- Raw/pre-conntrack Filter hooks: `prerouting` and router `output`, with only IPv4 address/interface/protocol/port matches and `accept`/`drop` actions. Conntrack-state matches are rejected at these hooks.
+- Stateful Filter hooks: `input`, `forward`, and `output`.
+- Match fields: IPv4 source/destination address or CIDR; input/output Linux device names; TCP/UDP/ICMP protocol; TCP/UDP source and destination port/range; conntrack state; reusable IPv4 address-list sets.
+- Actions: `accept`, `drop`, and `reject`.
+- Optional rate-limited logging, emitted as a separate log-only rule before the action rule.
+- IPv4 source masquerading in a `postrouting` NAT chain with explicit output device and optional input-device/source selectors.
+- IPv4 DNAT, static SNAT and TCP/UDP redirect with explicit interface requirements and literal target validation.
+- Rule order follows UCI section order. A dedicated priority/reordering model and dynamic interface picker are not present yet.
+- DNAT and redirect are input-device scoped in prerouting; static SNAT is output-device scoped in postrouting. NAT target addresses are IPv4 literals (not prefixes); generated DNAT/SNAT statements use the explicit `ip` address-family qualifier required by the `inet` table family. Target ports are single TCP/UDP ports. Port ranges are supported only for packet match selectors.
+
+The filter base chains use priority `-5`, before the usual filter priority `0`. Therefore a matching `drop`/`reject` is terminal and can prevent a packet reaching later fw4 chains. An `accept` ends only this table's base-chain evaluation; a later base chain such as fw4 may still drop the packet. This is additive composition, not an override of fw4. See the nftables evaluation and priority rules in the [upstream nftables manual](https://www.netfilter.org/projects/nftables/manpage.html).
+
+## Apply lifecycle
+
+The CLI requires the firewall module master flag to be enabled, then uses this sequence:
+
+1. Acquire a root-only transaction lock and reject an existing pending transaction.
+2. Inspect `inet stealth_suite`; refuse foreign ownership or drift from the last confirmed policy.
+3. Render the typed UCI configuration to a staged nft file. Values are validated before insertion into the generated file.
+4. Run `nft -c -f` before any mutation.
+5. Snapshot the previous owned table, if present, and write a root-only pending transaction record with a 30–600 second confirmation window (default 90 seconds).
+6. Apply a single nft batch that replaces only `inet stealth_suite`.
+7. Verify that the resulting table carries the expected owner marker and record its normalized content checksum.
+8. Require explicit confirmation before the deadline. Late confirmation is rejected and triggers rollback. The detached watchdog also requests rollback if the token remains pending after its timeout. Confirmation atomically retires the exact pending token before the watchdog can later undo the confirmed policy.
+9. Rollback restores the previous owned-table snapshot or removes the newly-created table. It refuses to overwrite a foreign table or a table that has changed since apply. If a crash interrupts apply before the applied checksum is durable, rollback fails closed rather than deleting/restoring an unverified live table. Live packet-counter values are normalized out of the drift checksum; rule/set/comment changes are not.
+10. Confirmation atomically stores the active nft file and an integrity marker in one manifest. The init hook reloads only that confirmed policy after checking the module switch and ownership state.
+
+The `disable` command first persists `stealth-suite.firewall.enabled=0`, then removes only the confirmed suite-owned table and retains the saved confirmed policy for a later explicit re-enable. Setting the module flag to disabled prevents boot-time reapplication; if immediate table removal fails, boot recovery retries while leaving the module disabled.
+
+## CLI
+
+```sh
+stealth-suite firewall status
+stealth-suite firewall render
+stealth-suite firewall validate
+stealth-suite firewall apply
+stealth-suite firewall confirm
+stealth-suite firewall rollback
+stealth-suite firewall disable
+```
+
+`render` is preview-only. `validate` invokes nftables check-only mode and does not load rules. `apply` starts a pending timed transaction; run `confirm` only after reviewing the effect, or use `rollback`. The policy is not active until the administrator enables the module and applies it explicitly.
+
+## Configuration example
+
+The package ships only disabled examples. A basic enabled list/rule profile is expressed with normal UCI sections; the LuCI form provides fields for the currently supported schema. For example:
+
+```text
+config module 'firewall'
+        option enabled '1'
+        option confirm_timeout '90'
+
+config address_list 'blocked_v4'
+        option family 'ipv4'
+        option enabled '1'
+
+config address_entry 'blocked_example'
+        option list 'blocked_v4'
+        option address '203.0.113.0/24'
+        option enabled '1'
+
+config filter_rule 'block_guest_ssh'
+        option enabled '1'
+        option chain 'forward'
+        option family 'ipv4'
+        option iifname 'br-guest'
+        option src_list 'blocked_v4'
+        option protocol 'tcp'
+        option dport '22'
+        option action 'drop'
+        option log '1'
+        option log_rate '5'
+        option log_burst '10'
+```
+
+Use an actual interface device present on the router. The current form accepts device names as text; logical-interface resolution, interface hotplug lifecycle and automatic absence/pending display remain future work.
+
+## Explicitly not implemented in this increment
+
+- Reversible WAN input/ICMP policies and original-value ownership capture.
+- Raw hooks beyond `prerouting` and router `output`; additional Filter hooks; custom chains/jump targets; ICMP type matches; schedules; per-rule priorities; cloning and full CRUD tooling.
+- IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
+- Packet/connection mark allocation, mangle, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI.
+- Dynamic logical-interface/network/client/group selectors, bridge/VLAN filtering, flow-offload acceptance, and hotplug reconciliation.
+- Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
+- Hardware/kernel runtime acceptance and performance measurements.
+
+Do not treat the current rules as a replacement firewall, a complete RouterOS feature set, or proof of end-to-end packet behavior. The host tests use a fake nft executable to exercise validation, ownership and rollback logic. A real nftables parser/kernel check, SDK package build and router-level acceptance are still required before advertising production support or installing on a live router.

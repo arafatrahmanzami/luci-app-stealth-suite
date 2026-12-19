@@ -136,8 +136,10 @@ grep -F 'Conntrack diagnostics' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
-for module in lib capabilities inventory routing tunables conntrack; do
+for module in lib capabilities inventory routing tunables conntrack firewall; do
   [ -r "$CORE/usr/lib/stealth-suite/$module.sh" ]
   grep -F "files/usr/lib/stealth-suite/$module.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 done
+[ -x "$CORE/usr/lib/stealth-suite/firewall-watchdog.sh" ]
+grep -F 'files/usr/lib/stealth-suite/firewall-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 printf 'core capability, inventory, conflict detection and read-only guard tests: PASS\n'

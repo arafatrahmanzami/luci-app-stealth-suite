@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
-PKG_VERSION:=0.2.0
-PKG_RELEASE:=2
+PKG_VERSION:=0.3.0
+PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 PKGARCH:=all
@@ -18,8 +18,9 @@ define Package/stealth-suite-core
 endef
 
 define Package/stealth-suite-core/description
- Shared low-resource capability inventory, network/routing diagnostics and
- capability inventory and validated six-parameter tunables manager for the modular Stealth Suite LuCI application.
+ Shared low-resource capability inventory, typed nftables firewall policy
+ engine with timed rollback, network/routing diagnostics and validated
+ six-parameter tunables manager for the modular Stealth Suite LuCI application.
 endef
 
 define Package/stealth-suite-core/conffiles
@@ -47,6 +48,8 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/routing.sh $(1)/usr/lib/stealth-suite/routing.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/conntrack.sh $(1)/usr/lib/stealth-suite/conntrack.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/firewall.sh $(1)/usr/lib/stealth-suite/firewall.sh
+	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/firewall-watchdog.sh $(1)/usr/lib/stealth-suite/firewall-watchdog.sh
 endef
 
 $(eval $(call BuildPackage,stealth-suite-core))

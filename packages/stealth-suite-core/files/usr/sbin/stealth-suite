@@ -9,6 +9,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/routing.sh"
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
+. "$SS_LIB_DIR/firewall.sh"
 
 usage() {
         cat <<'USAGE'
@@ -18,7 +19,7 @@ Usage:
   stealth-suite status
   stealth-suite capabilities [--json]
   stealth-suite interfaces
-  stealth-suite firewall inspect
+  stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
   stealth-suite routes
@@ -26,9 +27,9 @@ Usage:
   stealth-suite presence inspect
   stealth-suite diagnostics
 
-Inventory commands are read-only. The explicitly invoked tunables apply/restore
-commands can change only the six validated sysctl parameters when their module
-and individual settings are enabled; all other policy modules remain diagnostic-only.
+Inventory commands are read-only. Firewall apply is an explicit nftables transaction
+owned only by inet stealth_suite and requires timed confirmation; boot restores only
+the last confirmed policy. Tunable writes remain limited to the validated sysctl subset.
 USAGE
 }
 
@@ -39,7 +40,7 @@ status() {
         printf '%-27s %-18s\n' '---------------------------' '------------------'
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
-        printf '%-27s %-18s\n' 'Firewall/network policy' 'diagnostics only'
+        printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
         printf '%-27s %-18s\n' 'System tunables manager' '6-key managed subset'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'telemetry only'
@@ -67,8 +68,7 @@ main() {
                         ;;
                 interfaces) ss_interfaces ;;
                 firewall)
-                        [ "${1:-}" = inspect ] || { printf 'firewall requires inspect\n' >&2; return 2; }
-                        ss_firewall_inspect
+                        if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
                         ;;
                 conntrack)
                         [ "${1:-}" = inspect ] || { printf 'conntrack requires inspect\n' >&2; return 2; }

@@ -62,6 +62,6 @@ ss_sysctl_value() {
 }
 
 ss_banner() {
-        printf 'Stealth Suite core %s\n' '0.2.0'
+        printf 'Stealth Suite core %s\n' '0.3.0-dev'
         printf 'Mode: capability discovery and diagnostics; policy writes are limited to explicit, validated module actions.\n'
 }

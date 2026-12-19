@@ -42,7 +42,8 @@ ss_firewall_inspect() {
                 printf 'software: %s\n' "$(uci -q get firewall.@defaults[0].flow_offloading 2>/dev/null || printf 'unset')"
                 printf 'hardware: %s\n' "$(uci -q get firewall.@defaults[0].flow_offloading_hw 2>/dev/null || printf 'unset')"
         fi
-        printf '\nStealth Suite firewall policies: not yet applied by this diagnostic module.\n'
+        printf '\nManaged policy state\n'
+        ss_fw_status 2>&1 || printf 'Stealth Suite firewall transaction status unavailable.\n'
 }
 
 ss_presence_inspect() {

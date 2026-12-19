@@ -9,6 +9,8 @@ export STEALTH_SUITE_TEST_BUSYBOX=1
 busybox ash "$ROOT/tests/test-shell-syntax.sh"
 busybox ash "$ROOT/tests/test-cli-entrypoint.sh"
 busybox ash "$ROOT/tests/test-core-cli.sh"
+busybox ash "$ROOT/tests/test-firewall-transaction.sh"
+busybox ash "$ROOT/tests/test-firewall-watchdog.sh"
 busybox ash "$ROOT/tests/test-tunables-transaction.sh"
 busybox ash "$ROOT/tests/test-normalize.sh"
 busybox ash "$ROOT/tests/test-compile.sh"

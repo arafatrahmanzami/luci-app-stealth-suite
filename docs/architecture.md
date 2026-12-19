@@ -117,9 +117,11 @@ For the low-memory MIR3 baseline, use only one active resolver engine: keep dnsm
 
 A future hybrid implementation must provide independent listener-address/port fields, loop prevention, validated chain order, per-domain route rules, explicit DNSSEC status for each path, atomic apply/rollback of both resolver configs, boot-order handling and real query tests. It must refuse to activate if any listener overlaps, the route graph contains a cycle, either daemon cannot be bound to loopback as required, or a client network advertises the wrong resolver. It must also show a clear memory budget before activation. Until those tests exist, the supported product modes remain mutually exclusive.
 
-## Shared suite core (0.2.0 development increment)
+## Shared suite core (0.3.0 development increment)
 
-The `stealth-suite-core` package is independent of the DNS feed engine. It uses a small POSIX-shell command surface and detects optional subsystems at runtime rather than making fw4, nftables, PBR, mwan3/mwan4, wireless tooling, traffic control or CrowdSec hard dependencies. Its current inventory commands are intentionally read-only:
+The `stealth-suite-core` package is independent of the DNS feed engine. It uses a small POSIX-shell command surface and detects optional subsystems at runtime rather than making fw4, nftables, PBR, mwan3/mwan4, wireless tooling, traffic control or CrowdSec hard dependencies.
+
+Read-only inventory commands:
 
 - `stealth-suite capabilities [--json]` reports binary/package presence. Presence is not a runtime compatibility guarantee.
 - `stealth-suite interfaces` uses `ubus call network.interface dump` where available and falls back to iproute2 address/link output.
@@ -127,7 +129,9 @@ The `stealth-suite-core` package is independent of the DNS feed engine. It uses 
 - `stealth-suite multiwan inspect` reports PBR/mwan package presence and IPv4/IPv6 route-rule/table state. It warns when both mwan3 and mwan4 packages are installed; package origin and runtime ownership still require deeper adapters.
 - `stealth-suite presence inspect` shows wireless-station and neighbor-cache observations when the driver/tools expose them. This data is not authentication.
 
-No Stealth Suite-owned nftables table, route table, fwmark, `ip rule`, health tracker or chain is created by these diagnostics. The future firewall and routing adapters must use a documented ownership registry and must never flush or repurpose external package state.
+The new typed firewall policy engine is separate from `firewall inspect`. It owns only `inet stealth_suite` and supports a limited IPv4 Filter + address-list + masquerade profile. It validates typed UCI values, runs `nft -c -f` before mutation, applies only a dedicated table replacement batch, and uses a confirmation deadline, detached rollback watchdog, previous-table snapshot and drift checks. It refuses same-named foreign tables and administrator edits made after confirmation. The policy module defaults to disabled. See `docs/firewall-policy.md` for the exact schema and current limits.
+
+Neither diagnostics nor the new firewall engine flushes or edits `inet fw4`; the engine does create and update its own separate table. No route table, fwmark, `ip rule` or health tracker is created by this increment. Routing integrations must use documented ownership contracts and must not flush or repurpose external package state.
 
 ## Managed Linux tunables
 

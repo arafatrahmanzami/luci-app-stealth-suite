@@ -1,7 +1,254 @@
 local sys = require "luci.sys"
-local m = Map("stealth-suite", translate("Firewall Diagnostics"),
-        translate("Read-only inspection of fw4/nftables presence, existing tables and flow-offload settings. No firewall values or rules are changed from this page."))
-local s = m:section(SimpleSection)
-s.title = translate("Firewall backend and ownership")
-s.description = sys.exec("/usr/sbin/stealth-suite firewall inspect 2>&1") or translate("Firewall diagnostics are unavailable.")
+local util = require "luci.util"
+
+local log_path = "/tmp/stealth-suite-firewall-ui.log"
+local m = Map("stealth-suite", translate("Firewall & NAT"),
+        translate("Build typed, additive nftables policies in the separately-owned inet stealth_suite table. Save configuration first, then explicitly validate and apply with a timed rollback window. This does not replace fw4."))
+
+local module = m:section(NamedSection, "firewall", "module", translate("Firewall policy engine"))
+module.addremove = false
+local enabled = module:option(Flag, "enabled", translate("Enable the firewall module"))
+enabled.default = "0"
+enabled.rmempty = false
+enabled.description = translate("Disabled by default. Enabling this flag does not apply rules; use the explicit transaction controls below.")
+local timeout = module:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
+timeout.datatype = "uinteger"
+timeout.default = "90"
+timeout.rmempty = false
+function timeout.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 30 or n > 600 then
+                return nil, translate("Use a whole number between 30 and 600 seconds.")
+        end
+        return value
+end
+
+local raw_rules = m:section(TypedSection, "raw_rule", translate("Raw / pre-conntrack rules"))
+raw_rules.anonymous = false
+raw_rules.addremove = true
+raw_rules.template = "cbi/tblsection"
+raw_rules.description = translate("Runs before connection tracking. Only prerouting and router-output hooks are supported; conntrack-state matches and output-device selectors in prerouting are not available.")
+local raw_name = raw_rules:option(Value, "name", translate("Name"))
+raw_name.rmempty = false
+local raw_enabled = raw_rules:option(Flag, "enabled", translate("Enabled"))
+raw_enabled.default = "0"
+raw_enabled.rmempty = false
+local raw_chain = raw_rules:option(ListValue, "chain", translate("Hook"))
+raw_chain:value("prerouting", "Prerouting (before conntrack)")
+raw_chain:value("output", "Router output (before conntrack)")
+raw_chain.default = "prerouting"
+local raw_family = raw_rules:option(ListValue, "family", translate("Address family"))
+raw_family:value("ipv4", "IPv4 only")
+raw_family.default = "ipv4"
+local raw_iif = raw_rules:option(Value, "iifname", translate("Input device"))
+raw_iif.rmempty = true
+local raw_oif = raw_rules:option(Value, "oifname", translate("Output device"))
+raw_oif.rmempty = true
+local raw_src = raw_rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+raw_src.rmempty = true
+local raw_dst = raw_rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
+raw_dst.rmempty = true
+local raw_src_list = raw_rules:option(Value, "src_list", translate("Source address-list ID"))
+raw_src_list.rmempty = true
+local raw_dst_list = raw_rules:option(Value, "dst_list", translate("Destination address-list ID"))
+raw_dst_list.rmempty = true
+local raw_proto = raw_rules:option(ListValue, "protocol", translate("Protocol"))
+raw_proto:value("all", translate("All"))
+raw_proto:value("tcp", "TCP")
+raw_proto:value("udp", "UDP")
+raw_proto:value("icmp", "ICMP")
+raw_proto.default = "all"
+local raw_sport = raw_rules:option(Value, "sport", translate("Source port / range"))
+raw_sport.rmempty = true
+local raw_dport = raw_rules:option(Value, "dport", translate("Destination port / range"))
+raw_dport.rmempty = true
+local raw_action = raw_rules:option(ListValue, "action", translate("Action"))
+raw_action:value("accept", translate("Accept"))
+raw_action:value("drop", translate("Drop"))
+raw_action.default = "drop"
+local raw_log = raw_rules:option(Flag, "log", translate("Rate-limited log"))
+raw_log.default = "0"
+local raw_rate = raw_rules:option(Value, "log_rate", translate("Log rate / second"))
+raw_rate.datatype = "uinteger"
+raw_rate.default = "5"
+local raw_burst = raw_rules:option(Value, "log_burst", translate("Log burst"))
+raw_burst.datatype = "uinteger"
+raw_burst.default = "10"
+
+local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
+rules.anonymous = false
+rules.addremove = true
+rules.description = translate("Only input, forward and output hooks are offered here. Interface fields refer to live Linux device names, not logical UCI network names. IPv4 selectors are supported; rule evaluation follows UCI section order because custom priorities are not implemented yet.")
+rules.template = "cbi/tblsection"
+rules.description = translate("Only input, forward and output hooks are offered here. Interface fields refer to live Linux device names, not logical UCI network names. IPv4 selectors are supported by this initial engine.")
+local rname = rules:option(Value, "name", translate("Name"))
+rname.rmempty = false
+local renabled = rules:option(Flag, "enabled", translate("Enabled"))
+renabled.default = "0"
+renabled.rmempty = false
+local chain = rules:option(ListValue, "chain", translate("Hook"))
+chain:value("input", "Input")
+chain:value("forward", "Forward")
+chain:value("output", "Output")
+chain.default = "forward"
+local family = rules:option(ListValue, "family", translate("Address family"))
+family:value("ipv4", "IPv4 only")
+family.default = "ipv4"
+local iif = rules:option(Value, "iifname", translate("Input device"))
+iif.placeholder = "br-guest"
+iif.rmempty = true
+local oif = rules:option(Value, "oifname", translate("Output device"))
+oif.placeholder = "eth0.2"
+oif.rmempty = true
+local src = rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+src.placeholder = "192.0.2.0/24"
+src.rmempty = true
+local dst = rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
+dst.placeholder = "198.51.100.10"
+dst.rmempty = true
+local srcset = rules:option(Value, "src_list", translate("Source address-list ID"))
+srcset.rmempty = true
+local dstset = rules:option(Value, "dst_list", translate("Destination address-list ID"))
+dstset.rmempty = true
+local proto = rules:option(ListValue, "protocol", translate("Protocol"))
+proto:value("all", translate("All"))
+proto:value("tcp", "TCP")
+proto:value("udp", "UDP")
+proto:value("icmp", "ICMP")
+proto.default = "all"
+local sport = rules:option(Value, "sport", translate("Source port / range"))
+sport.rmempty = true
+local dport = rules:option(Value, "dport", translate("Destination port / range"))
+dport.rmempty = true
+local ctstate = rules:option(Value, "ct_state", translate("Connection states"))
+ctstate.placeholder = "new,established,related"
+ctstate.rmempty = true
+local action = rules:option(ListValue, "action", translate("Action"))
+action:value("accept", translate("Accept"))
+action:value("drop", translate("Drop"))
+action:value("reject", translate("Reject"))
+action.default = "drop"
+local log = rules:option(Flag, "log", translate("Rate-limited log"))
+log.default = "0"
+local rate = rules:option(Value, "log_rate", translate("Log rate / second"))
+rate.datatype = "uinteger"
+rate.default = "5"
+local burst = rules:option(Value, "log_burst", translate("Log burst"))
+burst.datatype = "uinteger"
+burst.default = "10"
+
+local lists = m:section(TypedSection, "address_list", translate("Reusable IPv4 address lists"))
+lists.anonymous = false
+lists.addremove = true
+lists.template = "cbi/tblsection"
+local lname = lists:option(Value, "name", translate("Display name"))
+lname.rmempty = false
+local lfamily = lists:option(ListValue, "family", translate("Family"))
+lfamily:value("ipv4", "IPv4")
+lfamily.default = "ipv4"
+local lenabled = lists:option(Flag, "enabled", translate("Enabled"))
+lenabled.default = "0"
+lenabled.rmempty = false
+
+local entries = m:section(TypedSection, "address_entry", translate("Address-list entries"))
+entries.anonymous = false
+entries.addremove = true
+entries.template = "cbi/tblsection"
+local listid = entries:option(Value, "list", translate("Address-list section ID"))
+listid.rmempty = false
+local address = entries:option(Value, "address", translate("IPv4 address / CIDR"))
+address.placeholder = "203.0.113.0/24"
+address.rmempty = false
+local entryenabled = entries:option(Flag, "enabled", translate("Enabled"))
+entryenabled.default = "0"
+entryenabled.rmempty = false
+
+local nat = m:section(TypedSection, "masquerade_rule", translate("Source NAT / masquerading"))
+nat.anonymous = false
+nat.addremove = true
+nat.template = "cbi/tblsection"
+nat.description = translate("The current NAT increment supports IPv4 masquerading with an explicitly selected egress device and optional source selector.")
+local nname = nat:option(Value, "name", translate("Name"))
+nname.rmempty = false
+local nenabled = nat:option(Flag, "enabled", translate("Enabled"))
+nenabled.default = "0"
+nenabled.rmempty = false
+local niif = nat:option(Value, "iifname", translate("Input device (optional)"))
+niif.rmempty = true
+local noif = nat:option(Value, "oifname", translate("Output device"))
+noif.rmempty = false
+local nsrc = nat:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+nsrc.rmempty = true
+local nset = nat:option(Value, "src_list", translate("Source address-list ID"))
+nset.rmempty = true
+
+local nat_rules = m:section(TypedSection, "nat_rule", translate("IPv4 destination NAT, static source NAT and redirect"))
+nat_rules.anonymous = false
+nat_rules.addremove = true
+nat_rules.template = "cbi/tblsection"
+nat_rules.description = translate("DNAT and redirect are input-device scoped in prerouting; SNAT is output-device scoped in postrouting. Only IPv4 targets are supported in this increment.")
+local nat_name = nat_rules:option(Value, "name", translate("Name"))
+nat_name.rmempty = false
+local nat_enabled = nat_rules:option(Flag, "enabled", translate("Enabled"))
+nat_enabled.default = "0"
+nat_enabled.rmempty = false
+local nat_family = nat_rules:option(ListValue, "family", translate("Family"))
+nat_family:value("ipv4", "IPv4")
+nat_family.default = "ipv4"
+local nat_action = nat_rules:option(ListValue, "action", translate("Action"))
+nat_action:value("dnat", "Destination NAT")
+nat_action:value("snat", "Static source NAT")
+nat_action:value("redirect", "Redirect to local port")
+nat_action.default = "dnat"
+local nat_iif = nat_rules:option(Value, "iifname", translate("Input device (DNAT / redirect)"))
+nat_iif.rmempty = true
+local nat_oif = nat_rules:option(Value, "oifname", translate("Output device (SNAT)"))
+nat_oif.rmempty = true
+local nat_src = nat_rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+nat_src.rmempty = true
+local nat_dst = nat_rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
+nat_dst.rmempty = true
+local nat_src_list = nat_rules:option(Value, "src_list", translate("Source address-list ID"))
+nat_src_list.rmempty = true
+local nat_dst_list = nat_rules:option(Value, "dst_list", translate("Destination address-list ID"))
+nat_dst_list.rmempty = true
+local nat_proto = nat_rules:option(ListValue, "protocol", translate("Protocol"))
+nat_proto:value("all", translate("All"))
+nat_proto:value("tcp", "TCP")
+nat_proto:value("udp", "UDP")
+nat_proto:value("icmp", "ICMP")
+nat_proto.default = "all"
+local nat_sport = nat_rules:option(Value, "sport", translate("Source port / range"))
+nat_sport.rmempty = true
+local nat_dport = nat_rules:option(Value, "dport", translate("Destination port / range"))
+nat_dport.rmempty = true
+local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target IPv4 address (DNAT / SNAT)"))
+nat_to_addr.rmempty = true
+local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port (optional)"))
+nat_to_port.datatype = "port"
+nat_to_port.rmempty = true
+
+local function operation(name, label, style)
+        local b = m:section(SimpleSection)
+        local button = b:option(Button, "_" .. name, label)
+        button.inputtitle = label
+        button.inputstyle = style or "apply"
+        button.write = function(self)
+                local cmd = "/usr/sbin/stealth-suite firewall " .. name .. " >" .. util.shellquote(log_path) .. " 2>&1"
+                local rc = sys.call(cmd)
+                self.description = (rc == 0) and translate("Operation completed; inspect the backend output below.") or translate("Operation failed; inspect the backend output below.")
+        end
+        return button
+end
+
+operation("validate", translate("Validate only (no rule changes)"), "action")
+operation("apply", translate("Apply with timed rollback"), "apply")
+operation("confirm", translate("Confirm pending policy"), "apply")
+operation("rollback", translate("Rollback pending policy"), "reset")
+operation("disable", translate("Disable module and remove owned firewall table"), "reset")
+
+local output = m:section(SimpleSection)
+output.title = translate("Runtime ownership and transaction status")
+output.description = (sys.exec("/usr/sbin/stealth-suite firewall status 2>&1") or "") .. "\n\n" .. (sys.exec("cat " .. util.shellquote(log_path) .. " 2>/dev/null") or "")
+
 return m
