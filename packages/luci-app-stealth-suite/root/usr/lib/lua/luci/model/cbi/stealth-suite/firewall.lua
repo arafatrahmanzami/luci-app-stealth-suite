@@ -11,6 +11,47 @@ local enabled = module:option(Flag, "enabled", translate("Enable the firewall mo
 enabled.default = "0"
 enabled.rmempty = false
 enabled.description = translate("Disabled by default. Enabling this flag does not apply rules; use the explicit transaction controls below.")
+
+local function add_group_selector(section, option_name, label)
+        local option = section:option(Value, option_name, label)
+        option.rmempty = true
+        function option.validate(self, value)
+                if value == nil or value == "" then return value end
+                if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                        return nil, translate("Use an interface-group section ID containing only letters, digits and underscores.")
+                end
+                return value
+        end
+        return option
+end
+
+local groups = m:section(TypedSection, "interface_group", translate("Reusable interface groups"))
+groups.anonymous = false
+groups.addremove = true
+groups.template = "cbi/tblsection"
+groups.description = translate("Groups are nftables ifname sets shared by Raw, Filter and NAT rules. Members are Linux device names (for example br-lan, eth0.2 or pppoe-wan), not logical UCI network names. Enabled groups must contain unique, valid members. A rule cannot select both a direct device and a group for the same direction.")
+local group_name = groups:option(Value, "name", translate("Display name"))
+group_name.rmempty = false
+local group_enabled = groups:option(Flag, "enabled", translate("Enabled"))
+group_enabled.default = "0"
+group_enabled.rmempty = false
+local group_members = groups:option(DynamicList, "member", translate("Linux device members"))
+group_members.rmempty = true
+function group_members.validate(self, value)
+        local values = type(value) == "table" and value or { value }
+        local seen = {}
+        for _, member in ipairs(values) do
+                if type(member) ~= "string" or member == "" or #member > 15 or not member:match("^[A-Za-z0-9_.:%-]+$") then
+                        return nil, translate("Each member must be a valid Linux interface name of at most 15 characters.")
+                end
+                if seen[member] then
+                        return nil, translate("Duplicate interface-group members are not allowed.")
+                end
+                seen[member] = true
+        end
+        return value
+end
+
 local timeout = module:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
 timeout.datatype = "uinteger"
 timeout.default = "90"
@@ -44,6 +85,8 @@ local raw_iif = raw_rules:option(Value, "iifname", translate("Input device"))
 raw_iif.rmempty = true
 local raw_oif = raw_rules:option(Value, "oifname", translate("Output device"))
 raw_oif.rmempty = true
+add_group_selector(raw_rules, "iif_group", translate("Input interface-group ID (prerouting)"))
+add_group_selector(raw_rules, "oif_group", translate("Output interface-group ID (output hook)"))
 local raw_src = raw_rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
 raw_src.rmempty = true
 local raw_dst = raw_rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
@@ -100,6 +143,8 @@ iif.rmempty = true
 local oif = rules:option(Value, "oifname", translate("Output device"))
 oif.placeholder = "eth0.2"
 oif.rmempty = true
+add_group_selector(rules, "iif_group", translate("Input interface-group ID"))
+add_group_selector(rules, "oif_group", translate("Output interface-group ID"))
 local src = rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
 src.placeholder = "192.0.2.0/24"
 src.rmempty = true
@@ -167,7 +212,7 @@ local nat = m:section(TypedSection, "masquerade_rule", translate("Source NAT / m
 nat.anonymous = false
 nat.addremove = true
 nat.template = "cbi/tblsection"
-nat.description = translate("The current NAT increment supports IPv4 masquerading with an explicitly selected egress device and optional source selector.")
+nat.description = translate("IPv4 masquerading supports either an output device or an enabled output interface group, with optional input device/group and source address/list selectors.")
 local nname = nat:option(Value, "name", translate("Name"))
 nname.rmempty = false
 local nenabled = nat:option(Flag, "enabled", translate("Enabled"))
@@ -176,7 +221,9 @@ nenabled.rmempty = false
 local niif = nat:option(Value, "iifname", translate("Input device (optional)"))
 niif.rmempty = true
 local noif = nat:option(Value, "oifname", translate("Output device"))
-noif.rmempty = false
+noif.rmempty = true
+add_group_selector(nat, "iif_group", translate("Input interface-group ID (optional)"))
+add_group_selector(nat, "oif_group", translate("Output interface-group ID"))
 local nsrc = nat:option(Value, "src_addr", translate("Source IPv4 / prefix"))
 nsrc.rmempty = true
 local nset = nat:option(Value, "src_list", translate("Source address-list ID"))
@@ -186,7 +233,7 @@ local nat_rules = m:section(TypedSection, "nat_rule", translate("IPv4 destinatio
 nat_rules.anonymous = false
 nat_rules.addremove = true
 nat_rules.template = "cbi/tblsection"
-nat_rules.description = translate("DNAT and redirect are input-device scoped in prerouting; SNAT is output-device scoped in postrouting. Only IPv4 targets are supported in this increment.")
+nat_rules.description = translate("DNAT and redirect are input-device/group scoped in prerouting; SNAT is output-device/group scoped in postrouting. Only IPv4 targets are supported in this increment.")
 local nat_name = nat_rules:option(Value, "name", translate("Name"))
 nat_name.rmempty = false
 local nat_enabled = nat_rules:option(Flag, "enabled", translate("Enabled"))
@@ -204,6 +251,8 @@ local nat_iif = nat_rules:option(Value, "iifname", translate("Input device (DNAT
 nat_iif.rmempty = true
 local nat_oif = nat_rules:option(Value, "oifname", translate("Output device (SNAT)"))
 nat_oif.rmempty = true
+add_group_selector(nat_rules, "iif_group", translate("Input interface-group ID (DNAT / redirect)"))
+add_group_selector(nat_rules, "oif_group", translate("Output interface-group ID (SNAT)"))
 local nat_src = nat_rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
 nat_src.rmempty = true
 local nat_dst = nat_rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))

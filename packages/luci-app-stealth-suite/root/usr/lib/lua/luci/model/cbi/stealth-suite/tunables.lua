@@ -52,6 +52,10 @@ m.on_after_commit = function(self)
         end
 end
 
+local catalogue = m:section(SimpleSection)
+catalogue.title = translate("Dynamic kernel and device catalogue (read-only)")
+catalogue.description = translate("Discovers available /proc/sys values, loaded module parameters, selected network queue settings and boot command-line parameters. Discovery does not make a parameter writable; only the six explicitly validated parameters above can be changed.") .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite tunables catalog all 80 2>&1") or translate("Catalogue unavailable."))
+
 local s = m:section(SimpleSection)
 s.title = translate("Runtime values and apply status")
 s.description = (sys.exec("/usr/sbin/stealth-suite tunables list 2>&1") or translate("Tunables inventory is unavailable.")) .. "\n\n" .. (sys.exec("cat /tmp/stealth-suite-tunables-apply.log 2>/dev/null") or "")

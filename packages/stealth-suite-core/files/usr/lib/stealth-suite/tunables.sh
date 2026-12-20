@@ -23,7 +23,116 @@ ss_tunables_list() {
         printf '\n'
         printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
         printf 'The original handoff values (1, 0, 0, 1000, 4262144, 4262144) are proposed defaults, not universal recommendations.\n'
-        printf 'Six allowlisted parameters may be applied only after explicit opt-in; the broader dynamic catalogue and per-interface/boot-only controls remain in development.\n'
+        printf "%s\n" "Six allowlisted parameters may be applied only after explicit opt-in; use 'tunables catalog' for bounded read-only discovery of additional kernel and device parameters."
+}
+
+SS_TUNABLE_PROC_ROOT=${STEALTH_SUITE_PROC_ROOT:-/proc}
+SS_TUNABLE_SYS_ROOT=${STEALTH_SUITE_SYS_ROOT:-/sys}
+
+# Dynamic discovery is informational only. The write path below remains a
+# strict six-key allowlist; discovered module/NIC/boot settings are never
+# automatically promoted to editable controls.
+ss_tunables_catalog() {
+        prefix=${1:-all}
+        limit=${2:-500}
+        case "$prefix" in
+                all|kernel|vm|fs|net|kernel.*|vm.*|fs.*|net.*) ;;
+                *) printf 'Invalid catalogue prefix. Use all, kernel, vm, fs or net (optionally followed by a dotted subcategory).\n' >&2; return 2 ;;
+        esac
+        case "$limit" in ''|*[!0-9]*) printf 'Catalogue limit must be an integer from 20 to 2000.\n' >&2; return 2 ;; esac
+        [ "${#limit}" -le 4 ] && [ "$limit" -ge 20 ] && [ "$limit" -le 2000 ] || {
+                printf 'Catalogue limit must be an integer from 20 to 2000.\n' >&2
+                return 2
+        }
+
+        tmp=$(mktemp "${TMPDIR:-/tmp}/stealth-suite-catalog.XXXXXX") || {
+                printf 'Could not create temporary catalogue index.\n' >&2
+                return 1
+        }
+        trap 'rm -f "$tmp"' 0
+        trap 'rm -f "$tmp"; exit 1' HUP INT TERM
+        : > "$tmp"
+        sys_root="$SS_TUNABLE_PROC_ROOT/sys"
+        module_root="$SS_TUNABLE_SYS_ROOT/module"
+        net_root="$SS_TUNABLE_SYS_ROOT/class/net"
+
+        if [ -d "$sys_root" ]; then
+                find "$sys_root" -type f -print 2>/dev/null | while IFS= read -r path; do
+                        printf 'sysctl|%s\n' "$path"
+                done >> "$tmp"
+        fi
+        if [ "$prefix" = all ] && [ -d "$module_root" ]; then
+                find "$module_root" -type f -path '*/parameters/*' -print 2>/dev/null | while IFS= read -r path; do
+                        printf 'module|%s\n' "$path"
+                done >> "$tmp"
+        fi
+        if [ "$prefix" = all ] && [ -d "$net_root" ]; then
+                find "$net_root" -type f \( -name rps_cpus -o -name rps_flow_cnt -o -name xps_cpus -o -name tx_maxrate -o -name tx_timeout \) -print 2>/dev/null | while IFS= read -r path; do
+                        printf 'queue|%s\n' "$path"
+                done >> "$tmp"
+        fi
+        if [ "$prefix" = all ] && [ -r "$SS_TUNABLE_PROC_ROOT/cmdline" ]; then
+                printf 'boot|%s\n' "$SS_TUNABLE_PROC_ROOT/cmdline" >> "$tmp"
+        fi
+
+        printf '%-58s %-14s %-12s %-8s %s\n' 'Parameter' 'Category' 'Scope' 'Writable' 'Current value (truncated to 96 chars)'
+        printf '%-58s %-14s %-12s %-8s %s\n' '----------------------------------------------------------' '--------------' '------------' '--------' '-----------------------------------------------'
+        count=0
+        sort -u "$tmp" | while IFS='|' read -r kind path; do
+                [ "$count" -lt "$limit" ] || break
+                [ -r "$path" ] || continue
+                case "$kind" in
+                        sysctl)
+                                rel=${path#"$sys_root"/}
+                                name=$(printf '%s' "$rel" | tr '/' '.')
+                                case "$name" in
+                                        "$prefix"|"$prefix".*) ;;
+                                        *) [ "$prefix" = all ] || continue ;;
+                                esac
+                                case "$name" in
+                                        kernel.*) category=kernel ;;
+                                        vm.*) category=memory ;;
+                                        fs.*) category=filesystem ;;
+                                        net.core.*) category=net-core ;;
+                                        net.ipv4.*) category=ipv4 ;;
+                                        net.ipv6.*) category=ipv6 ;;
+                                        net.netfilter.*) category=netfilter ;;
+                                        net.bridge.*) category=bridge ;;
+                                        net.*) category=network ;;
+                                        *) category=other ;;
+                                esac
+                                case "$name" in
+                                        net.*.conf.*|net.ipv4.neigh.*|net.ipv6.neigh.*) scope=interface-or-neighbor ;;
+                                        *) scope=global ;;
+                                esac
+                                ;;
+                        module)
+                                name="module.${path#"$module_root"/}"
+                                name=$(printf '%s' "$name" | tr '/' '.')
+                                category=module
+                                scope=module-parameter
+                                ;;
+                        queue)
+                                name="netdev.${path#"$net_root"/}"
+                                name=$(printf '%s' "$name" | tr '/' '.')
+                                category=network-queue
+                                scope=interface-queue
+                                ;;
+                        boot)
+                                name=kernel.command_line
+                                category=boot
+                                scope=boot-only
+                                ;;
+                        *) continue ;;
+                esac
+                if [ -w "$path" ] && [ "$kind" != boot ]; then writable=yes; else writable=no; fi
+                value=$(head -n 1 "$path" 2>/dev/null | tr '\t\r' '  ' | cut -c 1-96)
+                [ -n "$value" ] || value='(empty or unreadable)'
+                printf '%-58s %-14s %-12s %-8s %s\n' "$name" "$category" "$scope" "$writable" "$value"
+                count=$((count + 1))
+        done
+        printf '\nDiscovery only: no values were written. Writable is a filesystem hint, not proof that the kernel accepts a change.\n'
+        printf 'Only the six explicit sysctl keys shown by "tunables list" are eligible for the managed apply/restore path.\n'
 }
 
 SS_TUNABLE_STATE=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}

@@ -4,12 +4,12 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4"
 : > "$TMP/mutations"
 cat > "$TMP/bin/apk" <<'STUB'
 #!/bin/sh
 case "$1:$2" in
-  info:-e) case "$3" in pbr|mwan3|mwan4|dnsmasq) exit 0;; *) exit 1;; esac ;;
+  info:-e) case " ${SS_TEST_PACKAGES:-pbr luci-app-pbr mwan3 mwan4 dnsmasq} " in *" $3 "*) exit 0;; *) exit 1;; esac ;;
   info:-v) printf '%s\n' "$3-9.9-r1" ;;
   *) exit 1 ;;
 esac
@@ -62,13 +62,29 @@ exit 1
 STUB
 cat > "$TMP/bin/uci" <<'STUB'
 #!/bin/sh
-[ "$1" = -q ] && [ "$2" = get ] || exit 1
-case "$3" in
- firewall.@defaults[0].flow_offloading) echo 1 ;;
- firewall.@defaults[0].flow_offloading_hw) echo 0 ;;
- stealth-suite.main.enabled) echo 0 ;;
- stealth-suite.main.safe_mode) echo 1 ;;
- *) exit 1 ;;
+[ "$1" = -q ] || exit 1
+case "$2" in
+  show)
+    case "$3" in
+      mwan3)
+        printf '%s\n' 'mwan3.globals=globals' 'mwan3.wan=interface' 'mwan3.member_wan=member' 'mwan3.balanced=policy' 'mwan3.https=rule'
+        ;;
+      mwan4)
+        printf '%s\n' 'mwan4.globals=globals' 'mwan4.wan=interface' 'mwan4.wan_default=route' 'mwan4.balanced=strategy' 'mwan4.https=rule'
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  get)
+    case "$3" in
+      firewall.@defaults[0].flow_offloading) echo 1 ;;
+      firewall.@defaults[0].flow_offloading_hw) echo 0 ;;
+      stealth-suite.main.enabled) echo 0 ;;
+      stealth-suite.main.safe_mode) echo 1 ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  *) exit 1 ;;
 esac
 STUB
 cat > "$TMP/bin/iw" <<'STUB'
@@ -90,6 +106,12 @@ export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
 export STEALTH_SUITE_SYSCTL_BIN=sysctl
 export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
+export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq"
+: > "$TMP/system/usr/share/ucode/mwan3/common.uc"
+: > "$TMP/system/lib/mwan3/mwan3-skeleton.nft"
+: > "$TMP/system/lib/mwan4/mwan4.uc"
+: > "$TMP/system/usr/sbin/mwan4"
 CLI="$CORE/usr/sbin/stealth-suite"
 run_cli() {
   if [ "${STEALTH_SUITE_TEST_BUSYBOX:-0}" = 1 ]; then busybox ash "$CLI" "$@"; else "$CLI" "$@"; fi
@@ -100,6 +122,7 @@ run_cli capabilities --json > "$TMP/capabilities.json"
 grep -F '"pbr":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan3":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan4":true' "$TMP/capabilities.json" >/dev/null
+grep -F '"luci_app_pbr":true' "$TMP/capabilities.json" >/dev/null
 run_cli interfaces > "$TMP/interfaces.json"
 grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
@@ -124,6 +147,13 @@ grep -F 'count/max unavailable' "$TMP/conntrack-unavailable" >/dev/null
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 run_cli multiwan inspect > "$TMP/multiwan"
 grep -F 'CONFLICT: mwan3 and mwan4' "$TMP/multiwan" >/dev/null
+grep -F 'mwan3 implementation: community-nft' "$TMP/multiwan" >/dev/null
+grep -F 'mwan3 UCI section types: globals,interface,member,policy,rule' "$TMP/multiwan" >/dev/null
+grep -F 'mwan4 implementation: native ucode/nftables markers found' "$TMP/multiwan" >/dev/null
+grep -F 'mwan4 UCI section types: globals,interface,route,rule,strategy' "$TMP/multiwan" >/dev/null
+# PBR by itself is policy routing, not a weighted multi-WAN manager.
+SS_TEST_PACKAGES='pbr luci-app-pbr dnsmasq' STEALTH_SUITE_SYSTEM_ROOT= "$CLI" multiwan inspect > "$TMP/pbr-only"
+grep -F 'PBR supplies policy routing; PBR alone does not establish weighted multi-WAN balancing' "$TMP/pbr-only" >/dev/null
 run_cli firewall inspect > "$TMP/firewall"
 grep -F 'table inet fw4' "$TMP/firewall" >/dev/null
 run_cli tunables list > "$TMP/tunables"

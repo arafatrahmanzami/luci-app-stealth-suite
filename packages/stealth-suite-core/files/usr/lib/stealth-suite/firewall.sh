@@ -142,6 +142,60 @@ ss_fw_find_list() {
         return 1
 }
 
+ss_fw_group_members() {
+        _group=$1
+        ss_fw_valid_id "$_group" || return 1
+        "$SS_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                awk -v key="stealth-suite.$_group.member" '
+                        {
+                                separator = index($0, "=")
+                                if (!separator || substr($0, 1, separator - 1) != key) next
+                                value = substr($0, separator + 1)
+                                sub(/^\047/, "", value)
+                                sub(/\047$/, "", value)
+                                if (length(value) < 1 || length(value) > 15 || value !~ /^[-A-Za-z0-9_.:]+$/) {
+                                        invalid = 1
+                                } else if (seen[value]++) {
+                                        duplicate = 1
+                                } else {
+                                        print value
+                                }
+                        }
+                        END { if (invalid || duplicate) exit 1 }
+                '
+}
+
+ss_fw_find_interface_group() {
+        _wanted_group=$1
+        ss_fw_valid_id "$_wanted_group" || return 1
+        for _candidate_group in $(ss_fw_sections interface_group); do
+                [ "$_candidate_group" = "$_wanted_group" ] || continue
+                [ "$(ss_fw_get "$_candidate_group" enabled 0)" = 1 ] || return 1
+                _candidate_members=$(ss_fw_group_members "$_candidate_group") || return 1
+                [ -n "$_candidate_members" ] || return 1
+                return 0
+        done
+        return 1
+}
+
+ss_fw_render_interface_groups() {
+        for _group in $(ss_fw_sections interface_group); do
+                [ "$(ss_fw_get "$_group" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_group" || { printf 'Invalid interface-group identifier: %s\n' "$_group" >&2; return 1; }
+                for _list in $(ss_fw_sections address_list); do
+                        [ "$_list" != "if_$_group" ] || { printf 'Interface group %s collides with address-list set name ss_if_%s.\n' "$_group" "$_group" >&2; return 1; }
+                done
+                _members=$(ss_fw_group_members "$_group") || { printf 'Invalid or duplicate member in interface group %s.\n' "$_group" >&2; return 1; }
+                [ -n "$_members" ] || { printf 'Enabled interface group %s has no members.\n' "$_group" >&2; return 1; }
+                _elements=
+                for _member in $_members; do
+                        ss_fw_valid_ifname "$_member" || { printf 'Invalid member interface in group %s.\n' "$_group" >&2; return 1; }
+                        if [ -n "$_elements" ]; then _elements="$_elements, \"$_member\""; else _elements="\"$_member\""; fi
+                done
+                printf ' set ss_if_%s { type ifname; elements = { %s }; }\n' "$_group" "$_elements"
+        done
+}
+
 ss_fw_render_sets() {
         for _list in $(ss_fw_sections address_list); do
                 [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] || continue
@@ -160,6 +214,7 @@ ss_fw_render_sets() {
                 [ -z "$_entries" ] || printf ' elements = { %s };' "$_entries"
                 printf ' }\n'
         done
+        ss_fw_render_interface_groups || return 1
 }
 
 ss_fw_validate_address_entries() {
@@ -188,8 +243,14 @@ ss_fw_rule_match() {
         case "$_family" in ipv4) SS_FW_MATCH='meta nfproto ipv4' ;; *) printf 'Unsupported address family in rule %s; this increment supports IPv4 only.\n' "$_section" >&2; return 1 ;; esac
         _iif=$(ss_fw_get "$_section" iifname '')
         _oif=$(ss_fw_get "$_section" oifname '')
+        _iif_group=$(ss_fw_get "$_section" iif_group '')
+        _oif_group=$(ss_fw_get "$_section" oif_group '')
+        if [ -n "$_iif" ] && [ -n "$_iif_group" ]; then printf 'Rule %s selects both an input device and an input interface group.\n' "$_section" >&2; return 1; fi
+        if [ -n "$_oif" ] && [ -n "$_oif_group" ]; then printf 'Rule %s selects both an output device and an output interface group.\n' "$_section" >&2; return 1; fi
         if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH iifname \"$_iif\""; fi
         if [ -n "$_oif" ]; then ss_fw_valid_ifname "$_oif" || { printf 'Invalid output interface in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH oifname \"$_oif\""; fi
+        if [ -n "$_iif_group" ]; then ss_fw_find_interface_group "$_iif_group" || { printf 'Unknown, disabled or invalid input interface group in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH iifname @ss_if_$_iif_group"; fi
+        if [ -n "$_oif_group" ]; then ss_fw_find_interface_group "$_oif_group" || { printf 'Unknown, disabled or invalid output interface group in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH oifname @ss_if_$_oif_group"; fi
         _src=$(ss_fw_get "$_section" src_addr '')
         _dst=$(ss_fw_get "$_section" dst_addr '')
         _src_list=$(ss_fw_get "$_section" src_list '')
@@ -240,12 +301,14 @@ ss_fw_render_nat_rules_for_chain() {
                 ss_fw_rule_match "$_rule" || return 1
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
                 _proto=$(ss_fw_get "$_rule" protocol all)
                 _to_addr=$(ss_fw_get "$_rule" to_addr '')
                 _to_port=$(ss_fw_get "$_rule" to_port '')
                 case "$_action" in
                         dnat)
-                                [ -n "$_iif" ] && [ -z "$_oif" ] || { printf 'DNAT rule %s requires an input device and must not select an output device.\n' "$_rule" >&2; return 1; }
+                                { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'DNAT rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
                                 ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
                                 if [ -n "$_to_port" ]; then
@@ -258,7 +321,7 @@ ss_fw_render_nat_rules_for_chain() {
                                 printf '  %s counter dnat ip to %s\n' "$SS_FW_MATCH" "$_target"
                                 ;;
                         snat)
-                                [ -n "$_oif" ] || { printf 'SNAT rule %s requires an output device.\n' "$_rule" >&2; return 1; }
+                                { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
                                 case "$_to_addr" in */*) printf 'SNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
                                 ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
                                 if [ -n "$_to_port" ]; then
@@ -271,7 +334,7 @@ ss_fw_render_nat_rules_for_chain() {
                                 printf '  %s counter snat ip to %s\n' "$SS_FW_MATCH" "$_target"
                                 ;;
                         redirect)
-                                [ -n "$_iif" ] && [ -z "$_oif" ] || { printf 'Redirect rule %s requires an input device and must not select an output device.\n' "$_rule" >&2; return 1; }
+                                { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Redirect rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 [ -z "$_to_addr" ] || { printf 'Redirect rule %s must not specify a target address.\n' "$_rule" >&2; return 1; }
                                 case "$_proto" in tcp|udp) ;; *) printf 'Redirect rule %s requires TCP or UDP.\n' "$_rule" >&2; return 1 ;; esac
                                 if [ -n "$_to_port" ]; then
@@ -290,14 +353,18 @@ ss_fw_render_masquerade() {
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid masquerade-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _oif=$(ss_fw_get "$_rule" oifname '')
-                ss_fw_valid_ifname "$_oif" || { printf 'Invalid or missing output interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
                 _iif=$(ss_fw_get "$_rule" iifname '')
-                _src=$(ss_fw_get "$_rule" src_addr '')
-                _src_list=$(ss_fw_get "$_rule" src_list '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                [ -n "$_oif" ] || [ -n "$_oif_group" ] || { printf 'Missing output interface/group in masquerade rule %s.\n' "$_rule" >&2; return 1; }
+                [ -z "$_oif" ] || [ -z "$_oif_group" ] || { printf 'Masquerade rule %s selects both an output device and output group.\n' "$_rule" >&2; return 1; }
+                [ -z "$_iif" ] || [ -z "$_iif_group" ] || { printf 'Masquerade rule %s selects both an input device and input group.\n' "$_rule" >&2; return 1; }
                 # inet NAT rules must be explicitly constrained to the IPv4
                 # packet family in this first supported profile.
-                _match="meta nfproto ipv4 oifname \"$_oif\""
-                if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname \"$_iif\" $_match"; fi
+                if [ -n "$_oif" ]; then ss_fw_valid_ifname "$_oif" || { printf 'Invalid output interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto ipv4 oifname \"$_oif\""; else ss_fw_find_interface_group "$_oif_group" || { printf 'Invalid output group in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto ipv4 oifname @ss_if_$_oif_group"; fi
+                if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname \"$_iif\" $_match"; elif [ -n "$_iif_group" ]; then ss_fw_find_interface_group "$_iif_group" || { printf 'Invalid input group in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname @ss_if_$_iif_group $_match"; fi
+                _src=$(ss_fw_get "$_rule" src_addr '')
+                _src_list=$(ss_fw_get "$_rule" src_list '')
                 if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr $_src $_match"; fi
                 if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" || { printf 'Unknown or disabled source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
                 printf '  %s counter masquerade\n' "$_match"
@@ -352,9 +419,11 @@ ss_fw_render_raw_rules_for_chain() {
                 [ -z "$_states" ] || { printf 'Conntrack state cannot be matched in pre-conntrack raw rule %s.\n' "$_rule" >&2; return 1; }
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
                 case "$_wanted_chain" in
-                        prerouting) [ -z "$_oif" ] || { printf 'Output device is unavailable in raw prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
-                        output) [ -z "$_iif" ] || { printf 'Input device is unavailable in raw output rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        prerouting) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in raw prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        output) [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in raw output rule %s.\n' "$_rule" >&2; return 1; } ;;
                 esac
                 ss_fw_rule_match "$_rule" || return 1
                 _action=$(ss_fw_get "$_rule" action '')
@@ -381,6 +450,14 @@ ss_fw_render_rules_for_chain() {
                 _chain=$(ss_fw_get "$_rule" chain '')
                 case "$_chain" in input|forward|output) ;; *) printf 'Unsupported hook/chain in rule %s; use input, forward or output.\n' "$_rule" >&2; return 1 ;; esac
                 [ "$_chain" = "$_wanted_chain" ] || continue
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
+                case "$_wanted_chain" in
+                        input) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in input filter rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        output) [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in output filter rule %s.\n' "$_rule" >&2; return 1; } ;;
+                esac
                 ss_fw_rule_match "$_rule" || return 1
                 _action=$(ss_fw_get "$_rule" action '')
                 case "$_action" in accept|drop|reject) ;; *) printf 'Invalid action in rule %s.\n' "$_rule" >&2; return 1 ;; esac
@@ -787,6 +864,29 @@ ss_fw_disable() {
         ss_fw_unlock
 }
 
+ss_fw_group_status() {
+        for _group in $(ss_fw_sections interface_group); do
+                _enabled=$(ss_fw_get "$_group" enabled 0)
+                _members=$(ss_fw_group_members "$_group" 2>/dev/null) || {
+                        printf '  %s: invalid members/configuration\n' "$_group"
+                        continue
+                }
+                if [ -z "$_members" ]; then
+                        printf '  %s: %s; no members configured\n' "$_group" "$( [ "$_enabled" = 1 ] && printf enabled || printf disabled )"
+                        continue
+                fi
+                case "$_enabled" in 1) _group_state=enabled ;; *) _group_state=disabled ;; esac
+                printf '  %s: %s\n' "$_group" "$_group_state"
+                for _member in $_members; do
+                        if [ -d "/sys/class/net/$_member" ]; then
+                                printf '    %s: present\n' "$_member"
+                        else
+                                printf '    %s: not currently present (pending)\n' "$_member"
+                        fi
+                done
+        done
+}
+
 ss_fw_status() {
         ss_fw_prepare_dirs || return 1
         _state=$(ss_fw_table_state "$SS_FW_TMP/status.nft") || _state=error
@@ -800,6 +900,8 @@ ss_fw_status() {
         else
                 printf 'Pending confirmation: no\n'
         fi
+        printf 'Configured interface groups (Linux device names):\n'
+        ss_fw_group_status
 }
 
 ss_fw_dispatch() {

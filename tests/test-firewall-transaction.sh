@@ -25,7 +25,26 @@ stealth-suite.dnat_https=nat_rule
 stealth-suite.snat_static=nat_rule
 stealth-suite.redirect_dns=nat_rule
 stealth-suite.raw_drop_telnet=raw_rule
+stealth-suite.lan_devices=interface_group
+stealth-suite.wan_devices=interface_group
 CONFIG
+    if [ "${SS_TEST_COLLIDE_GROUP:-0}" = 1 ]; then
+      echo 'stealth-suite.if_lan_devices=address_list'
+    fi
+    case "${SS_TEST_BAD_LAN_GROUP:-}" in
+      duplicate) printf "%s\n" \
+        "stealth-suite.lan_devices.member='br-lan'" \
+        "stealth-suite.lan_devices.member='br-lan'" ;;
+      invalid) printf "%s\n" "stealth-suite.lan_devices.member='br-lan;delete'" ;;
+      equals) printf "%s\n" "stealth-suite.lan_devices.member='br-lan=delete'" ;;
+      empty) : ;;
+      *) printf "%s\n" \
+        "stealth-suite.lan_devices.member='br-lan'" \
+        "stealth-suite.lan_devices.member='br-guest'" ;;
+    esac
+    printf "%s\n" \
+      "stealth-suite.wan_devices.member='eth0.2'" \
+      "stealth-suite.wan_devices.member='pppoe-wan'"
     ;;
   get)
     case "${2:-}" in
@@ -38,10 +57,13 @@ CONFIG
       stealth-suite.blocked_entry.enabled) echo 1 ;;
       stealth-suite.blocked_entry.list) echo blocked_v4 ;;
       stealth-suite.blocked_entry.address) echo 203.0.113.0/24 ;;
+      stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
+      stealth-suite.wan_devices.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.chain) echo forward ;;
       stealth-suite.drop_guest_ssh.family) echo ipv4 ;;
-      stealth-suite.drop_guest_ssh.iifname) echo br-guest ;;
+      stealth-suite.drop_guest_ssh.iifname) echo "${SS_TEST_FILTER_DIRECT_IIF:-}" ;;
+      stealth-suite.drop_guest_ssh.iif_group) echo lan_devices ;;
       stealth-suite.drop_guest_ssh.oifname) echo '' ;;
       stealth-suite.drop_guest_ssh.src_addr) echo '' ;;
       stealth-suite.drop_guest_ssh.dst_addr) echo '' ;;
@@ -71,15 +93,19 @@ CONFIG
       stealth-suite.allow_lan_dns.action) echo accept ;;
       stealth-suite.allow_lan_dns.log) echo 0 ;;
       stealth-suite.masq_wan.enabled) echo 1 ;;
-      stealth-suite.masq_wan.oifname) echo eth0.2 ;;
+      stealth-suite.masq_wan.oifname) echo '' ;;
+      stealth-suite.masq_wan.oif_group) echo wan_devices ;;
       stealth-suite.masq_wan.iifname) echo '' ;;
+      stealth-suite.masq_wan.iif_group) echo lan_devices ;;
       stealth-suite.masq_wan.src_addr) echo 192.0.2.0/24 ;;
-      stealth-suite.masq_wan.src_list) echo '' ;;
+      stealth-suite.masq_wan.src_list) echo blocked_v4 ;;
       stealth-suite.dnat_https.enabled) echo 1 ;;
       stealth-suite.dnat_https.family) echo ipv4 ;;
       stealth-suite.dnat_https.action) echo dnat ;;
-      stealth-suite.dnat_https.iifname) echo eth0.2 ;;
+      stealth-suite.dnat_https.iifname) echo '' ;;
+      stealth-suite.dnat_https.iif_group) echo wan_devices ;;
       stealth-suite.dnat_https.oifname) echo '' ;;
+      stealth-suite.dnat_https.oif_group) echo '' ;;
       stealth-suite.dnat_https.src_addr) echo '' ;;
       stealth-suite.dnat_https.dst_addr) echo '' ;;
       stealth-suite.dnat_https.src_list) echo '' ;;
@@ -94,7 +120,9 @@ CONFIG
       stealth-suite.snat_static.family) echo ipv4 ;;
       stealth-suite.snat_static.action) echo snat ;;
       stealth-suite.snat_static.iifname) echo '' ;;
-      stealth-suite.snat_static.oifname) echo pppoe-wan ;;
+      stealth-suite.snat_static.oifname) echo '' ;;
+      stealth-suite.snat_static.oif_group) echo wan_devices ;;
+      stealth-suite.snat_static.iif_group) echo '' ;;
       stealth-suite.snat_static.src_addr) echo 192.0.2.0/24 ;;
       stealth-suite.snat_static.dst_addr) echo '' ;;
       stealth-suite.snat_static.src_list) echo '' ;;
@@ -108,8 +136,10 @@ CONFIG
       stealth-suite.redirect_dns.enabled) echo 1 ;;
       stealth-suite.redirect_dns.family) echo ipv4 ;;
       stealth-suite.redirect_dns.action) echo redirect ;;
-      stealth-suite.redirect_dns.iifname) echo br-guest ;;
+      stealth-suite.redirect_dns.iifname) echo '' ;;
+      stealth-suite.redirect_dns.iif_group) echo lan_devices ;;
       stealth-suite.redirect_dns.oifname) echo '' ;;
+      stealth-suite.redirect_dns.oif_group) echo '' ;;
       stealth-suite.redirect_dns.src_addr) echo '' ;;
       stealth-suite.redirect_dns.dst_addr) echo '' ;;
       stealth-suite.redirect_dns.src_list) echo '' ;;
@@ -123,7 +153,8 @@ CONFIG
       stealth-suite.raw_drop_telnet.enabled) echo 1 ;;
       stealth-suite.raw_drop_telnet.chain) echo prerouting ;;
       stealth-suite.raw_drop_telnet.family) echo ipv4 ;;
-      stealth-suite.raw_drop_telnet.iifname) echo eth0.2 ;;
+      stealth-suite.raw_drop_telnet.iifname) echo '' ;;
+      stealth-suite.raw_drop_telnet.iif_group) echo wan_devices ;;
       stealth-suite.raw_drop_telnet.oifname) echo '' ;;
       stealth-suite.raw_drop_telnet.src_addr) echo '' ;;
       stealth-suite.raw_drop_telnet.dst_addr) echo '' ;;
@@ -229,17 +260,65 @@ run_cli() {
 run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_blocked_v4 { type ipv4_addr; flags interval; elements = { 203.0.113.0/24 }; }' "$TMP/render.nft" >/dev/null
-grep -F 'iifname "br-guest"' "$TMP/render.nft" >/dev/null
+grep -F 'set ss_if_lan_devices { type ifname; elements = { "br-lan", "br-guest" }; }' "$TMP/render.nft" >/dev/null
+grep -F 'set ss_if_wan_devices { type ifname; elements = { "eth0.2", "pppoe-wan" }; }' "$TMP/render.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices' "$TMP/render.nft" >/dev/null
 grep -F 'ip saddr @ss_blocked_v4' "$TMP/render.nft" >/dev/null
 grep -F 'limit rate 5/second burst 10 packets log prefix "StealthSuite: " level info' "$TMP/render.nft" >/dev/null
-grep -F 'ip saddr 192.0.2.0/24 meta nfproto ipv4 oifname "eth0.2" counter masquerade' "$TMP/render.nft" >/dev/null
+grep -F 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifname @ss_if_lan_devices meta nfproto ipv4 oifname @ss_if_wan_devices counter masquerade' "$TMP/render.nft" >/dev/null
 grep -F 'chain raw_prerouting { type filter hook prerouting priority raw; policy accept;' "$TMP/render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 iifname "eth0.2" meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 iifname "eth0.2" meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 oifname "pppoe-wan" ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 iifname "br-guest" meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
 ! grep -F 'delete table inet fw4' "$TMP/render.nft" >/dev/null
+
+# Interface-group validation fails closed before invoking nftables: duplicate
+# members, malformed values, disabled references and ambiguous selectors.
+for _bad_group in duplicate invalid equals empty; do
+  SS_TEST_BAD_LAN_GROUP=$_bad_group
+  export SS_TEST_BAD_LAN_GROUP
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/group-$_bad_group.log" 2>&1; then
+    echo "invalid interface group ($_bad_group) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+  unset SS_TEST_BAD_LAN_GROUP
+ done
+SS_TEST_DISABLE_LAN_GROUP=0
+export SS_TEST_DISABLE_LAN_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/group-disabled.log" 2>&1; then
+  echo 'disabled interface group was unexpectedly accepted' >&2
+  exit 1
+fi
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_DISABLE_LAN_GROUP
+SS_TEST_FILTER_DIRECT_IIF=br-guest
+export SS_TEST_FILTER_DIRECT_IIF
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/group-ambiguous.log" 2>&1; then
+  echo 'ambiguous direct and group selector was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'selects both an input device and an input interface group' "$TMP/group-ambiguous.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_FILTER_DIRECT_IIF
+SS_TEST_COLLIDE_GROUP=1
+export SS_TEST_COLLIDE_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/group-collision.log" 2>&1; then
+  echo 'interface group/address-list set-name collision was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'collides with address-list set name' "$TMP/group-collision.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_COLLIDE_GROUP
+run_cli firewall status > "$TMP/firewall-status.log"
+grep -F 'Configured interface groups (Linux device names):' "$TMP/firewall-status.log" >/dev/null
+grep -F 'br-lan: not currently present (pending)' "$TMP/firewall-status.log" >/dev/null
 
 # NAT translation targets are single literal IPv4 addresses, not networks or
 # shell/nft fragments. Invalid targets fail before any nft command is issued.

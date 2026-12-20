@@ -23,7 +23,7 @@ Usage:
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
   stealth-suite routes
-  stealth-suite tunables list|apply|apply-runtime|restore
+  stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
   stealth-suite presence inspect
   stealth-suite diagnostics
 
@@ -41,7 +41,7 @@ status() {
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
-        printf '%-27s %-18s\n' 'System tunables manager' '6-key managed subset'
+        printf '%-27s %-18s\n' 'System tunables manager' '6-key managed subset; dynamic catalogue read-only'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'telemetry only'
         printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'read-only inventory'
@@ -82,10 +82,11 @@ main() {
                 tunables)
                         case "${1:-}" in
                                 list|'') ss_tunables_list ;;
+                                catalog) ss_tunables_catalog "${2:-all}" "${3:-500}" ;;
                                 apply) ss_tunables_apply manual ;;
                                 apply-runtime) ss_tunables_apply boot ;;
                                 restore) ss_tunables_restore ;;
-                                *) printf 'tunables requires list, apply or restore\n' >&2; return 2 ;;
+                                *) printf 'tunables requires list, catalog, apply or restore\n' >&2; return 2 ;;
                         esac
                         ;;
                 presence)

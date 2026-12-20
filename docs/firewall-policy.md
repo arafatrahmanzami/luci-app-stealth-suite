@@ -12,13 +12,13 @@ The `inet` table family allows IPv4 and IPv6 packet contexts, but this increment
 
 - Raw/pre-conntrack Filter hooks: `prerouting` and router `output`, with only IPv4 address/interface/protocol/port matches and `accept`/`drop` actions. Conntrack-state matches are rejected at these hooks.
 - Stateful Filter hooks: `input`, `forward`, and `output`.
-- Match fields: IPv4 source/destination address or CIDR; input/output Linux device names; TCP/UDP/ICMP protocol; TCP/UDP source and destination port/range; conntrack state; reusable IPv4 address-list sets.
+- Match fields: IPv4 source/destination address or CIDR; input/output Linux device names or reusable named interface groups; TCP/UDP/ICMP protocol; TCP/UDP source and destination port/range; conntrack state; reusable IPv4 address-list sets.
 - Actions: `accept`, `drop`, and `reject`.
 - Optional rate-limited logging, emitted as a separate log-only rule before the action rule.
-- IPv4 source masquerading in a `postrouting` NAT chain with explicit output device and optional input-device/source selectors.
-- IPv4 DNAT, static SNAT and TCP/UDP redirect with explicit interface requirements and literal target validation.
-- Rule order follows UCI section order. A dedicated priority/reordering model and dynamic interface picker are not present yet.
-- DNAT and redirect are input-device scoped in prerouting; static SNAT is output-device scoped in postrouting. NAT target addresses are IPv4 literals (not prefixes); generated DNAT/SNAT statements use the explicit `ip` address-family qualifier required by the `inet` table family. Target ports are single TCP/UDP ports. Port ranges are supported only for packet match selectors.
+- IPv4 source masquerading in a `postrouting` NAT chain with an explicit output device or output interface group, plus optional input device/group and source-address/address-list selectors.
+- IPv4 DNAT, static SNAT and TCP/UDP redirect with input/output device or group requirements appropriate to the NAT action and literal target validation.
+- Rule order follows UCI section order. Named static interface groups are available across Raw, Filter and NAT rules. A dedicated priority/reordering model, live interface picker, logical-network resolution and hotplug reconciliation are not present yet.
+- DNAT and redirect are input-device/group scoped in prerouting; static SNAT is output-device/group scoped in postrouting. NAT target addresses are IPv4 literals (not prefixes); generated DNAT/SNAT statements use the explicit `ip` address-family qualifier required by the `inet` table family. Target ports are single TCP/UDP ports. Port ranges are supported only for packet match selectors.
 
 The filter base chains use priority `-5`, before the usual filter priority `0`. Therefore a matching `drop`/`reject` is terminal and can prevent a packet reaching later fw4 chains. An `accept` ends only this table's base-chain evaluation; a later base chain such as fw4 may still drop the packet. This is additive composition, not an override of fw4. See the nftables evaluation and priority rules in the [upstream nftables manual](https://www.netfilter.org/projects/nftables/manpage.html).
 
@@ -85,7 +85,26 @@ config filter_rule 'block_guest_ssh'
         option log_burst '10'
 ```
 
-Use an actual interface device present on the router. The current form accepts device names as text; logical-interface resolution, interface hotplug lifecycle and automatic absence/pending display remain future work.
+An interface group is an ordinary UCI `interface_group` section with repeated `list member` Linux device names. For example:
+
+```text
+config interface_group 'lan_devices'
+        option name 'LAN devices'
+        option enabled '1'
+        list member 'br-lan'
+        list member 'br-guest'
+
+config filter_rule 'block_group_ssh'
+        option enabled '1'
+        option chain 'forward'
+        option family 'ipv4'
+        option iif_group 'lan_devices'
+        option protocol 'tcp'
+        option dport '22'
+        option action 'drop'
+```
+
+The renderer creates an owned nftables `ifname` set and matches it using `iifname` or `oifname`. Group IDs are validated, members are restricted to safe Linux interface-name characters and 15 characters, duplicate/empty/invalid groups fail before nftables is invoked, and a group cannot be combined with a direct device selector for the same direction. Enabled groups must be non-empty. The current implementation preserves configured names as-is and does not resolve logical netifd networks or reconcile group changes automatically on interface hotplug. `stealth-suite firewall status` reports each configured member as present or not currently present (pending) using `/sys/class/net`; absent members are not silently replaced with another device. Validate group membership against the router's intended device names before applying.
 
 ## Explicitly not implemented in this increment
 
@@ -93,7 +112,7 @@ Use an actual interface device present on the router. The current form accepts d
 - Raw hooks beyond `prerouting` and router `output`; additional Filter hooks; custom chains/jump targets; ICMP type matches; schedules; per-rule priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
 - Packet/connection mark allocation, mangle, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI.
-- Dynamic logical-interface/network/client/group selectors, bridge/VLAN filtering, flow-offload acceptance, and hotplug reconciliation.
+- Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.
 - Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
 - Hardware/kernel runtime acceptance and performance measurements.
 
