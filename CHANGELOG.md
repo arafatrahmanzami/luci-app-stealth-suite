@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-dev-r7 — 2026-12-20
+
+- Extended the suite-owned dual-stack nftables Raw-priority rule family to all five standard inet hooks: prerouting, input, forward, output and postrouting.
+- Added direction-aware interface validation: prerouting/input accept input-device matches only; output accepts output-device matches only; forward/postrouting allow both.
+- Documented the actual conntrack timing: prerouting and output are before conntrack; input, forward and postrouting are later. Conntrack-state matching remains intentionally unsupported across Raw rules.
+- Added POSIX/BusyBox fixtures for IPv4 Raw input/forward and IPv6 Raw postrouting, plus invalid direction-selector rejection before nftables validation.
+- Native nftables parser/kernel validation and target SDK/router acceptance remain separate release gates.
+
 ## 0.3.0-dev-r6 — 2026-12-20
 
 - Added configurable per-rule order values across Raw, Filter, DNAT/SNAT/redirect and masquerade rules. Lower values (0–65535, default 1000) run first within each hook; equal values preserve UCI section order, including interleaved SNAT and masquerade statements sharing postrouting.

@@ -34,6 +34,9 @@ stealth-suite.blocked_v6_full_entry=address_entry
 stealth-suite.icmpv4_ping=filter_rule
 stealth-suite.icmpv6_nd=filter_rule
 stealth-suite.raw_icmpv6_echo=raw_rule
+stealth-suite.raw_router_input=raw_rule
+stealth-suite.raw_routed_forward=raw_rule
+stealth-suite.raw_egress_post=raw_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -194,7 +197,7 @@ CONFIG
       stealth-suite.redirect_dns.to_port) echo 1053 ;;
       stealth-suite.raw_drop_telnet.enabled) echo 1 ;;
       stealth-suite.raw_drop_telnet.order) echo 20 ;;
-      stealth-suite.raw_drop_telnet.chain) echo prerouting ;;
+      stealth-suite.raw_drop_telnet.chain) echo "${SS_TEST_RAW_CT_CHAIN:-prerouting}" ;;
       stealth-suite.raw_drop_telnet.family) echo ipv4 ;;
       stealth-suite.raw_drop_telnet.iifname) echo '' ;;
       stealth-suite.raw_drop_telnet.iif_group) echo wan_devices ;;
@@ -229,6 +232,62 @@ CONFIG
       stealth-suite.raw_input_early.ct_state) echo '' ;;
       stealth-suite.raw_input_early.action) echo drop ;;
       stealth-suite.raw_input_early.log) echo 0 ;;
+      stealth-suite.raw_router_input.enabled) echo 1 ;;
+      stealth-suite.raw_router_input.order) echo 15 ;;
+      stealth-suite.raw_router_input.chain) echo input ;;
+      stealth-suite.raw_router_input.family) echo ipv4 ;;
+      stealth-suite.raw_router_input.iifname) echo br-guest ;;
+      stealth-suite.raw_router_input.iif_group) echo '' ;;
+      stealth-suite.raw_router_input.oifname) echo "${SS_TEST_RAW_INPUT_OIF:-}" ;;
+      stealth-suite.raw_router_input.oif_group) echo '' ;;
+      stealth-suite.raw_router_input.src_addr) echo '' ;;
+      stealth-suite.raw_router_input.dst_addr) echo '' ;;
+      stealth-suite.raw_router_input.src_list) echo '' ;;
+      stealth-suite.raw_router_input.dst_list) echo '' ;;
+      stealth-suite.raw_router_input.protocol) echo tcp ;;
+      stealth-suite.raw_router_input.sport) echo '' ;;
+      stealth-suite.raw_router_input.dport) echo 8443 ;;
+      stealth-suite.raw_router_input.ct_state) echo '' ;;
+      stealth-suite.raw_router_input.action) echo drop ;;
+      stealth-suite.raw_router_input.log) echo 0 ;;
+      stealth-suite.raw_routed_forward.enabled) echo 1 ;;
+      stealth-suite.raw_routed_forward.order) echo 15 ;;
+      stealth-suite.raw_routed_forward.chain) echo forward ;;
+      stealth-suite.raw_routed_forward.family) echo ipv4 ;;
+      stealth-suite.raw_routed_forward.iifname) echo br-guest ;;
+      stealth-suite.raw_routed_forward.iif_group) echo '' ;;
+      stealth-suite.raw_routed_forward.oifname) echo eth0.2 ;;
+      stealth-suite.raw_routed_forward.oif_group) echo '' ;;
+      stealth-suite.raw_routed_forward.src_addr) echo '' ;;
+      stealth-suite.raw_routed_forward.dst_addr) echo '' ;;
+      stealth-suite.raw_routed_forward.src_list) echo '' ;;
+      stealth-suite.raw_routed_forward.dst_list) echo '' ;;
+      stealth-suite.raw_routed_forward.protocol) echo udp ;;
+      stealth-suite.raw_routed_forward.sport) echo '' ;;
+      stealth-suite.raw_routed_forward.dport) echo 5354 ;;
+      stealth-suite.raw_routed_forward.ct_state) echo '' ;;
+      stealth-suite.raw_routed_forward.action) echo drop ;;
+      stealth-suite.raw_routed_forward.log) echo 0 ;;
+      stealth-suite.raw_egress_post.enabled) echo 1 ;;
+      stealth-suite.raw_egress_post.order) echo 15 ;;
+      stealth-suite.raw_egress_post.chain) echo postrouting ;;
+      stealth-suite.raw_egress_post.family) echo ipv6 ;;
+      stealth-suite.raw_egress_post.iifname) echo br-lan ;;
+      stealth-suite.raw_egress_post.iif_group) echo '' ;;
+      stealth-suite.raw_egress_post.oifname) echo eth0.2 ;;
+      stealth-suite.raw_egress_post.oif_group) echo '' ;;
+      stealth-suite.raw_egress_post.src_addr) echo '' ;;
+      stealth-suite.raw_egress_post.dst_addr) echo '' ;;
+      stealth-suite.raw_egress_post.src_list) echo '' ;;
+      stealth-suite.raw_egress_post.dst_list) echo '' ;;
+      stealth-suite.raw_egress_post.protocol) echo icmpv6 ;;
+      stealth-suite.raw_egress_post.icmp_type) echo 128 ;;
+      stealth-suite.raw_egress_post.icmp_code) echo 0 ;;
+      stealth-suite.raw_egress_post.sport) echo '' ;;
+      stealth-suite.raw_egress_post.dport) echo '' ;;
+      stealth-suite.raw_egress_post.ct_state) echo '' ;;
+      stealth-suite.raw_egress_post.action) echo drop ;;
+      stealth-suite.raw_egress_post.log) echo 0 ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -276,9 +335,9 @@ CONFIG
       stealth-suite.icmpv6_nd.action) echo accept ;;
       stealth-suite.icmpv6_nd.log) echo 0 ;;
       stealth-suite.raw_icmpv6_echo.enabled) echo 1 ;;
-      stealth-suite.raw_icmpv6_echo.chain) echo prerouting ;;
+      stealth-suite.raw_icmpv6_echo.chain) echo "${SS_TEST_RAW_OUTPUT_CHAIN:-prerouting}" ;;
       stealth-suite.raw_icmpv6_echo.family) echo ipv6 ;;
-      stealth-suite.raw_icmpv6_echo.iifname) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.iifname) echo "${SS_TEST_RAW_OUTPUT_IIF:-}" ;;
       stealth-suite.raw_icmpv6_echo.iif_group) echo wan_devices ;;
       stealth-suite.raw_icmpv6_echo.oifname) echo '' ;;
       stealth-suite.raw_icmpv6_echo.oif_group) echo '' ;;
@@ -435,6 +494,12 @@ grep -F 'ip saddr @ss_blocked_v4' "$TMP/render.nft" >/dev/null
 grep -F 'limit rate 5/second burst 10 packets log prefix "StealthSuite: " level info' "$TMP/render.nft" >/dev/null
 grep -F 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifname @ss_if_lan_devices meta nfproto ipv4 oifname @ss_if_wan_devices counter masquerade' "$TMP/render.nft" >/dev/null
 grep -F 'chain raw_prerouting { type filter hook prerouting priority raw; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain raw_input { type filter hook input priority raw; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain raw_forward { type filter hook forward priority raw; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain raw_postrouting { type filter hook postrouting priority raw; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-guest" meta l4proto tcp tcp dport 8443 counter drop' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" meta l4proto udp udp dport 5354 counter drop' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" meta l4proto ipv6-icmp icmpv6 type 128 icmpv6 code 0 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
@@ -673,18 +738,42 @@ grep -F 'not a prefix' "$TMP/invalid-dnat.log" >/dev/null
 ! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_DNAT_TARGET
 
-# Conntrack matches are unavailable at the raw hook because it precedes
-# connection tracking; reject a configured ct_state before touching nft.
-SS_TEST_RAW_CT_STATE=established
-export SS_TEST_RAW_CT_STATE
+# Raw-hook interface selectors must respect packet direction. Input cannot
+# know the output device, and router output cannot have an input device.
+SS_TEST_RAW_INPUT_OIF=eth0.2
+export SS_TEST_RAW_INPUT_OIF
 : > "$SS_TEST_NFT_LOG"
-if run_cli firewall render > "$TMP/invalid-raw.log" 2>&1; then
-  echo 'conntrack state was unexpectedly accepted in a raw rule' >&2
+if run_cli firewall render > "$TMP/raw-input-oif.log" 2>&1; then
+  echo 'raw input output-device selector was unexpectedly accepted' >&2
   exit 1
 fi
-grep -F 'Conntrack state cannot be matched' "$TMP/invalid-raw.log" >/dev/null
-! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
-unset SS_TEST_RAW_CT_STATE
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_RAW_INPUT_OIF
+
+SS_TEST_RAW_OUTPUT_IIF=br-lan
+SS_TEST_RAW_OUTPUT_CHAIN=output
+export SS_TEST_RAW_OUTPUT_IIF SS_TEST_RAW_OUTPUT_CHAIN
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/raw-output-iif.log" 2>&1; then
+  echo 'raw output input-device selector was unexpectedly accepted' >&2
+  exit 1
+fi
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_RAW_OUTPUT_IIF SS_TEST_RAW_OUTPUT_CHAIN
+
+# Conntrack-state matching is intentionally not exposed by the Raw rule
+# family, including later Raw-priority hooks where conntrack may exist.
+SS_TEST_RAW_CT_STATE=established
+SS_TEST_RAW_CT_CHAIN=input
+export SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/invalid-raw.log" 2>&1; then
+  echo 'conntrack state was unexpectedly accepted in a post-conntrack raw-priority hook' >&2
+  exit 1
+fi
+grep -F 'Conntrack-state matching is not supported by Raw rules' "$TMP/invalid-raw.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 
 # CI may provide the real nft binary separately from this test's stateful stub.
 # nft -c performs check-only validation; if the runner lacks netlink capability,

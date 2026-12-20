@@ -163,7 +163,7 @@ ss_fw_ordered_sections() {
                         case "$_order_type" in
                                 raw_rule)
                                         _order_section_chain=$(ss_fw_get "$_order_section" chain '')
-                                        case "$_order_section_chain" in prerouting|output) ;; *) printf 'Unsupported raw hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported raw hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
                                         ;;
                                 filter_rule)
                                         _order_section_chain=$(ss_fw_get "$_order_section" chain '')
@@ -599,8 +599,17 @@ ss_fw_render_file() {
                 printf ' chain raw_prerouting { type filter hook prerouting priority raw; policy accept;\n'
                 ss_fw_render_raw_rules_for_chain prerouting || return 1
                 printf ' }\n'
+                printf ' chain raw_input { type filter hook input priority raw; policy accept;\n'
+                ss_fw_render_raw_rules_for_chain input || return 1
+                printf ' }\n'
+                printf ' chain raw_forward { type filter hook forward priority raw; policy accept;\n'
+                ss_fw_render_raw_rules_for_chain forward || return 1
+                printf ' }\n'
                 printf ' chain raw_output { type filter hook output priority raw; policy accept;\n'
                 ss_fw_render_raw_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain raw_postrouting { type filter hook postrouting priority raw; policy accept;\n'
+                ss_fw_render_raw_rules_for_chain postrouting || return 1
                 printf ' }\n'
                 printf ' chain prerouting { type nat hook prerouting priority dstnat; policy accept;\n'
                 ss_fw_render_nat_rules_for_chain prerouting || return 1
@@ -634,17 +643,24 @@ ss_fw_render_raw_rules_for_chain() {
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid raw-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _chain=$(ss_fw_get "$_rule" chain '')
-                case "$_chain" in prerouting|output) ;; *) printf 'Unsupported raw hook in rule %s; use prerouting or output.\n' "$_rule" >&2; return 1 ;; esac
+                case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported raw hook in rule %s; use prerouting, input, forward, output or postrouting.\n' "$_rule" >&2; return 1 ;; esac
                 [ "$_chain" = "$_wanted_chain" ] || continue
                 _states=$(ss_fw_get "$_rule" ct_state '')
-                [ -z "$_states" ] || { printf 'Conntrack state cannot be matched in pre-conntrack raw rule %s.\n' "$_rule" >&2; return 1; }
+                [ -z "$_states" ] || { printf 'Conntrack-state matching is not supported by Raw rules (%s).\n' "$_rule" >&2; return 1; }
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
                 _iif_group=$(ss_fw_get "$_rule" iif_group '')
                 _oif_group=$(ss_fw_get "$_rule" oif_group '')
                 case "$_wanted_chain" in
-                        prerouting) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in raw prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
-                        output) [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in raw output rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        prerouting)
+                                [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in raw prerouting rule %s.\n' "$_rule" >&2; return 1; }
+                                ;;
+                        input)
+                                [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in raw input rule %s.\n' "$_rule" >&2; return 1; }
+                                ;;
+                        output)
+                                [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in raw output rule %s.\n' "$_rule" >&2; return 1; }
+                                ;;
                 esac
                 ss_fw_rule_match "$_rule" || return 1
                 _action=$(ss_fw_get "$_rule" action '')

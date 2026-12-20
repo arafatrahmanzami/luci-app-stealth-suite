@@ -10,7 +10,7 @@ The `inet` table family is used with an explicit `meta nfproto ipv4` or `meta nf
 
 ## Current supported rule model
 
-- Raw/pre-conntrack hooks: `prerouting` and router `output`, with IPv4/IPv6 address, interface, protocol and TCP/UDP port matches plus `accept`/`drop` actions. Conntrack-state matches are rejected at these hooks.
+- Raw-priority hooks: `prerouting`, `input`, `forward`, `output` and `postrouting`, with IPv4/IPv6 address, interface, protocol, ICMP type/code and TCP/UDP port matches plus `accept`/`drop` actions. `prerouting` and router `output` run before conntrack attaches state; `input`, `forward` and `postrouting` run later. Conntrack-state matches are intentionally not exposed by this Raw rule family at any hook.
 - Stateful Filter hooks: `prerouting`, `input`, `forward`, `output`, and `postrouting`. All are suite-owned `inet` base chains at priority `-5`.
 - Match fields: family-specific IPv4/IPv6 source/destination address or prefix; input/output Linux device names or reusable named interface groups; TCP/UDP, ICMPv4 and ICMPv6 protocol; numeric ICMP type/code (0–255); TCP/UDP source and destination port/range; conntrack state; reusable IPv4/IPv6 address-list sets.
 - Actions: `accept`, `drop`, and `reject` on `prerouting`, `input`, `forward`, and `output`; `postrouting` supports `accept` and `drop` only because nftables does not permit `reject` on that hook.
@@ -144,7 +144,7 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 ## Explicitly not implemented in this increment
 
 - Reversible WAN input/ICMP policies and original-value ownership capture.
-- Raw hooks beyond `prerouting` and router `output`; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; per-rule priorities; cloning and full CRUD tooling.
+- Raw ingress/bridge-family hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; custom base-chain hook priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
 - Packet/connection mark allocation, mangle, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI.
 - Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.

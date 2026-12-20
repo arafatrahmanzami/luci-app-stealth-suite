@@ -81,11 +81,11 @@ function timeout.validate(self, value)
         return value
 end
 
-local raw_rules = m:section(TypedSection, "raw_rule", translate("Raw / pre-conntrack rules"))
+local raw_rules = m:section(TypedSection, "raw_rule", translate("Raw-priority rules"))
 raw_rules.anonymous = false
 raw_rules.addremove = true
 raw_rules.template = "cbi/tblsection"
-raw_rules.description = translate("Runs before connection tracking. IPv4 and IPv6 address selectors, family-matched address lists, and ICMP/ICMPv6 type/code matches are supported. Only prerouting and router-output hooks are available; conntrack-state matches are not.")
+raw_rules.description = translate("Uses nftables raw priority (-300) on the selected hook. Prerouting and router output run before conntrack; input, forward and postrouting run after conntrack has attached state. Conntrack-state selectors are intentionally unavailable in this rule family. IPv4/IPv6 addresses, family-matched address lists and ICMP type/code matches are supported.")
 local raw_name = raw_rules:option(Value, "name", translate("Name"))
 raw_name.rmempty = false
 local raw_enabled = raw_rules:option(Flag, "enabled", translate("Enabled"))
@@ -93,8 +93,11 @@ raw_enabled.default = "0"
 raw_enabled.rmempty = false
 add_rule_order(raw_rules)
 local raw_chain = raw_rules:option(ListValue, "chain", translate("Hook"))
-raw_chain:value("prerouting", "Prerouting (before conntrack)")
-raw_chain:value("output", "Router output (before conntrack)")
+raw_chain:value("prerouting", "Prerouting (before conntrack; input device only)")
+raw_chain:value("input", "Input (local destination; input device only)")
+raw_chain:value("forward", "Forward (routed transit; input and output devices)")
+raw_chain:value("output", "Router output (before conntrack; output device only)")
+raw_chain:value("postrouting", "Postrouting (after routing; input and output devices)")
 raw_chain.default = "prerouting"
 local raw_family = raw_rules:option(ListValue, "family", translate("Address family"))
 raw_family:value("ipv4", "IPv4")
@@ -104,8 +107,8 @@ local raw_iif = raw_rules:option(Value, "iifname", translate("Input device"))
 raw_iif.rmempty = true
 local raw_oif = raw_rules:option(Value, "oifname", translate("Output device"))
 raw_oif.rmempty = true
-add_group_selector(raw_rules, "iif_group", translate("Input interface-group ID (prerouting)"))
-add_group_selector(raw_rules, "oif_group", translate("Output interface-group ID (output hook)"))
+add_group_selector(raw_rules, "iif_group", translate("Input interface-group ID (prerouting/input/forward/postrouting)"))
+add_group_selector(raw_rules, "oif_group", translate("Output interface-group ID (forward/output/postrouting)"))
 local raw_src = raw_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
 raw_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 raw_src.rmempty = true
