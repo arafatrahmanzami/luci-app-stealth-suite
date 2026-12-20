@@ -68,7 +68,7 @@ local raw_rules = m:section(TypedSection, "raw_rule", translate("Raw / pre-connt
 raw_rules.anonymous = false
 raw_rules.addremove = true
 raw_rules.template = "cbi/tblsection"
-raw_rules.description = translate("Runs before connection tracking. Only prerouting and router-output hooks are supported; conntrack-state matches and output-device selectors in prerouting are not available.")
+raw_rules.description = translate("Runs before connection tracking. IPv4 and IPv6 address selectors, family-matched address lists, and ICMP/ICMPv6 type/code matches are supported. Only prerouting and router-output hooks are available; conntrack-state matches are not.")
 local raw_name = raw_rules:option(Value, "name", translate("Name"))
 raw_name.rmempty = false
 local raw_enabled = raw_rules:option(Flag, "enabled", translate("Enabled"))
@@ -79,7 +79,8 @@ raw_chain:value("prerouting", "Prerouting (before conntrack)")
 raw_chain:value("output", "Router output (before conntrack)")
 raw_chain.default = "prerouting"
 local raw_family = raw_rules:option(ListValue, "family", translate("Address family"))
-raw_family:value("ipv4", "IPv4 only")
+raw_family:value("ipv4", "IPv4")
+raw_family:value("ipv6", "IPv6")
 raw_family.default = "ipv4"
 local raw_iif = raw_rules:option(Value, "iifname", translate("Input device"))
 raw_iif.rmempty = true
@@ -87,9 +88,11 @@ local raw_oif = raw_rules:option(Value, "oifname", translate("Output device"))
 raw_oif.rmempty = true
 add_group_selector(raw_rules, "iif_group", translate("Input interface-group ID (prerouting)"))
 add_group_selector(raw_rules, "oif_group", translate("Output interface-group ID (output hook)"))
-local raw_src = raw_rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+local raw_src = raw_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
+raw_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 raw_src.rmempty = true
-local raw_dst = raw_rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
+local raw_dst = raw_rules:option(Value, "dst_addr", translate("Destination IPv4 / IPv6 address or prefix"))
+raw_dst.placeholder = "198.51.100.10 or 2001:db8::10"
 raw_dst.rmempty = true
 local raw_src_list = raw_rules:option(Value, "src_list", translate("Source address-list ID"))
 raw_src_list.rmempty = true
@@ -99,8 +102,32 @@ local raw_proto = raw_rules:option(ListValue, "protocol", translate("Protocol"))
 raw_proto:value("all", translate("All"))
 raw_proto:value("tcp", "TCP")
 raw_proto:value("udp", "UDP")
-raw_proto:value("icmp", "ICMP")
+raw_proto:value("icmp", "ICMPv4")
+raw_proto:value("icmpv6", "ICMPv6")
 raw_proto.default = "all"
+local raw_icmp_type = raw_rules:option(Value, "icmp_type", translate("ICMP type (0-255)"))
+raw_icmp_type.datatype = "uinteger"
+raw_icmp_type.rmempty = true
+raw_icmp_type.description = translate("Optional numeric type; interpreted as ICMPv4 or ICMPv6 according to the address family and protocol.")
+function raw_icmp_type.validate(self, value)
+        if value == nil or value == "" then return value end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 0 or n > 255 then
+                return nil, translate("ICMP type must be a whole number from 0 to 255.")
+        end
+        return value
+end
+local raw_icmp_code = raw_rules:option(Value, "icmp_code", translate("ICMP code (0-255)"))
+raw_icmp_code.datatype = "uinteger"
+raw_icmp_code.rmempty = true
+function raw_icmp_code.validate(self, value)
+        if value == nil or value == "" then return value end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 0 or n > 255 then
+                return nil, translate("ICMP code must be a whole number from 0 to 255.")
+        end
+        return value
+end
 local raw_sport = raw_rules:option(Value, "sport", translate("Source port / range"))
 raw_sport.rmempty = true
 local raw_dport = raw_rules:option(Value, "dport", translate("Destination port / range"))
@@ -121,9 +148,8 @@ raw_burst.default = "10"
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true
-rules.description = translate("Only input, forward and output hooks are offered here. Interface fields refer to live Linux device names, not logical UCI network names. IPv4 selectors are supported; rule evaluation follows UCI section order because custom priorities are not implemented yet.")
+rules.description = translate("Input, forward and output hooks are available. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 address selectors, family-matched address lists, and ICMP/ICMPv6 type/code matches are supported. Rule evaluation follows UCI section order; custom priorities are not implemented yet.")
 rules.template = "cbi/tblsection"
-rules.description = translate("Only input, forward and output hooks are offered here. Interface fields refer to live Linux device names, not logical UCI network names. IPv4 selectors are supported by this initial engine.")
 local rname = rules:option(Value, "name", translate("Name"))
 rname.rmempty = false
 local renabled = rules:option(Flag, "enabled", translate("Enabled"))
@@ -135,7 +161,8 @@ chain:value("forward", "Forward")
 chain:value("output", "Output")
 chain.default = "forward"
 local family = rules:option(ListValue, "family", translate("Address family"))
-family:value("ipv4", "IPv4 only")
+family:value("ipv4", "IPv4")
+family:value("ipv6", "IPv6")
 family.default = "ipv4"
 local iif = rules:option(Value, "iifname", translate("Input device"))
 iif.placeholder = "br-guest"
@@ -145,11 +172,11 @@ oif.placeholder = "eth0.2"
 oif.rmempty = true
 add_group_selector(rules, "iif_group", translate("Input interface-group ID"))
 add_group_selector(rules, "oif_group", translate("Output interface-group ID"))
-local src = rules:option(Value, "src_addr", translate("Source IPv4 / prefix"))
-src.placeholder = "192.0.2.0/24"
+local src = rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
+src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 src.rmempty = true
-local dst = rules:option(Value, "dst_addr", translate("Destination IPv4 / prefix"))
-dst.placeholder = "198.51.100.10"
+local dst = rules:option(Value, "dst_addr", translate("Destination IPv4 / IPv6 address or prefix"))
+dst.placeholder = "198.51.100.10 or 2001:db8::10"
 dst.rmempty = true
 local srcset = rules:option(Value, "src_list", translate("Source address-list ID"))
 srcset.rmempty = true
@@ -159,8 +186,32 @@ local proto = rules:option(ListValue, "protocol", translate("Protocol"))
 proto:value("all", translate("All"))
 proto:value("tcp", "TCP")
 proto:value("udp", "UDP")
-proto:value("icmp", "ICMP")
+proto:value("icmp", "ICMPv4")
+proto:value("icmpv6", "ICMPv6")
 proto.default = "all"
+local icmp_type = rules:option(Value, "icmp_type", translate("ICMP type (0-255)"))
+icmp_type.datatype = "uinteger"
+icmp_type.rmempty = true
+icmp_type.description = translate("Optional numeric type; interpreted as ICMPv4 or ICMPv6 according to the address family and protocol.")
+function icmp_type.validate(self, value)
+        if value == nil or value == "" then return value end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 0 or n > 255 then
+                return nil, translate("ICMP type must be a whole number from 0 to 255.")
+        end
+        return value
+end
+local icmp_code = rules:option(Value, "icmp_code", translate("ICMP code (0-255)"))
+icmp_code.datatype = "uinteger"
+icmp_code.rmempty = true
+function icmp_code.validate(self, value)
+        if value == nil or value == "" then return value end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 0 or n > 255 then
+                return nil, translate("ICMP code must be a whole number from 0 to 255.")
+        end
+        return value
+end
 local sport = rules:option(Value, "sport", translate("Source port / range"))
 sport.rmempty = true
 local dport = rules:option(Value, "dport", translate("Destination port / range"))
@@ -182,7 +233,7 @@ local burst = rules:option(Value, "log_burst", translate("Log burst"))
 burst.datatype = "uinteger"
 burst.default = "10"
 
-local lists = m:section(TypedSection, "address_list", translate("Reusable IPv4 address lists"))
+local lists = m:section(TypedSection, "address_list", translate("Reusable IPv4 / IPv6 address lists"))
 lists.anonymous = false
 lists.addremove = true
 lists.template = "cbi/tblsection"
@@ -190,6 +241,7 @@ local lname = lists:option(Value, "name", translate("Display name"))
 lname.rmempty = false
 local lfamily = lists:option(ListValue, "family", translate("Family"))
 lfamily:value("ipv4", "IPv4")
+lfamily:value("ipv6", "IPv6")
 lfamily.default = "ipv4"
 local lenabled = lists:option(Flag, "enabled", translate("Enabled"))
 lenabled.default = "0"
@@ -201,8 +253,8 @@ entries.addremove = true
 entries.template = "cbi/tblsection"
 local listid = entries:option(Value, "list", translate("Address-list section ID"))
 listid.rmempty = false
-local address = entries:option(Value, "address", translate("IPv4 address / CIDR"))
-address.placeholder = "203.0.113.0/24"
+local address = entries:option(Value, "address", translate("IPv4 / IPv6 address or prefix"))
+address.placeholder = "203.0.113.0/24 or 2001:db8::/32"
 address.rmempty = false
 local entryenabled = entries:option(Flag, "enabled", translate("Enabled"))
 entryenabled.default = "0"

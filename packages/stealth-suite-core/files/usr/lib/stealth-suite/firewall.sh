@@ -53,6 +53,58 @@ ss_fw_valid_ipv4_cidr() {
         }'
 }
 
+# Strict IPv6 literal/prefix validation implemented in POSIX awk so the router
+# does not need Python, Perl, or a network-side helper. Dotted IPv4-embedded
+# forms are intentionally excluded from this first dual-stack rule profile.
+ss_fw_valid_ipv6_cidr() {
+        awk -v value="$1" '
+                function count_groups(text, parts, i, n) {
+                        if (text == "") return 0
+                        n = split(text, parts, ":")
+                        for (i = 1; i <= n; i++)
+                                if (parts[i] == "" || length(parts[i]) > 4 || parts[i] !~ /^[[:xdigit:]]+$/)
+                                        return -1
+                        return n
+                }
+                BEGIN {
+                        slash = index(value, "/")
+                        if (slash) {
+                                addr = substr(value, 1, slash - 1)
+                                prefix = substr(value, slash + 1)
+                                if (addr == "" || prefix == "" || index(prefix, "/") || prefix !~ /^[0-9]+$/) exit 1
+                                if (length(prefix) > 1 && substr(prefix, 1, 1) == "0") exit 1
+                                if (prefix + 0 > 128) exit 1
+                        } else {
+                                addr = value
+                        }
+                        if (addr == "" || addr ~ /[^:[:xdigit:]]/) exit 1
+                        remainder = addr
+                        compressed = gsub(/::/, "X", remainder)
+                        if (compressed > 1) exit 1
+                        if (compressed == 1) {
+                                pos = index(addr, "::")
+                                left = substr(addr, 1, pos - 1)
+                                right = substr(addr, pos + 2)
+                                if ((length(left) && substr(left, length(left), 1) == ":") ||
+                                    (length(right) && substr(right, 1, 1) == ":")) exit 1
+                                lg = count_groups(left)
+                                rg = count_groups(right)
+                                if (lg < 0 || rg < 0 || lg + rg >= 8) exit 1
+                        } else {
+                                if (substr(addr, 1, 1) == ":" || substr(addr, length(addr), 1) == ":") exit 1
+                                groups = count_groups(addr)
+                                if (groups != 8) exit 1
+                        }
+                }
+        '
+}
+
+ss_fw_valid_u8() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 3 || value + 0 > 255) exit 1
+        }'
+}
+
 ss_fw_valid_port() {
         awk -v value="$1" 'BEGIN {
                 n = split(value, p, "-"); if (n > 2 || n < 1) exit 1
@@ -133,11 +185,22 @@ ss_fw_require_managed_or_absent() {
         esac
 }
 
+ss_fw_list_family() {
+        _wanted_list=$1
+        _wanted_family=$(ss_fw_get "$_wanted_list" family ipv4)
+        case "$_wanted_family" in ipv4|ipv6) printf '%s\n' "$_wanted_family" ;; *) return 1 ;; esac
+}
+
 ss_fw_find_list() {
         _wanted=$1
+        _expected_family=${2:-}
         ss_fw_valid_id "$_wanted" || return 1
         for _list in $(ss_fw_sections address_list); do
-                [ "$_list" = "$_wanted" ] && [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] && return 0
+                [ "$_list" = "$_wanted" ] || continue
+                [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] || return 1
+                _list_family=$(ss_fw_list_family "$_list") || return 1
+                [ -z "$_expected_family" ] || [ "$_list_family" = "$_expected_family" ] || return 1
+                return 0
         done
         return 1
 }
@@ -200,15 +263,21 @@ ss_fw_render_sets() {
         for _list in $(ss_fw_sections address_list); do
                 [ "$(ss_fw_get "$_list" enabled 1)" = 1 ] || continue
                 ss_fw_valid_id "$_list" || { printf 'Invalid address-list identifier: %s\n' "$_list" >&2; return 1; }
-                _family=$(ss_fw_get "$_list" family ipv4)
-                [ "$_family" = ipv4 ] || { printf 'Address list %s uses unsupported family %s; only IPv4 is enabled in this increment.\n' "$_list" "$_family" >&2; return 1; }
-                printf ' set ss_%s { type ipv4_addr; flags interval;' "$_list"
+                _family=$(ss_fw_list_family "$_list") || { printf 'Address list %s has an unsupported family.\n' "$_list" >&2; return 1; }
+                case "$_family" in
+                        ipv4) _set_type=ipv4_addr ;;
+                        ipv6) _set_type=ipv6_addr ;;
+                esac
+                printf ' set ss_%s { type %s; flags interval;' "$_list" "$_set_type"
                 _entries=
                 for _entry in $(ss_fw_sections address_entry); do
                         [ "$(ss_fw_get "$_entry" enabled 1)" = 1 ] || continue
                         [ "$(ss_fw_get "$_entry" list '')" = "$_list" ] || continue
                         _addr=$(ss_fw_get "$_entry" address '')
-                        ss_fw_valid_ipv4_cidr "$_addr" || { printf '\nInvalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2; return 1; }
+                        case "$_family" in
+                                ipv4) ss_fw_valid_ipv4_cidr "$_addr" || { printf '\nInvalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2; return 1; } ;;
+                                ipv6) ss_fw_valid_ipv6_cidr "$_addr" || { printf '\nInvalid IPv6 address/prefix in %s: %s\n' "$_entry" "$_addr" >&2; return 1; } ;;
+                        esac
                         if [ -n "$_entries" ]; then _entries="$_entries, $_addr"; else _entries=$_addr; fi
                 done
                 [ -z "$_entries" ] || printf ' elements = { %s };' "$_entries"
@@ -225,11 +294,12 @@ ss_fw_validate_address_entries() {
                         printf 'Enabled address entry %s references a missing or disabled list.\n' "$_entry" >&2
                         return 1
                 }
+                _entry_family=$(ss_fw_list_family "$_list") || return 1
                 _addr=$(ss_fw_get "$_entry" address '')
-                ss_fw_valid_ipv4_cidr "$_addr" || {
-                        printf 'Invalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2
-                        return 1
-                }
+                case "$_entry_family" in
+                        ipv4) ss_fw_valid_ipv4_cidr "$_addr" || { printf 'Invalid IPv4 address in %s: %s\n' "$_entry" "$_addr" >&2; return 1; } ;;
+                        ipv6) ss_fw_valid_ipv6_cidr "$_addr" || { printf 'Invalid IPv6 address/prefix in %s: %s\n' "$_entry" "$_addr" >&2; return 1; } ;;
+                esac
         done
 }
 
@@ -237,10 +307,11 @@ ss_fw_rule_match() {
         _section=$1
         SS_FW_MATCH=
         _family=$(ss_fw_get "$_section" family ipv4)
-        # The table is inet so it can coexist with fw4, but this first rule
-        # engine deliberately exposes IPv4 selectors only.  Do not let an
-        # "inet" label imply tested dual-stack behavior.
-        case "$_family" in ipv4) SS_FW_MATCH='meta nfproto ipv4' ;; *) printf 'Unsupported address family in rule %s; this increment supports IPv4 only.\n' "$_section" >&2; return 1 ;; esac
+        case "$_family" in
+                ipv4) SS_FW_MATCH='meta nfproto ipv4' ;;
+                ipv6) SS_FW_MATCH='meta nfproto ipv6' ;;
+                *) printf 'Unsupported address family in rule %s.\n' "$_section" >&2; return 1 ;;
+        esac
         _iif=$(ss_fw_get "$_section" iifname '')
         _oif=$(ss_fw_get "$_section" oifname '')
         _iif_group=$(ss_fw_get "$_section" iif_group '')
@@ -255,12 +326,43 @@ ss_fw_rule_match() {
         _dst=$(ss_fw_get "$_section" dst_addr '')
         _src_list=$(ss_fw_get "$_section" src_list '')
         _dst_list=$(ss_fw_get "$_section" dst_list '')
-        if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip saddr $_src"; fi
-        if [ -n "$_dst" ]; then ss_fw_valid_ipv4_cidr "$_dst" || { printf 'Invalid destination IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip daddr $_dst"; fi
-        if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" || { printf 'Unknown or disabled source list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip saddr @ss_${_src_list}"; fi
-        if [ -n "$_dst_list" ]; then ss_fw_find_list "$_dst_list" || { printf 'Unknown or disabled destination list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip daddr @ss_${_dst_list}"; fi
+        case "$_family" in
+                ipv4)
+                        _addr_expr=ip
+                        if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip saddr $_src"; fi
+                        if [ -n "$_dst" ]; then ss_fw_valid_ipv4_cidr "$_dst" || { printf 'Invalid destination IPv4 address in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip daddr $_dst"; fi
+                        ;;
+                ipv6)
+                        _addr_expr=ip6
+                        if [ -n "$_src" ]; then ss_fw_valid_ipv6_cidr "$_src" || { printf 'Invalid source IPv6 address/prefix in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip6 saddr $_src"; fi
+                        if [ -n "$_dst" ]; then ss_fw_valid_ipv6_cidr "$_dst" || { printf 'Invalid destination IPv6 address/prefix in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH ip6 daddr $_dst"; fi
+                        ;;
+        esac
+        if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" "$_family" || { printf 'Unknown, disabled or wrong-family source list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH $_addr_expr saddr @ss_${_src_list}"; fi
+        if [ -n "$_dst_list" ]; then ss_fw_find_list "$_dst_list" "$_family" || { printf 'Unknown, disabled or wrong-family destination list in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH $_addr_expr daddr @ss_${_dst_list}"; fi
         _proto=$(ss_fw_get "$_section" protocol all)
-        case "$_proto" in all) ;; tcp|udp|icmp) SS_FW_MATCH="$SS_FW_MATCH meta l4proto $_proto" ;; *) printf 'Invalid or unsupported IPv4 protocol in %s.\n' "$_section" >&2; return 1 ;; esac
+        case "$_proto" in
+                all) ;;
+                tcp|udp) SS_FW_MATCH="$SS_FW_MATCH meta l4proto $_proto" ;;
+                icmp)
+                        [ "$_family" = ipv4 ] || { printf 'ICMP is IPv4-only; use ICMPv6 for IPv6 rule %s.\n' "$_section" >&2; return 1; }
+                        SS_FW_MATCH="$SS_FW_MATCH meta l4proto icmp"
+                        _icmp_header=icmp
+                        ;;
+                icmpv6)
+                        [ "$_family" = ipv6 ] || { printf 'ICMPv6 requires an IPv6 rule family in %s.\n' "$_section" >&2; return 1; }
+                        SS_FW_MATCH="$SS_FW_MATCH meta l4proto ipv6-icmp"
+                        _icmp_header=icmpv6
+                        ;;
+                *) printf 'Invalid or unsupported protocol in %s.\n' "$_section" >&2; return 1 ;;
+        esac
+        _icmp_type=$(ss_fw_get "$_section" icmp_type '')
+        _icmp_code=$(ss_fw_get "$_section" icmp_code '')
+        if [ -n "$_icmp_type" ] || [ -n "$_icmp_code" ]; then
+                case "$_proto" in icmp|icmpv6) ;; *) printf 'ICMP type/code selectors require ICMP or ICMPv6 in %s.\n' "$_section" >&2; return 1 ;; esac
+                if [ -n "$_icmp_type" ]; then ss_fw_valid_u8 "$_icmp_type" || { printf 'Invalid ICMP type (expected 0-255) in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH $_icmp_header type $_icmp_type"; fi
+                if [ -n "$_icmp_code" ]; then ss_fw_valid_u8 "$_icmp_code" || { printf 'Invalid ICMP code (expected 0-255) in %s.\n' "$_section" >&2; return 1; }; SS_FW_MATCH="$SS_FW_MATCH $_icmp_header code $_icmp_code"; fi
+        fi
         _sport=$(ss_fw_get "$_section" sport '')
         _dport=$(ss_fw_get "$_section" dport '')
         if [ -n "$_sport" ] || [ -n "$_dport" ]; then
@@ -277,7 +379,7 @@ ss_fw_rule_match() {
                 _state_expr=$(printf '%s' "$_states" | sed 's/,/, /g')
                 SS_FW_MATCH="$SS_FW_MATCH ct state { $_state_expr }"
         fi
-        [ -n "$SS_FW_MATCH" ] || SS_FW_MATCH='meta nfproto ipv4'
+        [ -n "$SS_FW_MATCH" ] || SS_FW_MATCH="meta nfproto $_family"
 }
 
 
@@ -292,6 +394,7 @@ ss_fw_render_nat_rules_for_chain() {
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid NAT-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _action=$(ss_fw_get "$_rule" action '')
+                [ "$(ss_fw_get "$_rule" family ipv4)" = ipv4 ] || { printf 'NAT rule %s is IPv4-only in this release profile.\n' "$_rule" >&2; return 1; }
                 case "$_action" in
                         dnat|redirect) _chain=prerouting ;;
                         snat) _chain=postrouting ;;
@@ -366,7 +469,7 @@ ss_fw_render_masquerade() {
                 _src=$(ss_fw_get "$_rule" src_addr '')
                 _src_list=$(ss_fw_get "$_rule" src_list '')
                 if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr $_src $_match"; fi
-                if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" || { printf 'Unknown or disabled source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
+                if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" ipv4 || { printf 'Unknown, disabled or non-IPv4 source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
                 printf '  %s counter masquerade\n' "$_match"
         done
 }

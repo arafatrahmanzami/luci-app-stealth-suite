@@ -29,7 +29,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Read-only capability inventory for fw4, nftables, iproute2, ubus/UCI, DNS resolvers, PBR, mwan3/mwan4, wireless tools, tc, sysctl and CrowdSec package presence.
 - Network interface inventory via `ubus network.interface dump`, with `ip` fallback.
 - Read-only firewall diagnostics for fw4/nftables tables and flow-offload configuration.
-- Typed nftables policy engine in the separate `inet stealth_suite` table: IPv4 Raw/pre-conntrack hooks (prerouting/output) and stateful Filter hooks (input/forward/output); IPv4 addresses/reusable sets; Linux device matches; TCP/UDP/ICMP selectors and TCP/UDP ports/ranges; conntrack state only after the raw hook; accept/drop/reject actions where valid; rate-limited logging; masquerade, static SNAT, DNAT and TCP/UDP redirect.
+- Typed nftables policy engine in the separate `inet stealth_suite` table: dual-stack Raw/pre-conntrack hooks (prerouting/output) and stateful Filter hooks (input/forward/output); family-specific IPv4/IPv6 addresses and reusable sets; Linux device matches and named interface groups; TCP/UDP, ICMPv4 and ICMPv6 selectors with numeric 8-bit type/code matches; TCP/UDP ports/ranges; conntrack state only after the raw hook; accept/drop/reject actions where valid; rate-limited logging. NAT remains IPv4-only: masquerade, static SNAT, DNAT and TCP/UDP redirect.
 - Firewall validation before mutation, exact ownership marker, refusal of foreign same-named tables, confirmation deadline, detached token-bound rollback watchdog, previous-table snapshot, exact rollback verification and drift protection. The active policy is persisted as one atomic manifest and reloaded at boot only when the module is enabled.
 - Read-only routing diagnostics for IPv4/IPv6 rules and routing tables; distinguishes the community nftables mwan3 fork by its ucode/nftables file fingerprints, reports PBR core and luci-app-pbr separately, reads mwan3/mwan4 UCI section-type inventories, and flags mwan3+mwan4 conflicts. These are source/package fingerprints, not a complete feed-origin or runtime compatibility proof.
 - Read-only conntrack diagnostics for current entries, configured maximum, occupancy, hash buckets where exposed, table-interface presence and selected timeout values; never enumerates tuples.
@@ -40,8 +40,8 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ## Partially implemented / read-only only
 
-- Firewall enforcement: the IPv4 Raw/Filter/address-list/NAT profile is host-tested but not yet validated by a native `nft` parser or kernel. The following firewall subareas remain read-only or unimplemented as listed below.
-- Network control: interface/route inventory plus read-only conntrack counters/timeouts; static named interface-group selectors are now supported by the firewall rule renderer; bridge/VLAN changes, advanced/IPv6 NAT, conntrack tuning/control and QoS/SQM enforcement remain outstanding.
+- Firewall enforcement: the dual-stack Raw/Filter/address-list and IPv4 NAT profile is host-tested but not yet validated by a native `nft` parser or kernel. The following firewall subareas remain read-only or unimplemented as listed below.
+- Network control: interface/route inventory plus read-only conntrack counters/timeouts; static named interface-group selectors are supported by the firewall rule renderer; bridge/VLAN changes, IPv6 NAT, conntrack tuning/control and QoS/SQM enforcement remain outstanding.
 - Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. The broader catalogue is read-only and reports kernel/module/NIC/boot values; per-interface/driver/module write controls, semantic range discovery and boot-parameter management are not implemented.
 - Presence: telemetry inputs only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
 - PBR/mwan: package presence and version, PBR LuCI separation, community nft mwan3 file fingerprints, UCI section-schema inventory and route/rule diagnostics. No write adapter and no verified coexistence matrix yet.
@@ -51,8 +51,8 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 ## Not implemented yet
 
 - Reversible WAN input/ICMP policy and preservation/restoration of original WAN zone settings.
-- Raw/filter hooks beyond prerouting/output; custom chains/jump targets; schedules; custom priorities; ICMP type matching; clone/reorder/full CRUD workflows.
-- IPv6 NAT/NAT66, NAT pools, hairpin/loopback automation, NAT priority management and advanced port-forward lifecycle/inspection; full dual-stack firewall selectors.
+- Raw/filter hooks beyond prerouting/output; custom chains/jump targets; schedules; custom priorities; symbolic ICMP type-name selectors; clone/reorder/full CRUD workflows.
+- IPv6 NAT/NAT66, NAT pools, hairpin/loopback automation, NAT priority management and advanced port-forward lifecycle/inspection. Raw/Filter and address-list selectors now support IPv4 and IPv6.
 - Automatic logical-network/client selector discovery and interface hotplug lifecycle. Static named interface groups backed by nftables `ifname` sets are implemented and host-tested; the firewall status output now reports absent members as pending. Logical-interface resolution and automatic hotplug reconciliation remain outstanding.
 - Mark/connection classification and collision-safe mark allocation, MSS clamping, DSCP/QoS/SQM, rate policing and traffic counters UI.
 - Bridge/VLAN filtering and flow-offload behavior acceptance.

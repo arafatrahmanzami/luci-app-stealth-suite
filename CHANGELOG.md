@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-dev-r4 — 2026-12-20
+
+- Extended the owned nftables Raw and stateful Filter renderers to IPv6 with strict hexadecimal IPv6 address/prefix validation and family-matched `ipv6_addr` address lists.
+- Added typed numeric ICMPv4 and ICMPv6 type/code selectors (0–255), explicit protocol/family matching and validation before nftables is invoked.
+- Kept NAT explicitly IPv4-only and added checks preventing IPv6 address lists from entering IPv4 masquerade rules.
+- Added POSIX regression cases for compressed/full IPv6 forms, malformed prefixes, ICMP type/code boundaries, wrong-family protocols/lists, IPv6 NAT refusal and generated Raw/Filter output.
+- Native nftables parser/kernel validation and target SDK/router acceptance remain separate release gates.
+
 ## 0.3.0-dev-r3 — 2026-12-20
 
 - Added reusable named Linux-device interface groups rendered as owned nftables `ifname` sets and selectable from Raw, Filter, DNAT, redirect, SNAT and masquerade rules.

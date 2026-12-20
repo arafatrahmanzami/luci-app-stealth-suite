@@ -25,6 +25,12 @@ stealth-suite.dnat_https=nat_rule
 stealth-suite.snat_static=nat_rule
 stealth-suite.redirect_dns=nat_rule
 stealth-suite.raw_drop_telnet=raw_rule
+stealth-suite.blocked_v6=address_list
+stealth-suite.blocked_v6_entry=address_entry
+stealth-suite.blocked_v6_full_entry=address_entry
+stealth-suite.icmpv4_ping=filter_rule
+stealth-suite.icmpv6_nd=filter_rule
+stealth-suite.raw_icmpv6_echo=raw_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
 CONFIG
@@ -98,9 +104,9 @@ CONFIG
       stealth-suite.masq_wan.iifname) echo '' ;;
       stealth-suite.masq_wan.iif_group) echo lan_devices ;;
       stealth-suite.masq_wan.src_addr) echo 192.0.2.0/24 ;;
-      stealth-suite.masq_wan.src_list) echo blocked_v4 ;;
+      stealth-suite.masq_wan.src_list) echo "${SS_TEST_MASQ_SRC_LIST:-blocked_v4}" ;;
       stealth-suite.dnat_https.enabled) echo 1 ;;
-      stealth-suite.dnat_https.family) echo ipv4 ;;
+      stealth-suite.dnat_https.family) echo "${SS_TEST_DNAT_FAMILY:-ipv4}" ;;
       stealth-suite.dnat_https.action) echo dnat ;;
       stealth-suite.dnat_https.iifname) echo '' ;;
       stealth-suite.dnat_https.iif_group) echo wan_devices ;;
@@ -168,6 +174,71 @@ CONFIG
       stealth-suite.raw_drop_telnet.log) echo 0 ;;
       stealth-suite.raw_drop_telnet.log_rate) echo 5 ;;
       stealth-suite.raw_drop_telnet.log_burst) echo 10 ;;
+      stealth-suite.blocked_v6.enabled) echo 1 ;;
+      stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
+      stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
+      stealth-suite.blocked_v6_entry.list) echo blocked_v6 ;;
+      stealth-suite.blocked_v6_entry.address) echo "${SS_TEST_BAD_IPV6_PREFIX:-2001:db8:1234::/48}" ;;
+      stealth-suite.blocked_v6_full_entry.enabled) echo 1 ;;
+      stealth-suite.blocked_v6_full_entry.list) echo blocked_v6 ;;
+      stealth-suite.blocked_v6_full_entry.address) echo 2001:0db8:0000:0000:0000:0000:0000:0001/128 ;;
+      stealth-suite.icmpv4_ping.enabled) echo 1 ;;
+      stealth-suite.icmpv4_ping.chain) echo input ;;
+      stealth-suite.icmpv4_ping.family) echo ipv4 ;;
+      stealth-suite.icmpv4_ping.iifname) echo br-lan ;;
+      stealth-suite.icmpv4_ping.iif_group) echo '' ;;
+      stealth-suite.icmpv4_ping.oifname) echo '' ;;
+      stealth-suite.icmpv4_ping.oif_group) echo '' ;;
+      stealth-suite.icmpv4_ping.src_addr) echo '' ;;
+      stealth-suite.icmpv4_ping.dst_addr) echo '' ;;
+      stealth-suite.icmpv4_ping.src_list) echo '' ;;
+      stealth-suite.icmpv4_ping.dst_list) echo '' ;;
+      stealth-suite.icmpv4_ping.protocol) echo icmp ;;
+      stealth-suite.icmpv4_ping.icmp_type) echo "${SS_TEST_ICMPV4_TYPE:-8}" ;;
+      stealth-suite.icmpv4_ping.icmp_code) echo "${SS_TEST_ICMPV4_CODE:-0}" ;;
+      stealth-suite.icmpv4_ping.sport) echo '' ;;
+      stealth-suite.icmpv4_ping.dport) echo '' ;;
+      stealth-suite.icmpv4_ping.ct_state) echo '' ;;
+      stealth-suite.icmpv4_ping.action) echo drop ;;
+      stealth-suite.icmpv4_ping.log) echo 0 ;;
+      stealth-suite.icmpv6_nd.enabled) echo 1 ;;
+      stealth-suite.icmpv6_nd.chain) echo input ;;
+      stealth-suite.icmpv6_nd.family) echo "${SS_TEST_ICMPV6_FAMILY:-ipv6}" ;;
+      stealth-suite.icmpv6_nd.iifname) echo br-lan ;;
+      stealth-suite.icmpv6_nd.iif_group) echo '' ;;
+      stealth-suite.icmpv6_nd.oifname) echo '' ;;
+      stealth-suite.icmpv6_nd.oif_group) echo '' ;;
+      stealth-suite.icmpv6_nd.src_addr) echo "${SS_TEST_ICMPV6_SRC_ADDR:-fe80::/10}" ;;
+      stealth-suite.icmpv6_nd.dst_addr) echo '' ;;
+      stealth-suite.icmpv6_nd.src_list) echo "${SS_TEST_ICMPV6_SRC_LIST:-blocked_v6}" ;;
+      stealth-suite.icmpv6_nd.dst_list) echo '' ;;
+      stealth-suite.icmpv6_nd.protocol) echo "${SS_TEST_ICMPV6_PROTOCOL:-icmpv6}" ;;
+      stealth-suite.icmpv6_nd.icmp_type) echo "${SS_TEST_ICMPV6_TYPE:-135}" ;;
+      stealth-suite.icmpv6_nd.icmp_code) echo "${SS_TEST_ICMPV6_CODE:-0}" ;;
+      stealth-suite.icmpv6_nd.sport) echo '' ;;
+      stealth-suite.icmpv6_nd.dport) echo '' ;;
+      stealth-suite.icmpv6_nd.ct_state) echo '' ;;
+      stealth-suite.icmpv6_nd.action) echo accept ;;
+      stealth-suite.icmpv6_nd.log) echo 0 ;;
+      stealth-suite.raw_icmpv6_echo.enabled) echo 1 ;;
+      stealth-suite.raw_icmpv6_echo.chain) echo prerouting ;;
+      stealth-suite.raw_icmpv6_echo.family) echo ipv6 ;;
+      stealth-suite.raw_icmpv6_echo.iifname) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.iif_group) echo wan_devices ;;
+      stealth-suite.raw_icmpv6_echo.oifname) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.oif_group) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.src_addr) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.dst_addr) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.src_list) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.dst_list) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.protocol) echo icmpv6 ;;
+      stealth-suite.raw_icmpv6_echo.icmp_type) echo 128 ;;
+      stealth-suite.raw_icmpv6_echo.icmp_code) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.sport) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.dport) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.ct_state) echo '' ;;
+      stealth-suite.raw_icmpv6_echo.action) echo drop ;;
+      stealth-suite.raw_icmpv6_echo.log) echo 0 ;;
       *) exit 1 ;;
     esac
     ;;
@@ -260,6 +331,10 @@ run_cli() {
 run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_blocked_v4 { type ipv4_addr; flags interval; elements = { 203.0.113.0/24 }; }' "$TMP/render.nft" >/dev/null
+grep -F 'set ss_blocked_v6 { type ipv6_addr; flags interval; elements = { 2001:db8:1234::/48, 2001:0db8:0000:0000:0000:0000:0000:0001/128 }; }' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-lan" meta l4proto icmp icmp type 8 icmp code 0 counter drop' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname "br-lan" ip6 saddr fe80::/10 ip6 saddr @ss_blocked_v6 meta l4proto ipv6-icmp icmpv6 type 135 icmpv6 code 0 counter accept' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto ipv6-icmp icmpv6 type 128 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_if_lan_devices { type ifname; elements = { "br-lan", "br-guest" }; }' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_if_wan_devices { type ifname; elements = { "eth0.2", "pppoe-wan" }; }' "$TMP/render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices' "$TMP/render.nft" >/dev/null
@@ -273,6 +348,95 @@ grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 coun
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
 ! grep -F 'delete table inet fw4' "$TMP/render.nft" >/dev/null
+
+# Dual-stack address and ICMP selectors are typed. Invalid family/protocol
+# combinations, cross-family set references, out-of-range ICMP fields and bad
+# IPv6 prefixes must fail before nftables is asked to check or apply anything.
+for _bad_ipv6 in '2001:db8::/129' '2001:db8::gg/64' '1:2:3' '1:::2' '1::2::3' '::ffff:192.0.2.1'; do
+  SS_TEST_BAD_IPV6_PREFIX=$_bad_ipv6
+  export SS_TEST_BAD_IPV6_PREFIX
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/bad-ipv6-prefix.log" 2>&1; then
+    echo "invalid IPv6 list entry ($_bad_ipv6) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+ done
+unset SS_TEST_BAD_IPV6_PREFIX
+for _bad_type in 256 08 1x -1; do
+  SS_TEST_ICMPV6_TYPE=$_bad_type
+  export SS_TEST_ICMPV6_TYPE
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/bad-icmpv6-type.log" 2>&1; then
+    echo "invalid ICMPv6 type ($_bad_type) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid ICMP type' "$TMP/bad-icmpv6-type.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+ done
+unset SS_TEST_ICMPV6_TYPE
+SS_TEST_ICMPV4_CODE=256
+export SS_TEST_ICMPV4_CODE
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/bad-icmpv4-code.log" 2>&1; then
+  echo 'out-of-range ICMPv4 code was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'Invalid ICMP code' "$TMP/bad-icmpv4-code.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_ICMPV4_CODE
+SS_TEST_ICMPV6_FAMILY=ipv4
+SS_TEST_ICMPV6_SRC_ADDR='192.0.2.1'
+SS_TEST_ICMPV6_SRC_LIST=blocked_v4
+export SS_TEST_ICMPV6_FAMILY SS_TEST_ICMPV6_SRC_ADDR SS_TEST_ICMPV6_SRC_LIST
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/icmpv6-wrong-family.log" 2>&1; then
+  echo 'ICMPv6 under IPv4 family was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'ICMPv6 requires an IPv6 rule family' "$TMP/icmpv6-wrong-family.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_ICMPV6_FAMILY SS_TEST_ICMPV6_SRC_ADDR SS_TEST_ICMPV6_SRC_LIST
+SS_TEST_ICMPV6_PROTOCOL=icmp
+export SS_TEST_ICMPV6_PROTOCOL
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/icmpv4-v6-family.log" 2>&1; then
+  echo 'ICMPv4 under IPv6 family was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'ICMP is IPv4-only' "$TMP/icmpv4-v6-family.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_ICMPV6_PROTOCOL
+SS_TEST_ICMPV6_SRC_LIST=blocked_v4
+export SS_TEST_ICMPV6_SRC_LIST
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/icmpv6-wrong-list-family.log" 2>&1; then
+  echo 'cross-family address-list reference was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'wrong-family source list' "$TMP/icmpv6-wrong-list-family.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_ICMPV6_SRC_LIST
+SS_TEST_MASQ_SRC_LIST=blocked_v6
+export SS_TEST_MASQ_SRC_LIST
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/masq-wrong-list-family.log" 2>&1; then
+  echo 'IPv6 address list in IPv4 masquerade was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'non-IPv4 source list in masquerade rule' "$TMP/masq-wrong-list-family.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_MASQ_SRC_LIST
+SS_TEST_DNAT_FAMILY=ipv6
+export SS_TEST_DNAT_FAMILY
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/nat-ipv6-unsupported.log" 2>&1; then
+  echo 'IPv6 NAT was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'is IPv4-only in this release profile' "$TMP/nat-ipv6-unsupported.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_DNAT_FAMILY
 
 # Interface-group validation fails closed before invoking nftables: duplicate
 # members, malformed values, disabled references and ambiguous selectors.
@@ -569,4 +733,4 @@ unset SS_TEST_NFT_FAIL_APPLY
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
 
-printf 'typed Raw/Filter validation, address sets, interface selectors, rate-limited logs, IPv4 NAT actions, ownership and rollback tests: PASS\n'
+printf 'dual-stack Raw/Filter, IPv4/IPv6 address sets, ICMPv4/v6 type-code validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
