@@ -20,11 +20,14 @@ stealth-suite.blocked_v4=address_list
 stealth-suite.blocked_entry=address_entry
 stealth-suite.drop_guest_ssh=filter_rule
 stealth-suite.allow_lan_dns=filter_rule
+stealth-suite.filter_input_early=filter_rule
 stealth-suite.masq_wan=masquerade_rule
+stealth-suite.masq_guest=masquerade_rule
 stealth-suite.dnat_https=nat_rule
 stealth-suite.snat_static=nat_rule
 stealth-suite.redirect_dns=nat_rule
 stealth-suite.raw_drop_telnet=raw_rule
+stealth-suite.raw_input_early=raw_rule
 stealth-suite.blocked_v6=address_list
 stealth-suite.blocked_v6_entry=address_entry
 stealth-suite.blocked_v6_full_entry=address_entry
@@ -86,6 +89,7 @@ CONFIG
       stealth-suite.drop_guest_ssh.log_rate) echo 5 ;;
       stealth-suite.drop_guest_ssh.log_burst) echo 10 ;;
       stealth-suite.allow_lan_dns.enabled) echo 1 ;;
+      stealth-suite.allow_lan_dns.order) echo "${SS_TEST_ALLOW_ORDER:-20}" ;;
       stealth-suite.allow_lan_dns.chain) echo input ;;
       stealth-suite.allow_lan_dns.family) echo ipv4 ;;
       stealth-suite.allow_lan_dns.iifname) echo br-lan ;;
@@ -100,14 +104,42 @@ CONFIG
       stealth-suite.allow_lan_dns.ct_state) echo '' ;;
       stealth-suite.allow_lan_dns.action) echo accept ;;
       stealth-suite.allow_lan_dns.log) echo 0 ;;
+      stealth-suite.filter_input_early.enabled) echo 1 ;;
+      stealth-suite.filter_input_early.order) echo "${SS_TEST_EARLY_ORDER:-10}" ;;
+      stealth-suite.filter_input_early.chain) echo input ;;
+      stealth-suite.filter_input_early.family) echo ipv4 ;;
+      stealth-suite.filter_input_early.iifname) echo br-guest ;;
+      stealth-suite.filter_input_early.iif_group) echo '' ;;
+      stealth-suite.filter_input_early.oifname) echo '' ;;
+      stealth-suite.filter_input_early.oif_group) echo '' ;;
+      stealth-suite.filter_input_early.src_addr) echo '' ;;
+      stealth-suite.filter_input_early.dst_addr) echo '' ;;
+      stealth-suite.filter_input_early.src_list) echo '' ;;
+      stealth-suite.filter_input_early.dst_list) echo '' ;;
+      stealth-suite.filter_input_early.protocol) echo tcp ;;
+      stealth-suite.filter_input_early.sport) echo '' ;;
+      stealth-suite.filter_input_early.dport) echo 2222 ;;
+      stealth-suite.filter_input_early.ct_state) echo '' ;;
+      stealth-suite.filter_input_early.action) echo drop ;;
+      stealth-suite.filter_input_early.log) echo 0 ;;
       stealth-suite.masq_wan.enabled) echo 1 ;;
+      stealth-suite.masq_wan.order) echo 20 ;;
       stealth-suite.masq_wan.oifname) echo '' ;;
       stealth-suite.masq_wan.oif_group) echo wan_devices ;;
       stealth-suite.masq_wan.iifname) echo '' ;;
       stealth-suite.masq_wan.iif_group) echo lan_devices ;;
       stealth-suite.masq_wan.src_addr) echo 192.0.2.0/24 ;;
       stealth-suite.masq_wan.src_list) echo "${SS_TEST_MASQ_SRC_LIST:-blocked_v4}" ;;
+      stealth-suite.masq_guest.enabled) echo 1 ;;
+      stealth-suite.masq_guest.order) echo "${SS_TEST_MASQ_GUEST_ORDER:-10}" ;;
+      stealth-suite.masq_guest.oifname) echo wwan0 ;;
+      stealth-suite.masq_guest.oif_group) echo '' ;;
+      stealth-suite.masq_guest.iifname) echo '' ;;
+      stealth-suite.masq_guest.iif_group) echo '' ;;
+      stealth-suite.masq_guest.src_addr) echo '' ;;
+      stealth-suite.masq_guest.src_list) echo '' ;;
       stealth-suite.dnat_https.enabled) echo 1 ;;
+      stealth-suite.dnat_https.order) echo 20 ;;
       stealth-suite.dnat_https.family) echo "${SS_TEST_DNAT_FAMILY:-ipv4}" ;;
       stealth-suite.dnat_https.action) echo dnat ;;
       stealth-suite.dnat_https.iifname) echo '' ;;
@@ -125,6 +157,7 @@ CONFIG
       stealth-suite.dnat_https.to_addr) echo "${SS_TEST_DNAT_TARGET:-192.0.2.10}" ;;
       stealth-suite.dnat_https.to_port) echo 8443 ;;
       stealth-suite.snat_static.enabled) echo 1 ;;
+      stealth-suite.snat_static.order) echo "${SS_TEST_SNAT_ORDER:-30}" ;;
       stealth-suite.snat_static.family) echo ipv4 ;;
       stealth-suite.snat_static.action) echo snat ;;
       stealth-suite.snat_static.iifname) echo '' ;;
@@ -142,6 +175,7 @@ CONFIG
       stealth-suite.snat_static.to_addr) echo 198.51.100.10 ;;
       stealth-suite.snat_static.to_port) echo '' ;;
       stealth-suite.redirect_dns.enabled) echo 1 ;;
+      stealth-suite.redirect_dns.order) echo 10 ;;
       stealth-suite.redirect_dns.family) echo ipv4 ;;
       stealth-suite.redirect_dns.action) echo redirect ;;
       stealth-suite.redirect_dns.iifname) echo '' ;;
@@ -159,6 +193,7 @@ CONFIG
       stealth-suite.redirect_dns.to_addr) echo '' ;;
       stealth-suite.redirect_dns.to_port) echo 1053 ;;
       stealth-suite.raw_drop_telnet.enabled) echo 1 ;;
+      stealth-suite.raw_drop_telnet.order) echo 20 ;;
       stealth-suite.raw_drop_telnet.chain) echo prerouting ;;
       stealth-suite.raw_drop_telnet.family) echo ipv4 ;;
       stealth-suite.raw_drop_telnet.iifname) echo '' ;;
@@ -176,6 +211,24 @@ CONFIG
       stealth-suite.raw_drop_telnet.log) echo 0 ;;
       stealth-suite.raw_drop_telnet.log_rate) echo 5 ;;
       stealth-suite.raw_drop_telnet.log_burst) echo 10 ;;
+      stealth-suite.raw_input_early.enabled) echo 1 ;;
+      stealth-suite.raw_input_early.order) echo "${SS_TEST_RAW_EARLY_ORDER:-10}" ;;
+      stealth-suite.raw_input_early.chain) echo prerouting ;;
+      stealth-suite.raw_input_early.family) echo ipv4 ;;
+      stealth-suite.raw_input_early.iifname) echo br-guest ;;
+      stealth-suite.raw_input_early.iif_group) echo '' ;;
+      stealth-suite.raw_input_early.oifname) echo '' ;;
+      stealth-suite.raw_input_early.oif_group) echo '' ;;
+      stealth-suite.raw_input_early.src_addr) echo '' ;;
+      stealth-suite.raw_input_early.dst_addr) echo '' ;;
+      stealth-suite.raw_input_early.src_list) echo '' ;;
+      stealth-suite.raw_input_early.dst_list) echo '' ;;
+      stealth-suite.raw_input_early.protocol) echo udp ;;
+      stealth-suite.raw_input_early.sport) echo '' ;;
+      stealth-suite.raw_input_early.dport) echo 5353 ;;
+      stealth-suite.raw_input_early.ct_state) echo '' ;;
+      stealth-suite.raw_input_early.action) echo drop ;;
+      stealth-suite.raw_input_early.log) echo 0 ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -388,6 +441,69 @@ grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 coun
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
 ! grep -F 'delete table inet fw4' "$TMP/render.nft" >/dev/null
+# Explicit per-rule order is scoped to each generated hook. Lower numbers
+# run first even when their UCI sections appear later; equal order values
+# preserve the original UCI section order.
+_filter_early_line=$(grep -nF 'meta nfproto ipv4 iifname "br-guest" meta l4proto tcp tcp dport 2222 counter drop' "$TMP/render.nft" | cut -d: -f1)
+_filter_later_line=$(grep -nF 'meta nfproto ipv4 iifname "br-lan" ip saddr 192.0.2.0/24 meta l4proto udp udp dport 53 counter accept' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_filter_early_line" ] && [ -n "$_filter_later_line" ] && [ "$_filter_early_line" -lt "$_filter_later_line" ]
+_raw_early_line=$(grep -nF 'meta nfproto ipv4 iifname "br-guest" meta l4proto udp udp dport 5353 counter drop' "$TMP/render.nft" | cut -d: -f1)
+_raw_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_raw_early_line" ] && [ -n "$_raw_later_line" ] && [ "$_raw_early_line" -lt "$_raw_later_line" ]
+_nat_early_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" | cut -d: -f1)
+_nat_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_nat_early_line" ] && [ -n "$_nat_later_line" ] && [ "$_nat_early_line" -lt "$_nat_later_line" ]
+_masq_early_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/render.nft" | cut -d: -f1)
+_masq_later_line=$(grep -nF 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifname @ss_if_lan_devices meta nfproto ipv4 oifname @ss_if_wan_devices counter masquerade' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_masq_early_line" ] && [ -n "$_masq_later_line" ] && [ "$_masq_early_line" -lt "$_masq_later_line" ]
+_snat_line=$(grep -nF 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_snat_line" ] && [ "$_masq_later_line" -lt "$_snat_line" ]
+
+# SNAT and masquerade share the same postrouting NAT chain. Their order is
+# merged across UCI section types rather than rendering one type wholesale.
+SS_TEST_SNAT_ORDER=5 run_cli firewall render > "$TMP/snat-first-order.nft"
+_snat_first_line=$(grep -nF 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/snat-first-order.nft" | cut -d: -f1)
+_masq_after_snat_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/snat-first-order.nft" | cut -d: -f1)
+[ -n "$_snat_first_line" ] && [ -n "$_masq_after_snat_line" ] && [ "$_snat_first_line" -lt "$_masq_after_snat_line" ]
+
+# A tie across different section types still follows their original UCI order;
+# masq_guest appears before snat_static in the fixture's config order.
+SS_TEST_SNAT_ORDER=10 run_cli firewall render > "$TMP/snat-tie-order.nft"
+_snat_tie_line=$(grep -nF 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/snat-tie-order.nft" | cut -d: -f1)
+_masq_tie_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/snat-tie-order.nft" | cut -d: -f1)
+[ -n "$_snat_tie_line" ] && [ -n "$_masq_tie_line" ] && [ "$_masq_tie_line" -lt "$_snat_tie_line" ]
+
+: > "$TMP/nft.log"
+SS_TEST_EARLY_ORDER=20 SS_TEST_ALLOW_ORDER=20 run_cli firewall render > "$TMP/tied-order.nft"
+_tie_allow_line=$(grep -nF 'meta nfproto ipv4 iifname "br-lan" ip saddr 192.0.2.0/24 meta l4proto udp udp dport 53 counter accept' "$TMP/tied-order.nft" | cut -d: -f1)
+_tie_early_line=$(grep -nF 'meta nfproto ipv4 iifname "br-guest" meta l4proto tcp tcp dport 2222 counter drop' "$TMP/tied-order.nft" | cut -d: -f1)
+[ -n "$_tie_allow_line" ] && [ -n "$_tie_early_line" ] && [ "$_tie_allow_line" -lt "$_tie_early_line" ]
+
+for _bad_order in 65536 01 bad -1; do
+  SS_TEST_EARLY_ORDER=$_bad_order
+  export SS_TEST_EARLY_ORDER
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/bad-order.log" 2>&1; then
+    echo "invalid rule order ($_bad_order) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid rule order' "$TMP/bad-order.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+ done
+unset SS_TEST_EARLY_ORDER
+for _order_case in 'SS_TEST_RAW_EARLY_ORDER=65536' 'SS_TEST_SNAT_ORDER=65536' 'SS_TEST_MASQ_GUEST_ORDER=65536'; do
+  eval "$_order_case"
+  _order_name=${_order_case%%=*}
+  export "$_order_name"
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/bad-order-family.log" 2>&1; then
+    echo "invalid rule order ($_order_case) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid rule order' "$TMP/bad-order-family.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+  unset "$_order_name"
+done
 
 # Dual-stack address and ICMP selectors are typed. Invalid family/protocol
 # combinations, cross-family set references, out-of-range ICMP fields and bad

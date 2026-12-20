@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-dev-r6 — 2026-12-20
+
+- Added configurable per-rule order values across Raw, Filter, DNAT/SNAT/redirect and masquerade rules. Lower values (0–65535, default 1000) run first within each hook; equal values preserve UCI section order, including interleaved SNAT and masquerade statements sharing postrouting.
+- Kept rule statement ordering separate from nftables base-chain hook priorities; invalid, non-canonical or out-of-range values are rejected before nftables validation or mutation.
+- Added POSIX and BusyBox regression coverage for Raw, Filter, NAT and masquerade ordering, stable ties across section types, and invalid order values.
+- Native nftables parser/kernel validation and target SDK/router acceptance remain separate release gates.
+
 ## 0.3.0-dev-r5 — 2026-12-20
 
 - Added stateful Filter `prerouting` and `postrouting` hooks with explicit priority `-5`: prerouting is after destination NAT and before routing selection; postrouting is before source NAT.

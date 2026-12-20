@@ -105,6 +105,103 @@ ss_fw_valid_u8() {
         }'
 }
 
+ss_fw_valid_rule_order() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 5 || value + 0 > 65535) exit 1
+        }'
+}
+
+# Return enabled rule section IDs sorted within one generated hook. The
+# original UCI enumeration index is the explicit tie-breaker, so equal order
+# values retain the administrator's section order on POSIX and BusyBox sort.
+ss_fw_ordered_sections() {
+        _order_type=$1
+        _order_chain=$2
+        _order_file="$SS_FW_TMP/order.$_order_type.$_order_chain.$$"
+        _sorted_file="$_order_file.sorted"
+        : > "$_order_file" || return 1
+        _order_index=0
+        if [ "$_order_type" = nat_postrouting ]; then
+                # SNAT and masquerade are different UCI section types but
+                # share one generated nftables postrouting NAT chain. Read
+                # their headers together so explicit order and UCI tie order
+                # apply across both families of rule.
+                for _order_header in $("$SS_UCI_BIN" -q show stealth-suite 2>/dev/null | awk -F'[.=]' '
+                        $1 == "stealth-suite" && ($3 == "nat_rule" || $3 == "masquerade_rule") { print $3 "|" $2 }
+                '); do
+                        _order_section_type=${_order_header%%|*}
+                        _order_section=${_order_header#*|}
+                        _order_index=$((_order_index + 1))
+                        [ "$(ss_fw_get "$_order_section" enabled 0)" = 1 ] || continue
+                        case "$_order_section_type" in
+                                nat_rule)
+                                        _order_action=$(ss_fw_get "$_order_section" action '')
+                                        case "$_order_action" in
+                                                snat) ;;
+                                                dnat|redirect) continue ;;
+                                                *) printf 'Unsupported NAT action in %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
+                                        esac
+                                        ;;
+                                masquerade_rule) ;;
+                                *) printf 'Unsupported postrouting NAT section type: %s\n' "$_order_section_type" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
+                        esac
+                        _order_value=$(ss_fw_get "$_order_section" order 1000)
+                        ss_fw_valid_rule_order "$_order_value" || {
+                                printf 'Invalid rule order in %s (expected an integer from 0 to 65535).\n' "$_order_section" >&2
+                                rm -f "$_order_file" "$_sorted_file"
+                                return 1
+                        }
+                        printf '%s|%s|%s:%s\n' "$_order_value" "$_order_index" "$_order_section_type" "$_order_section" >> "$_order_file" || {
+                                rm -f "$_order_file" "$_sorted_file"
+                                return 1
+                        }
+                done
+        else
+                for _order_section in $(ss_fw_sections "$_order_type"); do
+                        _order_index=$((_order_index + 1))
+                        [ "$(ss_fw_get "$_order_section" enabled 0)" = 1 ] || continue
+                        case "$_order_type" in
+                                raw_rule)
+                                        _order_section_chain=$(ss_fw_get "$_order_section" chain '')
+                                        case "$_order_section_chain" in prerouting|output) ;; *) printf 'Unsupported raw hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        ;;
+                                filter_rule)
+                                        _order_section_chain=$(ss_fw_get "$_order_section" chain '')
+                                        case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported filter hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        ;;
+                                nat_rule)
+                                        _order_action=$(ss_fw_get "$_order_section" action '')
+                                        case "$_order_action" in dnat|redirect) _order_section_chain=prerouting ;; snat) _order_section_chain=postrouting ;; *) printf 'Unsupported NAT action in %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        ;;
+                                masquerade_rule) _order_section_chain=postrouting ;;
+                                *) printf 'Unsupported ordered rule type: %s\n' "$_order_type" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
+                        esac
+                        [ "$_order_section_chain" = "$_order_chain" ] || continue
+                        _order_value=$(ss_fw_get "$_order_section" order 1000)
+                        ss_fw_valid_rule_order "$_order_value" || {
+                                printf 'Invalid rule order in %s (expected an integer from 0 to 65535).\n' "$_order_section" >&2
+                                rm -f "$_order_file" "$_sorted_file"
+                                return 1
+                        }
+                        printf '%s|%s|%s\n' "$_order_value" "$_order_index" "$_order_section" >> "$_order_file" || {
+                                rm -f "$_order_file" "$_sorted_file"
+                                return 1
+                        }
+                done
+        fi
+        if [ -s "$_order_file" ]; then
+                LC_ALL=C sort -t '|' -k1,1n -k2,2n "$_order_file" > "$_sorted_file" || {
+                        rm -f "$_order_file" "$_sorted_file"
+                        return 1
+                }
+                cut -d '|' -f3 "$_sorted_file" || {
+                        rm -f "$_order_file" "$_sorted_file"
+                        return 1
+                }
+        fi
+        rm -f "$_order_file" "$_sorted_file"
+}
+
 ss_fw_valid_port() {
         awk -v value="$1" 'BEGIN {
                 n = split(value, p, "-"); if (n > 2 || n < 1) exit 1
@@ -390,7 +487,8 @@ ss_fw_valid_single_port() {
 
 ss_fw_render_nat_rules_for_chain() {
         _wanted_chain=$1
-        for _rule in $(ss_fw_sections nat_rule); do
+        if [ -n "${2:-}" ]; then _ordered_rules=$2; else _ordered_rules=$(ss_fw_ordered_sections nat_rule "$_wanted_chain") || return 1; fi
+        for _rule in $_ordered_rules; do
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid NAT-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _action=$(ss_fw_get "$_rule" action '')
@@ -452,7 +550,8 @@ ss_fw_render_nat_rules_for_chain() {
 }
 
 ss_fw_render_masquerade() {
-        for _rule in $(ss_fw_sections masquerade_rule); do
+        if [ -n "${1:-}" ]; then _ordered_rules=$1; else _ordered_rules=$(ss_fw_ordered_sections masquerade_rule postrouting) || return 1; fi
+        for _rule in $_ordered_rules; do
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid masquerade-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _oif=$(ss_fw_get "$_rule" oifname '')
@@ -471,6 +570,19 @@ ss_fw_render_masquerade() {
                 if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr $_src $_match"; fi
                 if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" ipv4 || { printf 'Unknown, disabled or non-IPv4 source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
                 printf '  %s counter masquerade\n' "$_match"
+        done
+}
+
+ss_fw_render_nat_postrouting() {
+        _ordered_entries=$(ss_fw_ordered_sections nat_postrouting postrouting) || return 1
+        for _entry in $_ordered_entries; do
+                _entry_type=${_entry%%:*}
+                _entry_section=${_entry#*:}
+                case "$_entry_type" in
+                        nat_rule) ss_fw_render_nat_rules_for_chain postrouting "$_entry_section" || return 1 ;;
+                        masquerade_rule) ss_fw_render_masquerade "$_entry_section" || return 1 ;;
+                        *) printf 'Invalid ordered postrouting NAT entry: %s\n' "$_entry" >&2; return 1 ;;
+                esac
         done
 }
 
@@ -509,8 +621,7 @@ ss_fw_render_file() {
                 ss_fw_render_rules_for_chain postrouting || return 1
                 printf ' }\n'
                 printf ' chain postrouting { type nat hook postrouting priority srcnat; policy accept;\n'
-                ss_fw_render_nat_rules_for_chain postrouting || return 1
-                ss_fw_render_masquerade || return 1
+                ss_fw_render_nat_postrouting || return 1
                 printf ' }\n'
                 printf '}\n'
         } > "$_output" || return 1
@@ -518,7 +629,8 @@ ss_fw_render_file() {
 
 ss_fw_render_raw_rules_for_chain() {
         _wanted_chain=$1
-        for _rule in $(ss_fw_sections raw_rule); do
+        _ordered_rules=$(ss_fw_ordered_sections raw_rule "$_wanted_chain") || return 1
+        for _rule in $_ordered_rules; do
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid raw-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _chain=$(ss_fw_get "$_rule" chain '')
@@ -553,7 +665,8 @@ ss_fw_render_raw_rules_for_chain() {
 
 ss_fw_render_rules_for_chain() {
         _wanted_chain=$1
-        for _rule in $(ss_fw_sections filter_rule); do
+        _ordered_rules=$(ss_fw_ordered_sections filter_rule "$_wanted_chain") || return 1
+        for _rule in $_ordered_rules; do
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid filter-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _chain=$(ss_fw_get "$_rule" chain '')

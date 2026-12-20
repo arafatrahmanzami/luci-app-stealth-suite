@@ -17,7 +17,7 @@ The `inet` table family is used with an explicit `meta nfproto ipv4` or `meta nf
 - Optional rate-limited logging, emitted as a separate log-only rule before the action rule.
 - IPv4 source masquerading in a `postrouting` NAT chain with an explicit output device or output interface group, plus optional input device/group and IPv4 source-address/address-list selectors.
 - IPv4 DNAT, static SNAT and TCP/UDP redirect with input/output device or group requirements appropriate to the NAT action and literal target validation. IPv6 NAT/NAT66 remains unavailable.
-- Rule order follows UCI section order. Named static interface groups are available across Raw, Filter and NAT rules. A dedicated priority/reordering model, live interface picker, logical-network resolution and hotplug reconciliation are not present yet.
+- Per-rule ordering is configurable within each generated hook across Raw, Filter, NAT and masquerade rules. Lower numeric `order` values run first (range `0`–`65535`, default `1000`); equal values preserve original UCI section order. SNAT and masquerade entries are merged and ordered together because they share the same postrouting NAT chain. This controls rule statement order only, not nftables base-chain hook priority. Named static interface groups are available across Raw, Filter and NAT rules. A live interface picker, logical-network resolution and hotplug reconciliation are not present yet.
 - DNAT and redirect are input-device/group scoped in prerouting; static SNAT is output-device/group scoped in postrouting. NAT target addresses are IPv4 literals (not prefixes); generated DNAT/SNAT statements use the explicit `ip` address-family qualifier required by the `inet` table family. Target ports are single TCP/UDP ports. Port ranges are supported only for packet match selectors.
 
 The stateful Filter base chains use priority `-5`, before the usual filter priority `0`. The Filter `prerouting` chain therefore runs after the destination-NAT priority (`dstnat`, normally `-100`) and sees the post-DNAT destination; its output-device selectors are rejected because routing has not yet selected an output device at prerouting. The Filter `postrouting` chain runs before the source-NAT priority (`srcnat`, normally `100`) and sees the pre-SNAT source. A matching `drop`/`reject` (where reject is supported) is terminal and can prevent a packet reaching later fw4 chains. An `accept` ends only this table's base-chain evaluation; a later base chain such as fw4 may still drop the packet. This is additive composition, not an override of fw4. See the nftables evaluation and priority rules in the [upstream nftables manual](https://www.netfilter.org/projects/nftables/manpage.html).
@@ -65,6 +65,16 @@ config module 'firewall'
 config address_list 'blocked_v4'
         option family 'ipv4'
         option enabled '1'
+
+config filter_rule 'early_guest_block'
+        option enabled '1'
+        option chain 'forward'
+        option family 'ipv4'
+        option iifname 'br-guest'
+        option protocol 'tcp'
+        option dport '22'
+        option action 'drop'
+        option order '100'
 
 config address_entry 'blocked_example'
         option list 'blocked_v4'

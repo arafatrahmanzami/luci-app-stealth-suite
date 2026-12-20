@@ -25,6 +25,23 @@ local function add_group_selector(section, option_name, label)
         return option
 end
 
+local function add_rule_order(section)
+        local option = section:option(Value, "order", translate("Order within hook (lower first)"))
+        option.datatype = "uinteger"
+        option.default = "1000"
+        option.rmempty = true
+        option.description = translate("Lower numbers run first within the same hook. Equal values retain UCI section order. This does not change the nftables base-chain hook priority.")
+        function option.validate(self, value)
+                if value == nil or value == "" then return value end
+                local n = tonumber(value)
+                if not n or n ~= math.floor(n) or n < 0 or n > 65535 then
+                        return nil, translate("Use a whole number from 0 to 65535.")
+                end
+                return value
+        end
+        return option
+end
+
 local groups = m:section(TypedSection, "interface_group", translate("Reusable interface groups"))
 groups.anonymous = false
 groups.addremove = true
@@ -74,6 +91,7 @@ raw_name.rmempty = false
 local raw_enabled = raw_rules:option(Flag, "enabled", translate("Enabled"))
 raw_enabled.default = "0"
 raw_enabled.rmempty = false
+add_rule_order(raw_rules)
 local raw_chain = raw_rules:option(ListValue, "chain", translate("Hook"))
 raw_chain:value("prerouting", "Prerouting (before conntrack)")
 raw_chain:value("output", "Router output (before conntrack)")
@@ -148,13 +166,14 @@ raw_burst.default = "10"
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true
-rules.description = translate("Prerouting, input, forward, output and postrouting hooks are available. Prerouting is before routing (so output-device matches are unavailable); postrouting is after routing but before source NAT, and supports accept/drop only. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 selectors, family-matched address lists and ICMP/ICMPv6 type/code matches are supported. Rule evaluation follows UCI section order; custom priorities are not implemented yet.")
+rules.description = translate("Prerouting, input, forward, output and postrouting hooks are available. Prerouting is before routing (so output-device matches are unavailable); postrouting is after routing but before source NAT, and supports accept/drop only. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 selectors, family-matched address lists and ICMP/ICMPv6 type/code matches are supported. Rule order is configurable within each hook: lower order values run first, with UCI section order breaking ties. This does not change nftables base-chain hook priority.")
 rules.template = "cbi/tblsection"
 local rname = rules:option(Value, "name", translate("Name"))
 rname.rmempty = false
 local renabled = rules:option(Flag, "enabled", translate("Enabled"))
 renabled.default = "0"
 renabled.rmempty = false
+add_rule_order(rules)
 local chain = rules:option(ListValue, "chain", translate("Hook"))
 chain:value("prerouting", "Prerouting (after destination NAT)")
 chain:value("input", "Input")
@@ -272,6 +291,7 @@ nname.rmempty = false
 local nenabled = nat:option(Flag, "enabled", translate("Enabled"))
 nenabled.default = "0"
 nenabled.rmempty = false
+add_rule_order(nat)
 local niif = nat:option(Value, "iifname", translate("Input device (optional)"))
 niif.rmempty = true
 local noif = nat:option(Value, "oifname", translate("Output device"))
@@ -293,6 +313,7 @@ nat_name.rmempty = false
 local nat_enabled = nat_rules:option(Flag, "enabled", translate("Enabled"))
 nat_enabled.default = "0"
 nat_enabled.rmempty = false
+add_rule_order(nat_rules)
 local nat_family = nat_rules:option(ListValue, "family", translate("Family"))
 nat_family:value("ipv4", "IPv4")
 nat_family.default = "ipv4"
