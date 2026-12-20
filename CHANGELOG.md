@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-dev-r5 — 2026-12-20
+
+- Added stateful Filter `prerouting` and `postrouting` hooks with explicit priority `-5`: prerouting is after destination NAT and before routing selection; postrouting is before source NAT.
+- Rejected output-device selectors in prerouting and rejected `reject` verdicts in postrouting before nftables is invoked.
+- Added POSIX/BusyBox fixture cases for both additional hooks, hook-specific direction constraints and reject validity.
+- Native nftables parser/kernel validation and target SDK/router acceptance remain separate release gates.
+
 ## 0.3.0-dev-r4 — 2026-12-20
 
 - Extended the owned nftables Raw and stateful Filter renderers to IPv6 with strict hexadecimal IPv6 address/prefix validation and family-matched `ipv6_addr` address lists.

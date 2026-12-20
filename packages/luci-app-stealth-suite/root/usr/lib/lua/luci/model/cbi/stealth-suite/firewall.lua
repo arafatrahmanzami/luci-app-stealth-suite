@@ -148,7 +148,7 @@ raw_burst.default = "10"
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true
-rules.description = translate("Input, forward and output hooks are available. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 address selectors, family-matched address lists, and ICMP/ICMPv6 type/code matches are supported. Rule evaluation follows UCI section order; custom priorities are not implemented yet.")
+rules.description = translate("Prerouting, input, forward, output and postrouting hooks are available. Prerouting is before routing (so output-device matches are unavailable); postrouting is after routing but before source NAT, and supports accept/drop only. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 selectors, family-matched address lists and ICMP/ICMPv6 type/code matches are supported. Rule evaluation follows UCI section order; custom priorities are not implemented yet.")
 rules.template = "cbi/tblsection"
 local rname = rules:option(Value, "name", translate("Name"))
 rname.rmempty = false
@@ -156,9 +156,11 @@ local renabled = rules:option(Flag, "enabled", translate("Enabled"))
 renabled.default = "0"
 renabled.rmempty = false
 local chain = rules:option(ListValue, "chain", translate("Hook"))
+chain:value("prerouting", "Prerouting (after destination NAT)")
 chain:value("input", "Input")
 chain:value("forward", "Forward")
 chain:value("output", "Output")
+chain:value("postrouting", "Postrouting (before source NAT; accept/drop only)")
 chain.default = "forward"
 local family = rules:option(ListValue, "family", translate("Address family"))
 family:value("ipv4", "IPv4")

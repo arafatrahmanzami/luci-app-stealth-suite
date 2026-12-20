@@ -493,6 +493,9 @@ ss_fw_render_file() {
                 printf ' chain prerouting { type nat hook prerouting priority dstnat; policy accept;\n'
                 ss_fw_render_nat_rules_for_chain prerouting || return 1
                 printf ' }\n'
+                printf ' chain filter_prerouting { type filter hook prerouting priority -5; policy accept;\n'
+                ss_fw_render_rules_for_chain prerouting || return 1
+                printf ' }\n'
                 printf ' chain input { type filter hook input priority -5; policy accept;\n'
                 ss_fw_render_rules_for_chain input || return 1
                 printf ' }\n'
@@ -501,6 +504,9 @@ ss_fw_render_file() {
                 printf ' }\n'
                 printf ' chain output { type filter hook output priority -5; policy accept;\n'
                 ss_fw_render_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain filter_postrouting { type filter hook postrouting priority -5; policy accept;\n'
+                ss_fw_render_rules_for_chain postrouting || return 1
                 printf ' }\n'
                 printf ' chain postrouting { type nat hook postrouting priority srcnat; policy accept;\n'
                 ss_fw_render_nat_rules_for_chain postrouting || return 1
@@ -551,7 +557,7 @@ ss_fw_render_rules_for_chain() {
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid filter-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _chain=$(ss_fw_get "$_rule" chain '')
-                case "$_chain" in input|forward|output) ;; *) printf 'Unsupported hook/chain in rule %s; use input, forward or output.\n' "$_rule" >&2; return 1 ;; esac
+                case "$_chain" in input|forward|output|prerouting|postrouting) ;; *) printf 'Unsupported hook/chain in rule %s; use prerouting, input, forward, output or postrouting.\n' "$_rule" >&2; return 1 ;; esac
                 [ "$_chain" = "$_wanted_chain" ] || continue
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
@@ -560,10 +566,15 @@ ss_fw_render_rules_for_chain() {
                 case "$_wanted_chain" in
                         input) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in input filter rule %s.\n' "$_rule" >&2; return 1; } ;;
                         output) [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in output filter rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        prerouting) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable before routing in filter prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
                 esac
                 ss_fw_rule_match "$_rule" || return 1
                 _action=$(ss_fw_get "$_rule" action '')
                 case "$_action" in accept|drop|reject) ;; *) printf 'Invalid action in rule %s.\n' "$_rule" >&2; return 1 ;; esac
+                if [ "$_wanted_chain" = postrouting ] && [ "$_action" = reject ]; then
+                        printf 'Reject is unavailable in filter postrouting rule %s; use accept or drop.\n' "$_rule" >&2
+                        return 1
+                fi
                 _log=$(ss_fw_get "$_rule" log 0)
                 case "$_log" in 0|1) ;; *) printf 'Invalid log flag in %s.\n' "$_rule" >&2; return 1 ;; esac
                 if [ "$_log" = 1 ]; then

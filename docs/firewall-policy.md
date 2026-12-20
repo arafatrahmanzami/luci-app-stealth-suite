@@ -10,17 +10,17 @@ The `inet` table family is used with an explicit `meta nfproto ipv4` or `meta nf
 
 ## Current supported rule model
 
-- Raw/pre-conntrack Filter hooks: `prerouting` and router `output`, with IPv4/IPv6 address, interface, protocol and TCP/UDP port matches plus `accept`/`drop` actions. Conntrack-state matches are rejected at these hooks.
-- Stateful Filter hooks: `input`, `forward`, and `output`.
+- Raw/pre-conntrack hooks: `prerouting` and router `output`, with IPv4/IPv6 address, interface, protocol and TCP/UDP port matches plus `accept`/`drop` actions. Conntrack-state matches are rejected at these hooks.
+- Stateful Filter hooks: `prerouting`, `input`, `forward`, `output`, and `postrouting`. All are suite-owned `inet` base chains at priority `-5`.
 - Match fields: family-specific IPv4/IPv6 source/destination address or prefix; input/output Linux device names or reusable named interface groups; TCP/UDP, ICMPv4 and ICMPv6 protocol; numeric ICMP type/code (0–255); TCP/UDP source and destination port/range; conntrack state; reusable IPv4/IPv6 address-list sets.
-- Actions: `accept`, `drop`, and `reject`.
+- Actions: `accept`, `drop`, and `reject` on `prerouting`, `input`, `forward`, and `output`; `postrouting` supports `accept` and `drop` only because nftables does not permit `reject` on that hook.
 - Optional rate-limited logging, emitted as a separate log-only rule before the action rule.
 - IPv4 source masquerading in a `postrouting` NAT chain with an explicit output device or output interface group, plus optional input device/group and IPv4 source-address/address-list selectors.
 - IPv4 DNAT, static SNAT and TCP/UDP redirect with input/output device or group requirements appropriate to the NAT action and literal target validation. IPv6 NAT/NAT66 remains unavailable.
 - Rule order follows UCI section order. Named static interface groups are available across Raw, Filter and NAT rules. A dedicated priority/reordering model, live interface picker, logical-network resolution and hotplug reconciliation are not present yet.
 - DNAT and redirect are input-device/group scoped in prerouting; static SNAT is output-device/group scoped in postrouting. NAT target addresses are IPv4 literals (not prefixes); generated DNAT/SNAT statements use the explicit `ip` address-family qualifier required by the `inet` table family. Target ports are single TCP/UDP ports. Port ranges are supported only for packet match selectors.
 
-The filter base chains use priority `-5`, before the usual filter priority `0`. Therefore a matching `drop`/`reject` is terminal and can prevent a packet reaching later fw4 chains. An `accept` ends only this table's base-chain evaluation; a later base chain such as fw4 may still drop the packet. This is additive composition, not an override of fw4. See the nftables evaluation and priority rules in the [upstream nftables manual](https://www.netfilter.org/projects/nftables/manpage.html).
+The stateful Filter base chains use priority `-5`, before the usual filter priority `0`. The Filter `prerouting` chain therefore runs after the destination-NAT priority (`dstnat`, normally `-100`) and sees the post-DNAT destination; its output-device selectors are rejected because routing has not yet selected an output device at prerouting. The Filter `postrouting` chain runs before the source-NAT priority (`srcnat`, normally `100`) and sees the pre-SNAT source. A matching `drop`/`reject` (where reject is supported) is terminal and can prevent a packet reaching later fw4 chains. An `accept` ends only this table's base-chain evaluation; a later base chain such as fw4 may still drop the packet. This is additive composition, not an override of fw4. See the nftables evaluation and priority rules in the [upstream nftables manual](https://www.netfilter.org/projects/nftables/manpage.html).
 
 ## Apply lifecycle
 
@@ -134,7 +134,7 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 ## Explicitly not implemented in this increment
 
 - Reversible WAN input/ICMP policies and original-value ownership capture.
-- Raw hooks beyond `prerouting` and router `output`; additional Filter hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; per-rule priorities; cloning and full CRUD tooling.
+- Raw hooks beyond `prerouting` and router `output`; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; per-rule priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
 - Packet/connection mark allocation, mangle, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI.
 - Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.

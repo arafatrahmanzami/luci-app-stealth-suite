@@ -31,6 +31,8 @@ stealth-suite.blocked_v6_full_entry=address_entry
 stealth-suite.icmpv4_ping=filter_rule
 stealth-suite.icmpv6_nd=filter_rule
 stealth-suite.raw_icmpv6_echo=raw_rule
+stealth-suite.filter_pre_dnat=filter_rule
+stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
 CONFIG
@@ -239,6 +241,40 @@ CONFIG
       stealth-suite.raw_icmpv6_echo.ct_state) echo '' ;;
       stealth-suite.raw_icmpv6_echo.action) echo drop ;;
       stealth-suite.raw_icmpv6_echo.log) echo 0 ;;
+      stealth-suite.filter_pre_dnat.enabled) echo 1 ;;
+      stealth-suite.filter_pre_dnat.chain) echo prerouting ;;
+      stealth-suite.filter_pre_dnat.family) echo ipv4 ;;
+      stealth-suite.filter_pre_dnat.iifname) echo eth0.2 ;;
+      stealth-suite.filter_pre_dnat.iif_group) echo '' ;;
+      stealth-suite.filter_pre_dnat.oifname) echo "${SS_TEST_PREROUTING_OIF:-}" ;;
+      stealth-suite.filter_pre_dnat.oif_group) echo '' ;;
+      stealth-suite.filter_pre_dnat.src_addr) echo '' ;;
+      stealth-suite.filter_pre_dnat.dst_addr) echo '' ;;
+      stealth-suite.filter_pre_dnat.src_list) echo '' ;;
+      stealth-suite.filter_pre_dnat.dst_list) echo '' ;;
+      stealth-suite.filter_pre_dnat.protocol) echo tcp ;;
+      stealth-suite.filter_pre_dnat.sport) echo '' ;;
+      stealth-suite.filter_pre_dnat.dport) echo 8080 ;;
+      stealth-suite.filter_pre_dnat.ct_state) echo '' ;;
+      stealth-suite.filter_pre_dnat.action) echo reject ;;
+      stealth-suite.filter_pre_dnat.log) echo 0 ;;
+      stealth-suite.filter_postrouting.enabled) echo 1 ;;
+      stealth-suite.filter_postrouting.chain) echo postrouting ;;
+      stealth-suite.filter_postrouting.family) echo ipv6 ;;
+      stealth-suite.filter_postrouting.iifname) echo br-lan ;;
+      stealth-suite.filter_postrouting.iif_group) echo '' ;;
+      stealth-suite.filter_postrouting.oifname) echo eth0.2 ;;
+      stealth-suite.filter_postrouting.oif_group) echo '' ;;
+      stealth-suite.filter_postrouting.src_addr) echo 2001:db8::/64 ;;
+      stealth-suite.filter_postrouting.dst_addr) echo '' ;;
+      stealth-suite.filter_postrouting.src_list) echo '' ;;
+      stealth-suite.filter_postrouting.dst_list) echo '' ;;
+      stealth-suite.filter_postrouting.protocol) echo tcp ;;
+      stealth-suite.filter_postrouting.sport) echo '' ;;
+      stealth-suite.filter_postrouting.dport) echo 443 ;;
+      stealth-suite.filter_postrouting.ct_state) echo '' ;;
+      stealth-suite.filter_postrouting.action) echo "${SS_TEST_POSTROUTING_ACTION:-drop}" ;;
+      stealth-suite.filter_postrouting.log) echo 0 ;;
       *) exit 1 ;;
     esac
     ;;
@@ -330,6 +366,10 @@ run_cli() {
 
 run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
+grep -F 'chain filter_prerouting { type filter hook prerouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain filter_postrouting { type filter hook postrouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "eth0.2" meta l4proto tcp tcp dport 8080 counter reject' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" ip6 saddr 2001:db8::/64 meta l4proto tcp tcp dport 443 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_blocked_v4 { type ipv4_addr; flags interval; elements = { 203.0.113.0/24 }; }' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_blocked_v6 { type ipv6_addr; flags interval; elements = { 2001:db8:1234::/48, 2001:0db8:0000:0000:0000:0000:0000:0001/128 }; }' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname "br-lan" meta l4proto icmp icmp type 8 icmp code 0 counter drop' "$TMP/render.nft" >/dev/null
@@ -437,6 +477,26 @@ fi
 grep -F 'is IPv4-only in this release profile' "$TMP/nat-ipv6-unsupported.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_DNAT_FAMILY
+SS_TEST_PREROUTING_OIF=eth0.2
+export SS_TEST_PREROUTING_OIF
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/prerouting-oif-invalid.log" 2>&1; then
+  echo 'output-interface selector in filter prerouting was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'Output device/group is unavailable before routing' "$TMP/prerouting-oif-invalid.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_PREROUTING_OIF
+SS_TEST_POSTROUTING_ACTION=reject
+export SS_TEST_POSTROUTING_ACTION
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/postrouting-reject.log" 2>&1; then
+  echo 'reject action in filter postrouting was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'Reject is unavailable in filter postrouting' "$TMP/postrouting-reject.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_POSTROUTING_ACTION
 
 # Interface-group validation fails closed before invoking nftables: duplicate
 # members, malformed values, disabled references and ambiguous selectors.
@@ -733,4 +793,4 @@ unset SS_TEST_NFT_FAIL_APPLY
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
 
-printf 'dual-stack Raw/Filter, IPv4/IPv6 address sets, ICMPv4/v6 type-code validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
+printf 'dual-stack Raw/Filter hooks, address sets, ICMPv4/v6 type-code validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
