@@ -123,9 +123,26 @@ jobs:
           grep -Fq 'PKG_HASH:=602cdefc1d2aab8318fc0814b7ce7d59e72514d4276ca3eff92f35f86cf1c160' package/libs/libjson-c/Makefile
           grep -Fq '$(call Build/InstallDev/cmake,$(1))' package/libs/libjson-c/Makefile
           # The runner's CMake 4.x removed implicit compatibility for this
-          # legacy upstream subdirectory. Set the documented minimum policy
-          # version for both host and target json-c configure passes.
-          printf '\nCMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5\nCMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5\n' >> package/libs/libjson-c/Makefile
+          # Insert the policy flags before BuildPackage/HostBuild are evaluated;
+          # appending them afterwards is too late for OpenWrt's generated targets.
+          awk '
+            index($0, "$(eval $(call BuildPackage,libjson-c))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              eval_line = NR + 2
+            }
+            { print }
+            END { if (!eval_line) exit 1 }
+          ' package/libs/libjson-c/Makefile > package/libs/libjson-c/Makefile.policy
+          mv package/libs/libjson-c/Makefile.policy package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          awk '
+            index($0, "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5") { options_line = NR }
+            index($0, "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5") { host_line = NR }
+            index($0, "$(eval $(call BuildPackage,libjson-c))") == 1 { eval_line = NR }
+            END { if (!(options_line && host_line && eval_line && options_line < eval_line && host_line < eval_line)) exit 1 }
+          ' package/libs/libjson-c/Makefile
           grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
           grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
           make -j1 V=s package/libs/libjson-c/host/compile
