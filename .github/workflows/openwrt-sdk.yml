@@ -114,6 +114,7 @@ jobs:
           # ucode's CMake configure checks json-c through pkg-config. The binary
           # SDK omits this core recipe too, so restore the pinned upstream recipe
           # and stage both host and target development metadata first.
+          mkdir -p package/libs/libjson-c
           curl --fail --location --retry 3 \
             "${OPENWRT_SOURCE_BASE}/libs/libjson-c/Makefile" \
             --output package/libs/libjson-c/Makefile
