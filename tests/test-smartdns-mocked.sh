@@ -166,6 +166,9 @@ printf 'auto\n' > "$TEST_RESOLVER_FILE"
 run_cli status > "$tmp/auto-status.out"
 grep -Fx 'resolver_detected=smartdns' "$tmp/auto-status.out" >/dev/null
 grep -Fx 'smartdns_ipv6_handoff=verified' "$tmp/auto-status.out" >/dev/null
+grep -Fx 'cname_target_filtering=not-implemented' "$tmp/auto-status.out" >/dev/null
+grep -Fx 'cname_target_verification=not-supported-by-current-adapter' "$tmp/auto-status.out" >/dev/null
+grep -F 'does not verify inline upstream CNAME targets' "$tmp/auto-status.out" >/dev/null
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'smartdns_adapter=available' "$tmp/detect.out" >/dev/null
 grep -Fx 'smartdns_runtime=running' "$tmp/detect.out" >/dev/null

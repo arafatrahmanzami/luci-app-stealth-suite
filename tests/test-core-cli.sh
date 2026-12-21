@@ -118,6 +118,8 @@ run_cli() {
 }
 
 run_cli --help | grep -F 'stealth-suite multiwan inspect' >/dev/null
+run_cli --help | grep -F 'stealth-suite devices' >/dev/null
+run_cli --help | grep -F 'stealth-suite backup create' >/dev/null
 run_cli capabilities --json > "$TMP/capabilities.json"
 grep -F '"pbr":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan3":true' "$TMP/capabilities.json" >/dev/null
@@ -166,10 +168,14 @@ grep -F 'Conntrack diagnostics' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
-for module in lib capabilities inventory routing tunables conntrack firewall; do
+for module in lib capabilities inventory routing tunables conntrack firewall backup; do
   [ -r "$CORE/usr/lib/stealth-suite/$module.sh" ]
   grep -F "files/usr/lib/stealth-suite/$module.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 done
 [ -x "$CORE/usr/lib/stealth-suite/firewall-watchdog.sh" ]
 grep -F 'files/usr/lib/stealth-suite/firewall-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
-printf 'core capability, inventory, conflict detection and read-only guard tests: PASS\n'
+[ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/core-backup.lua" ]
+[ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/view/stealth-suite/core-backup-output.htm" ]
+grep -F 'stealth-suite/core-backup-output' "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/core-backup.lua" >/dev/null
+grep -F '/tmp/stealth-suite-core-restore/*' "$ROOT/packages/luci-app-stealth-suite/root/usr/share/rpcd/acl.d/luci-app-stealth-suite.json" >/dev/null
+printf 'core capability, device CLI, backup UI manifest, conflict detection and read-only guard tests: PASS\n'

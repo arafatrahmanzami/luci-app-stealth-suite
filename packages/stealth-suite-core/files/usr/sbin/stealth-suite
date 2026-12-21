@@ -10,6 +10,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
+. "$SS_LIB_DIR/backup.sh"
 
 usage() {
         cat <<'USAGE'
@@ -19,6 +20,7 @@ Usage:
   stealth-suite status
   stealth-suite capabilities [--json]
   stealth-suite interfaces
+  stealth-suite devices
   stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
@@ -26,6 +28,7 @@ Usage:
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
   stealth-suite presence inspect
   stealth-suite diagnostics
+  stealth-suite backup create [NAME.tar.gz]|restore ARCHIVE.tar.gz
 
 Inventory commands are read-only. Firewall apply is an explicit nftables transaction
 owned only by inet stealth_suite and requires timed confirmation; boot restores only
@@ -67,6 +70,7 @@ main() {
                         esac
                         ;;
                 interfaces) ss_interfaces ;;
+                devices) ss_devices ;;
                 firewall)
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
                         ;;
@@ -92,6 +96,13 @@ main() {
                 presence)
                         [ "${1:-}" = inspect ] || { printf 'presence requires inspect\n' >&2; return 2; }
                         ss_presence_inspect
+                        ;;
+                backup)
+                        case "${1:-}" in
+                                create) ss_cmd_backup_create "${2:-}" ;;
+                                restore) [ -n "${2:-}" ] || { printf 'backup restore requires an archive path\n' >&2; return 2; }; ss_cmd_backup_restore "$2" ;;
+                                *) printf 'backup requires create or restore\n' >&2; return 2 ;;
+                        esac
                         ;;
                 diagnostics)
                         status

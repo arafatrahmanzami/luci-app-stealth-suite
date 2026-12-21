@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-dev-r8 — 2026-12-21 (working-tree increment)
+
+- Added a separate core configuration backup/import command and LuCI page; the existing DNS backup remains a distinct archive and format.
+- Core archives contain only `/etc/config/stealth-suite`, including supported policy/ownership sections and device labels; external package configuration and runtime state are excluded.
+- Restore validates archive paths/types, SHA-256 checksums, UCI syntax, supported section types and duplicate device labels/MACs before any live write.
+- Restore creates a pre-restore checkpoint, forces imported activation flags off and safe mode on, then atomically replaces only the core UCI file; it does not reload or activate services.
+- Added POSIX and BusyBox-focused host tests for external-config isolation, activation-off semantics, pre-restore checkpointing, path/checksum rejection and duplicate-label rejection.
+- Added a read-only device inventory that joins current DHCP leases, IPv4/IPv6 neighbor observations, Wi-Fi associations and administrator MAC labels; older BusyBox `ip` builds fall back to `/proc/net/arp`. No UCI mutation or identity/authentication claim is made.
+- Added resolver-specific CNAME diagnostics to `stealth-adblock status`: dnsmasq/SmartDNS explicitly report that their current adapters do not inspect CNAME targets; Unbound reports the behavior as unverified pending live alias-chain testing. This is diagnostics only, not CNAME enforcement.
+- Complete POSIX and BusyBox host suites pass. Native OpenWrt/LuCI target testing, SDK builds and live resolver CNAME verification remain separate gates.
+
 ## 0.3.0-dev-r7 — 2026-12-20
 
 - Extended the suite-owned dual-stack nftables Raw-priority rule family to all five standard inet hooks: prerouting, input, forward, output and postrouting.

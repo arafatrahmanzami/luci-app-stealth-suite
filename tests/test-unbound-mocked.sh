@@ -148,6 +148,10 @@ run_cli() { if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CL
 
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'unbound_adapter=available' "$tmp/detect.out" >/dev/null
+run_cli status > "$tmp/status.out"
+grep -Fx 'cname_target_filtering=unverified' "$tmp/status.out" >/dev/null
+grep -Fx 'cname_target_verification=requires-live-cname-chain-test' "$tmp/status.out" >/dev/null
+grep -F 'has not been verified on a live resolver' "$tmp/status.out" >/dev/null
 run_cli enable > "$tmp/enable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = 1 ]
 grep -F 'local-zone: "ads.unbound.test." always_nxdomain' "$TEST_UNBOUND_EXT" >/dev/null

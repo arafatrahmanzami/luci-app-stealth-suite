@@ -30,6 +30,35 @@ sa_cmd_explain() {
         sa_info "source_ids=${4:-unknown}"
 }
 
+sa_print_cname_diagnostics() {
+        # Resolver status must distinguish query-name rules from verified
+        # inspection of upstream CNAME chains. None of the current adapters
+        # intercepts and checks every CNAME target in the response path.
+        printf 'cname_rule_scope=queried-hostname-and-suffix\n'
+        case "${SA_RESOLVER_KIND:-}" in
+                dnsmasq)
+                        printf 'cname_target_filtering=not-implemented\n'
+                        printf 'cname_target_verification=not-supported-by-current-adapter\n'
+                        printf 'cname_diagnostic=The dnsmasq adapter emits rules for queried hostnames and does not inspect upstream CNAME answers.\n'
+                        ;;
+                smartdns)
+                        printf 'cname_target_filtering=not-implemented\n'
+                        printf 'cname_target_verification=not-supported-by-current-adapter\n'
+                        printf 'cname_diagnostic=The SmartDNS adapter emits hostname rules but does not verify inline upstream CNAME targets against feeds.\n'
+                        ;;
+                unbound)
+                        printf 'cname_target_filtering=unverified\n'
+                        printf 'cname_target_verification=requires-live-cname-chain-test\n'
+                        printf 'cname_diagnostic=Generated blocked-name local-zones are present, but upstream CNAME target behavior has not been verified on a live resolver.\n'
+                        ;;
+                *)
+                        printf 'cname_target_filtering=unavailable\n'
+                        printf 'cname_target_verification=unavailable\n'
+                        printf 'cname_diagnostic=No supported client-facing resolver is currently identified.\n'
+                        ;;
+        esac
+}
+
 sa_cmd_status() {
         sa_mkdirs || return 1
         enabled=$(sa_cfg enabled); paused=$(sa_cfg paused)
@@ -76,6 +105,7 @@ sa_cmd_status() {
                                 if [ -f "$SA_SMARTDNS_CUSTOM" ] && grep -Fqx "$SA_SMARTDNS_BEGIN" "$SA_SMARTDNS_CUSTOM"; then printf 'managed_fragment_present=1\n'; else printf 'managed_fragment_present=0\n'; fi
                                 ;;
                 esac
+                sa_print_cname_diagnostics
         else
                 printf 'resolver_detected=unsupported-or-ambiguous\nmanaged_fragment_present=unknown\n'
         fi

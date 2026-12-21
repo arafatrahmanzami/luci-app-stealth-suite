@@ -2,23 +2,55 @@
   "luci-app-stealth-suite": {
     "description": "Manage Stealth Suite DNS protection and inspect the network-control core",
     "read": {
-      "uci": [ "stealth-adblock", "stealth-suite" ],
+      "uci": [
+        "stealth-adblock",
+        "stealth-suite"
+      ],
       "file": {
-        "/tmp/stealth-adblock-backups": [ "list" ],
-        "/tmp/stealth-adblock-backups/*": [ "read" ],
-        "/tmp/stealth-adblock-restore": [ "list" ]
+        "/tmp/stealth-adblock-backups": [
+          "list"
+        ],
+        "/tmp/stealth-adblock-backups/*": [
+          "read"
+        ],
+        "/tmp/stealth-adblock-restore": [
+          "list"
+        ],
+        "/tmp/stealth-suite-core-backups": [
+          "list"
+        ],
+        "/tmp/stealth-suite-core-backups/*": [
+          "read"
+        ],
+        "/tmp/stealth-suite-core-restore": [
+          "list"
+        ]
       },
       "ubus": {
-        "file": [ "list", "read", "stat" ]
+        "file": [
+          "list",
+          "read",
+          "stat"
+        ]
       }
     },
     "write": {
-      "uci": [ "stealth-adblock", "stealth-suite" ],
+      "uci": [
+        "stealth-adblock",
+        "stealth-suite"
+      ],
       "file": {
-        "/tmp/stealth-adblock-restore/*": [ "write" ]
+        "/tmp/stealth-adblock-restore/*": [
+          "write"
+        ],
+        "/tmp/stealth-suite-core-restore/*": [
+          "write"
+        ]
       },
       "ubus": {
-        "file": [ "write" ]
+        "file": [
+          "write"
+        ]
       }
     }
   }

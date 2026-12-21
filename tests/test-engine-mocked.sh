@@ -140,6 +140,10 @@ run_cli() {
 }
 run_cli enable > "$tmp/enable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = '1' ]
+run_cli status > "$tmp/dnsmasq-status.out"
+grep -Fx 'cname_target_filtering=not-implemented' "$tmp/dnsmasq-status.out" >/dev/null
+grep -Fx 'cname_target_verification=not-supported-by-current-adapter' "$tmp/dnsmasq-status.out" >/dev/null
+grep -F 'does not inspect upstream CNAME answers' "$tmp/dnsmasq-status.out" >/dev/null
 fragment="$TEST_DNSMASQ_DIR/stealth-adblock-managed.conf"
 grep -Fx '# managed by Stealth AdBlock; do not edit' "$fragment" >/dev/null
 grep -Fx 'address=/ads.test.example/0.0.0.0' "$fragment" >/dev/null

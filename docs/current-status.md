@@ -1,8 +1,8 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-20 (development work in progress)
+**Snapshot:** 2026-12-21 (working-tree increment based on the last recoverable `b629fa7` bundle)
 **Version line:** 0.3.0 development; not a release
-**Remote publication:** not yet published; the current remote default branch is still the one-file placeholder
+**Remote publication:** not yet published; GitHub still has only the one-file placeholder branch; this working-tree increment is not yet committed or pushed
 **Deployment:** no router has been modified or installed from this source tree
 
 This status distinguishes host-tested code from runtime integrations and roadmap items. A package compile, UCI field, LuCI label or diagnostic output is not evidence of enforcement.
@@ -19,8 +19,9 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Multiple configurable HTTP(S) block/allow feeds, category metadata, timeout/retry and optional SHA-256; domain/hosts/basic AdBlock normalization and deduplication.
 - Local permanent allow/block and expiring temporary allow rules, exact-domain source precedence and more-specific child exceptions for supported resolvers.
 - Bounded download/cache/candidate sizes, refresh lock, staging, last-known-good data, atomic managed fragments and rollback behavior.
-- Enable/disable/pause/resume, refresh scheduling, source-level update history, safe backup/restore and read-only DNS handoff audit.
+- Enable/disable/pause/resume, refresh scheduling, source-level update history, a DNS-only backup/restore archive and read-only DNS handoff audit.
 - Optional Unbound aggregate statistics only when the administrator has already enabled the control interface; no query-name retention, fabricated block counts or per-device attribution.
+- Resolver-specific CNAME diagnostics in `stealth-adblock status`: dnsmasq/SmartDNS explicitly report that the current adapters do not inspect upstream CNAME targets; Unbound reports its generated local-zone behavior as unverified until a live alias-chain test. This does not implement CNAME-aware filtering.
 - Existing host lifecycle tests for dnsmasq/Unbound/SmartDNS are predominantly mocked. The SmartDNS path still requires a live parser/query and DHCP-delivery test.
 
 ### Shared suite core and LuCI foundation
@@ -33,17 +34,18 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Firewall validation before mutation, exact ownership marker, refusal of foreign same-named tables, confirmation deadline, detached token-bound rollback watchdog, previous-table snapshot, exact rollback verification and drift protection. The active policy is persisted as one atomic manifest and reloaded at boot only when the module is enabled.
 - Read-only routing diagnostics for IPv4/IPv6 rules and routing tables; distinguishes the community nftables mwan3 fork by its ucode/nftables file fingerprints, reports PBR core and luci-app-pbr separately, reads mwan3/mwan4 UCI section-type inventories, and flags mwan3+mwan4 conflicts. These are source/package fingerprints, not a complete feed-origin or runtime compatibility proof.
 - Read-only conntrack diagnostics for current entries, configured maximum, occupancy, hash buckets where exposed, table-interface presence and selected timeout values; never enumerates tuples.
+- Read-only device inventory joins non-expired DHCPv4 leases, IPv4/IPv6 neighbor entries, Wi-Fi station associations and administrator MAC labels by MAC address. On older BusyBox `ip` applets without neighbor support, `/proc/net/arp` supplies an IPv4 fallback. The inventory makes no UCI writes and reports observation confidence rather than treating MAC/IP as identity proof.
 - Presence telemetry inspection from wireless station and ARP/NDP data when available; explicitly not treated as authentication or enforcement.
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Six-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
-- New LuCI pages for overview, network inventory, firewall diagnostics and the limited policy editor, routing/multi-WAN diagnostics, system tunables and presence telemetry. DNS pages remain available as a separate product area.
-- Core, CLI, read-only safety and tunables-ownership regression tests. The complete host test suite passes in this environment, including named interface-group rendering and failure-path tests.
+- New LuCI pages for overview, network inventory with joined detected devices, firewall diagnostics and the limited policy editor, routing/multi-WAN diagnostics, system tunables, presence telemetry and separate core backup/restore. DNS pages remain available as a separate product area.
+- Core, CLI, read-only safety and tunables-ownership regression tests, plus new core backup/import, device inventory and resolver-specific CNAME-diagnostic tests. The focused backup and device inventory tests pass under POSIX shell and BusyBox ash. The full POSIX suite and full BusyBox suite must be rerun against the final working tree before this increment is accepted.
 
 ## Partially implemented / read-only only
 
 - Firewall enforcement: the dual-stack Raw/Filter/address-list and IPv4 NAT profile is host-tested but not yet validated by a native `nft` parser or kernel. The following firewall subareas remain read-only or unimplemented as listed below.
 - Network control: interface/route inventory plus read-only conntrack counters/timeouts; static named interface-group selectors are supported by the firewall rule renderer; bridge/VLAN changes, IPv6 NAT, conntrack tuning/control and QoS/SQM enforcement remain outstanding.
 - Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. The broader catalogue is read-only and reports kernel/module/NIC/boot values; per-interface/driver/module write controls, semantic range discovery and boot-parameter management are not implemented.
-- Presence: telemetry inputs only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
+- Presence: joined device inventory and telemetry only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
 - PBR/mwan: package presence and version, PBR LuCI separation, community nft mwan3 file fingerprints, UCI section-schema inventory and route/rule diagnostics. No write adapter and no verified coexistence matrix yet.
 - PCC: design/specification only; no connection classifier, mark allocation or load-balancing runtime exists.
 - CrowdSec: package detection only; no bouncer configuration or decision synchronization.
@@ -62,11 +64,11 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Presence/Trusted Device Control enforcement, group expressions, schedules, overrides and history.
 - PBR/mwan3/mwan4 write adapters; exact version/branch detection, mark/table ownership integration and integration acceptance tests.
 - PCC, weighted multi-WAN, health tracking, failover/failback and router-originated vs forwarded connection policies.
-- DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics; CNAME-aware filtering.
+- DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics; CNAME-target filtering remains unimplemented (status now reports the per-resolver limitation accurately).
 - Browser/client URL and cosmetic filtering (separate optional package); no HTTPS interception.
 - Dedicated dnsmasq blocked-query metrics, reliable per-device attribution and richer source/domain event history.
 - Optional CrowdSec firewall-bouncer coordination.
-- Full backup/restore coverage for the new core, firewall rules, tunables, presence policies, routing adapters and device inventory.
+- A unified runtime-state recovery coordinator remains outstanding. The new core archive covers `/etc/config/stealth-suite` only; DNS state has a separate archive. Firewall active runtime manifests, tunables runtime snapshots and external package state are deliberately not imported.
 
 ## Explicit tracked exclusion
 
@@ -74,12 +76,15 @@ The original TTL / IPv6 Hop Limit rewriting request remains documented in the re
 
 ## Tests run in this container
 
-- `./tests/run.sh` — PASS. Includes POSIX shell syntax, CLI/package-manifest checks, core inventory/conflict/read-only guard tests, firewall validation/ownership/transaction/watchdog tests, tunables ownership/restore/collision tests, DNS normalization, compile generation, source precedence, scheduling, backup/restore, DNS resolver mocks and lifecycle tests.
-- `./tests/run-busybox.sh` — PASS. BusyBox ash/awk regression suite, including firewall transaction/watchdog tests and interface-group membership/selector validation.
-- Lua syntax check — PASS using the `texlua` `loadfile()` parser fallback (syntax-only; LuCI runtime behavior is not exercised).
-- Native `nft -c` parser/kernel check — SKIP because `nft` is not installed in this host environment. The transaction tests use a fake executable and do not prove nftables syntax or kernel hook behavior.
-- dnsmasq parser — SKIP because dnsmasq is not installed in this host environment.
-- Unbound parser — SKIP because `unbound-checkconf` is not installed in this host environment.
+- `tests/test-core-backup-restore.sh` — PASS (POSIX shell and BusyBox ash): archive creation/import, checksums, activation-off import semantics, external-config isolation, pre-restore checkpoint, traversal/symlink rejection and duplicate device-label/MAC rejection.
+- `tests/test-device-inventory.sh` — PASS (POSIX shell and BusyBox ash): lease expiry, IPv4/IPv6 neighbor merging, Wi-Fi association, MAC labels, ARP fallback and no-UCI-mutation assertions.
+- Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests — PASS.
+- `tests/test-core-cli.sh`, `tests/test-shell-syntax.sh` and `tests/test-lua-syntax.sh` — PASS.
+- Shell syntax for the new core backup module, core CLI and focused test — PASS.
+- `sh tests/run.sh` — PASS (exit 0): complete combined POSIX host suite, including firewall transaction/watchdog, device inventory, core backup/import, DNS mocks and lifecycle tests.
+- `sh tests/run-busybox.sh` — PASS (exit 0): complete BusyBox ash/awk host suite, including the new device inventory and core backup/import tests.
+- `tests/test-lua-syntax.sh` — PASS (texlua loadfile); ACL JSON parsing and `git diff --check` — PASS.
+- Native `nft -c`, SDK packaging and target-device behavior remain separate verification gates.
 
 The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixture-based host/BusyBox checks; they do not verify an installed upstream service. All DNS resolver lifecycle tests using mocked processes/UCI/init scripts remain host tests, not real-router acceptance. The new tunables tests use mock sysctl/UCI and do not prove kernel behavior on target firmware.
 
