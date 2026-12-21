@@ -117,13 +117,14 @@ dest_port.placeholder = "443 8000-8100"
 dest_port.validate = validate_with(validation.port_list)
 
 local proto = policies:option(ListValue, "proto", translate("Protocol for port match"))
-proto:value("auto", translate("Automatic"))
+proto:value("", translate("All protocols"))
 proto:value("tcp", "TCP")
 proto:value("udp", "UDP")
+proto:value("tcp udp", translate("TCP + UDP"))
 proto:value("sctp", "SCTP")
 proto:value("dccp", "DCCP")
 proto:value("udplite", "UDPLITE")
-proto.default = "auto"
+proto.default = ""
 proto.rmempty = true
 
 local chain = policies:option(ListValue, "chain", translate("Policy chain"))
