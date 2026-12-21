@@ -38,6 +38,18 @@ expect_ok(validation.policy({
         proto = "udp",
         chain = "forward"
 }), "valid traffic policy")
+expect_ok(validation.policy({
+        name = "All protocols",
+        interface = "wan",
+        dest_addr = "example.net",
+        proto = ""
+}), "empty selector means all protocols")
+expect_ok(validation.policy({
+        name = "TCP and UDP",
+        interface = "wan",
+        dest_port = "443",
+        proto = "tcp udp"
+}), "combined TCP and UDP selector")
 expect_bad(validation.policy({
         name = "Bad chain",
         interface = "wan",
@@ -48,6 +60,12 @@ expect_bad(validation.policy({
         interface = "wan",
         proto = "udp"
 }), "protocol without a port selector")
+expect_bad(validation.policy({
+        name = "Invalid protocol",
+        interface = "wan",
+        dest_port = "443",
+        proto = "auto"
+}), "non-upstream automatic protocol token")
 expect_bad(validation.policy({
         name = "Invalid protocol",
         interface = "wan",
