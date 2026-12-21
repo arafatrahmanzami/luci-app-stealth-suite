@@ -89,13 +89,46 @@ jobs:
           # not package the optional ucode ubus/zlib runtime plugins. The
           # trimmed SDK lacks their libubox/libubus/zlib development recipes.
           # Keep those optional plugins disabled in this CI-only profile.
-          sed -i '/^CONFIG_PACKAGE_ucode-mod-ubus=/d; /^CONFIG_PACKAGE_ucode-mod-zlib=/d' .config
+          # Keep optional core ucode submodules disabled in the persistent SDK
+          # config as well as on the staging command. Later package builds invoke
+          # ucode again without the staging command's make-variable overrides.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
           cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
           # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
           # CONFIG_PACKAGE_ucode-mod-zlib is not set
           CONFIG
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-debug is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-fs is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-log is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-math is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-nl80211 is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-resolv is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-rtnl is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-socket is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-struct is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-ubus is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-uci is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-uloop is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-digest is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-io is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-zlib is not set' .config
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected enabled ucode module in SDK .config" >&2
+            exit 1
+          fi
           # ucode-mod-lua compiles against Lua headers. Its feed recipe has a
           # runtime liblua dependency but does not stage the target headers first.
           make -j2 package/utils/lua/compile
