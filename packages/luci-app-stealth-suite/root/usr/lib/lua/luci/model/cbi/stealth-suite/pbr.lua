@@ -78,7 +78,7 @@ local policies = m:section(TypedSection, "policy", translate("Traffic routing po
 policies.anonymous = false
 policies.addremove = true
 policies.template = "cbi/tblsection"
-policies.description = translate("Policies are evaluated in UCI order. Add explicit source/destination addresses, domains or ports as required. The protocol only qualifies a port match; setting a protocol without a source or destination port is rejected by the validator. New policies default to disabled to avoid unexpectedly changing live traffic.")
+policies.description = translate("Policies are evaluated in UCI order. Add explicit source/destination addresses, domains or ports as required. PBR uses the protocol selector only to qualify a port match; without a source or destination port, the protocol does not narrow the match. New policies default to disabled to avoid unexpectedly changing live traffic.")
 
 local pname = policies:option(Value, "name", translate("Policy name"))
 pname.rmempty = false
@@ -150,12 +150,26 @@ dns_enabled.rmempty = false
 local dns_source = dns:option(Value, "src_addr", translate("Source address / subnet / device"))
 dns_source.rmempty = false
 dns_source.placeholder = "192.168.1.50 or 192.168.1.0/24"
-dns_source.validate = validate_with(validation.address_list)
+function dns_source.validate(self, value)
+        if not value or value:match("^%s*$") then
+                return nil, translate("A DNS policy requires at least one source address, subnet, device or MAC address.")
+        end
+        local ok, err = validation.address_list(value)
+        if not ok then return nil, translate(err) end
+        return value
+end
 
 local dns_server = dns:option(Value, "dest_dns", translate("Destination DNS server / interface"))
 dns_server.rmempty = false
 dns_server.placeholder = "1.1.1.1 or wan"
-dns_server.validate = validate_with(validation.address_list)
+function dns_server.validate(self, value)
+        if not value or value:match("^%s*$") then
+                return nil, translate("A DNS policy requires a destination DNS server or network interface.")
+        end
+        local ok, err = validation.address_list(value)
+        if not ok then return nil, translate(err) end
+        return value
+end
 
 local dns_port = dns:option(Value, "dest_dns_port", translate("DNS destination port"))
 dns_port.rmempty = true
