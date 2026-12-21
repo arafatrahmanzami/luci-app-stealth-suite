@@ -110,6 +110,10 @@ jobs:
           # CONFIG_PACKAGE_ucode-mod-io is not set
           # CONFIG_PACKAGE_ucode-mod-zlib is not set
           CONFIG
+          # Rebuild tmp/.config-package.in from the changed .config. Without
+          # this, a subsequent independent make invocation can reuse stale
+          # selected-module values and re-enable optional ucode CMake features.
+          make defconfig
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-debug is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-fs is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-log is not set' .config
