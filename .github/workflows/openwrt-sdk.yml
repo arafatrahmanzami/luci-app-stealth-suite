@@ -34,6 +34,9 @@ jobs:
           mkdir -p feeds/luci/applications/luci-app-stealth-suite
           cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/." feeds/luci/applications/luci-app-stealth-suite/
           ./scripts/feeds install -a -p luci
+          # Expose the locally-added LuCI app as a feed package target.
+          mkdir -p package/feeds/luci
+          ln -s "$PWD/feeds/luci/applications/luci-app-stealth-suite" package/feeds/luci/luci-app-stealth-suite
           cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
