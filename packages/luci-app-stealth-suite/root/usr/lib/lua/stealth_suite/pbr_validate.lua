@@ -69,9 +69,10 @@ function M.port_list(value)
 end
 
 local valid_protocols = {
-        auto = true,
+        [""] = true,
         tcp = true,
         udp = true,
+        ["tcp udp"] = true,
         sctp = true,
         dccp = true,
         udplite = true
@@ -95,9 +96,9 @@ function M.policy(values)
         if not valid_chains[chain] then
                 return nil, "PBR supports only prerouting, forward and output policy chains."
         end
-        local proto = values.proto or "auto"
+        local proto = values.proto or ""
         if not valid_protocols[proto] then
-                return nil, "Use auto, tcp, udp, sctp, dccp or udplite as the policy protocol."
+                return nil, "Use an empty selector for all protocols, or tcp, udp, tcp udp, sctp, dccp or udplite for port matching."
         end
         local has_ports = false
         for _, key in ipairs({ "src_port", "dest_port" }) do
@@ -106,8 +107,8 @@ function M.policy(values)
                 if not ok then return nil, err end
                 if not port_value:match("^%s*$") then has_ports = true end
         end
-        if proto ~= "auto" and not has_ports then
-                return nil, "A protocol selector only qualifies a port match; add a source or destination port, or use auto."
+        if proto ~= "" and not has_ports then
+                return nil, "A protocol selector only qualifies a port match; add a source or destination port, or select all protocols."
         end
         for _, key in ipairs({ "src_addr", "dest_addr" }) do
                 ok, err = M.address_list(values[key] or "")
