@@ -32,8 +32,7 @@ jobs:
           ./scripts/feeds update luci
           # Register luci.mk applications inside the LuCI feed before installation.
           mkdir -p feeds/luci/applications/luci-app-stealth-suite
-          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/." \\
-            feeds/luci/applications/luci-app-stealth-suite/
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/." feeds/luci/applications/luci-app-stealth-suite/
           ./scripts/feeds install -a -p luci
           cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
