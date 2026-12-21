@@ -101,18 +101,27 @@ function M.policy(values)
                 return nil, "Use an empty selector for all protocols, or tcp, udp, tcp udp, sctp, dccp or udplite for port matching."
         end
         local has_ports = false
+        local has_match = false
         for _, key in ipairs({ "src_port", "dest_port" }) do
                 local port_value = values[key] or ""
                 ok, err = M.port_list(port_value)
                 if not ok then return nil, err end
-                if not port_value:match("^%s*$") then has_ports = true end
+                if not port_value:match("^%s*$") then
+                        has_ports = true
+                        has_match = true
+                end
         end
         if proto ~= "" and not has_ports then
                 return nil, "A protocol selector only qualifies a port match; add a source or destination port, or select all protocols."
         end
         for _, key in ipairs({ "src_addr", "dest_addr" }) do
-                ok, err = M.address_list(values[key] or "")
+                local address_value = values[key] or ""
+                ok, err = M.address_list(address_value)
                 if not ok then return nil, err end
+                if not address_value:match("^%s*$") then has_match = true end
+        end
+        if not has_match then
+                return nil, "Add at least one source or destination address, domain, source port or destination port to define the traffic match."
         end
         return true
 end
