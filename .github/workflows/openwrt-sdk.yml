@@ -89,6 +89,28 @@ jobs:
           # runtime liblua dependency but does not stage the target headers first.
           make -j2 package/utils/lua/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
+          # The binary SDK omits these two core package recipes. Restore only their
+          # Makefiles from the exact OpenWrt 25.12.6 source revision; package source
+          # downloads remain pinned and mirror-hash verified by those recipes.
+          OPENWRT_SOURCE_REV=64900e756efa667774214f9c6b17c113222e01f7
+          OPENWRT_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SOURCE_REV}/package"
+          restore_package_recipe() {
+            local relative="$1" source_version="$2" mirror_hash="$3" header_rule="$4"
+            local destination="package/${relative}"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 3 "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"
+            grep -Fq "PKG_SOURCE_VERSION:=${source_version}" "$destination"
+            grep -Fq "PKG_MIRROR_HASH:=${mirror_hash}" "$destination"
+            grep -Fq "$header_rule" "$destination"
+          }
+          restore_package_recipe libs/libnl-tiny/Makefile \
+            40493a655d8caa2ccf5206dde1e733abe2920432 \
+            b45c72c26961fa6eafc14f73693c2fe463912c4cb0488ccea232d61b425c60d5 \
+            '$(CP) $(PKG_INSTALL_DIR)/usr/include/libnl-tiny/* $(1)/usr/include/libnl-tiny'
+          restore_package_recipe utils/ucode/Makefile \
+            85922056ef7abeace3cca3ab28bc1ac2d88e31b1 \
+            8c6f586f90e704827dc8736bf3726d15989a978c6a726a52d51e33f8019403b6 \
+            '$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/'
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
