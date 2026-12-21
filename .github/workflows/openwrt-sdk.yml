@@ -111,6 +111,20 @@ jobs:
             85922056ef7abeace3cca3ab28bc1ac2d88e31b1 \
             8c6f586f90e704827dc8736bf3726d15989a978c6a726a52d51e33f8019403b6 \
             '$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/'
+          # ucode's CMake configure checks json-c through pkg-config. The binary
+          # SDK omits this core recipe too, so restore the pinned upstream recipe
+          # and stage both host and target development metadata first.
+          curl --fail --location --retry 3 \
+            "${OPENWRT_SOURCE_BASE}/libs/libjson-c/Makefile" \
+            --output package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_NAME:=json-c' package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_HASH:=602cdefc1d2aab8318fc0814b7ce7d59e72514d4276ca3eff92f35f86cf1c160' package/libs/libjson-c/Makefile
+          grep -Fq '$(call Build/InstallDev/cmake,$(1))' package/libs/libjson-c/Makefile
+          make -j2 package/libs/libjson-c/host/compile
+          test -f staging_dir/host/lib/pkgconfig/json-c.pc
+          make -j2 package/libs/libjson-c/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
