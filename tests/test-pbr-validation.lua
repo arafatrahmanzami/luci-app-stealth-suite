@@ -38,6 +38,10 @@ expect_ok(validation.policy({
         proto = "udp",
         chain = "forward"
 }), "valid traffic policy")
+expect_bad(validation.policy({
+        name = "Empty match",
+        interface = "wan"
+}), "traffic policy requires at least one match selector")
 expect_ok(validation.policy({
         name = "All protocols",
         interface = "wan",
