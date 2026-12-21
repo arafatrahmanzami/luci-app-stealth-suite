@@ -30,13 +30,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/sdk"
           ./scripts/feeds update luci
-          # Register luci.mk applications inside the LuCI feed before installation.
+          # Add the local luci.mk application, then rebuild the feed index so
+          # OpenWrt can discover and install it through the normal feed flow.
           mkdir -p feeds/luci/applications/luci-app-stealth-suite
           cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/." feeds/luci/applications/luci-app-stealth-suite/
-          ./scripts/feeds install -a -p luci
-          # Expose the locally-added LuCI app as a feed package target.
-          mkdir -p package/feeds/luci
-          ln -s "$PWD/feeds/luci/applications/luci-app-stealth-suite" package/feeds/luci/luci-app-stealth-suite
+          ./scripts/feeds update -i luci
+          grep -q 'luci-app-stealth-suite' feeds/luci.index
+          ./scripts/feeds install luci-app-stealth-suite -p luci
+          test -f package/feeds/luci/luci-app-stealth-suite/Makefile
           cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
           cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
