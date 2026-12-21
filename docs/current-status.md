@@ -71,9 +71,9 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Optional CrowdSec firewall-bouncer coordination.
 - A unified runtime-state recovery coordinator remains outstanding. The new core archive covers `/etc/config/stealth-suite` only; DNS state has a separate archive. Firewall active runtime manifests, tunables runtime snapshots and external package state are deliberately not imported.
 
-## Explicit tracked exclusion
+## Explicit tracked requirement still outstanding
 
-The original TTL / IPv6 Hop Limit rewriting request remains documented in the requirements handoff but is excluded from implementation. Safe adjacent capabilities—MSS, DSCP, packet/connection classification, QoS, firewall policies and diagnostics—remain in scope.
+Per-interface TTL / IPv6 Hop Limit rewriting remains an in-scope requirement from the handoff; it is **not implemented** in this snapshot. It must be designed as an optional, typed mangle feature with explicit interface/direction/family/value validation, collision-free ownership in `inet stealth_suite`, native nftables parser checks, and the same timed confirmation/rollback protections as the firewall policy engine. No TTL or Hop Limit values are changed by the current packages. MSS, DSCP, packet/connection classification and QoS are also still outstanding.
 
 ## Tests run in this container
 
