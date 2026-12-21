@@ -85,6 +85,17 @@ jobs:
           CONFIG_PACKAGE_stealth-suite=m
           CONFIG
           make defconfig
+          # This SDK check compiles the local Stealth Suite packages; it does
+          # not package the optional ucode ubus/zlib runtime plugins. The
+          # trimmed SDK lacks their libubox/libubus/zlib development recipes.
+          # Keep those optional plugins disabled in this CI-only profile.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-ubus=/d; /^CONFIG_PACKAGE_ucode-mod-zlib=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-ubus is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-zlib is not set' .config
           # ucode-mod-lua compiles against Lua headers. Its feed recipe has a
           # runtime liblua dependency but does not stage the target headers first.
           make -j2 package/utils/lua/compile
