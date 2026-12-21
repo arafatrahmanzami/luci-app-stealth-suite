@@ -1,8 +1,8 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-21 (commit `f8ba245` on `recovered/stealth-suite-20261221`, based on the last recoverable `b629fa7` bundle)
+**Snapshot:** 2026-12-21 (published recovery branch `recovered/stealth-suite-20261221`; source baseline reconstructed from the `f8ba245` recovery bundle)
 **Version line:** 0.3.0 development; not a release
-**Remote publication:** this recovery commit is not yet published; GitHub still has only the one-file placeholder branch. A verified offline Git bundle and source archives for `f8ba245` are saved in the ChatGPT Library under `Stealth Suite Recovery 2026-12-21`.
+**Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
 This status distinguishes host-tested code from runtime integrations and roadmap items. A package compile, UCI field, LuCI label or diagnostic output is not evidence of enforcement.
@@ -47,7 +47,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Network control: interface/route inventory plus read-only conntrack counters/timeouts; static named interface-group selectors are supported by the firewall rule renderer; bridge/VLAN changes, IPv6 NAT, conntrack tuning/control and QoS/SQM enforcement remain outstanding.
 - Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. The broader catalogue is read-only and reports kernel/module/NIC/boot values; per-interface/driver/module write controls, semantic range discovery and boot-parameter management are not implemented.
 - Presence: joined device inventory and telemetry only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
-- PBR/mwan: package presence and version, PBR LuCI separation, community nft mwan3 file fingerprints, UCI section-schema inventory and route/rule diagnostics. No write adapter and no verified coexistence matrix yet.
+- PBR/mwan: read-only package/version and routing diagnostics are supplemented by a conditional native PBR UCI editor for common service settings, traffic `policy` sections and `dns_policy` sections. The editor validates names, target tokens, ports, protocols and supported chains; new policies default disabled. It writes only `/etc/config/pbr`, leaves PBR/mwan4 ownership intact, and is not yet a substitute for exact-version/runtime integration tests. mwan3/mwan4 section-schema inventory and conflict diagnostics remain read-only.
 - PCC: design/specification only; no connection classifier, mark allocation or load-balancing runtime exists.
 - CrowdSec: package detection only; no bouncer configuration or decision synchronization.
 
@@ -63,7 +63,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Full bridge/VLAN/port-isolation/STP/IGMP/MLD management and driver-specific NIC controls.
 - Per-interface/driver/module writable tunables, semantic type/range discovery and boot-parameter management. The broader dynamic catalogue is read-only; runtime writes remain limited to the existing six-key allowlist.
 - Presence/Trusted Device Control enforcement, group expressions, schedules, overrides and history.
-- PBR/mwan3/mwan4 write adapters; exact version/branch detection, mark/table ownership integration and integration acceptance tests.
+- mwan3/mwan4 configuration adapters, automatic PBR/mwan4 strategy discovery and exact-version coexistence acceptance; the initial native PBR editor is implemented, but installed-service apply/reload and real routing behavior are not yet verified.
 - PCC, weighted multi-WAN, health tracking, failover/failback and router-originated vs forwarded connection policies.
 - DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics; CNAME-target filtering remains unimplemented (status now reports the per-resolver limitation accurately).
 - Browser/client URL and cosmetic filtering (separate optional package); no HTTPS interception.
@@ -91,4 +91,4 @@ The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixt
 
 ## Build and deployment boundary
 
-The OpenWrt 25.12.6 ramips/mt7620 SDK workflow includes the core package, but it has not been run in GitHub Actions from this source snapshot. No IPK/APK artifacts have been built or published in this session. X-WRT/APK package ABI validation, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host tests alone.
+The OpenWrt 25.12.6 ramips/mt7620 SDK workflow is now exercised in GitHub Actions. Earlier runs exposed local LuCI feed-index/registration problems; the workflow has been corrected to re-index and install the local package through the official feed mechanism. The latest build and artifact-verification run remains the acceptance gate; do not claim SDK compatibility until it passes. X-WRT/APK package ABI validation, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host tests alone.
