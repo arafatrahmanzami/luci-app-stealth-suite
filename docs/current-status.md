@@ -1,8 +1,8 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-21 (working-tree increment based on the last recoverable `b629fa7` bundle)
+**Snapshot:** 2026-12-21 (commit `f8ba245` on `recovered/stealth-suite-20261221`, based on the last recoverable `b629fa7` bundle)
 **Version line:** 0.3.0 development; not a release
-**Remote publication:** not yet published; GitHub still has only the one-file placeholder branch; this working-tree increment is not yet committed or pushed
+**Remote publication:** this recovery commit is not yet published; GitHub still has only the one-file placeholder branch. A verified offline Git bundle and source archives for `f8ba245` are saved in the ChatGPT Library under `Stealth Suite Recovery 2026-12-21`.
 **Deployment:** no router has been modified or installed from this source tree
 
 This status distinguishes host-tested code from runtime integrations and roadmap items. A package compile, UCI field, LuCI label or diagnostic output is not evidence of enforcement.
@@ -38,7 +38,8 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Presence telemetry inspection from wireless station and ARP/NDP data when available; explicitly not treated as authentication or enforcement.
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Six-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - New LuCI pages for overview, network inventory with joined detected devices, firewall diagnostics and the limited policy editor, routing/multi-WAN diagnostics, system tunables, presence telemetry and separate core backup/restore. DNS pages remain available as a separate product area.
-- Core, CLI, read-only safety and tunables-ownership regression tests, plus new core backup/import, device inventory and resolver-specific CNAME-diagnostic tests. The focused backup and device inventory tests pass under POSIX shell and BusyBox ash. The full POSIX suite and full BusyBox suite must be rerun against the final working tree before this increment is accepted.
+- Separate core backup/import for `/etc/config/stealth-suite`; DNS backup remains independent. Core restore rejects unsafe archive members, checks SHA-256 and UCI structure, validates device-label uniqueness, refuses pending unsaved UCI edits, creates a raw pre-restore checkpoint, disables imported activation switches, enables safe mode and atomically replaces only the core UCI file. External package configuration and active runtime state are excluded.
+- Core, CLI, read-only safety and tunables-ownership regression tests, plus core backup/import, joined device inventory and resolver-specific CNAME-diagnostic tests. The complete POSIX host suite and complete BusyBox ash/awk suite both pass on commit `f8ba245`.
 
 ## Partially implemented / read-only only
 

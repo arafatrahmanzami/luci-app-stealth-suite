@@ -149,7 +149,7 @@ ss_backup_archive_validate() {
             size=$3; if (size !~ /^[0-9]+$/) { bad=1; next }; total += size
           }
           END { if (bad || total > limit) exit 1 }
-        ' "$work/verbose" || { ss_backup_err 'Core archive has an unexpected member type or exceeds the 16 MiB uncompressed safety limit'; return 1; }
+        ' "$work/verbose" || { ss_backup_err "Core archive has an unexpected member type or exceeds the configured uncompressed limit ($SS_BACKUP_MAX_BYTES bytes)"; return 1; }
         for required in stealth-suite-core/manifest stealth-suite-core/checksums.sha256 stealth-suite-core/config/stealth-suite; do
                 grep -Fqx "$required" "$work/members" || { ss_backup_err "Core backup is incomplete; missing $required"; return 1; }
         done

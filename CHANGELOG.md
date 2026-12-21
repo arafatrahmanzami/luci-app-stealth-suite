@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-dev-r8 — 2026-12-21 (working-tree increment)
+## 0.3.0-dev-r8 — 2026-12-21 (recovered source increment)
 
 - Added a separate core configuration backup/import command and LuCI page; the existing DNS backup remains a distinct archive and format.
 - Core archives contain only `/etc/config/stealth-suite`, including supported policy/ownership sections and device labels; external package configuration and runtime state are excluded.
