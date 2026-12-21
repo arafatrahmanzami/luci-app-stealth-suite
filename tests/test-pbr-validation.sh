@@ -14,5 +14,9 @@ ACL="$ROOT/packages/luci-app-stealth-suite/root/usr/share/rpcd/acl.d/luci-app-st
 grep -q 'local has_pbr = fs.access("/etc/config/pbr")' "$CONTROLLER"
 grep -q 'cbi("stealth-suite/pbr")' "$CONTROLLER"
 grep -q '"pbr"' "$ACL"
+PBR_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/pbr.lua"
+grep -q 'policies.anonymous = true' "$PBR_PAGE"
+grep -q 'local parse_traffic_policies = policies.parse' "$PBR_PAGE"
+grep -q 'proto:value("tcp udp"' "$PBR_PAGE"
 
 printf 'PBR UI integration checks: PASS\n'
