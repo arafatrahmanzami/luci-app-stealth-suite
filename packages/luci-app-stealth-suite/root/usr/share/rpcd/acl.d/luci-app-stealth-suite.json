@@ -4,7 +4,8 @@
     "read": {
       "uci": [
         "stealth-adblock",
-        "stealth-suite"
+        "stealth-suite",
+        "pbr"
       ],
       "file": {
         "/tmp/stealth-adblock-backups": [
@@ -37,7 +38,8 @@
     "write": {
       "uci": [
         "stealth-adblock",
-        "stealth-suite"
+        "stealth-suite",
+        "pbr"
       ],
       "file": {
         "/tmp/stealth-adblock-restore/*": [

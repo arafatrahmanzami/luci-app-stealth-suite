@@ -4,6 +4,7 @@ function index()
         local fs = require "nixio.fs"
         local has_core = fs.access("/etc/config/stealth-suite")
         local has_dns = fs.access("/etc/config/stealth-adblock")
+        local has_pbr = fs.access("/etc/config/pbr")
         if not has_core and not has_dns then return end
 
         entry({"admin", "network", "stealth-suite"}, cbi("stealth-suite/overview"), _("Stealth Suite"), 58).dependent = true
@@ -13,6 +14,9 @@ function index()
                 entry({"admin", "network", "stealth-suite", "firewall"}, cbi("stealth-suite/firewall"), _("Firewall & NAT"), 20).dependent = true
                 entry({"admin", "network", "stealth-suite", "conntrack"}, cbi("stealth-suite/conntrack"), _("Connection Tracking"), 25).dependent = true
                 entry({"admin", "network", "stealth-suite", "multiwan"}, cbi("stealth-suite/multiwan"), _("Routing & Multi-WAN"), 30).dependent = true
+                if has_pbr then
+                        entry({"admin", "network", "stealth-suite", "pbr"}, cbi("stealth-suite/pbr"), _("Policy Routing (PBR)"), 35).dependent = true
+                end
                 entry({"admin", "network", "stealth-suite", "core-backup"}, cbi("stealth-suite/core-backup"), _("Core Backup / Restore"), 55).dependent = true
                 entry({"admin", "network", "stealth-suite", "tunables"}, cbi("stealth-suite/tunables"), _("System Tunables"), 40).dependent = true
                 entry({"admin", "network", "stealth-suite", "presence"}, cbi("stealth-suite/presence"), _("Presence & Trusted Devices"), 50).dependent = true

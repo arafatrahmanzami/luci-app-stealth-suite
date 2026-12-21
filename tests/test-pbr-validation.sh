@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+LUA=lua5.1
+command -v "$LUA" >/dev/null 2>&1 || {
+        echo "Lua interpreter not found: $LUA" >&2
+        exit 1
+}
+LUA_PATH="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/?.lua;;" \
+        "$LUA" "$ROOT/tests/test-pbr-validation.lua"
+
+CONTROLLER="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/controller/stealth_suite.lua"
+ACL="$ROOT/packages/luci-app-stealth-suite/root/usr/share/rpcd/acl.d/luci-app-stealth-suite.json"
+grep -q 'local has_pbr = fs.access("/etc/config/pbr")' "$CONTROLLER"
+grep -q 'cbi("stealth-suite/pbr")' "$CONTROLLER"
+grep -q '"pbr"' "$ACL"
+
+printf 'PBR UI integration checks: PASS\n'

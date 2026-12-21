@@ -1,0 +1,55 @@
+# Native PBR integration
+
+Stealth Suite provides a conditional editor for an already-installed OpenWrt
+Policy-Based Routing (PBR) service. The PBR menu is shown only when
+/etc/config/pbr exists. The app does not make PBR a hard dependency and does
+not create a substitute routing engine.
+
+## Ownership and compatibility
+
+- PBR remains the sole owner of its firewall marks, routing tables, ip rule
+  entries, nftables chains/sets and fw4 include files.
+- When PBR detects mwan4 integration, mwan4 remains the owner of its marks,
+  tables and marking chains; PBR references the strategy targets supported by
+  that installed PBR version.
+- Stealth Suite writes only native UCI pbr records. It does not call PBR
+  start/stop/reload commands and does not edit network, firewall, mwan3,
+  mwan4 or sqm configurations.
+- Version-specific PBR options that are not represented in the UI are left
+  untouched. The page intentionally exposes stable common options and native
+  policy fields rather than guessing at version-specific resolver backends.
+- The page does not install or replace dnsmasq, dnsmasq-full, Unbound,
+  SmartDNS, mwan3, mwan4 or PBR packages.
+
+## Policy types
+
+The editor creates native PBR policy sections for traffic routing and
+dns_policy sections for DNS redirection. A policy target is a logical network
+interface, supported tunnel, or an mwan4 strategy when the installed PBR
+release supports that mode. The special ignore target is accepted.
+
+The editor limits policy chains to prerouting, forward and output. These are
+the supported PBR chains; input and postrouting are not valid PBR policy
+targets. Port protocols are limited to TCP, UDP, SCTP, DCCP and UDPLITE. A
+protocol selector qualifies a port match and does not independently match
+all traffic, so do not set it without a source or destination port.
+
+Domain-based routing requires resolver-set support that is actually available
+in the installed PBR/resolver combination. The app leaves resolver selection
+and version-specific settings untouched. It does not assume that stock
+dnsmasq has nft-set support and does not silently replace the DNS resolver.
+
+## Apply behavior
+
+Saving the CBI page writes native UCI configuration. Runtime reload behavior is
+left to the installed PBR release and its normal service integration. Review
+policy order, interfaces, DNS support and strict-enforcement behavior before
+enabling the PBR service. Keep a known-good recovery path before applying
+changes that could affect WAN reachability.
+
+Upstream references:
+
+- PBR configuration and policy reference:
+  https://docs.mossdef.org/pbr/1.2.4/
+- mwan4 configuration and PBR integration:
+  https://docs.mossdef.org/mwan4/
