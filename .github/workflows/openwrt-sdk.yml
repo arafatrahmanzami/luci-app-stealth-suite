@@ -110,10 +110,6 @@ jobs:
           # CONFIG_PACKAGE_ucode-mod-io is not set
           # CONFIG_PACKAGE_ucode-mod-zlib is not set
           CONFIG
-          # Rebuild tmp/.config-package.in from the changed .config. Without
-          # this, a subsequent independent make invocation can reuse stale
-          # selected-module values and re-enable optional ucode CMake features.
-          make defconfig
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-debug is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-fs is not set' .config
           grep -Fq '# CONFIG_PACKAGE_ucode-mod-log is not set' .config
@@ -238,7 +234,26 @@ jobs:
       - name: Compile all four packages
         run: |
           cd "$RUNNER_TEMP/sdk"
-          make -j2 package/stealth-adblock/compile \
+          # The package graph can invoke ucode a second time while building
+          # LuCI dependencies. Reapply the same optional-module overrides to
+          # this independent make process, not just the header-staging command.
+          make -j2 \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/stealth-adblock/compile \
             package/stealth-suite-core/compile \
             package/luci-app-stealth-suite/compile \
             package/stealth-suite/compile V=s
