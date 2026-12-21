@@ -146,7 +146,7 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 - Reversible WAN input/ICMP policies and original-value ownership capture.
 - Raw ingress/bridge-family hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; custom base-chain hook priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
-- Packet/connection mark allocation, mangle, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI.
+- Packet/connection mark allocation, mangle, per-interface TTL / IPv6 Hop Limit rewriting, DSCP, TCP MSS clamping, QoS/SQM, rate policing and traffic counters UI. TTL/Hop Limit rewriting remains an in-scope but unimplemented requirement; no packet values are modified by this increment.
 - Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.
 - Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
 - Hardware/kernel runtime acceptance and performance measurements.
