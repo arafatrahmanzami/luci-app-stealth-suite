@@ -821,7 +821,9 @@ run_cli firewall rollback > "$TMP/rollback-absent.log"
 # A late confirmation is rejected and causes rollback even if the watchdog
 # process has not yet been scheduled.
 run_cli firewall apply > "$TMP/apply-expired.log"
-# Use a zero-second confirmation window in this synthetic pending record so the\n# test is expired even on a freshly booted CI runner with low /proc/uptime.\nawk -F '|' 'BEGIN { OFS="|" } { $5=0; $6=1; print }' "$STEALTH_SUITE_FW_STATE_DIR/pending" > "$TMP/pending-expired"
+# Use a zero-second confirmation window in this synthetic pending record so the
+# test is expired even on a freshly booted CI runner with low /proc/uptime.
+awk -F '|' 'BEGIN { OFS="|" } { $5=0; $6=1; print }' "$STEALTH_SUITE_FW_STATE_DIR/pending" > "$TMP/pending-expired"
 mv "$TMP/pending-expired" "$STEALTH_SUITE_FW_STATE_DIR/pending"
 if run_cli firewall confirm > "$TMP/confirm-expired.log" 2>&1; then
   echo 'late firewall confirmation was unexpectedly accepted' >&2
