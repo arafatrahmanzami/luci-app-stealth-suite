@@ -30,7 +30,7 @@ This file keeps the complete 18 December 2026 handoff in scope. â€œImplementedâ€
 | MIR3 resource acceptance | Not tested | Exact matching SDK/kernel/package ABI, real device performance, flash writes and rollback are release gates |
 | GitHub source publication | Recovery branch and subsequent development commits published | `recovered/stealth-suite-20261221`; verify latest remote SHA and latest host/SDK Actions runs before treating an increment as accepted |
 | Full local PC Git clone and offline bundle | Not yet generated for this increment | Must be made from the accepted remote commit and verified against GitHub before final release delivery |
-| TTL / IPv6 Hop Limit rewriting | Explicitly tracked, blocked/excluded | User requested it; excluded from implementation under the established safety boundary. Safe MSS/DSCP/classification/QoS remain in scope |
+| TTL / IPv6 Hop Limit rewriting | Explicitly tracked, not implemented yet | Remains an in-scope requirement; implement as optional per-interface/direction/family mangle policy with strict value validation, exclusive `inet stealth_suite` ownership, native nft parser coverage and timed confirmation/rollback. Current packages do not alter TTL/Hop Limit. |
 
 ## Required anti-regression checks for every feature increment
 
