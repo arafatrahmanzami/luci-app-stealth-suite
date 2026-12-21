@@ -114,7 +114,7 @@ jobs:
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
-          make -j2 package/utils/ucode/compile
+          make -j1 V=s package/utils/ucode/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/ucode/module.h
       - name: Compile all four packages
         run: |
