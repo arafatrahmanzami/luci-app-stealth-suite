@@ -2,7 +2,14 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 command -v busybox >/dev/null 2>&1 || { echo 'busybox not found' >&2; exit 1; }
-export AWK='busybox awk'
+BUSYBOX_TEST_TMP=$(mktemp -d)
+trap 'rm -rf "$BUSYBOX_TEST_TMP"' EXIT HUP INT TERM
+cat > "$BUSYBOX_TEST_TMP/awk" <<'AWK_WRAPPER'
+#!/bin/sh
+exec busybox awk "$@"
+AWK_WRAPPER
+chmod 755 "$BUSYBOX_TEST_TMP/awk"
+export AWK="$BUSYBOX_TEST_TMP/awk"
 export TEST_SHELL='busybox ash'
 export TEST_TAR_BUSYBOX=1
 export STEALTH_SUITE_TEST_BUSYBOX=1
