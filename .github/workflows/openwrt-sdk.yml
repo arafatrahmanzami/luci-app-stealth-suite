@@ -126,6 +126,19 @@ jobs:
           test -f staging_dir/host/lib/pkgconfig/json-c.pc
           make -j2 package/libs/libjson-c/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
+          # ucode declares libmd as a build dependency; this core recipe is also
+          # omitted from the binary SDK. Restore and stage its pinned upstream
+          # release so the digest module's headers/pkg-config metadata are present.
+          mkdir -p package/libs/libmd
+          curl --fail --location --retry 3 \
+            "${OPENWRT_SOURCE_BASE}/libs/libmd/Makefile" \
+            --output package/libs/libmd/Makefile
+          grep -Fq 'PKG_NAME:=libmd' package/libs/libmd/Makefile
+          grep -Fq 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
+          grep -Fq 'PKG_HASH:=1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332' package/libs/libmd/Makefile
+          grep -Fq '$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/' package/libs/libmd/Makefile
+          make -j2 package/libs/libmd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/libmd.pc
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
