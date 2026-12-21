@@ -122,7 +122,7 @@ jobs:
           grep -Fq 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
           grep -Fq 'PKG_HASH:=602cdefc1d2aab8318fc0814b7ce7d59e72514d4276ca3eff92f35f86cf1c160' package/libs/libjson-c/Makefile
           grep -Fq '$(call Build/InstallDev/cmake,$(1))' package/libs/libjson-c/Makefile
-          make -j2 package/libs/libjson-c/host/compile
+          make -j1 V=s package/libs/libjson-c/host/compile
           test -f staging_dir/host/lib/pkgconfig/json-c.pc
           make -j2 package/libs/libjson-c/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
