@@ -9,6 +9,10 @@ PKGARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
 
+# The core package ships scripts/configuration only; no upstream source build is needed.
+define Build/Compile
+endef
+
 define Package/stealth-suite-core
   SECTION:=net
   CATEGORY:=Network
