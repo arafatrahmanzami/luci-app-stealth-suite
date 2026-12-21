@@ -44,6 +44,10 @@ jobs:
           CONFIG_PACKAGE_stealth-suite=m
           CONFIG
           make defconfig
+          # ucode-mod-lua compiles against Lua headers. Its feed recipe has a
+          # runtime liblua dependency but does not stage the target headers first.
+          make -j2 package/utils/lua/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
       - name: Compile all four packages
         run: |
           cd "$RUNNER_TEMP/sdk"
