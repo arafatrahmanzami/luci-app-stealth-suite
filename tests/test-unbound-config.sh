@@ -67,6 +67,7 @@ forward-zone:
   name: "."
   forward-addr: 127.0.0.1@$authority_port
 EOF_CNAME
+        chmod 644 "$tmp/cname-unbound.conf"
         "$CHECKCONF" "$tmp/cname-unbound.conf" >/dev/null
         python3 "$ROOT/tests/fixtures/unbound-cname-authority.py" "$authority_port" "$tmp/authority.log" > "$tmp/authority.out" 2>&1 &
         authority_pid=$!
