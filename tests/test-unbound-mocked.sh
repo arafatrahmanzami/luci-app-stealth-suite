@@ -71,9 +71,7 @@ if [ -n "$include" ] && [ -f "$include" ] && grep -Fq 'zonefile: "stealth-adbloc
   IFS= read -r marker < "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
   [ "$marker" = '; managed by Stealth AdBlock; do not edit' ] || exit 1
 fi
-if grep -Fq 'module-config:' "$file"; then
-  grep -Eq 'module-config:.*respip' "$file" || exit 1
-fi
+# The production adapter checks respip capability separately from syntax parsing.
 exit 0
 CHECKCONF
 chmod +x "$tmp/bin/unbound-checkconf"
@@ -165,6 +163,7 @@ cp "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT"
 CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 run_cli() { if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CLI" "$@"; fi; }
 
+grep -Fq 'module-config: "respip iterator"' "$TEST_UNBOUND_ACTIVE_CONF"
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'unbound_adapter=available' "$tmp/detect.out" >/dev/null
 run_cli status > "$tmp/status.out"
