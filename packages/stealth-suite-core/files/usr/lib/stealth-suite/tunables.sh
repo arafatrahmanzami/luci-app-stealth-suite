@@ -11,7 +11,11 @@ ss_tunables_list() {
                 net.ipv6.conf.all.accept_redirects \
                 net.ipv4.icmp_ratelimit \
                 net.core.rmem_max \
-                net.core.wmem_max; do
+                net.core.wmem_max \
+                net.netfilter.nf_conntrack_max \
+                net.netfilter.nf_conntrack_tcp_timeout_established \
+                net.netfilter.nf_conntrack_udp_timeout \
+                net.netfilter.nf_conntrack_udp_timeout_stream; do
                 if value=$(ss_sysctl_value "$name"); then
                         state=readable
                 else
@@ -22,15 +26,15 @@ ss_tunables_list() {
         done
         printf '\n'
         printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
-        printf 'The original handoff values (1, 0, 0, 1000, 4262144, 4262144) are proposed defaults, not universal recommendations.\n'
-        printf "%s\n" "Six allowlisted parameters may be applied only after explicit opt-in; use 'tunables catalog' for bounded read-only discovery of additional kernel and device parameters."
+        printf 'The original handoff values and optional conntrack values are proposed defaults, not universal recommendations.\n'
+        printf "%s\n" "Ten allowlisted parameters may be applied only after explicit opt-in; use 'tunables catalog' for bounded read-only discovery of additional kernel and device parameters."
 }
 
 SS_TUNABLE_PROC_ROOT=${STEALTH_SUITE_PROC_ROOT:-/proc}
 SS_TUNABLE_SYS_ROOT=${STEALTH_SUITE_SYS_ROOT:-/sys}
 
 # Dynamic discovery is informational only. The write path below remains a
-# strict six-key allowlist; discovered module/NIC/boot settings are never
+# strict ten-key allowlist; discovered module/NIC/boot settings are never
 # automatically promoted to editable controls.
 ss_tunables_catalog() {
         prefix=${1:-all}
@@ -156,6 +160,10 @@ ss_tunable_section() {
                 net.ipv4.icmp_ratelimit) printf 'icmp_ratelimit' ;;
                 net.core.rmem_max) printf 'rmem_max' ;;
                 net.core.wmem_max) printf 'wmem_max' ;;
+                net.netfilter.nf_conntrack_max) printf 'conntrack_max' ;;
+                net.netfilter.nf_conntrack_tcp_timeout_established) printf 'conntrack_tcp_established' ;;
+                net.netfilter.nf_conntrack_udp_timeout) printf 'conntrack_udp_timeout' ;;
+                net.netfilter.nf_conntrack_udp_timeout_stream) printf 'conntrack_udp_stream' ;;
                 *) return 1 ;;
         esac
 }
@@ -170,6 +178,14 @@ ss_tunable_validate() {
                         [ "${#value}" -le 5 ] && [ "$value" -le 60000 ] ;;
                 net.core.rmem_max|net.core.wmem_max)
                         [ "${#value}" -le 8 ] && [ "$value" -ge 4096 ] && [ "$value" -le 16777216 ] ;;
+                net.netfilter.nf_conntrack_max)
+                        [ "${#value}" -le 5 ] && [ "$value" -ge 1024 ] && [ "$value" -le 32768 ] ;;
+                net.netfilter.nf_conntrack_tcp_timeout_established)
+                        [ "${#value}" -le 6 ] && [ "$value" -ge 60 ] && [ "$value" -le 604800 ] ;;
+                net.netfilter.nf_conntrack_udp_timeout)
+                        [ "${#value}" -le 3 ] && [ "$value" -ge 10 ] && [ "$value" -le 600 ] ;;
+                net.netfilter.nf_conntrack_udp_timeout_stream)
+                        [ "${#value}" -le 4 ] && [ "$value" -ge 10 ] && [ "$value" -le 3600 ] ;;
                 *) return 1 ;;
         esac
 }
@@ -235,16 +251,23 @@ ss_tunables_apply() {
                 net.ipv6.conf.all.accept_redirects \
                 net.ipv4.icmp_ratelimit \
                 net.core.rmem_max \
-                net.core.wmem_max; do
+                net.core.wmem_max \
+                net.netfilter.nf_conntrack_max \
+                net.netfilter.nf_conntrack_tcp_timeout_established \
+                net.netfilter.nf_conntrack_udp_timeout \
+                net.netfilter.nf_conntrack_udp_timeout_stream; do
                 section=$(ss_tunable_section "$name") || { failed=1; break; }
                 enabled=$(ss_uci_get "stealth-suite.$section.enabled" 0)
                 value=$(ss_uci_get "stealth-suite.$section.value" '')
                 [ "$module_enabled" = 1 ] || enabled=0
-                current=$(ss_sysctl_value "$name") || { printf 'Unsupported tunable: %s\n' "$name" >&2; failed=1; break; }
                 old=$(ss_tunable_old_state "$name" 2>/dev/null) || old=
                 old_original=${old%%|*}
                 old_applied=${old#*|}
                 [ "$old" != "$old_applied" ] || old=
+                current=$(ss_sysctl_value "$name") || {
+                        if [ "$enabled" != 1 ] && [ -z "$old" ]; then continue; fi
+                        printf 'Unsupported tunable: %s\\n' "$name" >&2; failed=1; break
+                }
 
                 if [ "$enabled" = 1 ]; then
                         ss_tunable_validate "$name" "$value" || { printf 'Invalid value for %s: %s\n' "$name" "$value" >&2; failed=1; break; }
@@ -331,7 +354,7 @@ ss_tunables_apply() {
 
 ss_tunables_restore() {
         ss_has uci || { printf 'UCI is required to restore managed tunables.\n' >&2; return 1; }
-        for section in tcp_syncookies ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max; do
+        for section in tcp_syncookies ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max conntrack_max conntrack_tcp_established conntrack_udp_timeout conntrack_udp_stream; do
                 uci -q set "stealth-suite.$section.enabled=0" || return 1
         done
         uci -q set stealth-suite.tunables.enabled=0 >/dev/null 2>&1 || :

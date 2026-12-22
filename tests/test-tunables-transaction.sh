@@ -5,7 +5,7 @@ CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/sysctl.d" "$TMP/state" "$TMP/tmp"
-printf 'net.ipv4.tcp_syncookies=1\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv6.conf.all.accept_redirects=0\nnet.ipv4.icmp_ratelimit=1000\nnet.core.rmem_max=212992\nnet.core.wmem_max=212992\n' > "$TMP/sysctl.values"
+printf 'net.ipv4.tcp_syncookies=1\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv6.conf.all.accept_redirects=0\nnet.ipv4.icmp_ratelimit=1000\nnet.core.rmem_max=212992\nnet.core.wmem_max=212992\nnet.netfilter.nf_conntrack_max=16384\nnet.netfilter.nf_conntrack_tcp_timeout_established=432000\nnet.netfilter.nf_conntrack_udp_timeout=30\nnet.netfilter.nf_conntrack_udp_timeout_stream=300\n' > "$TMP/sysctl.values"
 cat > "$TMP/bin/uci" <<'STUB'
 #!/bin/sh
 [ "$1" = '-q' ] || exit 2
@@ -17,6 +17,14 @@ case "$2" in
       stealth-suite.tcp_syncookies.value) printf '%s\n' "${SS_TEST_SYNC_VALUE:-0}" ;;
       stealth-suite.ipv4_redirects.enabled) printf '%s\n' "${SS_TEST_IPV4_ENABLED:-0}" ;;
       stealth-suite.ipv4_redirects.value) printf '%s\n' "${SS_TEST_IPV4_VALUE:-1}" ;;
+      stealth-suite.conntrack_max.enabled) printf '%s\\n' "${SS_TEST_CONNTRACK_ENABLED:-0}" ;;
+      stealth-suite.conntrack_max.value) printf '%s\\n' "${SS_TEST_CONNTRACK_VALUE:-8192}" ;;
+      stealth-suite.conntrack_tcp_established.enabled) echo 0 ;;
+      stealth-suite.conntrack_tcp_established.value) echo 86400 ;;
+      stealth-suite.conntrack_udp_timeout.enabled) echo 0 ;;
+      stealth-suite.conntrack_udp_timeout.value) echo 60 ;;
+      stealth-suite.conntrack_udp_stream.enabled) echo 0 ;;
+      stealth-suite.conntrack_udp_stream.value) echo 300 ;;
       stealth-suite.*.enabled) echo 0 ;;
       stealth-suite.*.value) echo 0 ;;
       *) exit 1 ;;
@@ -114,4 +122,22 @@ run_cli tunables apply > "$TMP/symlink-lock.log" 2>&1 && {
 [ -d "$TMP/lock-target" ]
 [ ! -e "$TMP/lock-target/pid" ]
 
-printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback and collision tests: PASS\n'
+# Optional conntrack sysctls use the same ownership transaction and bounded validation.
+SS_TEST_CONNTRACK_ENABLED=1
+export SS_TEST_CONNTRACK_ENABLED
+run_cli tunables apply > "$TMP/conntrack.log"
+unset SS_TEST_CONNTRACK_ENABLED
+[ "$(awk -F= '$1=="net.netfilter.nf_conntrack_max" {print $2}' "$TMP/sysctl.values")" = 8192 ]
+grep -F 'net.netfilter.nf_conntrack_max|16384|8192' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+
+# The connection-table maximum is deliberately bounded for low-memory routers.
+SS_TEST_CONNTRACK_ENABLED=1
+SS_TEST_CONNTRACK_VALUE=65536
+export SS_TEST_CONNTRACK_ENABLED SS_TEST_CONNTRACK_VALUE
+run_cli tunables apply > "$TMP/conntrack-invalid.log" 2>&1 && {
+  echo 'unsafe conntrack maximum unexpectedly accepted' >&2
+  exit 1
+}
+unset SS_TEST_CONNTRACK_ENABLED SS_TEST_CONNTRACK_VALUE
+
+printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback, optional conntrack tuning and collision tests: PASS\\n'

@@ -14,7 +14,7 @@ t.anonymous = false
 t.addremove = false
 t.sortable = false
 t.template = "cbi/tblsection"
-t.description = translate("Only these six documented baseline parameters are currently writable. The wider dynamic catalogue and per-interface/module tuning are still in development.")
+t.description = translate("The validated baseline and four optional conntrack parameters are writable. Conntrack settings are opt-in and may be unavailable when the kernel module is not loaded. The wider dynamic catalogue and per-interface/module tuning are still in development.")
 
 local name = t:option(DummyValue, "name", translate("Kernel parameter"))
 name.rawhtml = false
@@ -39,6 +39,14 @@ function value.validate(self, v, section)
                 if n > 60000 then return nil, translate("Maximum value is 60000.") end
         elseif section == "rmem_max" or section == "wmem_max" then
                 if n < 4096 or n > 16777216 then return nil, translate("Use a value from 4096 to 16777216.") end
+        elseif section == "conntrack_max" then
+                if n < 1024 or n > 32768 then return nil, translate("Use a conservative connection-table limit from 1024 to 32768.") end
+        elseif section == "conntrack_tcp_established" then
+                if n < 60 or n > 604800 then return nil, translate("Use a timeout from 60 to 604800 seconds.") end
+        elseif section == "conntrack_udp_timeout" then
+                if n < 10 or n > 600 then return nil, translate("Use a timeout from 10 to 600 seconds.") end
+        elseif section == "conntrack_udp_stream" then
+                if n < 10 or n > 3600 then return nil, translate("Use a timeout from 10 to 3600 seconds.") end
         else
                 return nil, translate("This tunable is not in the supported allowlist.")
         end
@@ -54,7 +62,7 @@ end
 
 local catalogue = m:section(SimpleSection)
 catalogue.title = translate("Dynamic kernel and device catalogue (read-only)")
-catalogue.description = translate("Discovers available /proc/sys values, loaded module parameters, selected network queue settings and boot command-line parameters. Discovery does not make a parameter writable; only the six explicitly validated parameters above can be changed.") .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite tunables catalog all 80 2>&1") or translate("Catalogue unavailable."))
+catalogue.description = translate("Discovers available /proc/sys values, loaded module parameters, selected network queue settings and boot command-line parameters. Discovery does not make a parameter writable; only the ten explicitly validated parameters above can be changed.") .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite tunables catalog all 80 2>&1") or translate("Catalogue unavailable."))
 
 local s = m:section(SimpleSection)
 s.title = translate("Runtime values and apply status")
