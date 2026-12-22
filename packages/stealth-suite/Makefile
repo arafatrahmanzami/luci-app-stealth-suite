@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 PKGARCH:=all
@@ -26,6 +26,8 @@ define Build/Compile
 endef
 
 define Package/stealth-suite/install
+	$(INSTALL_DIR) $(1)/usr/share/stealth-suite
+	$(INSTALL_DATA) ./files/manifest $(1)/usr/share/stealth-suite/manifest
 endef
 
 $(eval $(call BuildPackage,stealth-suite))

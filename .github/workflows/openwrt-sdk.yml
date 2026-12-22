@@ -377,9 +377,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/sdk"
           mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
+          # OpenWrt APK names use NAME-VERSION.apk; IPK names use
+          # NAME_VERSION.ipk. Search both feeds and target package directories.
+          find bin -type f \
+            \( -name '*.apk' -o -name '*.ipk' \) -print | sort
           for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
-            artifact=$(find bin/packages -type f \
-              \( -name "${package}_*.apk" -o -name "${package}_*.ipk" \) -print -quit)
+            artifact=$(find bin -type f \
+              \( -name "${package}-*.apk" -o -name "${package}_*.apk" \
+                 -o -name "${package}_*.ipk" -o -name "${package}-*.ipk" \) -print -quit)
             test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }
             cp "$artifact" "$GITHUB_WORKSPACE/package-artifacts/"
           done
