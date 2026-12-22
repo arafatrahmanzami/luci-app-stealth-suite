@@ -446,6 +446,24 @@ jobs:
           grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
           grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
           grep -F 'CONFIG_PACKAGE_stealth-suite=m' .config
+      - name: Restore the pinned OpenWrt 24.10 Lua recipe and stage headers
+        env:
+          OPENWRT_SOURCE_REV: 0b795ce79e23b553aa184080c390f9ce92a2b6d
+        run: |
+          git init "$RUNNER_TEMP/openwrt-src-24.10"
+          git -C "$RUNNER_TEMP/openwrt-src-24.10" remote add origin https://github.com/openwrt/openwrt.git
+          git -C "$RUNNER_TEMP/openwrt-src-24.10" fetch --depth 1 origin "$OPENWRT_SOURCE_REV"
+          git -C "$RUNNER_TEMP/openwrt-src-24.10" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/openwrt-src-24.10" rev-parse HEAD)" = "$OPENWRT_SOURCE_REV"
+          test -f "$RUNNER_TEMP/openwrt-src-24.10/package/utils/lua/Makefile"
+          rm -rf "$RUNNER_TEMP/sdk-24.10/package/utils/lua"
+          mkdir -p "$RUNNER_TEMP/sdk-24.10/package/utils"
+          cp -a "$RUNNER_TEMP/openwrt-src-24.10/package/utils/lua" "$RUNNER_TEMP/sdk-24.10/package/utils/"
+          cd "$RUNNER_TEMP/sdk-24.10"
+          grep -F 'PKG_VERSION:=5.1.5' package/utils/lua/Makefile
+          grep -F '$(CP) $(PKG_INSTALL_DIR)/usr/include/lua{,lib,conf}.h $(1)/usr/include/' package/utils/lua/Makefile
+          make -j2 package/utils/lua/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
       - name: Verify architecture-independent package definitions
         run: |
           grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
