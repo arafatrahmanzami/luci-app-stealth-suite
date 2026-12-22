@@ -17,8 +17,8 @@ case "$2" in
       stealth-suite.tcp_syncookies.value) printf '%s\n' "${SS_TEST_SYNC_VALUE:-0}" ;;
       stealth-suite.ipv4_redirects.enabled) printf '%s\n' "${SS_TEST_IPV4_ENABLED:-0}" ;;
       stealth-suite.ipv4_redirects.value) printf '%s\n' "${SS_TEST_IPV4_VALUE:-1}" ;;
-      stealth-suite.conntrack_max.enabled) printf '%s\\n' "${SS_TEST_CONNTRACK_ENABLED:-0}" ;;
-      stealth-suite.conntrack_max.value) printf '%s\\n' "${SS_TEST_CONNTRACK_VALUE:-8192}" ;;
+      stealth-suite.conntrack_max.enabled) printf '%s\n' "${SS_TEST_CONNTRACK_ENABLED:-0}" ;;
+      stealth-suite.conntrack_max.value) printf '%s\n' "${SS_TEST_CONNTRACK_VALUE:-8192}" ;;
       stealth-suite.conntrack_tcp_established.enabled) echo 0 ;;
       stealth-suite.conntrack_tcp_established.value) echo 86400 ;;
       stealth-suite.conntrack_udp_timeout.enabled) echo 0 ;;
