@@ -518,7 +518,8 @@ ss_fw_render_nat_rules_for_chain() {
                 [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
                 ss_fw_valid_id "$_rule" || { printf 'Invalid NAT-rule identifier: %s\n' "$_rule" >&2; return 1; }
                 _action=$(ss_fw_get "$_rule" action '')
-                [ "$(ss_fw_get "$_rule" family ipv4)" = ipv4 ] || { printf 'NAT rule %s is IPv4-only in this release profile.\n' "$_rule" >&2; return 1; }
+                _family=$(ss_fw_get "$_rule" family ipv4)
+                case "$_family" in ipv4) _nat_addr=ip ;; ipv6) _nat_addr=ip6 ;; *) printf 'Unsupported NAT address family in %s.\n' "$_rule" >&2; return 1 ;; esac
                 case "$_action" in
                         dnat|redirect) _chain=prerouting ;;
                         snat) _chain=postrouting ;;
@@ -536,29 +537,37 @@ ss_fw_render_nat_rules_for_chain() {
                 case "$_action" in
                         dnat)
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'DNAT rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
-                                case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                case "$_family" in
+                                        ipv4) case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                              ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; } ;;
+                                        ipv6) case "$_to_addr" in */*) printf 'DNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                              ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
+                                esac
                                 if [ -n "$_to_port" ]; then
                                         case "$_proto" in tcp|udp) ;; *) printf 'DNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid DNAT target port in %s.\n' "$_rule" >&2; return 1; }
-                                        _target="$_to_addr:$_to_port"
+                                        if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
                                 else
                                         _target=$_to_addr
                                 fi
-                                printf '  %s counter dnat ip to %s\n' "$SS_FW_MATCH" "$_target"
+                                printf '  %s counter dnat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
                                 ;;
                         snat)
                                 { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
-                                case "$_to_addr" in */*) printf 'SNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                case "$_family" in
+                                        ipv4) case "$_to_addr" in */*) printf 'SNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                              ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; } ;;
+                                        ipv6) case "$_to_addr" in */*) printf 'SNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                              ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
+                                esac
                                 if [ -n "$_to_port" ]; then
                                         case "$_proto" in tcp|udp) ;; *) printf 'SNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid SNAT target port in %s.\n' "$_rule" >&2; return 1; }
-                                        _target="$_to_addr:$_to_port"
+                                        if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
                                 else
                                         _target=$_to_addr
                                 fi
-                                printf '  %s counter snat ip to %s\n' "$SS_FW_MATCH" "$_target"
+                                printf '  %s counter snat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
                                 ;;
                         redirect)
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Redirect rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
@@ -587,14 +596,24 @@ ss_fw_render_masquerade() {
                 [ -n "$_oif" ] || [ -n "$_oif_group" ] || { printf 'Missing output interface/group in masquerade rule %s.\n' "$_rule" >&2; return 1; }
                 [ -z "$_oif" ] || [ -z "$_oif_group" ] || { printf 'Masquerade rule %s selects both an output device and output group.\n' "$_rule" >&2; return 1; }
                 [ -z "$_iif" ] || [ -z "$_iif_group" ] || { printf 'Masquerade rule %s selects both an input device and input group.\n' "$_rule" >&2; return 1; }
-                # inet NAT rules must be explicitly constrained to the IPv4
-                # packet family in this first supported profile.
-                if [ -n "$_oif" ]; then ss_fw_valid_ifname "$_oif" || { printf 'Invalid output interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto ipv4 oifname \"$_oif\""; else ss_fw_find_interface_group "$_oif_group" || { printf 'Invalid output group in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto ipv4 oifname @ss_if_$_oif_group"; fi
+                _family=$(ss_fw_get "$_rule" family ipv4)
+                case "$_family" in
+                        ipv4) _nfproto=ipv4; _addr_proto=ip ;;
+                        ipv6) _nfproto=ipv6; _addr_proto=ip6 ;;
+                        *) printf 'Unsupported masquerade address family in %s.\n' "$_rule" >&2; return 1 ;;
+                esac
+                if [ -n "$_oif" ]; then ss_fw_valid_ifname "$_oif" || { printf 'Invalid output interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto $_nfproto oifname \"$_oif\""; else ss_fw_find_interface_group "$_oif_group" || { printf 'Invalid output group in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="meta nfproto $_nfproto oifname @ss_if_$_oif_group"; fi
                 if [ -n "$_iif" ]; then ss_fw_valid_ifname "$_iif" || { printf 'Invalid input interface in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname \"$_iif\" $_match"; elif [ -n "$_iif_group" ]; then ss_fw_find_interface_group "$_iif_group" || { printf 'Invalid input group in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="iifname @ss_if_$_iif_group $_match"; fi
                 _src=$(ss_fw_get "$_rule" src_addr '')
                 _src_list=$(ss_fw_get "$_rule" src_list '')
-                if [ -n "$_src" ]; then ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr $_src $_match"; fi
-                if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" ipv4 || { printf 'Unknown, disabled or non-IPv4 source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="ip saddr @ss_${_src_list} $_match"; fi
+                if [ -n "$_src" ]; then
+                        case "$_family" in
+                                ipv4) ss_fw_valid_ipv4_cidr "$_src" || { printf 'Invalid source IPv4 address in masquerade rule %s.\n' "$_rule" >&2; return 1; } ;;
+                                ipv6) ss_fw_valid_ipv6_cidr "$_src" || { printf 'Invalid source IPv6 address in masquerade rule %s.\n' "$_rule" >&2; return 1; } ;;
+                        esac
+                        _match="$_addr_proto saddr $_src $_match"
+                fi
+                if [ -n "$_src_list" ]; then ss_fw_find_list "$_src_list" "$_family" || { printf 'Unknown, disabled or wrong-family source list in masquerade rule %s.\n' "$_rule" >&2; return 1; }; _match="$_addr_proto saddr @ss_${_src_list} $_match"; fi
                 printf '  %s counter masquerade\n' "$_match"
         done
 }

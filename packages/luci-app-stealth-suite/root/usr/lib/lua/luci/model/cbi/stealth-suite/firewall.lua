@@ -424,20 +424,25 @@ local nat = m:section(TypedSection, "masquerade_rule", translate("Source NAT / m
 nat.anonymous = false
 nat.addremove = true
 nat.template = "cbi/tblsection"
-nat.description = translate("IPv4 masquerading supports either an output device or an enabled output interface group, with optional input device/group and source address/list selectors.")
+nat.description = translate("IPv4 or IPv6 masquerading supports either an output device or an enabled output interface group, with optional input device/group and family-matched source address/list selectors. IPv6 NAT is optional and depends on kernel nftables NAT support.")
 local nname = nat:option(Value, "name", translate("Name"))
 nname.rmempty = false
 local nenabled = nat:option(Flag, "enabled", translate("Enabled"))
 nenabled.default = "0"
 nenabled.rmempty = false
 add_rule_order(nat)
+local masq_family = nat:option(ListValue, "family", translate("Address family"))
+masq_family:value("ipv4", "IPv4")
+masq_family:value("ipv6", "IPv6")
+masq_family.default = "ipv4"
+masq_family.rmempty = true
 local niif = nat:option(Value, "iifname", translate("Input device (optional)"))
 niif.rmempty = true
 local noif = nat:option(Value, "oifname", translate("Output device"))
 noif.rmempty = true
 add_group_selector(nat, "iif_group", translate("Input interface-group ID (optional)"))
 add_group_selector(nat, "oif_group", translate("Output interface-group ID"))
-local nsrc = nat:option(Value, "src_addr", translate("Source IPv4 / prefix"))
+local nsrc = nat:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
 nsrc.rmempty = true
 local nset = nat:option(Value, "src_list", translate("Source address-list ID"))
 nset.rmempty = true
@@ -446,7 +451,7 @@ local nat_rules = m:section(TypedSection, "nat_rule", translate("IPv4 destinatio
 nat_rules.anonymous = false
 nat_rules.addremove = true
 nat_rules.template = "cbi/tblsection"
-nat_rules.description = translate("DNAT and redirect are input-device/group scoped in prerouting; SNAT is output-device/group scoped in postrouting. Only IPv4 targets are supported in this increment.")
+nat_rules.description = translate("IPv4/IPv6 DNAT and redirect are input-device/group scoped in prerouting; static SNAT is output-device/group scoped in postrouting. IPv6 target literals require compatible kernel nftables NAT support.")
 local nat_name = nat_rules:option(Value, "name", translate("Name"))
 nat_name.rmempty = false
 local nat_enabled = nat_rules:option(Flag, "enabled", translate("Enabled"))
@@ -455,6 +460,7 @@ nat_enabled.rmempty = false
 add_rule_order(nat_rules)
 local nat_family = nat_rules:option(ListValue, "family", translate("Family"))
 nat_family:value("ipv4", "IPv4")
+nat_family:value("ipv6", "IPv6")
 nat_family.default = "ipv4"
 local nat_action = nat_rules:option(ListValue, "action", translate("Action"))
 nat_action:value("dnat", "Destination NAT")
@@ -479,7 +485,8 @@ local nat_proto = nat_rules:option(ListValue, "protocol", translate("Protocol"))
 nat_proto:value("all", translate("All"))
 nat_proto:value("tcp", "TCP")
 nat_proto:value("udp", "UDP")
-nat_proto:value("icmp", "ICMP")
+nat_proto:value("icmp", "ICMPv4")
+nat_proto:value("icmpv6", "ICMPv6")
 nat_proto.default = "all"
 local nat_sport = nat_rules:option(Value, "sport", translate("Source port / range"))
 nat_sport.rmempty = true

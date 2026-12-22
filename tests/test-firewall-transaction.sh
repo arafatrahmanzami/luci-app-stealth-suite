@@ -130,12 +130,13 @@ CONFIG
       stealth-suite.filter_input_early.action) echo drop ;;
       stealth-suite.filter_input_early.log) echo 0 ;;
       stealth-suite.masq_wan.enabled) echo 1 ;;
+      stealth-suite.masq_wan.family) echo "${SS_TEST_MASQ_FAMILY:-ipv4}" ;;
       stealth-suite.masq_wan.order) echo 20 ;;
       stealth-suite.masq_wan.oifname) echo '' ;;
       stealth-suite.masq_wan.oif_group) echo wan_devices ;;
       stealth-suite.masq_wan.iifname) echo '' ;;
       stealth-suite.masq_wan.iif_group) echo lan_devices ;;
-      stealth-suite.masq_wan.src_addr) echo 192.0.2.0/24 ;;
+      stealth-suite.masq_wan.src_addr) echo "${SS_TEST_MASQ_SRC_ADDR:-192.0.2.0/24}" ;;
       stealth-suite.masq_wan.src_list) echo "${SS_TEST_MASQ_SRC_LIST:-blocked_v4}" ;;
       stealth-suite.masq_guest.enabled) echo 1 ;;
       stealth-suite.masq_guest.order) echo "${SS_TEST_MASQ_GUEST_ORDER:-10}" ;;
@@ -165,13 +166,13 @@ CONFIG
       stealth-suite.dnat_https.to_port) echo 8443 ;;
       stealth-suite.snat_static.enabled) echo 1 ;;
       stealth-suite.snat_static.order) echo "${SS_TEST_SNAT_ORDER:-30}" ;;
-      stealth-suite.snat_static.family) echo ipv4 ;;
+      stealth-suite.snat_static.family) echo "${SS_TEST_SNAT_FAMILY:-ipv4}" ;;
       stealth-suite.snat_static.action) echo snat ;;
       stealth-suite.snat_static.iifname) echo '' ;;
       stealth-suite.snat_static.oifname) echo '' ;;
       stealth-suite.snat_static.oif_group) echo wan_devices ;;
       stealth-suite.snat_static.iif_group) echo '' ;;
-      stealth-suite.snat_static.src_addr) echo 192.0.2.0/24 ;;
+      stealth-suite.snat_static.src_addr) echo "${SS_TEST_SNAT_SRC:-192.0.2.0/24}" ;;
       stealth-suite.snat_static.dst_addr) echo '' ;;
       stealth-suite.snat_static.src_list) echo '' ;;
       stealth-suite.snat_static.dst_list) echo '' ;;
@@ -179,11 +180,11 @@ CONFIG
       stealth-suite.snat_static.sport) echo '' ;;
       stealth-suite.snat_static.dport) echo '' ;;
       stealth-suite.snat_static.ct_state) echo '' ;;
-      stealth-suite.snat_static.to_addr) echo 198.51.100.10 ;;
+      stealth-suite.snat_static.to_addr) echo "${SS_TEST_SNAT_TARGET:-198.51.100.10}" ;;
       stealth-suite.snat_static.to_port) echo '' ;;
       stealth-suite.redirect_dns.enabled) echo 1 ;;
       stealth-suite.redirect_dns.order) echo 10 ;;
-      stealth-suite.redirect_dns.family) echo ipv4 ;;
+      stealth-suite.redirect_dns.family) echo "${SS_TEST_REDIRECT_FAMILY:-ipv4}" ;;
       stealth-suite.redirect_dns.action) echo redirect ;;
       stealth-suite.redirect_dns.iifname) echo '' ;;
       stealth-suite.redirect_dns.iif_group) echo lan_devices ;;
@@ -831,16 +832,35 @@ fi
 grep -F 'non-IPv4 source list in masquerade rule' "$TMP/masq-wrong-list-family.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_MASQ_SRC_LIST
+# Dual-stack NAT target addresses and source selectors are family-matched.
 SS_TEST_DNAT_FAMILY=ipv6
-export SS_TEST_DNAT_FAMILY
+SS_TEST_DNAT_TARGET=2001:db8::10
+SS_TEST_SNAT_FAMILY=ipv6
+SS_TEST_SNAT_SRC=2001:db8:1::/64
+SS_TEST_SNAT_TARGET=2001:db8:2::20
+SS_TEST_MASQ_FAMILY=ipv6
+SS_TEST_MASQ_SRC_ADDR=2001:db8:1::/64
+SS_TEST_MASQ_SRC_LIST=blocked_v6
+SS_TEST_REDIRECT_FAMILY=ipv6
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_SNAT_FAMILY SS_TEST_SNAT_SRC SS_TEST_SNAT_TARGET SS_TEST_MASQ_FAMILY SS_TEST_MASQ_SRC_ADDR SS_TEST_MASQ_SRC_LIST SS_TEST_REDIRECT_FAMILY
+run_cli firewall render > "$TMP/nat-ipv6.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10]:8443' "$TMP/nat-ipv6.nft" >/dev/null
+grep -F 'meta nfproto ipv6 oifname @ss_if_wan_devices ip6 saddr 2001:db8:1::/64 counter snat ip6 to 2001:db8:2::20' "$TMP/nat-ipv6.nft" >/dev/null
+grep -F 'ip6 saddr @ss_blocked_v6 ip6 saddr 2001:db8:1::/64 meta nfproto ipv6 oifname @ss_if_wan_devices' "$TMP/nat-ipv6.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/nat-ipv6.nft" >/dev/null
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_SNAT_FAMILY SS_TEST_SNAT_SRC SS_TEST_SNAT_TARGET SS_TEST_MASQ_FAMILY SS_TEST_MASQ_SRC_ADDR SS_TEST_MASQ_SRC_LIST SS_TEST_REDIRECT_FAMILY
+
+SS_TEST_DNAT_FAMILY=ipv6
+SS_TEST_DNAT_TARGET=2001:::invalid
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET
 : > "$SS_TEST_NFT_LOG"
-if run_cli firewall render > "$TMP/nat-ipv6-unsupported.log" 2>&1; then
-  echo 'IPv6 NAT was unexpectedly accepted' >&2
+if run_cli firewall render > "$TMP/nat-ipv6-invalid-target.log" 2>&1; then
+  echo 'Malformed IPv6 NAT target was unexpectedly accepted' >&2
   exit 1
 fi
-grep -F 'is IPv4-only in this release profile' "$TMP/nat-ipv6-unsupported.log" >/dev/null
+grep -F 'Invalid DNAT target IPv6 address' "$TMP/nat-ipv6-invalid-target.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
-unset SS_TEST_DNAT_FAMILY
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET
 SS_TEST_PREROUTING_OIF=eth0.2
 export SS_TEST_PREROUTING_OIF
 : > "$SS_TEST_NFT_LOG"
@@ -998,6 +1018,25 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
   else
     cat "$TMP/native-nft-v6.log" >&2
     echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+  # Validate the IPv6 NAT statements in the inet-family NAT chains.
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/nat-ipv6.nft" >"$TMP/native-nat6.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/nat-ipv6.nft" >"$TMP/native-nat6.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-nat6.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native IPv6 NAT nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-nat6.log"; then
+    echo 'native IPv6 NAT nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-nat6.log" >&2
+    echo 'native IPv6 NAT nftables parser/check: FAIL' >&2
     exit 1
   fi
 else
