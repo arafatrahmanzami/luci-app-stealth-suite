@@ -622,6 +622,32 @@ jobs:
           make -j2 package/network/utils/iwinfo/compile V=s
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/iwinfo.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libiwinfo.so
+          # rpcd-mod-luci also includes rpcd/plugin.h; restore the pinned core
+          # RPC backend recipe and the runtime files omitted from the binary SDK.
+          fetch_24_recipe system/rpcd/Makefile 6cd3b6399414b8915897f75766e0b4fc022b57a4
+          apply_cmake_compat package/system/rpcd/Makefile rpcd
+          grep -F 'PKG_SOURCE_VERSION:=bba95191ff2f22c9118a1ba1355b83afaa277ae3' package/system/rpcd/Makefile
+          fetch_24_recipe system/rpcd/files/50-migrate-rpcd-ubus-sock.sh 609b0f98353de541860c6f5589b66d134583b28e
+          fetch_24_recipe system/rpcd/files/rpcd.config 176c643f17284e34652897dd4cdd62d0103f1ca4
+          fetch_24_recipe system/rpcd/files/rpcd.init f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/rpcd/plugin.h
           fetch_24_recipe utils/ucode/Makefile 8ae1b91c1f213a2dfbde970ac5e98590ba1d34b9
           grep -F 'PKG_SOURCE_VERSION:=3f64c8089bf3ea4847c96b91df09fbfcaec19e1d' package/utils/ucode/Makefile
           grep -F 'PKG_MIRROR_HASH:=55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c' package/utils/ucode/Makefile
