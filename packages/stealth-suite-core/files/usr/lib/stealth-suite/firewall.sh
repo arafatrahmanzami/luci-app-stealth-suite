@@ -707,16 +707,6 @@ ss_fw_render_ttl_rules_for_chain() {
                 _chain=$(ss_fw_get "$_rule" chain '')
                 case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported TTL/Hop Limit hook in %s.\n' "$_rule" >&2; return 1 ;; esac
                 [ "$_chain" = "$_wanted_chain" ] || continue
-                _action=$(ss_fw_get "$_rule" action '')
-                # Reject an unsupported MSS hook before interface-direction
-                # validation, so callers receive the action-specific reason
-                # even when both input and output selectors were supplied.
-                if [ "$_action" = clamp_mss ]; then
-                        case "$_wanted_chain" in
-                                forward|output|postrouting) ;;
-                                *) printf 'TCP MSS clamp rule %s must use forward, output or postrouting.\\n' "$_rule" >&2; return 1 ;;
-                        esac
-                fi
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
                 _iif_group=$(ss_fw_get "$_rule" iif_group '')
@@ -756,6 +746,16 @@ ss_fw_render_mangle_rules_for_chain() {
                 _chain=$(ss_fw_get "$_rule" chain '')
                 case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported mangle hook in rule %s.\n' "$_rule" >&2; return 1 ;; esac
                 [ "$_chain" = "$_wanted_chain" ] || continue
+                _action=$(ss_fw_get "$_rule" action '')
+                # Reject an unsupported MSS hook before interface-direction
+                # validation, so callers receive the action-specific reason
+                # even when both input and output selectors were supplied.
+                if [ "$_action" = clamp_mss ]; then
+                        case "$_wanted_chain" in
+                                forward|output|postrouting) ;;
+                                *) printf 'TCP MSS clamp rule %s must use forward, output or postrouting.\n' "$_rule" >&2; return 1 ;;
+                        esac
+                fi
                 _iif=$(ss_fw_get "$_rule" iifname '')
                 _oif=$(ss_fw_get "$_rule" oifname '')
                 _iif_group=$(ss_fw_get "$_rule" iif_group '')
