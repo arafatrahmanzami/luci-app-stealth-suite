@@ -121,6 +121,7 @@ run_cli tunables apply > "$TMP/symlink-lock.log" 2>&1 && {
 }
 [ -d "$TMP/lock-target" ]
 [ ! -e "$TMP/lock-target/pid" ]
+rm -f "$STEALTH_SUITE_TUNABLE_LOCK"
 
 # Optional conntrack sysctls use the same ownership transaction and bounded validation.
 SS_TEST_CONNTRACK_ENABLED=1
