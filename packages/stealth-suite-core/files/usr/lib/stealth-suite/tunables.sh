@@ -136,7 +136,7 @@ ss_tunables_catalog() {
                 count=$((count + 1))
         done
         printf '\nDiscovery only: no values were written. Writable is a filesystem hint, not proof that the kernel accepts a change.\n'
-        printf 'Only the six explicit sysctl keys shown by "tunables list" are eligible for the managed apply/restore path.\n'
+        printf 'Only the ten explicit sysctl keys shown by "tunables list" are eligible for the managed apply/restore path.\n'
 }
 
 SS_TUNABLE_STATE=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}

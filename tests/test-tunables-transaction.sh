@@ -141,4 +141,4 @@ run_cli tunables apply > "$TMP/conntrack-invalid.log" 2>&1 && {
 }
 unset SS_TEST_CONNTRACK_ENABLED SS_TEST_CONNTRACK_VALUE
 
-printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback, optional conntrack tuning and collision tests: PASS\\n'
+printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback, optional conntrack tuning and collision tests: PASS\n'
