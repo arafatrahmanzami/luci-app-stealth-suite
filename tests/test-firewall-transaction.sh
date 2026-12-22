@@ -829,7 +829,7 @@ if run_cli firewall render > "$TMP/masq-wrong-list-family.log" 2>&1; then
   echo 'IPv6 address list in IPv4 masquerade was unexpectedly accepted' >&2
   exit 1
 fi
-grep -F 'non-IPv4 source list in masquerade rule' "$TMP/masq-wrong-list-family.log" >/dev/null
+grep -F 'wrong-family source list in masquerade rule' "$TMP/masq-wrong-list-family.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_MASQ_SRC_LIST
 # Dual-stack NAT target addresses and source selectors are family-matched.
