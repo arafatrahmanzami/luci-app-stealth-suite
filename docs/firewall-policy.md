@@ -1,6 +1,6 @@
 # Firewall policy engine (development increment)
 
-**Status:** Source implementation now includes a limited dual-stack Raw/mangle/Filter/address-list profile and an IPv4-only NAT profile. The new TTL/Hop Limit rules remain disabled by default and use validated fixed values; host/native-parser acceptance is pending, and runtime behavior is not verified on an OpenWrt router.
+**Status:** Host-tested and accepted by the native `nft -c` parser for a limited dual-stack Raw/mangle/Filter/address-list profile and an IPv4-only NAT profile. The TTL/Hop Limit rules remain disabled by default and use validated fixed values. This is not live-router/kernel runtime acceptance.
 
 ## Ownership model
 
