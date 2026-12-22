@@ -462,7 +462,6 @@ jobs:
           # CONFIG_PACKAGE_ucode-mod-io is not set
           # CONFIG_PACKAGE_ucode-mod-zlib is not set
           CONFIG
-          make defconfig
           if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
             echo "Unexpected optional ucode module enabled before legacy Lua staging" >&2
             exit 1
@@ -624,7 +623,6 @@ jobs:
           # CONFIG_PACKAGE_ucode-mod-io is not set
           # CONFIG_PACKAGE_ucode-mod-zlib is not set
           CONFIG
-          make defconfig
           if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
             echo "Unexpected optional ucode module enabled in the 24.10 SDK profile" >&2
             exit 1
