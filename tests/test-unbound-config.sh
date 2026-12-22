@@ -6,13 +6,19 @@ if ! command -v "$CHECKCONF" >/dev/null 2>&1; then
         exit 0
 fi
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d)
+# Ubuntu's confined Unbound profile permits configuration and state below
+# /var/lib/unbound, not arbitrary /tmp paths. Keep the live test confined.
+if [ -d /var/lib/unbound ] && [ -w /var/lib/unbound ]; then
+        tmp=$(mktemp -d /var/lib/unbound/stealth-suite.XXXXXX)
+elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+        sudo -n install -d -m 0755 /var/lib/unbound
+        tmp=$(sudo -n mktemp -d /var/lib/unbound/stealth-suite.XXXXXX)
+        sudo -n chown "$(id -u):$(id -g)" "$tmp"
+else
+        tmp=$(mktemp -d)
+fi
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/state"
-# Unbound may drop privileges before reading its config or using its working directory.
-# Keep the temporary root traversable and the empty state directory writable.
-chmod 755 "$tmp"
-chmod 1777 "$tmp/state"
 cat > "$tmp/unbound.conf" <<EOF_CONF
 server:
   directory: "$tmp/state"
