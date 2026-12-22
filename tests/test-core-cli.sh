@@ -17,8 +17,8 @@ STUB
 cat > "$TMP/bin/ip" <<'STUB'
 #!/bin/sh
 case "$*" in
-  '-4 rule show') echo '0: from all lookup local' ;;
-  '-6 rule show') echo '0: from all lookup local' ;;
+  '-4 rule show') echo '0: from all lookup local'; echo '1000: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
+  '-6 rule show') echo '0: from all lookup local'; echo '1100: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
   '-4 route show table all') echo 'default via 192.0.2.1 dev eth0' ;;
   '-6 route show table all') echo 'default via 2001:db8::1 dev eth0' ;;
   '-o link show') echo '2: eth0: <UP>' ;;
@@ -33,6 +33,9 @@ cat > "$TMP/bin/nft" <<'STUB'
 case "$*" in
   --version) echo 'nftables v1.1.1' ;;
   'list tables') echo 'table inet fw4' ;;
+  '-a list ruleset')
+    printf '%s\n' 'table inet pbr { chain pbr_prerouting { meta mark & 0x00ff0000 != 0 return; } }' 'table inet mwan4 { chain mwan4_prerouting { ct mark set meta mark; } }'
+    ;;
   *) echo "unexpected nft mutation/probe: $*" >> "$SS_TEST_MUTATIONS"; exit 90 ;;
 esac
 STUB
@@ -77,6 +80,10 @@ case "$2" in
     ;;
   get)
     case "$3" in
+      pbr.config.fw_mask) echo "$SS_TEST_PBR_MASK" ;;
+      pbr.config.uplink_mark) echo "$SS_TEST_PBR_UPLINK_MARK" ;;
+      mwan3.globals.mmx_mask) echo "$SS_TEST_MWAN3_MASK" ;;
+      mwan4.globals.mmx_mask) echo "$SS_TEST_MWAN4_MASK" ;;
       firewall.@defaults[0].flow_offloading) echo 1 ;;
       firewall.@defaults[0].flow_offloading_hw) echo 0 ;;
       stealth-suite.main.enabled) echo 0 ;;
@@ -107,6 +114,11 @@ export STEALTH_SUITE_SYSCTL_BIN=sysctl
 export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+: "${SS_TEST_PBR_MASK:=00ff0000}"
+: "${SS_TEST_PBR_UPLINK_MARK:=00010000}"
+: "${SS_TEST_MWAN3_MASK:=0x3F00}"
+: "${SS_TEST_MWAN4_MASK:=0x3F00}"
+export SS_TEST_PBR_MASK SS_TEST_PBR_UPLINK_MARK SS_TEST_MWAN3_MASK SS_TEST_MWAN4_MASK
 export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq"
 : > "$TMP/system/usr/share/ucode/mwan3/common.uc"
 : > "$TMP/system/lib/mwan3/mwan3-skeleton.nft"
@@ -153,6 +165,24 @@ grep -F 'mwan3 implementation: community-nft' "$TMP/multiwan" >/dev/null
 grep -F 'mwan3 UCI section types: globals,interface,member,policy,rule' "$TMP/multiwan" >/dev/null
 grep -F 'mwan4 implementation: native ucode/nftables markers found' "$TMP/multiwan" >/dev/null
 grep -F 'mwan4 UCI section types: globals,interface,route,rule,strategy' "$TMP/multiwan" >/dev/null
+grep -F 'PBR fw_mask: 00ff0000' "$TMP/multiwan" >/dev/null
+grep -F 'PBR uplink_mark: 00010000 (subset of fw_mask: yes)' "$TMP/multiwan" >/dev/null
+grep -F 'mwan3 mmx_mask: 0x3F00' "$TMP/multiwan" >/dev/null
+grep -F 'mwan4 mmx_mask: 0x3F00' "$TMP/multiwan" >/dev/null
+grep -F 'PBR vs mwan3 mask overlap: no' "$TMP/multiwan" >/dev/null
+grep -F 'PBR vs mwan4 mask overlap: no' "$TMP/multiwan" >/dev/null
+grep -F 'mwan3 vs mwan4 mask overlap: yes' "$TMP/multiwan" >/dev/null
+grep -F 'IPv4 fwmark rule selectors:' "$TMP/multiwan" >/dev/null
+grep -F 'IPv6 fwmark rule selectors:' "$TMP/multiwan" >/dev/null
+grep -F 'nftables meta/ct mark-expression lines: 2' "$TMP/multiwan" >/dev/null
+grep -F 'Free mark bits: not inferred' "$TMP/multiwan" >/dev/null
+# Custom masks that overlap are identified; no allocation or route mutation occurs.
+SS_TEST_PBR_MASK=00003f00 SS_TEST_PBR_UPLINK_MARK=00000010 run_cli multiwan inspect > "$TMP/multiwan-overlap"
+grep -F 'PBR vs mwan3 mask overlap: yes' "$TMP/multiwan-overlap" >/dev/null
+grep -F 'PBR vs mwan4 mask overlap: yes' "$TMP/multiwan-overlap" >/dev/null
+# Malformed masks are not treated as empty/free space.
+SS_TEST_PBR_MASK=not-hex run_cli multiwan inspect > "$TMP/multiwan-invalid-mask"
+grep -F 'PBR fw_mask: invalid/unavailable' "$TMP/multiwan-invalid-mask" >/dev/null
 # PBR by itself is policy routing, not a weighted multi-WAN manager.
 SS_TEST_PACKAGES='pbr luci-app-pbr dnsmasq' STEALTH_SUITE_SYSTEM_ROOT= "$CLI" multiwan inspect > "$TMP/pbr-only"
 grep -F 'PBR supplies policy routing; PBR alone does not establish weighted multi-WAN balancing' "$TMP/pbr-only" >/dev/null

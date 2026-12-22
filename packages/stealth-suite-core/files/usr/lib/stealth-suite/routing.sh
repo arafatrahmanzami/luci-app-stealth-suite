@@ -59,6 +59,173 @@ ss_service_state() {
         fi
 }
 
+# Convert a hexadecimal fwmark/mask into 32 bits without shell arithmetic.
+# OpenWrt routers may use 32-bit shells, so signed arithmetic can overflow.
+ss_mark_hex_bits() {
+        awk -v raw="$1" 'BEGIN {
+                sub(/^0[xX]/, "", raw)
+                if (raw == "" || length(raw) > 8 || raw !~ /^[[:xdigit:]]+$/) exit 1
+                raw = toupper(raw)
+                raw = sprintf("%08s", raw)
+                gsub(/ /, "0", raw)
+                bit["0"] = "0000"; bit["1"] = "0001"
+                bit["2"] = "0010"; bit["3"] = "0011"
+                bit["4"] = "0100"; bit["5"] = "0101"
+                bit["6"] = "0110"; bit["7"] = "0111"
+                bit["8"] = "1000"; bit["9"] = "1001"
+                bit["A"] = "1010"; bit["B"] = "1011"
+                bit["C"] = "1100"; bit["D"] = "1101"
+                bit["E"] = "1110"; bit["F"] = "1111"
+                result = ""
+                for (i = 1; i <= 8; i++) {
+                        digit = substr(raw, i, 1)
+                        if (!(digit in bit)) exit 1
+                        result = result bit[digit]
+                }
+                print result
+        }'
+}
+
+ss_mark_masks_overlap() {
+        _ss_left_bits=$(ss_mark_hex_bits "$1") || return 1
+        _ss_right_bits=$(ss_mark_hex_bits "$2") || return 1
+        awk -v left="$_ss_left_bits" -v right="$_ss_right_bits" 'BEGIN {
+                for (i = 1; i <= 32; i++)
+                        if (substr(left, i, 1) == "1" && substr(right, i, 1) == "1") {
+                                print "yes"
+                                exit
+                        }
+                print "no"
+        }'
+}
+
+ss_mark_mask_subset() {
+        _ss_left_bits=$(ss_mark_hex_bits "$1") || return 1
+        _ss_right_bits=$(ss_mark_hex_bits "$2") || return 1
+        awk -v value="$_ss_left_bits" -v mask="$_ss_right_bits" 'BEGIN {
+                for (i = 1; i <= 32; i++)
+                        if (substr(value, i, 1) == "1" && substr(mask, i, 1) != "1") {
+                                print "no"
+                                exit
+                        }
+                print "yes"
+        }'
+}
+
+ss_mark_read_setting() {
+        _ss_mark_key=$1
+        _ss_mark_default=$2
+        ss_has uci || return 1
+        _ss_mark_value=$(uci -q get "$_ss_mark_key" 2>/dev/null) || _ss_mark_value=
+        [ -n "$_ss_mark_value" ] || _ss_mark_value=$_ss_mark_default
+        printf '%s\n' "$_ss_mark_value"
+}
+
+# Show masks assigned by external managers. Defaults mirror their own config
+# validators; malformed values are reported unknown and never treated as free.
+ss_mark_inventory() {
+        _ss_mark_pbr=$1
+        _ss_mark_mwan3=$2
+        _ss_mark_mwan4=$3
+        _ss_mark_pbr_mask=
+        _ss_mark_pbr_uplink=
+        _ss_mark_mwan3_mask=
+        _ss_mark_mwan4_mask=
+        _ss_mark_pbr_bits=
+        _ss_mark_mwan3_bits=
+        _ss_mark_mwan4_bits=
+
+        if [ "$_ss_mark_pbr" = 1 ]; then
+                _ss_mark_pbr_mask=$(ss_mark_read_setting pbr.config.fw_mask 00ff0000) || _ss_mark_pbr_mask=
+                _ss_mark_pbr_uplink=$(ss_mark_read_setting pbr.config.uplink_mark 00010000) || _ss_mark_pbr_uplink=
+                _ss_mark_pbr_bits=$(ss_mark_hex_bits "$_ss_mark_pbr_mask" 2>/dev/null) || _ss_mark_pbr_bits=
+                if [ -n "$_ss_mark_pbr_bits" ]; then
+                        printf 'PBR fw_mask: %s (effective UCI/package default)\n' "$_ss_mark_pbr_mask"
+                else
+                        printf 'PBR fw_mask: invalid/unavailable\n'
+                fi
+                if [ -n "$_ss_mark_pbr_bits" ] && [ -n "$_ss_mark_pbr_uplink" ]; then
+                        _ss_mark_uplink_bits=$(ss_mark_hex_bits "$_ss_mark_pbr_uplink" 2>/dev/null) || _ss_mark_uplink_bits=
+                        if [ -n "$_ss_mark_uplink_bits" ]; then
+                                _ss_mark_subset=$(ss_mark_mask_subset "$_ss_mark_pbr_uplink" "$_ss_mark_pbr_mask") || _ss_mark_subset=unknown
+                                printf 'PBR uplink_mark: %s (subset of fw_mask: %s)\n' "$_ss_mark_pbr_uplink" "$_ss_mark_subset"
+                        else
+                                printf 'PBR uplink_mark: invalid/unavailable\n'
+                        fi
+                else
+                        printf 'PBR uplink_mark: invalid/unavailable\n'
+                fi
+        fi
+
+        if [ "$_ss_mark_mwan3" = 1 ]; then
+                _ss_mark_mwan3_mask=$(ss_mark_read_setting mwan3.globals.mmx_mask 0x3F00) || _ss_mark_mwan3_mask=
+                _ss_mark_mwan3_bits=$(ss_mark_hex_bits "$_ss_mark_mwan3_mask" 2>/dev/null) || _ss_mark_mwan3_bits=
+                if [ -n "$_ss_mark_mwan3_bits" ]; then
+                        printf 'mwan3 mmx_mask: %s (effective UCI/package default)\n' "$_ss_mark_mwan3_mask"
+                else
+                        printf 'mwan3 mmx_mask: invalid/unavailable\n'
+                fi
+        fi
+
+        if [ "$_ss_mark_mwan4" = 1 ]; then
+                _ss_mark_mwan4_mask=$(ss_mark_read_setting mwan4.globals.mmx_mask 0x3F00) || _ss_mark_mwan4_mask=
+                _ss_mark_mwan4_bits=$(ss_mark_hex_bits "$_ss_mark_mwan4_mask" 2>/dev/null) || _ss_mark_mwan4_bits=
+                if [ -n "$_ss_mark_mwan4_bits" ]; then
+                        printf 'mwan4 mmx_mask: %s (effective UCI/package default)\n' "$_ss_mark_mwan4_mask"
+                else
+                        printf 'mwan4 mmx_mask: invalid/unavailable\n'
+                fi
+        fi
+
+        printf 'Configured mask overlap (not a runtime free-bit proof):\n'
+        if [ "$_ss_mark_pbr" = 1 ] && [ -n "$_ss_mark_pbr_bits" ] && [ "$_ss_mark_mwan3" = 1 ] && [ -n "$_ss_mark_mwan3_bits" ]; then
+                _ss_mark_overlap=$(ss_mark_masks_overlap "$_ss_mark_pbr_mask" "$_ss_mark_mwan3_mask") || _ss_mark_overlap=unknown
+                printf 'PBR vs mwan3 mask overlap: %s\n' "$_ss_mark_overlap"
+        fi
+        if [ "$_ss_mark_pbr" = 1 ] && [ -n "$_ss_mark_pbr_bits" ] && [ "$_ss_mark_mwan4" = 1 ] && [ -n "$_ss_mark_mwan4_bits" ]; then
+                _ss_mark_overlap=$(ss_mark_masks_overlap "$_ss_mark_pbr_mask" "$_ss_mark_mwan4_mask") || _ss_mark_overlap=unknown
+                printf 'PBR vs mwan4 mask overlap: %s\n' "$_ss_mark_overlap"
+        fi
+        if [ "$_ss_mark_mwan3" = 1 ] && [ -n "$_ss_mark_mwan3_bits" ] && [ "$_ss_mark_mwan4" = 1 ] && [ -n "$_ss_mark_mwan4_bits" ]; then
+                _ss_mark_overlap=$(ss_mark_masks_overlap "$_ss_mark_mwan3_mask" "$_ss_mark_mwan4_mask") || _ss_mark_overlap=unknown
+                printf 'mwan3 vs mwan4 mask overlap: %s\n' "$_ss_mark_overlap"
+        fi
+        printf 'Free mark bits: not inferred; manual firewall rules and other services may own additional bits.\n'
+}
+
+ss_mark_runtime_summary() {
+        printf '\nRuntime mark consumers (read-only)\n'
+        if ss_has ip; then
+                for _ss_mark_family in 4 6; do
+                        _ss_mark_rules=$(ip -"$_ss_mark_family" rule show 2>/dev/null | awk '/fwmark[[:space:]]/ { print; found = 1 } END { if (!found) exit 1 }') || _ss_mark_rules=
+                        if [ -n "$_ss_mark_rules" ]; then
+                                printf 'IPv%s fwmark rule selectors:\n' "$_ss_mark_family"
+                                printf '%s\n' "$_ss_mark_rules" | sed 's/^/  /'
+                        else
+                                printf 'IPv%s fwmark rule selectors: none reported\n' "$_ss_mark_family"
+                        fi
+                done
+        else
+                printf 'iproute2 fwmark selectors: unavailable\n'
+        fi
+
+        if ss_has nft; then
+                _ss_mark_nft_count=$(nft -a list ruleset 2>/dev/null | awk '/(meta|ct)[[:space:]]+mark([[:space:]]|$)/ { count++ } END { print count + 0 }')
+                printf 'nftables meta/ct mark-expression lines: %s (owner not inferred)\n' "$_ss_mark_nft_count"
+        else
+                printf 'nftables mark-expression count: unavailable\n'
+        fi
+
+        for _ss_mark_save in iptables-save ip6tables-save; do
+                if ss_has "$_ss_mark_save"; then
+                        _ss_mark_legacy_count=$("$_ss_mark_save" 2>/dev/null | awk '/MARK|CONNMARK|--set-xmark|--set-mark|--mark/ { count++ } END { print count + 0 }')
+                        printf '%s mark-expression lines: %s (owner not inferred)\n' "$_ss_mark_save" "$_ss_mark_legacy_count"
+                else
+                        printf '%s: unavailable\n' "$_ss_mark_save"
+                fi
+        done
+}
+
 ss_multiwan_inspect() {
         pbr=0; pbr_luci=0; mwan3=0; mwan4=0
         ss_package_installed pbr && pbr=1
@@ -120,7 +287,10 @@ ss_multiwan_inspect() {
         if ss_has ip; then ip -4 route show table all 2>&1 | sed -n '1,200p' || :; fi
         printf '\nRoutes and tables (IPv6)\n'
         if ss_has ip; then ip -6 route show table all 2>&1 | sed -n '1,200p' || :; fi
-        printf '\nMarks, tables and chain ownership: read-only summary only; no Stealth Suite marks or routing tables are allocated.\n'
+        printf '\nMark-mask ownership (read-only)\n'
+        ss_mark_inventory "$pbr" "$mwan3" "$mwan4"
+        ss_mark_runtime_summary
+        printf '\nNo Stealth Suite marks, routing tables or ip rules are allocated or modified.\n'
 }
 
 ss_route_dump() {
