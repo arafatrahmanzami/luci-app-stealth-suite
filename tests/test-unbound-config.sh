@@ -37,3 +37,83 @@ EOF_EXT
 # replacing /etc/unbound/unbound_ext.conf.
 "$CHECKCONF" "$tmp/unbound_ext.conf" >/dev/null
 printf 'Unbound real configuration parser: PASS (%s)\n' "$CHECKCONF"
+
+# A deterministic local authoritative server returns alias.test CNAME ->
+# blocked.test, but deliberately does not include the target A record. Verify
+# that Unbound's local-zone policy also governs the target lookup in the chain.
+if command -v unbound >/dev/null 2>&1 && command -v dig >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        resolver_port=$((30000 + ($ % 20000)))
+        authority_port=$((resolver_port + 1))
+        cat > "$tmp/cname-unbound.conf" <<EOF_CNAME
+server:
+  directory: "$tmp/state"
+  username: ""
+  chroot: ""
+  interface: 127.0.0.1
+  port: $resolver_port
+  do-ip4: yes
+  do-ip6: no
+  do-not-query-localhost: no
+  access-control: 127.0.0.0/8 allow
+  module-config: "iterator"
+  local-zone: "test." transparent
+  local-zone: "blocked.test." always_nxdomain
+forward-zone:
+  name: "."
+  forward-addr: 127.0.0.1@$authority_port
+EOF_CNAME
+        "$CHECKCONF" "$tmp/cname-unbound.conf" >/dev/null
+        python3 "$ROOT/tests/fixtures/unbound-cname-authority.py" "$authority_port" "$tmp/authority.log" > "$tmp/authority.out" 2>&1 &
+        authority_pid=$!
+        unbound -d -c "$tmp/cname-unbound.conf" > "$tmp/unbound-runtime.log" 2>&1 &
+        resolver_pid=$!
+        cleanup_cname() {
+                kill "$resolver_pid" "$authority_pid" 2>/dev/null || :
+                wait "$resolver_pid" "$authority_pid" 2>/dev/null || :
+        }
+        trap 'cleanup_cname; rm -rf "$tmp"' EXIT
+        trap 'exit 1' HUP INT TERM
+        ready=0
+        attempt=0
+        while [ "$attempt" -lt 40 ]; do
+                if dig +time=1 +tries=1 @127.0.0.1 -p "$resolver_port" blocked.test A +noall +comments 2>/dev/null | grep -q 'status: NXDOMAIN'; then
+                        ready=1
+                        break
+                fi
+                attempt=$((attempt + 1))
+                sleep 0.25
+        done
+        [ "$ready" -eq 1 ] || {
+                cat "$tmp/unbound-runtime.log" >&2
+                printf 'Unbound CNAME integration test: resolver did not become ready\n' >&2
+                exit 1
+        }
+        blocked_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" blocked.test A +noall +comments 2>/dev/null || :)
+        printf '%s\n' "$blocked_answer" | grep -q 'status: NXDOMAIN' || {
+                printf 'Direct blocked target did not return NXDOMAIN\n%s\n' "$blocked_answer" >&2
+                exit 1
+        }
+        alias_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" alias.test A +noall +answer +comments 2>/dev/null || :)
+        printf '%s\n' "$alias_answer" | grep -Eq 'alias\.test\..*[[:space:]]CNAME[[:space:]]+blocked\.test\.' || {
+                printf 'Test authority CNAME was not returned by Unbound\n%s\n' "$alias_answer" >&2
+                cat "$tmp/authority.log" 2>/dev/null >&2 || :
+                exit 1
+        }
+        if printf '%s\n' "$alias_answer" | grep -Eq '[[:space:]]IN[[:space:]]+A[[:space:]]'; then
+                printf 'Unbound returned an A record for a CNAME chain with a blocked target\n%s\n' "$alias_answer" >&2
+                exit 1
+        fi
+        grep -Fqx 'alias.test. 1' "$tmp/authority.log" || {
+                printf 'CNAME test query did not reach the local authority\n' >&2
+                exit 1
+        }
+        if grep -Fqx 'blocked.test. 1' "$tmp/authority.log"; then
+                printf 'Blocked CNAME target unexpectedly bypassed Unbound local-zone policy\n' >&2
+                exit 1
+        fi
+        cleanup_cname
+        trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+        printf 'Unbound CNAME target filtering: PASS (blocked target was not forwarded)\n'
+else
+        printf 'Unbound CNAME target filtering: SKIP (unbound, dig or python3 unavailable)\n'
+fi

@@ -11,7 +11,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install host compatibility test tools
-        run: sudo apt-get update && sudo apt-get install -y busybox dnsmasq-base lua5.1 unbound nftables
+        run: sudo apt-get update && sudo apt-get install -y busybox dnsmasq-base lua5.1 unbound dnsutils nftables
       - name: Run native nftables syntax and capability check
         env:
           STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
