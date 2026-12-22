@@ -676,7 +676,7 @@ jobs:
           done
           test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
           for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
-            control=$(ar p "$artifact" control.tar.gz | tar -xzOf - ./control)
+            control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
             printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
           done
           (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
