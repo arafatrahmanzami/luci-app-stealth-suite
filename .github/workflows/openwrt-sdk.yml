@@ -495,6 +495,17 @@ jobs:
           grep -F 'PKG_VERSION:=5.1.5' package/utils/lua/Makefile
           make -j2 package/utils/lua/compile V=s
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
+          # The binary 24.10 SDK also omits libnl-tiny's development recipe.
+          # rpcd-mod-luci needs netlink/msg.h, so restore this exact release recipe
+          # and stage its headers before building the LuCI dependency graph.
+          mkdir -p package/libs/libnl-tiny
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/libs/libnl-tiny/Makefile" \
+            --output package/libs/libnl-tiny/Makefile
+          test "$(git hash-object package/libs/libnl-tiny/Makefile)" = "d08100169361fc18e47ab5037313e606c18d60bb"
+          grep -F 'PKG_SOURCE_VERSION:=c0df580adbd4d555ecc1962dbe88e91d75b67a4e' package/libs/libnl-tiny/Makefile
+          make -j2 package/libs/libnl-tiny/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
       - name: Verify architecture-independent package definitions
         run: |
           grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
