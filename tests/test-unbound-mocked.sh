@@ -164,6 +164,13 @@ CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 run_cli() { if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CLI" "$@"; fi; }
 
 grep -Fq 'module-config: "respip iterator"' "$TEST_UNBOUND_ACTIVE_CONF"
+if ! unbound-checkconf "$TEST_UNBOUND_ACTIVE_CONF" > "$tmp/preflight-checkconf.log" 2>&1; then
+  printf 'Preflight mock unbound-checkconf failed: path=%s\\n' "$TEST_UNBOUND_ACTIVE_CONF" >&2
+  ls -l "$TEST_UNBOUND_ACTIVE_CONF" >&2 || :
+  cat "$TEST_UNBOUND_ACTIVE_CONF" >&2 || :
+  cat "$tmp/preflight-checkconf.log" >&2 || :
+  exit 1
+fi
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'unbound_adapter=available' "$tmp/detect.out" >/dev/null
 run_cli status > "$tmp/status.out"
