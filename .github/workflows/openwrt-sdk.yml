@@ -446,22 +446,53 @@ jobs:
           grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
           grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
           grep -F 'CONFIG_PACKAGE_stealth-suite=m' .config
-      - name: Restore the pinned OpenWrt 24.10 Lua recipe and stage headers
+      - name: Restore pinned OpenWrt 24.10 Lua recipe and patches; stage headers
         env:
           OPENWRT_SOURCE_REV: 0b795ce79e23b553aa184080c390f9ce92a2b6d
         run: |
-          git init "$RUNNER_TEMP/openwrt-src-24.10"
-          git -C "$RUNNER_TEMP/openwrt-src-24.10" remote add origin https://github.com/openwrt/openwrt.git
-          git -C "$RUNNER_TEMP/openwrt-src-24.10" fetch --depth 1 origin "$OPENWRT_SOURCE_REV"
-          git -C "$RUNNER_TEMP/openwrt-src-24.10" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/openwrt-src-24.10" rev-parse HEAD)" = "$OPENWRT_SOURCE_REV"
-          test -f "$RUNNER_TEMP/openwrt-src-24.10/package/utils/lua/Makefile"
-          rm -rf "$RUNNER_TEMP/sdk-24.10/package/utils/lua"
-          mkdir -p "$RUNNER_TEMP/sdk-24.10/package/utils"
-          cp -a "$RUNNER_TEMP/openwrt-src-24.10/package/utils/lua" "$RUNNER_TEMP/sdk-24.10/package/utils/"
           cd "$RUNNER_TEMP/sdk-24.10"
+          LUA_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SOURCE_REV}/package/utils/lua"
+          rm -rf package/utils/lua
+          mkdir -p package/utils/lua
+          fetch_lua_file() {
+            relative="$1"
+            expected="$2"
+            destination="package/utils/lua/$relative"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 3 "$LUA_SOURCE_BASE/$relative" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected OpenWrt 24.10 Lua blob: $relative" >&2
+              exit 1
+            fi
+          }
+          fetch_lua_file Makefile 36d332f1c762b0a427f14c98efb1dcff67c43bae
+          fetch_lua_file patches/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_lua_file patches/010-lua-5.1.3-lnum-full-260308.patch 58cc894e1c8ee8e2270745b84baf8b2300bb9151
+          fetch_lua_file patches/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_lua_file patches/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_lua_file patches/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_lua_file patches/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_lua_file patches/020-shared_liblua.patch f67ee2b3c7f3085107dc113459f63f854ffe7583
+          fetch_lua_file patches/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_lua_file patches/040-use-symbolic-functions.patch f59069557dcbd5b4aa9fa4073b7179503268f556
+          fetch_lua_file patches/050-honor-cflags.patch d221c4ee9efefdabd3ac1b93c96d26e765ecfd98
+          fetch_lua_file patches/100-no_readline.patch 0350e470ad845d984cf43a331a35df22278807b8
+          fetch_lua_file patches/200-lua-path.patch 054457744aad08fd88ab97619720f01ecd532273
+          fetch_lua_file patches/300-opcode_performance.patch b971e0975cf70af268229da7e8e53c91d66c476e
+          fetch_lua_file patches/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          fetch_lua_file patches-host/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_lua_file patches-host/010-lua-5.1.3-lnum-full-260308.patch fd398c28d1188c36fb1040dd1013d1f0ad68f12c
+          fetch_lua_file patches-host/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_lua_file patches-host/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_lua_file patches-host/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_lua_file patches-host/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_lua_file patches-host/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_lua_file patches-host/100-no_readline.patch 700114e43cd113af3d4342d9ad4c06525e49741d
+          fetch_lua_file patches-host/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          test "$(find package/utils/lua/patches -type f | wc -l)" -eq 14
+          test "$(find package/utils/lua/patches-host -type f | wc -l)" -eq 9
           grep -F 'PKG_VERSION:=5.1.5' package/utils/lua/Makefile
-          grep -F '$(CP) $(PKG_INSTALL_DIR)/usr/include/lua{,lib,conf}.h $(1)/usr/include/' package/utils/lua/Makefile
           make -j2 package/utils/lua/compile V=s
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
       - name: Verify architecture-independent package definitions
