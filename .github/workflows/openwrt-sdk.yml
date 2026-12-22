@@ -280,6 +280,33 @@ jobs:
           make -j2 package/network/utils/iwinfo/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/iwinfo.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libiwinfo.so
+          # rpcd-mod-luci includes rpcd/plugin.h. Restore the pinned rpcd core
+          # recipe and the exact tracked runtime files omitted from the SDK.
+          restore_package_recipe system/rpcd/Makefile \
+            d99f703e4035d03fbcfbada3cb697db346c2b984 \
+            01eed566d6d5f54460225ccfa93a572bca66ca8b1458b947060bf00d360f65b4 \
+            '$(CP) $(PKG_BUILD_DIR)/include/rpcd $(1)/usr/include/'
+          awk '
+            index($0, "$(eval $(call BuildPackage,rpcd))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+          ' package/system/rpcd/Makefile > package/system/rpcd/Makefile.policy
+          mv package/system/rpcd/Makefile.policy package/system/rpcd/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/rpcd/Makefile
+          mkdir -p package/system/rpcd/files
+          for file in 50-migrate-rpcd-ubus-sock.sh rpcd.config rpcd.init; do
+            curl --fail --location --retry 3 \
+              "${OPENWRT_SOURCE_BASE}/system/rpcd/files/${file}" \
+              --output "package/system/rpcd/files/${file}"
+          done
+          test "$(git hash-object package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh)" = "609b0f98353de541860c6f5589b66d134583b28e"
+          test "$(git hash-object package/system/rpcd/files/rpcd.config)" = "176c643f17284e34652897dd4cdd62d0103f1ca4"
+          test "$(git hash-object package/system/rpcd/files/rpcd.init)" = "f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f"
+          make -j1 V=s package/system/rpcd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/rpcd/plugin.h
           # This is only the core-header staging build. Disable optional ucode
           # modules whose SDK development dependencies are intentionally absent;
           # the LuCI feed's separately declared modules are built later as needed.
