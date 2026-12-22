@@ -244,6 +244,25 @@ jobs:
           make -j2 package/system/ubus/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubus.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubus.so
+          # rpcd-mod-luci also includes libuci headers. Restore the pinned core
+          # UCI recipe and its explicit InstallDev rule from OpenWrt 25.12.6.
+          restore_package_recipe system/uci/Makefile \
+            66127cd76c5d0bd46d5a90302cc6110f53a4e2f8 \
+            ff23a9825aeac8da14a7142e985d598043c0287a463279f24863c580622bf18d \
+            '$(CP) $(PKG_BUILD_DIR)/uci{,_config,_blob,map}.h $(1)/usr/include'
+          awk '
+            index($0, "$(eval $(call BuildPackage,libuci))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+          ' package/system/uci/Makefile > package/system/uci/Makefile.policy
+          mv package/system/uci/Makefile.policy package/system/uci/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/uci/Makefile
+          make -j2 package/system/uci/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
           # This is only the core-header staging build. Disable optional ucode
           # modules whose SDK development dependencies are intentionally absent;
           # the LuCI feed's separately declared modules are built later as needed.
