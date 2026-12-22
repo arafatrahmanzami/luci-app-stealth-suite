@@ -102,7 +102,7 @@ CONFIG
       stealth-suite.drop_guest_ssh.dst_addr) echo '' ;;
       stealth-suite.drop_guest_ssh.src_list) echo blocked_v4 ;;
       stealth-suite.drop_guest_ssh.src_mac) echo "${SS_TEST_FILTER_SRC_MAC:-}" ;;
-      stealth-suite.drop_guest_ssh.src_mac_group) echo "${SS_TEST_FILTER_SRC_MAC_GROUP:-trusted_devices}" ;;
+      stealth-suite.drop_guest_ssh.src_mac_group) echo "${SS_TEST_FILTER_SRC_MAC_GROUP-trusted_devices}" ;;
       stealth-suite.drop_guest_ssh.dst_list) echo '' ;;
       stealth-suite.drop_guest_ssh.protocol) echo tcp ;;
       stealth-suite.drop_guest_ssh.sport) echo '' ;;
