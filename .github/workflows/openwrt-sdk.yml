@@ -349,10 +349,10 @@ jobs:
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/ucode/module.h
       - name: Verify all package definitions are architecture-independent
         run: |
-          grep -Eq '^PKGARCH:=all$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
-          grep -Eq '^PKGARCH:=all$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
-          grep -Eq '^LUCI_PKGARCH:=all$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
-          grep -Eq '^PKGARCH:=all$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
       - name: Compile all four packages
         run: |
           cd "$RUNNER_TEMP/sdk"
