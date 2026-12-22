@@ -260,6 +260,14 @@ jobs:
           ' package/system/uci/Makefile > package/system/uci/Makefile.policy
           mv package/system/uci/Makefile.policy package/system/uci/Makefile
           grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/uci/Makefile
+          # The binary SDK omits the upstream UCI package's runtime helper
+          # script directory. Restore the single tracked file from the same
+          # pinned OpenWrt revision and verify its Git blob identity.
+          mkdir -p package/system/uci/files/lib/config
+          curl --fail --location --retry 3 \
+            "${OPENWRT_SOURCE_BASE}/system/uci/files/lib/config/uci.sh" \
+            --output package/system/uci/files/lib/config/uci.sh
+          test "$(git hash-object package/system/uci/files/lib/config/uci.sh)" = "6ebfb73ae440195a61f22b0f1e861231d87bffaf"
           make -j1 V=s package/system/uci/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
