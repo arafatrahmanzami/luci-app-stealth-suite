@@ -39,6 +39,8 @@ stealth-suite.raw_routed_forward=raw_rule
 stealth-suite.raw_egress_post=raw_rule
 stealth-suite.ttl_v4=ttl_rule
 stealth-suite.ttl_v6=ttl_rule
+stealth-suite.dscp_egress=mangle_rule
+stealth-suite.mss_egress=mangle_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -324,6 +326,42 @@ CONFIG
       stealth-suite.ttl_v6.dport) echo '' ;;
       stealth-suite.ttl_v6.ct_state) echo '' ;;
       stealth-suite.ttl_v6.value) echo "${SS_TEST_TTL_V6_VALUE:-65}" ;;
+      stealth-suite.dscp_egress.enabled) echo "${SS_TEST_DSCP_ENABLED:-0}" ;;
+      stealth-suite.dscp_egress.order) echo "${SS_TEST_DSCP_ORDER:-10}" ;;
+      stealth-suite.dscp_egress.chain) echo "${SS_TEST_DSCP_CHAIN:-postrouting}" ;;
+      stealth-suite.dscp_egress.family) echo "${SS_TEST_DSCP_FAMILY:-ipv4}" ;;
+      stealth-suite.dscp_egress.iifname) [ "${SS_TEST_DSCP_NO_INTERFACES:-0}" = 1 ] && echo '' || echo br-lan ;;
+      stealth-suite.dscp_egress.iif_group) echo '' ;;
+      stealth-suite.dscp_egress.oifname) [ "${SS_TEST_DSCP_NO_INTERFACES:-0}" = 1 ] && echo '' || echo eth0.2 ;;
+      stealth-suite.dscp_egress.oif_group) echo '' ;;
+      stealth-suite.dscp_egress.src_addr) echo '' ;;
+      stealth-suite.dscp_egress.dst_addr) echo '' ;;
+      stealth-suite.dscp_egress.src_list) echo '' ;;
+      stealth-suite.dscp_egress.dst_list) echo '' ;;
+      stealth-suite.dscp_egress.protocol) echo udp ;;
+      stealth-suite.dscp_egress.sport) echo '' ;;
+      stealth-suite.dscp_egress.dport) echo 5060 ;;
+      stealth-suite.dscp_egress.ct_state) echo '' ;;
+      stealth-suite.dscp_egress.action) echo set_dscp ;;
+      stealth-suite.dscp_egress.value) echo "${SS_TEST_DSCP_VALUE:-46}" ;;
+      stealth-suite.mss_egress.enabled) echo "${SS_TEST_MSS_ENABLED:-0}" ;;
+      stealth-suite.mss_egress.order) echo "${SS_TEST_MSS_ORDER:-20}" ;;
+      stealth-suite.mss_egress.chain) echo "${SS_TEST_MSS_CHAIN:-postrouting}" ;;
+      stealth-suite.mss_egress.family) echo ipv4 ;;
+      stealth-suite.mss_egress.iifname) echo br-lan ;;
+      stealth-suite.mss_egress.iif_group) echo '' ;;
+      stealth-suite.mss_egress.oifname) echo eth0.2 ;;
+      stealth-suite.mss_egress.oif_group) echo '' ;;
+      stealth-suite.mss_egress.src_addr) echo '' ;;
+      stealth-suite.mss_egress.dst_addr) echo '' ;;
+      stealth-suite.mss_egress.src_list) echo '' ;;
+      stealth-suite.mss_egress.dst_list) echo '' ;;
+      stealth-suite.mss_egress.protocol) echo "${SS_TEST_MSS_PROTOCOL:-tcp}" ;;
+      stealth-suite.mss_egress.sport) echo '' ;;
+      stealth-suite.mss_egress.dport) echo 443 ;;
+      stealth-suite.mss_egress.ct_state) echo '' ;;
+      stealth-suite.mss_egress.action) echo clamp_mss ;;
+      stealth-suite.mss_egress.value) echo "${SS_TEST_MSS_VALUE:-1360}" ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -548,10 +586,22 @@ grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport
 grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
 ! grep -F 'ip ttl set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'ip6 hoplimit set ' "$TMP/render.nft" >/dev/null
+! grep -F 'dscp set ' "$TMP/render.nft" >/dev/null
+! grep -F 'maxseg size set ' "$TMP/render.nft" >/dev/null
 # Mangle rules are optional, family-specific, interface-scoped and ordered.
-SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
+SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 SS_TEST_DSCP_ENABLED=1 SS_TEST_MSS_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
 grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" counter ip ttl set 64' "$TMP/ttl-render.nft" >/dev/null
 grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'chain action_mangle_prerouting { type filter hook prerouting priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'chain action_mangle_postrouting { type filter hook postrouting priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'chain action_mangle_forward { type filter hook forward priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip dscp set 46' "$TMP/ttl-render.nft" >/dev/null
+SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_FAMILY=ipv6 run_cli firewall render > "$TMP/dscp-v6-render.nft"
+grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip6 dscp set 46' "$TMP/dscp-v6-render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto tcp tcp dport 443 tcp flags syn counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" >/dev/null
+_dscp_line=$(grep -nF 'counter ip dscp set 46' "$TMP/ttl-render.nft" | cut -d: -f1)
+_mss_line=$(grep -nF 'tcp option maxseg size set 1360' "$TMP/ttl-render.nft" | cut -d: -f1)
+[ -n "$_dscp_line" ] && [ -n "$_mss_line" ] && [ "$_dscp_line" -lt "$_mss_line" ]
 _ttl_v6_line=$(grep -nF 'counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" | cut -d: -f1)
 _ttl_v4_line=$(grep -nF 'counter ip ttl set 64' "$TMP/ttl-render.nft" | cut -d: -f1)
 [ -n "$_ttl_v6_line" ] && [ -n "$_ttl_v4_line" ] && [ "$_ttl_v6_line" -lt "$_ttl_v4_line" ]
@@ -619,6 +669,54 @@ for _order_case in 'SS_TEST_RAW_EARLY_ORDER=65536' 'SS_TEST_SNAT_ORDER=65536' 'S
   ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
   unset "$_order_name"
 done
+
+# DSCP/MSS mangle rules share the same fail-closed validation boundary.
+for _bad_dscp in 64 01 -1 '46;drop'; do
+  : > "$SS_TEST_NFT_LOG"
+  if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_VALUE="$_bad_dscp" run_cli firewall render > "$TMP/bad-dscp.log" 2>&1; then
+    echo "invalid DSCP value ($_bad_dscp) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid DSCP value' "$TMP/bad-dscp.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+done
+for _bad_mss in 535 65536 01 0 '1360;drop'; do
+  : > "$SS_TEST_NFT_LOG"
+  if SS_TEST_MSS_ENABLED=1 SS_TEST_MSS_VALUE="$_bad_mss" run_cli firewall render > "$TMP/bad-mss.log" 2>&1; then
+    echo "invalid TCP MSS value ($_bad_mss) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid TCP MSS value' "$TMP/bad-mss.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+done
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_MSS_ENABLED=1 SS_TEST_MSS_PROTOCOL=udp run_cli firewall render > "$TMP/mss-udp.log" 2>&1; then
+  echo 'TCP MSS clamp accepted a non-TCP protocol' >&2
+  exit 1
+fi
+grep -F 'must select protocol tcp' "$TMP/mss-udp.log" >/dev/null
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_MSS_ENABLED=1 SS_TEST_MSS_CHAIN=input run_cli firewall render > "$TMP/mss-input.log" 2>&1; then
+  echo 'TCP MSS clamp accepted the input hook' >&2
+  exit 1
+fi
+grep -F 'must use forward, output or postrouting' "$TMP/mss-input.log" >/dev/null
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_NO_INTERFACES=1 run_cli firewall render > "$TMP/dscp-no-interface.log" 2>&1; then
+  echo 'DSCP rule accepted without an interface selector' >&2
+  exit 1
+fi
+grep -F 'must select at least one interface or interface group' "$TMP/dscp-no-interface.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# DSCP rules use the same explicit per-hook order validation.
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_ORDER=65536 run_cli firewall render > "$TMP/bad-dscp-order.log" 2>&1; then
+  echo 'DSCP rule accepted an out-of-range order' >&2
+  exit 1
+fi
+grep -F 'Invalid rule order' "$TMP/bad-dscp-order.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 
 # Enabled TTL/Hop Limit rules must validate their per-hook order too.
 : > "$SS_TEST_NFT_LOG"

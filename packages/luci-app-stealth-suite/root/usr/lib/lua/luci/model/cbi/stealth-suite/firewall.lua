@@ -229,6 +229,79 @@ function ttl_value.validate(self, value)
         return value
 end
 
+local mangle_rules = m:section(TypedSection, "mangle_rule", translate("DSCP / TCP MSS mangle rules"))
+mangle_rules.anonymous = false
+mangle_rules.addremove = true
+mangle_rules.template = "cbi/tblsection"
+mangle_rules.description = translate("Optional per-interface DSCP marking and TCP SYN MSS adjustment at mangle + 1 priority. DSCP is 0-63. TCP MSS is a fixed value from 536 to 65535 and is applied only to TCP SYN packets. These controls do not create queues or enable SQM. Rules are disabled by default and use the same validation, timed confirmation and rollback workflow.")
+local mangle_name = mangle_rules:option(Value, "name", translate("Name"))
+mangle_name.rmempty = false
+local mangle_enabled = mangle_rules:option(Flag, "enabled", translate("Enabled"))
+mangle_enabled.default = "0"
+mangle_enabled.rmempty = false
+add_rule_order(mangle_rules)
+local mangle_action = mangle_rules:option(ListValue, "action", translate("Action"))
+mangle_action:value("set_dscp", translate("Set DSCP"))
+mangle_action:value("clamp_mss", translate("Set TCP SYN MSS"))
+mangle_action.default = "set_dscp"
+local mangle_chain = mangle_rules:option(ListValue, "chain", translate("Hook"))
+mangle_chain:value("prerouting", "Prerouting")
+mangle_chain:value("input", "Input")
+mangle_chain:value("forward", "Forward")
+mangle_chain:value("output", "Router output")
+mangle_chain:value("postrouting", "Postrouting")
+mangle_chain.default = "postrouting"
+local mangle_family = mangle_rules:option(ListValue, "family", translate("Address family"))
+mangle_family:value("ipv4", "IPv4")
+mangle_family:value("ipv6", "IPv6")
+mangle_family.default = "ipv4"
+local mangle_iif = mangle_rules:option(Value, "iifname", translate("Input device"))
+mangle_iif.placeholder = "br-lan"
+mangle_iif.rmempty = true
+local mangle_oif = mangle_rules:option(Value, "oifname", translate("Output device"))
+mangle_oif.placeholder = "eth0.2"
+mangle_oif.rmempty = true
+add_group_selector(mangle_rules, "iif_group", translate("Input interface-group ID"))
+add_group_selector(mangle_rules, "oif_group", translate("Output interface-group ID"))
+local mangle_src = mangle_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
+mangle_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
+mangle_src.rmempty = true
+local mangle_dst = mangle_rules:option(Value, "dst_addr", translate("Destination IPv4 / IPv6 address or prefix"))
+mangle_dst.placeholder = "198.51.100.0/24 or 2001:db8::/32"
+mangle_dst.rmempty = true
+local mangle_src_list = mangle_rules:option(Value, "src_list", translate("Source address-list ID"))
+mangle_src_list.rmempty = true
+local mangle_dst_list = mangle_rules:option(Value, "dst_list", translate("Destination address-list ID"))
+mangle_dst_list.rmempty = true
+local mangle_proto = mangle_rules:option(ListValue, "protocol", translate("Protocol"))
+mangle_proto:value("all", translate("All"))
+mangle_proto:value("tcp", "TCP")
+mangle_proto:value("udp", "UDP")
+mangle_proto:value("icmp", "ICMPv4")
+mangle_proto:value("icmpv6", "ICMPv6")
+mangle_proto.default = "all"
+local mangle_sport = mangle_rules:option(Value, "sport", translate("Source port / range"))
+mangle_sport.rmempty = true
+local mangle_dport = mangle_rules:option(Value, "dport", translate("Destination port / range"))
+mangle_dport.rmempty = true
+local mangle_value = mangle_rules:option(Value, "value", translate("DSCP (0-63) or TCP MSS (536-65535)"))
+mangle_value.datatype = "uinteger"
+mangle_value.default = "46"
+mangle_value.rmempty = false
+function mangle_value.validate(self, value, section)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) then
+                return nil, translate("Enter a whole number.")
+        end
+        local action = m.uci:get("stealth-suite", section, "action") or "set_dscp"
+        if action == "set_dscp" and (n < 0 or n > 63) then
+                return nil, translate("DSCP must be between 0 and 63.")
+        elseif action == "clamp_mss" and (n < 536 or n > 65535) then
+                return nil, translate("TCP MSS must be between 536 and 65535.")
+        end
+        return value
+end
+
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true

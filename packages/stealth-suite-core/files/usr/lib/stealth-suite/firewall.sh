@@ -112,6 +112,21 @@ ss_fw_valid_ttl_value() {
         }'
 }
 
+# DSCP uses the six-bit differentiated services code point, not the ECN bits.
+ss_fw_valid_dscp_value() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 2 || value + 0 > 63) exit 1
+        }'
+}
+
+# Fixed TCP MSS is intentionally bounded to a conventional IPv4 minimum and
+# the 16-bit TCP option width; administrators choose a path-appropriate value.
+ss_fw_valid_mss_value() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^[1-9][0-9]*$/ || length(value) > 5 || value + 0 < 536 || value + 0 > 65535) exit 1
+        }'
+}
+
 ss_fw_valid_rule_order() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 5 || value + 0 > 65535) exit 1
@@ -176,9 +191,9 @@ ss_fw_ordered_sections() {
                                         _order_section_chain=$(ss_fw_get "$_order_section" chain '')
                                         case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported filter hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
                                         ;;
-                                ttl_rule)
+                                ttl_rule|mangle_rule)
                                         _order_section_chain=$(ss_fw_get "$_order_section" chain '')
-                                        case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported mangle hook in TTL/Hop Limit rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported mangle hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
                                         ;;
                                 nat_rule)
                                         _order_action=$(ss_fw_get "$_order_section" action '')
@@ -637,6 +652,23 @@ ss_fw_render_file() {
                 printf ' chain mangle_postrouting { type filter hook postrouting priority mangle; policy accept;\n'
                 ss_fw_render_ttl_rules_for_chain postrouting || return 1
                 printf ' }\n'
+                # DSCP and MSS adjustments run one priority step after TTL/Hop
+                # Limit updates, preserving their independent per-hook ordering.
+                printf ' chain action_mangle_prerouting { type filter hook prerouting priority -149; policy accept;\n'
+                ss_fw_render_mangle_rules_for_chain prerouting || return 1
+                printf ' }\n'
+                printf ' chain action_mangle_input { type filter hook input priority -149; policy accept;\n'
+                ss_fw_render_mangle_rules_for_chain input || return 1
+                printf ' }\n'
+                printf ' chain action_mangle_forward { type filter hook forward priority -149; policy accept;\n'
+                ss_fw_render_mangle_rules_for_chain forward || return 1
+                printf ' }\n'
+                printf ' chain action_mangle_output { type filter hook output priority -149; policy accept;\n'
+                ss_fw_render_mangle_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain action_mangle_postrouting { type filter hook postrouting priority -149; policy accept;\n'
+                ss_fw_render_mangle_rules_for_chain postrouting || return 1
+                printf ' }\n'
                 printf ' chain prerouting { type nat hook prerouting priority dstnat; policy accept;\n'
                 ss_fw_render_nat_rules_for_chain prerouting || return 1
                 printf ' }\n'
@@ -700,6 +732,61 @@ ss_fw_render_ttl_rules_for_chain() {
                         *) printf 'Unsupported family in TTL/Hop Limit rule %s.\n' "$_rule" >&2; return 1 ;;
                 esac
                 printf '  %s counter %s set %s\n' "$SS_FW_MATCH" "$_ttl_expr" "$_value"
+        done
+}
+
+# Optional per-interface DSCP rewrite and TCP SYN MSS adjustment. These are
+# separate from the TTL/Hop Limit family and run at mangle + 1 (-149).
+ss_fw_render_mangle_rules_for_chain() {
+        _wanted_chain=$1
+        _ordered_rules=$(ss_fw_ordered_sections mangle_rule "$_wanted_chain") || return 1
+        for _rule in $_ordered_rules; do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid mangle-rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _chain=$(ss_fw_get "$_rule" chain '')
+                case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported mangle hook in rule %s.\n' "$_rule" >&2; return 1 ;; esac
+                [ "$_chain" = "$_wanted_chain" ] || continue
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
+                if [ -z "$_iif" ] && [ -z "$_iif_group" ] && [ -z "$_oif" ] && [ -z "$_oif_group" ]; then
+                        printf 'Mangle rule %s must select at least one interface or interface group.\n' "$_rule" >&2
+                        return 1
+                fi
+                case "$_wanted_chain" in
+                        prerouting|input)
+                                [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in mangle %s rule %s.\n' "$_wanted_chain" "$_rule" >&2; return 1; }
+                                ;;
+                        output)
+                                [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in mangle output rule %s.\n' "$_rule" >&2; return 1; }
+                                ;;
+                esac
+                _action=$(ss_fw_get "$_rule" action '')
+                _protocol=$(ss_fw_get "$_rule" protocol all)
+                ss_fw_rule_match "$_rule" || return 1
+                _value=$(ss_fw_get "$_rule" value '')
+                case "$_action" in
+                        set_dscp)
+                                ss_fw_valid_dscp_value "$_value" || { printf 'Invalid DSCP value in %s (expected an integer from 0 to 63).\n' "$_rule" >&2; return 1; }
+                                case "$_family" in
+                                        ipv4) _dscp_expr='ip dscp' ;;
+                                        ipv6) _dscp_expr='ip6 dscp' ;;
+                                        *) printf 'Unsupported address family in DSCP rule %s.\n' "$_rule" >&2; return 1 ;;
+                                esac
+                                printf '  %s counter %s set %s\n' "$SS_FW_MATCH" "$_dscp_expr" "$_value"
+                                ;;
+                        clamp_mss)
+                                [ "$_protocol" = tcp ] || { printf 'TCP MSS clamp rule %s must select protocol tcp.\n' "$_rule" >&2; return 1; }
+                                case "$_wanted_chain" in
+                                        forward|output|postrouting) ;;
+                                        *) printf 'TCP MSS clamp rule %s must use forward, output or postrouting.\n' "$_rule" >&2; return 1 ;;
+                                esac
+                                ss_fw_valid_mss_value "$_value" || { printf 'Invalid TCP MSS value in %s (expected an integer from 536 to 65535).\n' "$_rule" >&2; return 1; }
+                                printf '  %s tcp flags syn counter tcp option maxseg size set %s\n' "$SS_FW_MATCH" "$_value"
+                                ;;
+                        *) printf 'Unsupported mangle action in %s (use set_dscp or clamp_mss).\n' "$_rule" >&2; return 1 ;;
+                esac
         done
 }
 
