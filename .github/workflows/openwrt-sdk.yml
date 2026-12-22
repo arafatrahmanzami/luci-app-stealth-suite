@@ -383,11 +383,12 @@ jobs:
             \( -name '*.apk' -o -name '*.ipk' \) -print | sort
           for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
             artifact=$(find bin -type f \
-              \( -name "${package}-*.apk" -o -name "${package}_*.apk" \
-                 -o -name "${package}_*.ipk" -o -name "${package}-*.ipk" \) -print -quit)
+              \( -name "${package}-[0-9]*.apk" -o -name "${package}_[0-9]*.ipk" \) -print -quit)
             test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }
             cp "$artifact" "$GITHUB_WORKSPACE/package-artifacts/"
           done
+          artifact_count=$(find "$GITHUB_WORKSPACE/package-artifacts" -maxdepth 1 -type f | wc -l)
+          test "$artifact_count" -eq 4 || { echo "Expected four distinct package artifacts, found $artifact_count" >&2; exit 1; }
           ls -lh "$GITHUB_WORKSPACE/package-artifacts"
       - uses: actions/upload-artifact@v4
         with:
