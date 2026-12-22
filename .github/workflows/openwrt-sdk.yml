@@ -530,47 +530,6 @@ jobs:
           grep -F 'PKG_SOURCE_VERSION:=c0df580adbd4d555ecc1962dbe88e91d75b67a4e' package/libs/libnl-tiny/Makefile
           make -j2 package/libs/libnl-tiny/compile V=s
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
-          # Restore the 24.10 ucode core recipes omitted from the binary SDK.
-          # ucode-mod-html in the official LuCI feed includes ucode/module.h.
-          OPENWRT24_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package"
-          fetch_24_recipe() {
-            relative="$1"
-            expected="$2"
-            destination="package/$relative"
-            mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 3 "$OPENWRT24_SOURCE_BASE/$relative" --output "$destination"
-            actual="$(git hash-object "$destination")"
-            if [ "$actual" != "$expected" ]; then
-              echo "Unexpected OpenWrt 24.10 recipe blob: $relative" >&2
-              exit 1
-            fi
-          }
-          fetch_24_recipe libs/libjson-c/Makefile 9c32ca500f07027fa6ea0107bd85ab94847a0918
-          awk '
-            index($0, "$(eval $(call BuildPackage,libjson-c))") == 1 {
-              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
-              print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
-              inserted = 1
-            }
-            { print }
-            END { if (!inserted) exit 1 }
-          ' package/libs/libjson-c/Makefile > package/libs/libjson-c/Makefile.policy
-          mv package/libs/libjson-c/Makefile.policy package/libs/libjson-c/Makefile
-          grep -F 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
-          make -j1 V=s package/libs/libjson-c/host/compile
-          test -f staging_dir/host/lib/pkgconfig/json-c.pc
-          make -j2 package/libs/libjson-c/compile
-          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
-          fetch_24_recipe libs/libmd/Makefile 06e516cef93f1c9a538ca67ade99ad7973d6f0ca
-          grep -F 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
-          grep -F '$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/' package/libs/libmd/Makefile
-          make -j2 package/libs/libmd/compile
-          test -f staging_dir/target-mipsel_24kc_musl/usr/include/md5.h
-          fetch_24_recipe utils/ucode/Makefile 8ae1b91c1f213a2dfbde970ac5e98590ba1d34b9
-          grep -F 'PKG_SOURCE_VERSION:=3f64c8089bf3ea4847c96b91df09fbfcaec19e1d' package/utils/ucode/Makefile
-          grep -F 'PKG_MIRROR_HASH:=55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c' package/utils/ucode/Makefile
-          make -j2 package/utils/ucode/compile V=s
-          test -f staging_dir/target-mipsel_24kc_musl/usr/include/ucode/module.h
       - name: Restore pinned 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-24.10"
