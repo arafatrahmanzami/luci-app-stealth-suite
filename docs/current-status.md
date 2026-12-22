@@ -1,6 +1,6 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-21 (published recovery branch `recovered/stealth-suite-20261221`; source baseline reconstructed from the `f8ba245` recovery bundle)
+**Snapshot:** 2026-12-22 (published recovery branch `recovered/stealth-suite-20261221`; source baseline reconstructed from the `f8ba245` recovery bundle)
 **Version line:** 0.3.0 development; not a release
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
@@ -43,7 +43,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ## Partially implemented / read-only only
 
-- Firewall enforcement: the dual-stack Raw/Filter/address-list and IPv4 NAT profile is host-tested but not yet validated by a native `nft` parser or kernel. The following firewall subareas remain read-only or unimplemented as listed below.
+- Firewall enforcement: the dual-stack Raw/Filter/address-list and IPv4 NAT profile, plus optional TTL/IPv6 Hop Limit mangle rules, passed the host suites and native `nft -c` parser check. The rule renderer is still not kernel/live-router verified. The following firewall subareas remain read-only or unimplemented as listed below.
 - Network control: interface/route inventory plus read-only conntrack counters/timeouts; static named interface-group selectors are supported by the firewall rule renderer; bridge/VLAN changes, IPv6 NAT, conntrack tuning/control and QoS/SQM enforcement remain outstanding.
 - Tunables: six allowlisted global sysctls are editable with ownership-aware apply/restore. The broader catalogue is read-only and reports kernel/module/NIC/boot values; per-interface/driver/module write controls, semantic range discovery and boot-parameter management are not implemented.
 - Presence: joined device inventory and telemetry only. No anchor groups, any/all expressions, schedules, grace policy or client isolation enforcement yet.
@@ -91,4 +91,4 @@ The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixt
 
 ## Build and deployment boundary
 
-The OpenWrt 25.12.6 ramips/mt7620 SDK workflow is now exercised in GitHub Actions. Earlier runs exposed local LuCI feed-index/registration problems; the workflow has been corrected to re-index and install the local package through the official feed mechanism. The latest build and artifact-verification run remains the acceptance gate; do not claim SDK compatibility until it passes. X-WRT/APK package ABI validation, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host tests alone.
+The OpenWrt 25.12.6 ramips/mt7620 APK SDK build passed on commit `b7f3a195532d9ae4b571c54f28ba5376e6f4cd7e` (GitHub Actions run [50962406485](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/50962406485)). All four packages compiled, all four distinct APK artifacts were verified, and the artifact archive was uploaded (`stealth-suite-openwrt-25.12.6-ramips-mt7620`, artifact ID `17506953951`; 89,756 bytes). This verifies packaging for that OpenWrt SDK target only. X-WRT-specific APK/package ABI validation, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.
