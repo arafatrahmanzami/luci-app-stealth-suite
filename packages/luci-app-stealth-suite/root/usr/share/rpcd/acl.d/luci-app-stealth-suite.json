@@ -2,7 +2,7 @@
   "luci-app-stealth-suite": {
     "description": "Manage Stealth Suite DNS protection and inspect the network-control core",
     "read": {
-      "uci": ["stealth-adblock", "stealth-suite", "pbr", "mwan4", "sqm"],
+      "uci": ["stealth-adblock", "stealth-suite", "pbr", "mwan3", "mwan4", "sqm"],
       "file": {
         "/tmp/stealth-adblock-backups": ["list"],
         "/tmp/stealth-adblock-backups/*": ["read"],
@@ -14,7 +14,7 @@
       "ubus": { "file": ["list", "read", "stat"] }
     },
     "write": {
-      "uci": ["stealth-adblock", "stealth-suite", "pbr", "mwan4", "sqm"],
+      "uci": ["stealth-adblock", "stealth-suite", "pbr", "mwan3", "mwan4", "sqm"],
       "file": {
         "/tmp/stealth-adblock-restore/*": ["write"],
         "/tmp/stealth-suite-core-restore/*": ["write"]

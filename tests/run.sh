@@ -13,6 +13,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-lua-syntax.sh"
 "$ROOT/tests/test-pbr-validation.sh"
 "$ROOT/tests/test-mwan4-validation.sh"
+"$ROOT/tests/test-mwan3-validation.sh"
 "$ROOT/tests/test-sqm-validation.sh"
 "$ROOT/tests/test-normalize.sh"
 "$ROOT/tests/test-compile.sh"
