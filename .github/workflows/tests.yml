@@ -25,8 +25,6 @@ jobs:
       - name: Create and verify offline Git bundle
         run: |
           git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
-          git branch --force recovered/stealth-suite-20261221 HEAD
-          git symbolic-ref HEAD refs/heads/recovered/stealth-suite-20261221
           mkdir -p source-artifacts
           git bundle create source-artifacts/stealth-suite-source.bundle --all
           git bundle verify source-artifacts/stealth-suite-source.bundle

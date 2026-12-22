@@ -610,8 +610,6 @@ jobs:
       - name: Create and verify full-history Git bundle
         run: |
           git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
-          git branch --force recovered/stealth-suite-20261221 HEAD
-          git symbolic-ref HEAD refs/heads/recovered/stealth-suite-20261221
           mkdir -p release-assets
           git bundle create release-assets/stealth-suite-source.bundle --all
           git bundle verify release-assets/stealth-suite-source.bundle
