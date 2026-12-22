@@ -17,7 +17,20 @@ elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
 else
         tmp=$(mktemp -d)
 fi
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cleanup_tmp() {
+        [ -n "${tmp:-}" ] || return 0
+        case "$tmp" in
+                /var/lib/unbound/stealth-suite.*)
+                        if command -v sudo >/dev/null 2>&1; then
+                                sudo -n rm -rf "$tmp" 2>/dev/null || rm -rf "$tmp"
+                        else
+                                rm -rf "$tmp"
+                        fi
+                        ;;
+                *) rm -rf "$tmp";;
+        esac
+}
+trap 'cleanup_tmp' EXIT HUP INT TERM
 mkdir -p "$tmp/state"
 cat > "$tmp/unbound.conf" <<EOF_CONF
 server:
@@ -83,7 +96,7 @@ EOF_CNAME
                 kill "$resolver_pid" "$authority_pid" 2>/dev/null || :
                 wait "$resolver_pid" "$authority_pid" 2>/dev/null || :
         }
-        trap 'cleanup_cname; rm -rf "$tmp"' EXIT
+        trap 'cleanup_cname; cleanup_tmp' EXIT
         trap 'exit 1' HUP INT TERM
         ready=0
         attempt=0
@@ -124,7 +137,7 @@ EOF_CNAME
                 exit 1
         fi
         cleanup_cname
-        trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+        trap 'cleanup_tmp' EXIT HUP INT TERM
         printf 'Unbound CNAME target filtering: PASS (blocked target was not forwarded)\n'
 else
         printf 'Unbound CNAME target filtering: SKIP (unbound, dig or python3 unavailable)\n'
