@@ -152,7 +152,7 @@ export STEALTH_ADBLOCK_UNBOUND_VARDIR="$tmp/var/lib/unbound"
 export STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF="$tmp/var/lib/unbound/unbound.conf"
 export STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT="$tmp/var/lib/unbound/unbound_ext.conf"
 export STEALTH_ADBLOCK_UNBOUND_ACTIVE_RPZ="$TEST_UNBOUND_ACTIVE_RPZ"
-export STEALTH_ADBLOCK_UNBOUND_CHECKCONF=unbound-checkconf
+export STEALTH_ADBLOCK_UNBOUND_CHECKCONF="$tmp/bin/unbound-checkconf"
 export STEALTH_ADBLOCK_UNBOUND_DEFAULTS="$tmp/usr/lib/unbound/defaults.sh"
 export STEALTH_ADBLOCK_UNBOUND_GENERATOR="$tmp/usr/lib/unbound/unbound.sh"
 printf '0\n' > "$TEST_ENABLED_FILE"
