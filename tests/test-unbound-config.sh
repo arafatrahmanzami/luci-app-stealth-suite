@@ -42,7 +42,8 @@ printf 'Unbound real configuration parser: PASS (%s)\n' "$CHECKCONF"
 # blocked.test, but deliberately does not include the target A record. Verify
 # that Unbound's local-zone policy also governs the target lookup in the chain.
 if command -v unbound >/dev/null 2>&1 && command -v dig >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
-        resolver_port=$((30000 + ($ % 20000)))
+        resolver_seed=$(printf "%s" "$" | cksum | awk '{print $1}')
+        resolver_port=$((30000 + resolver_seed % 20000))
         authority_port=$((resolver_port + 1))
         cat > "$tmp/cname-unbound.conf" <<EOF_CNAME
 server:
