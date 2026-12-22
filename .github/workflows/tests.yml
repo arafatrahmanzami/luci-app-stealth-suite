@@ -13,7 +13,7 @@ jobs:
       - name: Run native nftables syntax and capability check
         env:
           STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
-        run: ./tests/test-firewall-transaction.sh
+        run: sh -x ./tests/test-firewall-transaction.sh
       - name: Run POSIX shell, Lua syntax and feed-rule tests
         run: ./tests/run.sh
       - name: Run real Unbound configuration parser test
