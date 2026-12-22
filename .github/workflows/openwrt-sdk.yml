@@ -271,6 +271,15 @@ jobs:
           make -j1 V=s package/system/uci/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
+          # rpcd-mod-luci also includes iwinfo.h. Restore the pinned core
+          # wireless-information recipe and stage its explicit development ABI.
+          restore_package_recipe network/utils/iwinfo/Makefile \
+            66bdd1a071895d91babc9b9228bb84626bbce226 \
+            e58dab2e33c52b0c217134e81b3ba5376b7a3b57dc1885edf62826573d9f6292 \
+            '$(CP) $(PKG_BUILD_DIR)/include/iwinfo.h $(1)/usr/include/'
+          make -j2 package/network/utils/iwinfo/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/iwinfo.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libiwinfo.so
           # This is only the core-header staging build. Disable optional ucode
           # modules whose SDK development dependencies are intentionally absent;
           # the LuCI feed's separately declared modules are built later as needed.
