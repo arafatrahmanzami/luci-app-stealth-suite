@@ -403,6 +403,81 @@ jobs:
           path: package-artifacts/*
           if-no-files-found: error
 
+  build-openwrt-24-10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDK host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file curl zstd binutils
+      - name: Download and verify OpenWrt 24.10.8 ramips/mt7620 SDK
+        env:
+          SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
+        run: |
+          curl --fail --location --retry 3 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
+          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
+          mkdir "$RUNNER_TEMP/sdk-24.10"
+          tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
+      - name: Prepare the official 24.10 LuCI feed and local packages
+        env:
+          LUCI_FEED_REV: cac97ed67cfbcad90db49f5f3b1245c2c4cbfae5
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          ./scripts/feeds update luci
+          test -d feeds/luci/.git
+          git -C feeds/luci checkout --detach "$LUCI_FEED_REV"
+          test "$(git -C feeds/luci rev-parse HEAD)" = "$LUCI_FEED_REV"
+          ./scripts/feeds install -a -p luci
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+          grep -F 'CONFIG_PACKAGE_stealth-adblock=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
+          grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite=m' .config
+      - name: Verify architecture-independent package definitions
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+      - name: Compile four IPK packages
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
+      - name: Verify IPK artifacts and checksums
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          mkdir -p "$GITHUB_WORKSPACE/ipk-artifacts"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "${package}_[0-9]*_all.ipk" -print -quit)
+            test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          done
+          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
+            control=$(ar p "$artifact" control.tar.gz | tar -xzOf - ./control)
+            printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+          done
+          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
+          ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          path: ipk-artifacts/*
+          if-no-files-found: error
+
   release-host-validation:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -423,7 +498,7 @@ jobs:
 
   publish-github-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-openwrt-25-12, release-host-validation]
+    needs: [build-openwrt-25-12, build-openwrt-24-10, release-host-validation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -434,12 +509,22 @@ jobs:
         with:
           name: stealth-suite-openwrt-25.12.7-ramips-mt7620
           path: release-assets
+      - name: Download verified 24.10.8 IPK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          path: release-assets/ipk
       - name: Verify package checksums
         working-directory: release-assets
         run: |
           set -eu
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
           sha256sum -c SHA256SUMS
+          cp SHA256SUMS SHA256SUMS-25.12.7-APK
+          cd ipk
+          test "$(find . -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          sha256sum -c SHA256SUMS
+          cp SHA256SUMS ../SHA256SUMS-24.10.8-IPK
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -448,7 +533,9 @@ jobs:
           body_path: docs/RELEASE_NOTES.md
           files: |
             release-assets/*.apk
-            release-assets/SHA256SUMS
+            release-assets/ipk/*.ipk
+            release-assets/SHA256SUMS-25.12.7-APK
+            release-assets/SHA256SUMS-24.10.8-IPK
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
