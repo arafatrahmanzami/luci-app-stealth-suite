@@ -15,13 +15,62 @@ This changelog records the recovered DNS baseline, shared-core work, firewall/ro
 
 ## 0.3.0-dev-r10 — 2026-12-22
 
-- Added a guarded native mwan4 LuCI editor for `globals`, `interface`, `route`, `strategy` and `rule` sections. The page writes only `/etc/config/mwan4`; the installed mwan4 package remains responsible for service lifecycle, marks, route tables and runtime nftables state.
-- Validated mwan4 section IDs and cross-references, health-check fields, route metrics/weights, strategy references, rule protocol/port combinations and PBR/mwan3 mark-mask overlaps.
-- Kept the PBR page conditional on an installed `/etc/config/pbr`; it writes only native PBR UCI sections and does not directly start/stop/reload PBR.
-- Added read-only mark-mask diagnostics for PBR `fw_mask`/`uplink_mark`, mwan3/mwan4 `mmx_mask`, IPv4/IPv6 `ip rule` fwmark selectors and nftables/iptables mark-expression counts. The diagnostics deliberately do not infer free bits or allocate marks.
-- Added POSIX, Lua, Unbound and BusyBox validation/integration coverage for PBR/mwan4 editors and diagnostics.
-- Full host/native-nftables parser tests and OpenWrt 25.12.6 MT7620 SDK package build passed on code revision `2405c0bbe7`; documentation-only follow-up commit `0653e0c5` also passed host and SDK CI.
-- No PCC, collision-safe mark allocator, mwan3 writer, QoS/SQM or live WAN forwarding has been implemented by this increment.
+- Added a guarded native mwan4 LuCI editor for `globals`, `interface`, `route`, `strategy` and `rule` sections. It writes only `/etc/config/mwan4`; mwan4 retains runtime ownership.
+- Validated mwan4 identifiers and cross-section references, health-check settings, route metrics/weights, strategy references, protocol/port combinations and configured PBR/mwan3 mark-mask overlaps.
+- Added read-only mark ownership diagnostics for PBR `fw_mask`/`uplink_mark`, mwan3/mwan4 `mmx_mask`, IPv4/IPv6 fwmark selectors and nftables/iptables mark-expression counts. The diagnostics do not determine free bits or allocate marks.
+- Added PBR policy editor validation and integration tests. External PBR, mwan3 and mwan4 services remain responsible for their own runtime policy.
+- Added per-interface IPv4 TTL and IPv6 Hop Limit rewrite rules across five mangle hooks. Rules are disabled unless explicitly configured, validate values from 1–255, and require a direct interface or named interface group.
+- Added per-interface DSCP marking (0–63) and TCP SYN MSS ceiling rules (536–65535). MSS rules only lower advertisements above the configured ceiling; smaller MSS values are never increased.
+- Added native nftables parser tests for TTL, IPv4/IPv6 DSCP and MSS behavior, plus regression tests for incorrect MSS hook/direction validation.
+- Restored missing executable bits on shell test runners so CI actually executes the intended firewall and CLI tests.
+- Recovered OpenWrt 25.12.6 SDK dependencies omitted from the binary SDK, pinning upstream recipes and staging Lua, ucode, json-c, libmd, libnl-tiny, libubox, ubus, UCI, iwinfo and rpcd development headers/files.
+- Verified OpenWrt 25.12.6 ramips/mt7620 builds of all four package artifacts, with host tests, BusyBox compatibility and native nftables parser checks. This is a build verification, not X-WRT/MIR3 runtime certification.
+- Added a pinned OpenWrt 25.12.7 APK workflow and tag-triggered release pipeline; this is a separate CI gate and its result must be recorded before its artifacts are called verified.
+
+## 0.3.0 development — earlier recovered milestones
+
+### PBR, routing and multi-WAN
+
+- Added conditional native PBR UCI editing and policy validation for required selectors, supported protocol choices, DNS selectors and complete traffic-policy records.
+- Kept PBR core and `luci-app-pbr` package detection distinct, distinguished the community nftables mwan3 implementation using file fingerprints, and inventoried mwan3/mwan4 UCI section types.
+- Added explicit warning when mwan3 and mwan4 are both installed; the suite does not operate them as competing WAN managers.
+- Added fixture tests for overlapping/disjoint/invalid mark masks, PBR-only behavior and the no-mark-allocation/no-route-mutation boundary.
+- Multi-WAN diagnostics remain read-only except for the guarded native PBR and mwan4 UCI editors. No Stealth Suite mark allocator, PCC classifier, weighted balancer, health-check manager or failover runtime exists.
+
+### Firewall and packet policy
+
+- Recovered the suite-owned `inet stealth_suite` firewall policy engine with typed rules, a dedicated table, validation before mutation, foreign-table refusal, previous-state snapshot, timed confirmation, detached watchdog rollback and drift checks.
+- Added dual-stack IPv4/IPv6 Raw and Filter matching across standard inet hooks, family-specific address sets, TCP/UDP ports/ranges, ICMPv4/ICMPv6 numeric type/code selectors and interface scoping.
+- Added static named Linux-device interface groups backed by owned nftables `ifname` sets, with absent members reported as pending. Automatic logical-interface discovery and hotplug reconciliation remain outstanding.
+- Added rule ordering within hooks while keeping statement order distinct from base-chain hook priorities.
+- Added IPv4 masquerade, static SNAT, DNAT and TCP/UDP redirect. NAT remains IPv4-only; IPv6 NAT/NAT66, advanced NAT pools and hairpin automation are not implemented.
+- Added timed firewall rollback token/deadline checks and refusal to replace foreign nftables tables. No live router kernel behavior has been accepted.
+
+### Shared core, inventory and recovery
+
+- Added `stealth-suite-core` with capability discovery for fw4/nftables, iproute2, DNS resolvers, PBR/mwan, wireless tooling, tc, sysctl and CrowdSec package presence.
+- Added interface and route/rule inventory with ubus/iproute2 fallbacks, read-only firewall/flow-offload diagnostics and conntrack capacity/timeout diagnostics without enumerating tuples.
+- Added a bounded read-only tunables catalogue covering sysctl files, selected module/NIC queue attributes and kernel command-line values.
+- Added ownership-aware apply/restore for six explicit global sysctls; all writable settings remain disabled by default and are not expanded by the read-only catalogue.
+- Added a read-only joined device inventory using DHCP leases, IPv4/IPv6 neighbor records, Wi-Fi station observations and administrator MAC labels, with an ARP fallback on older BusyBox ip applets.
+- Added a separate core configuration backup/import for `/etc/config/stealth-suite`; archive validation, checksums, safe-mode import, pre-restore checkpoint and external-package-config isolation are covered by tests. DNS backup remains a separate archive.
+- Presence is telemetry only; no device-authentication, grace-policy, schedule or client-isolation enforcement is implemented.
+
+### DNS protection foundation and resolver adapters
+
+- Added the initial low-resource dnsmasq feed-based domain-blocking engine and LuCI foundation.
+- Added POSIX-shell CLI/library, hosts/domain/basic AdBlock normalization, multiple UCI-configured feeds, block/allow actions, bounded downloads, retries, optional checksums and cached last-known-good source data.
+- Added local allow/block rules, temporary allow exceptions, source provenance/explanation, feed outcome history and retention limits without storing queried domain names.
+- Added dnsmasq integration using standard directives in a uniquely owned `confdir` fragment, with candidate validation, atomic replacement and rollback.
+- Added a capability-checked OpenWrt UCI-managed Unbound adapter with a real `unbound-checkconf` parser test, optional privacy-preserving aggregate statistics and separate DNS backup/restore.
+- Added a constrained OpenWrt SmartDNS adapter using its native custom include. Its lifecycle tests are mocked; real parser/query/IPv4+IPv6 DHCP handoff tests remain required.
+- Added scheduler/boot behavior that preserves unrelated administrator cron entries, applies cached rules in a one-shot procd startup job and leaves global protection disabled by default.
+- Resolver-independent CNAME-target inspection, per-device query attribution, dedicated blocked-query counters, DoH/DoT/DoQ enforcement and browser URL/cosmetic filtering remain unimplemented.
+
+## 0.2.0 development baseline
+
+- Recovered the modular DNS protection engine and resolver adapters.
+- Added the shared core, capability/interface/routing/conntrack/presence diagnostics and an ownership-aware six-parameter sysctl manager.
 
 ## 0.3.0-dev-r9 — 2026-12-22
 
