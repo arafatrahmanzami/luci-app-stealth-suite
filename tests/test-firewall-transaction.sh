@@ -45,6 +45,7 @@ stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
+stealth-suite.trusted_devices=mac_group
 CONFIG
     if [ "${SS_TEST_COLLIDE_GROUP:-0}" = 1 ]; then
       echo 'stealth-suite.if_lan_devices=address_list'
@@ -63,6 +64,19 @@ CONFIG
     printf "%s\n" \
       "stealth-suite.wan_devices.member='eth0.2'" \
       "stealth-suite.wan_devices.member='pppoe-wan'"
+    case "${SS_TEST_BAD_MAC_GROUP:-}" in
+      duplicate) printf "%s\n" \
+        "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
+        "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" ;;
+      invalid) printf "%s\n" "stealth-suite.trusted_devices.member='02:00:00:00:00:zz'" ;;
+      empty) : ;;
+      *) printf "%s\n" \
+        "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
+        "stealth-suite.trusted_devices.member='02:00:00:00:00:11'" ;;
+    esac
+    if [ "${SS_TEST_MAC_SET_COLLISION:-0}" = 1 ]; then
+      echo 'stealth-suite.mac_trusted_devices=address_list'
+    fi
     ;;
   get)
     case "${2:-}" in
@@ -76,6 +90,7 @@ CONFIG
       stealth-suite.blocked_entry.list) echo blocked_v4 ;;
       stealth-suite.blocked_entry.address) echo 203.0.113.0/24 ;;
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
+      stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_devices.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.chain) echo "${SS_TEST_FILTER_CHAIN:-forward}" ;;
@@ -86,6 +101,8 @@ CONFIG
       stealth-suite.drop_guest_ssh.src_addr) echo '' ;;
       stealth-suite.drop_guest_ssh.dst_addr) echo '' ;;
       stealth-suite.drop_guest_ssh.src_list) echo blocked_v4 ;;
+      stealth-suite.drop_guest_ssh.src_mac) echo "${SS_TEST_FILTER_SRC_MAC:-}" ;;
+      stealth-suite.drop_guest_ssh.src_mac_group) echo "${SS_TEST_FILTER_SRC_MAC_GROUP:-trusted_devices}" ;;
       stealth-suite.drop_guest_ssh.dst_list) echo '' ;;
       stealth-suite.drop_guest_ssh.protocol) echo tcp ;;
       stealth-suite.drop_guest_ssh.sport) echo '' ;;
