@@ -37,4 +37,4 @@ Host tests and a representative SDK build do not prove target kernel packet beha
 
 ## Verification
 
-The release workflow is tag-triggered. It runs host tests and the OpenWrt SDK build, verifies all four APK package artifacts, generates `SHA256SUMS`, and attaches the packages and checksum file to the GitHub Release. A GitHub Release is only created when the corresponding version tag is pushed and that workflow succeeds.
+The release workflow is tag-triggered. The build job compiles and verifies all four APK package artifacts and includes `SHA256SUMS` in the Actions artifact. A separate tagged-release validation job reruns native nftables, POSIX/Lua, Unbound and BusyBox tests. The GitHub Release job depends on both checks, verifies the checksum manifest and attaches the packages plus `SHA256SUMS`. A GitHub Release is only created when the version tag is pushed and both jobs succeed.

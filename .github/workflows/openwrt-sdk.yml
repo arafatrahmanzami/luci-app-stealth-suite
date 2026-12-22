@@ -395,6 +395,7 @@ jobs:
           done
           artifact_count=$(find "$GITHUB_WORKSPACE/package-artifacts" -maxdepth 1 -type f | wc -l)
           test "$artifact_count" -eq 4 || { echo "Expected four distinct package artifacts, found $artifact_count" >&2; exit 1; }
+          (cd "$GITHUB_WORKSPACE/package-artifacts" && sha256sum ./*.apk > SHA256SUMS)
           ls -lh "$GITHUB_WORKSPACE/package-artifacts"
       - uses: actions/upload-artifact@v4
         with:
@@ -402,9 +403,27 @@ jobs:
           path: package-artifacts/*
           if-no-files-found: error
 
+  release-host-validation:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host compatibility test tools
+        run: sudo apt-get update && sudo apt-get install -y busybox dnsmasq-base lua5.1 unbound nftables
+      - name: Run native nftables syntax and capability check
+        env:
+          STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
+        run: sh -x ./tests/test-firewall-transaction.sh
+      - name: Run POSIX shell, Lua syntax and feed-rule tests
+        run: ./tests/run.sh
+      - name: Run real Unbound configuration parser test
+        run: ./tests/test-unbound-config.sh
+      - name: Run BusyBox ash/awk compatibility tests
+        run: ./tests/run-busybox.sh
+
   publish-github-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-openwrt-25-12
+    needs: [build-openwrt-25-12, release-host-validation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -415,12 +434,12 @@ jobs:
         with:
           name: stealth-suite-openwrt-25.12.7-ramips-mt7620
           path: release-assets
-      - name: Generate release checksums
+      - name: Verify package checksums
         working-directory: release-assets
         run: |
           set -eu
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
-          sha256sum ./*.apk > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
