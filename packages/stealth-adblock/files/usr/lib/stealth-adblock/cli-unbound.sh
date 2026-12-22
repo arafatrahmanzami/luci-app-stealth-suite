@@ -16,13 +16,13 @@ sa_unbound_rpz_generate() {
                 printf '@ IN NS localhost.\n'
                 awk '
                   $2 == "A" {
-                        printf "%s CNAME rpz-passthru.\n", $3
-                        printf "*.%s CNAME rpz-passthru.\n", $3
+                        printf "%s IN CNAME rpz-passthru.\n", $3
+                        printf "*.%s IN CNAME rpz-passthru.\n", $3
                         next
                   }
                   $2 == "B" {
-                        printf "%s CNAME .\n", $3
-                        printf "*.%s CNAME .\n", $3
+                        printf "%s IN CNAME .\n", $3
+                        printf "*.%s IN CNAME .\n", $3
                   }
                 ' "$SA_RUNTIME_DIR/compiled.rules"
         } > "$output"
