@@ -209,6 +209,41 @@ jobs:
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
+          # rpcd-mod-luci, required by the LuCI feed, includes libubus.h. The
+          # binary SDK omits the OpenWrt core libubox/ubus recipes, so restore
+          # the pinned 25.12.6 upstream recipes and stage their dev interfaces.
+          restore_package_recipe libs/libubox/Makefile \
+            7dd127841e82eb1cfb61185da37dde7b9bd9ba6d \
+            82f1a83069c0636722fc1c57d567a21f8b14d14904c8bf10059d2a467edd2a10 \
+            '$(eval $(call BuildPackage,libubox))'
+          restore_package_recipe system/ubus/Makefile \
+            24864e7840b3a02a9ef76284a373f6b2f00b8a9b \
+            33072c12e6d9a1fd59e3774f029575df61393b5a465486726609ff59314b8a84 \
+            '$(eval $(call BuildPackage,libubus))'
+          # CMake 4.x needs the same explicit compatibility floor for these
+          # legacy upstream projects. Insert flags before package macro expansion.
+          for spec in "libs/libubox:libubox" "system/ubus:libubus"; do
+            recipe="${spec%%:*}"
+            package="${spec##*:}"
+            awk -v package="$package" '
+              index($0, "$(eval $(call BuildPackage," package "))") == 1 {
+                print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                inserted = 1
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' "package/$recipe/Makefile" > "package/$recipe/Makefile.policy"
+            mv "package/$recipe/Makefile.policy" "package/$recipe/Makefile"
+            grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "package/$recipe/Makefile"
+            grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "package/$recipe/Makefile"
+          done
+          make -j2 package/libs/libubox/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubox/blobmsg.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubox.so
+          make -j2 package/system/ubus/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubus.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubus.so
           # This is only the core-header staging build. Disable optional ucode
           # modules whose SDK development dependencies are intentionally absent;
           # the LuCI feed's separately declared modules are built later as needed.
