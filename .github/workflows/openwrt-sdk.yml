@@ -305,7 +305,25 @@ jobs:
           test "$(git hash-object package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh)" = "609b0f98353de541860c6f5589b66d134583b28e"
           test "$(git hash-object package/system/rpcd/files/rpcd.config)" = "176c643f17284e34652897dd4cdd62d0103f1ca4"
           test "$(git hash-object package/system/rpcd/files/rpcd.init)" = "f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f"
-          make -j1 V=s package/system/rpcd/compile
+          # rpcd's ucode plugin dependency can reconfigure ucode in a fresh
+          # make process; carry the same SDK-only optional-module overrides.
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/rpcd/plugin.h
           # This is only the core-header staging build. Disable optional ucode
           # modules whose SDK development dependencies are intentionally absent;
