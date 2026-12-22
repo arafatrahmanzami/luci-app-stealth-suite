@@ -60,9 +60,19 @@ cat > "$tmp/bin/unbound-checkconf" <<'CHECKCONF'
 file=$1
 [ -f "$file" ] || exit 1
 ! grep -qi 'INVALID_UNBOUND_DIRECTIVE' "$file" || exit 1
-# Validate the syntax shape emitted by the adapter and reject malformed domains.
-if grep -E '^[[:space:]]*local-zone:' "$file" | grep -Ev '^[[:space:]]*local-zone: "[A-Za-z0-9.-]+\." (transparent|always_nxdomain)$' >/dev/null; then
-  exit 1
+if grep -Fq 'zonefile:' "$file"; then
+  grep -Fq 'name: "stealth-adblock.rpz."' "$file" || exit 1
+fi
+include=$(sed -n 's/^[[:space:]]*include: //p' "$file" | sed -n '1p')
+if [ -n "$include" ] && [ -f "$include" ] && grep -Fq 'zonefile: "stealth-adblock.rpz.conf"' "$include"; then
+  [ -f "$TEST_UNBOUND_ACTIVE_RPZ" ] || exit 1
+  [ -f "$TEST_UNBOUND_RPZ" ] || exit 1
+  cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
+  IFS= read -r marker < "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
+  [ "$marker" = '; managed by Stealth AdBlock; do not edit' ] || exit 1
+fi
+if grep -Fq 'module-config:' "$file"; then
+  grep -Eq 'module-config:.*respip' "$file" || exit 1
 fi
 exit 0
 CHECKCONF
@@ -76,8 +86,13 @@ case "$1" in
     [ ! -f "$TEST_FAIL_UNBOUND_RESTART" ] || exit 1
     [ -f "$TEST_UNBOUND_EXT" ] || : > "$TEST_UNBOUND_EXT"
     cp "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT" || exit 1
+    if [ -f "$TEST_UNBOUND_RPZ" ]; then
+      cp "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
+    else
+      rm -f "$TEST_UNBOUND_ACTIVE_RPZ"
+    fi
     {
-      printf 'server:\n  port: 53\n'
+      printf 'server:\n  port: 53\n  module-config: "respip iterator"\n'
       printf 'include: %s\n' "$TEST_UNBOUND_ACTIVE_EXT"
     } > "$TEST_UNBOUND_ACTIVE_CONF"
     exit 0
@@ -121,6 +136,8 @@ export TEST_ENABLED_FILE="$tmp/enabled"
 export TEST_FAIL_UNBOUND_RESTART="$tmp/fail-unbound-restart"
 export TEST_UNBOUND_EXT="$tmp/etc/unbound/unbound_ext.conf"
 export TEST_UNBOUND_ACTIVE_EXT="$tmp/var/lib/unbound/unbound_ext.conf"
+export TEST_UNBOUND_RPZ="$tmp/etc/unbound/stealth-adblock.rpz.conf"
+export TEST_UNBOUND_ACTIVE_RPZ="$tmp/var/lib/unbound/stealth-adblock.rpz.conf"
 export TEST_UNBOUND_ACTIVE_CONF="$tmp/var/lib/unbound/unbound.conf"
 export TEST_FEED_FILE="$tmp/feed.txt"
 export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
@@ -132,15 +149,17 @@ export STEALTH_ADBLOCK_UCI_FUNCTIONS="$tmp/lib-functions.sh"
 export STEALTH_ADBLOCK_UNBOUND_INIT="$tmp/init.d/unbound"
 export STEALTH_ADBLOCK_UNBOUND_ETC="$tmp/etc/unbound"
 export STEALTH_ADBLOCK_UNBOUND_EXT="$tmp/etc/unbound/unbound_ext.conf"
+export STEALTH_ADBLOCK_UNBOUND_RPZ="$TEST_UNBOUND_RPZ"
 export STEALTH_ADBLOCK_UNBOUND_VARDIR="$tmp/var/lib/unbound"
 export STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF="$tmp/var/lib/unbound/unbound.conf"
 export STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT="$tmp/var/lib/unbound/unbound_ext.conf"
+export STEALTH_ADBLOCK_UNBOUND_ACTIVE_RPZ="$TEST_UNBOUND_ACTIVE_RPZ"
 export STEALTH_ADBLOCK_UNBOUND_CHECKCONF=unbound-checkconf
 export STEALTH_ADBLOCK_UNBOUND_DEFAULTS="$tmp/usr/lib/unbound/defaults.sh"
 export STEALTH_ADBLOCK_UNBOUND_GENERATOR="$tmp/usr/lib/unbound/unbound.sh"
 printf '0\n' > "$TEST_ENABLED_FILE"
 printf 'ads.unbound.test\ntracker.unbound.test\n' > "$TEST_FEED_FILE"
-printf 'server:\n  port: 53\n' > "$TEST_UNBOUND_ACTIVE_CONF"
+printf 'server:\n  port: 53\n  module-config: "respip iterator"\n' > "$TEST_UNBOUND_ACTIVE_CONF"
 cp "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT"
 
 CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
@@ -149,58 +168,70 @@ run_cli() { if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CL
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'unbound_adapter=available' "$tmp/detect.out" >/dev/null
 run_cli status > "$tmp/status.out"
-grep -Fx 'cname_target_filtering=unverified' "$tmp/status.out" >/dev/null
-grep -Fx 'cname_target_verification=requires-live-cname-chain-test' "$tmp/status.out" >/dev/null
-grep -F 'has not been verified on a live resolver' "$tmp/status.out" >/dev/null
+grep -Fx 'cname_target_filtering=not-active' "$tmp/status.out" >/dev/null
+grep -Fx 'cname_target_verification=unbound-rpz-not-active' "$tmp/status.out" >/dev/null
+grep -F 'requires an active managed RPZ zone' "$tmp/status.out" >/dev/null
 run_cli enable > "$tmp/enable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = 1 ]
-grep -F 'local-zone: "ads.unbound.test." always_nxdomain' "$TEST_UNBOUND_EXT" >/dev/null
-grep -F 'local-zone: "tracker.unbound.test." always_nxdomain' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'rpz:' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'name: "stealth-adblock.rpz."' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'zonefile: "stealth-adblock.rpz.conf"' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'ads.unbound.test IN CNAME .' "$TEST_UNBOUND_RPZ" >/dev/null
+grep -F '*.ads.unbound.test IN CNAME .' "$TEST_UNBOUND_RPZ" >/dev/null
+grep -F 'tracker.unbound.test IN CNAME .' "$TEST_UNBOUND_RPZ" >/dev/null
 grep -F 'local-zone: "home.arpa." transparent' "$TEST_UNBOUND_EXT" >/dev/null
 grep -Fx '# BEGIN STEALTH-ADBLOCK MANAGED' "$TEST_UNBOUND_EXT" >/dev/null
 cmp -s "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT"
+cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ"
+run_cli status > "$tmp/enabled-status.out"
+grep -Fx 'cname_target_filtering=configured' "$tmp/enabled-status.out" >/dev/null
 
-# Local allow rules become more-specific transparent zones; update must retain
-# the previous extension for a real resolver rollback.
+# RPZ PASSTHRU makes a more-specific allow exception survive a blocked parent.
 run_cli rule add allow ads.unbound.test >/dev/null
-grep -F 'local-zone: "ads.unbound.test." transparent' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'ads.unbound.test IN CNAME rpz-passthru.' "$TEST_UNBOUND_RPZ" >/dev/null
 [ "$(cat "$tmp/data/previous-kind")" = unbound ]
 run_cli rollback > "$tmp/rollback.out"
-grep -F 'local-zone: "ads.unbound.test." always_nxdomain' "$TEST_UNBOUND_EXT" >/dev/null
-! grep -F 'local-zone: "ads.unbound.test." transparent' "$TEST_UNBOUND_EXT" >/dev/null
+grep -F 'ads.unbound.test IN CNAME .' "$TEST_UNBOUND_RPZ" >/dev/null
+! grep -F 'ads.unbound.test IN CNAME rpz-passthru.' "$TEST_UNBOUND_RPZ" >/dev/null
 cmp -s "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT"
+cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ"
 
 # A failed Unbound restart restores the persistent extension and does not
 # update its last-known-good state.
 cp "$TEST_UNBOUND_EXT" "$tmp/pre-failure.ext"
+cp "$TEST_UNBOUND_RPZ" "$tmp/pre-failure.rpz"
 touch "$TEST_FAIL_UNBOUND_RESTART"
 if run_cli rule add block failed.unbound.test > "$tmp/failure.out" 2>&1; then
   echo 'rule update unexpectedly succeeded despite Unbound restart failure' >&2
   exit 1
 fi
 cmp -s "$TEST_UNBOUND_EXT" "$tmp/pre-failure.ext"
+cmp -s "$TEST_UNBOUND_RPZ" "$tmp/pre-failure.rpz"
 rm -f "$TEST_FAIL_UNBOUND_RESTART"
 
-# Disable removes only the managed block and preserves the administrator's
-# original Unbound extension, then confirms the generated runtime copy agrees.
+# Disable removes only our RPZ include and owned zonefile, preserving user config.
 run_cli disable > "$tmp/disable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = 0 ]
 ! grep -F '# BEGIN STEALTH-ADBLOCK MANAGED' "$TEST_UNBOUND_EXT" >/dev/null
 grep -F 'local-zone: "home.arpa." transparent' "$TEST_UNBOUND_EXT" >/dev/null
+[ ! -e "$TEST_UNBOUND_RPZ" ]
+[ ! -e "$TEST_UNBOUND_ACTIVE_RPZ" ]
 cmp -s "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT"
 [ ! -f "$tmp/data/active-resolver" ]
-printf 'Unbound adapter lifecycle, preservation, rollback and disable: PASS\n'
+printf 'Unbound RPZ lifecycle, preservation, rollback and disable: PASS\n'
 
 # If an administrator removes the persistent extension while protection is
 # active, disable must not leave the old /var/lib (tmpfs) copy effective.
 run_cli enable > "$tmp/re-enable.out"
 grep -F '# BEGIN STEALTH-ADBLOCK MANAGED' "$TEST_UNBOUND_EXT" >/dev/null
-rm -f "$TEST_UNBOUND_EXT"
+rm -f "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_RPZ"
 [ -s "$TEST_UNBOUND_ACTIVE_EXT" ]
+[ -s "$TEST_UNBOUND_ACTIVE_RPZ" ]
 run_cli disable > "$tmp/disable-missing-source.out"
 [ -f "$TEST_UNBOUND_EXT" ]
 [ ! -s "$TEST_UNBOUND_EXT" ]
 [ -f "$TEST_UNBOUND_ACTIVE_EXT" ]
 [ ! -s "$TEST_UNBOUND_ACTIVE_EXT" ]
+[ ! -e "$TEST_UNBOUND_ACTIVE_RPZ" ]
 [ "$(cat "$TEST_ENABLED_FILE")" = 0 ]
 printf 'Unbound disable clears stale runtime extension when persistent source was removed: PASS\n'

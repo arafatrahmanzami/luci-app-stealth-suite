@@ -47,11 +47,12 @@ while True:
     question = packet[12:end + 4]
     answers = b""
     count = 0
-    if qclass == 1 and name == "alias.test." and qtype == 1:
-        target = encode_name("blocked.test.")
+    if qclass == 1 and name in ("alias.test.", "safe-alias.test.") and qtype == 1:
+        target_name = "blocked.test." if name == "alias.test." else "safe.blocked.test."
+        target = encode_name(target_name)
         answers = b"\xc0\x0c" + struct.pack("!HHIH", 5, 1, 60, len(target)) + target
         count = 1
-    elif qclass == 1 and name == "blocked.test." and qtype == 1:
+    elif qclass == 1 and name in ("blocked.test.", "safe.blocked.test.", "child.blocked.test.") and qtype == 1:
         address = socket.inet_aton("198.51.100.42")
         answers = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, len(address)) + address
         count = 1

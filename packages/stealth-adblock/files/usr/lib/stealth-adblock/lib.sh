@@ -19,11 +19,13 @@ SA_DNSMASQ_INIT=${STEALTH_ADBLOCK_DNSMASQ_INIT:-/etc/init.d/dnsmasq}
 SA_UNBOUND_INIT=${STEALTH_ADBLOCK_UNBOUND_INIT:-/etc/init.d/unbound}
 SA_UNBOUND_ETC=${STEALTH_ADBLOCK_UNBOUND_ETC:-/etc/unbound}
 SA_UNBOUND_EXT=${STEALTH_ADBLOCK_UNBOUND_EXT:-$SA_UNBOUND_ETC/unbound_ext.conf}
-SA_UNBOUND_RPZ=${STEALTH_ADBLOCK_UNBOUND_RPZ:-$SA_UNBOUND_ETC/stealth-adblock.rpz}
+SA_UNBOUND_RPZ=${STEALTH_ADBLOCK_UNBOUND_RPZ:-$SA_UNBOUND_ETC/stealth-adblock.rpz.conf}
+SA_UNBOUND_RPZ_NAME='stealth-adblock.rpz.'
+SA_UNBOUND_RPZ_FILE='stealth-adblock.rpz.conf'
 SA_UNBOUND_VARDIR=${STEALTH_ADBLOCK_UNBOUND_VARDIR:-/var/lib/unbound}
 SA_UNBOUND_ACTIVE_CONF=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF:-$SA_UNBOUND_VARDIR/unbound.conf}
 SA_UNBOUND_ACTIVE_EXT=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT:-$SA_UNBOUND_VARDIR/unbound_ext.conf}
-SA_UNBOUND_ACTIVE_RPZ=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_RPZ:-$SA_UNBOUND_VARDIR/stealth-adblock.rpz}
+SA_UNBOUND_ACTIVE_RPZ=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_RPZ:-$SA_UNBOUND_VARDIR/$SA_UNBOUND_RPZ_FILE}
 SA_UNBOUND_CHECKCONF=${STEALTH_ADBLOCK_UNBOUND_CHECKCONF:-unbound-checkconf}
 SA_UNBOUND_CONTROL=${STEALTH_ADBLOCK_UNBOUND_CONTROL:-unbound-control}
 SA_UNBOUND_DEFAULTS=${STEALTH_ADBLOCK_UNBOUND_DEFAULTS:-/usr/lib/unbound/defaults.sh}
@@ -201,6 +203,20 @@ sa_unbound_respip_enabled() {
         printf '%s\n' "$modules" | grep -Eq '(^|[[:space:]])respip([[:space:]]|$)'
 }
 
+sa_unbound_rpz_owned() {
+        [ -f "$1" ] || return 1
+        first=''
+        IFS= read -r first < "$1" || :
+        [ "$first" = "$SA_UNBOUND_RPZ_MARKER" ]
+}
+
+sa_unbound_rpz_configured() {
+        file="$1"
+        [ -f "$file" ] || return 1
+        grep -Fqx "  name: \"$SA_UNBOUND_RPZ_NAME\"" "$file" &&
+        grep -Fqx "  zonefile: \"$SA_UNBOUND_RPZ_FILE\"" "$file"
+}
+
 sa_unbound_adapter_available() {
         [ -x "$SA_UNBOUND_INIT" ] || return 1
         command -v "$SA_UNBOUND_CHECKCONF" >/dev/null 2>&1 || return 1
@@ -223,6 +239,10 @@ sa_unbound_state() {
         [ -d "$SA_UNBOUND_ETC" ] && [ -d "$SA_UNBOUND_VARDIR" ] || { sa_err 'Unbound configuration directories are missing'; return 1; }
         [ ! -L "$SA_UNBOUND_EXT" ] || { sa_err 'Refusing to manage a symlinked unbound_ext.conf'; return 1; }
         [ ! -e "$SA_UNBOUND_EXT" ] || [ -f "$SA_UNBOUND_EXT" ] || { sa_err 'unbound_ext.conf exists but is not a regular file'; return 1; }
+        [ ! -L "$SA_UNBOUND_RPZ" ] || { sa_err 'Refusing to manage a symlinked Unbound RPZ file'; return 1; }
+        [ ! -e "$SA_UNBOUND_RPZ" ] || [ -f "$SA_UNBOUND_RPZ" ] || { sa_err 'Unbound RPZ path exists but is not a regular file'; return 1; }
+        [ ! -L "$SA_UNBOUND_ACTIVE_RPZ" ] || { sa_err 'Refusing to manage a symlinked runtime RPZ file'; return 1; }
+        [ ! -e "$SA_UNBOUND_ACTIVE_RPZ" ] || [ -f "$SA_UNBOUND_ACTIVE_RPZ" ] || { sa_err 'Runtime RPZ path exists but is not a regular file'; return 1; }
         "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || { sa_err 'The active Unbound configuration does not pass unbound-checkconf'; return 1; }
         SA_RESOLVER_KIND=unbound
         SA_RESOLVER_TARGET=$SA_UNBOUND_EXT
@@ -236,10 +256,14 @@ sa_reload_unbound() {
         [ -f "$SA_UNBOUND_EXT" ] && [ -f "$SA_UNBOUND_ACTIVE_EXT" ] || return 1
         cmp -s "$SA_UNBOUND_EXT" "$SA_UNBOUND_ACTIVE_EXT" || return 1
         grep -Fqx "include: $SA_UNBOUND_ACTIVE_EXT" "$SA_UNBOUND_ACTIVE_CONF" || return 1
-        if grep -Fq 'zonefile: stealth-adblock.rpz' "$SA_UNBOUND_EXT"; then
-                [ -f "$SA_UNBOUND_RPZ" ] && [ -f "$SA_UNBOUND_ACTIVE_RPZ" ] || return 1
+        if sa_unbound_rpz_configured "$SA_UNBOUND_EXT"; then
+                sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" || return 1
+                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || return 1
                 cmp -s "$SA_UNBOUND_RPZ" "$SA_UNBOUND_ACTIVE_RPZ" || return 1
                 sa_unbound_respip_enabled || return 1
+        elif [ -e "$SA_UNBOUND_ACTIVE_RPZ" ] || [ -L "$SA_UNBOUND_ACTIVE_RPZ" ]; then
+                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || return 1
+                rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1
         fi
         "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || return 1
         return 0

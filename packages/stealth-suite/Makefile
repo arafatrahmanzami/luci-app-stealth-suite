@@ -5,14 +5,13 @@ PKG_VERSION:=0.3.0
 PKG_RELEASE:=9
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
-PKGARCH:=all
-
 include $(INCLUDE_DIR)/package.mk
 
 define Package/stealth-suite
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Stealth Suite Network Protection and Control Suite
+  PKGARCH:=all
   URL:=https://github.com/arafatrahmanzami/luci-app-stealth-suite
   DEPENDS:=+stealth-suite-core +stealth-adblock +luci-app-stealth-suite
 endef

@@ -5,8 +5,6 @@ PKG_VERSION:=0.3.0
 PKG_RELEASE:=15
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
-PKGARCH:=all
-
 include $(INCLUDE_DIR)/package.mk
 
 # The core package ships scripts/configuration only; no upstream source build is needed.
@@ -17,6 +15,7 @@ define Package/stealth-suite-core
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Stealth Suite capability and network control core
+  PKGARCH:=all
   URL:=https://github.com/arafatrahmanzami/luci-app-stealth-suite
   DEPENDS:=+uci
 endef

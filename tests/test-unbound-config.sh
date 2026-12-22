@@ -61,13 +61,27 @@ EOF_EXT
 "$CHECKCONF" "$tmp/unbound_ext.conf" >/dev/null
 printf 'Unbound real configuration parser: PASS (%s)\n' "$CHECKCONF"
 
-# A deterministic local authoritative server returns alias.test CNAME ->
-# blocked.test, but deliberately does not include the target A record. Verify
-# that Unbound's local-zone policy also governs the target lookup in the chain.
+# A local authority returns CNAME targets. RPZ QNAME triggers must inspect
+# recursively resolved targets, including wildcard blocks and PASSTHRU allows.
 if command -v unbound >/dev/null 2>&1 && command -v dig >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        if ! unbound -V 2>&1 | grep -qi respip; then
+                printf 'Unbound RPZ integration test: FAIL (Unbound binary lacks respip support)\n' >&2
+                exit 1
+        fi
         resolver_seed=$(printf "%s" "$tmp" | cksum | awk '{print $1}')
         resolver_port=$((30000 + resolver_seed % 20000))
         authority_port=$((resolver_port + 1))
+        cat > "$tmp/stealth-adblock.rpz.conf" <<'EOF_RPZ'
+; managed by Stealth AdBlock; do not edit
+$ORIGIN stealth-adblock.rpz.
+$TTL 60
+@ IN SOA localhost. hostmaster.localhost. 1 3600 600 86400 60
+@ IN NS localhost.
+blocked.test IN CNAME .
+*.blocked.test IN CNAME .
+safe.blocked.test IN CNAME rpz-passthru.
+*.safe.blocked.test IN CNAME rpz-passthru.
+EOF_RPZ
         cat > "$tmp/cname-unbound.conf" <<EOF_CNAME
 server:
   directory: "$tmp/state"
@@ -79,14 +93,15 @@ server:
   do-ip6: no
   do-not-query-localhost: no
   access-control: 127.0.0.0/8 allow
-  module-config: "iterator"
-  local-zone: "test." transparent
-  local-zone: "blocked.test." always_nxdomain
+  module-config: "respip iterator"
 forward-zone:
   name: "."
   forward-addr: 127.0.0.1@$authority_port
+rpz:
+  name: "stealth-adblock.rpz."
+  zonefile: "$tmp/stealth-adblock.rpz.conf"
 EOF_CNAME
-        chmod 644 "$tmp/cname-unbound.conf"
+        chmod 644 "$tmp/cname-unbound.conf" "$tmp/stealth-adblock.rpz.conf"
         "$CHECKCONF" "$tmp/cname-unbound.conf" >/dev/null
         python3 "$ROOT/tests/fixtures/unbound-cname-authority.py" "$authority_port" "$tmp/authority.log" > "$tmp/authority.out" 2>&1 &
         authority_pid=$!
@@ -110,12 +125,17 @@ EOF_CNAME
         done
         [ "$ready" -eq 1 ] || {
                 cat "$tmp/unbound-runtime.log" >&2
-                printf 'Unbound CNAME integration test: resolver did not become ready\n' >&2
+                printf 'Unbound RPZ integration test: resolver did not load its policy zone\n' >&2
                 exit 1
         }
         blocked_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" blocked.test A +noall +comments 2>/dev/null || :)
         printf '%s\n' "$blocked_answer" | grep -q 'status: NXDOMAIN' || {
-                printf 'Direct blocked target did not return NXDOMAIN\n%s\n' "$blocked_answer" >&2
+                printf 'Direct RPZ-blocked target did not return NXDOMAIN\n%s\n' "$blocked_answer" >&2
+                exit 1
+        }
+        wildcard_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" child.blocked.test A +noall +comments 2>/dev/null || :)
+        printf '%s\n' "$wildcard_answer" | grep -q 'status: NXDOMAIN' || {
+                printf 'RPZ wildcard did not block a subdomain\n%s\n' "$wildcard_answer" >&2
                 exit 1
         }
         alias_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" alias.test A +noall +answer +comments 2>/dev/null || :)
@@ -125,7 +145,7 @@ EOF_CNAME
                 exit 1
         }
         if printf '%s\n' "$alias_answer" | grep -Eq '[[:space:]]IN[[:space:]]+A[[:space:]]'; then
-                printf 'Unbound returned an A record for a CNAME chain with a blocked target\n%s\n' "$alias_answer" >&2
+                printf 'Unbound returned an A record for a CNAME chain with a blocked RPZ target\n%s\n' "$alias_answer" >&2
                 exit 1
         fi
         grep -Fqx 'alias.test. 1' "$tmp/authority.log" || {
@@ -133,12 +153,22 @@ EOF_CNAME
                 exit 1
         }
         if grep -Fqx 'blocked.test. 1' "$tmp/authority.log"; then
-                printf 'Blocked CNAME target unexpectedly bypassed Unbound local-zone policy\n' >&2
+                printf 'Blocked CNAME target unexpectedly reached the authority\n' >&2
                 exit 1
         fi
+        allow_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" safe-alias.test A +noall +answer +comments 2>/dev/null || :)
+        printf '%s\n' "$allow_answer" | grep -Eq 'safe\.blocked\.test\..*[[:space:]]IN[[:space:]]+A[[:space:]]+198\.51\.100\.42' || {
+                printf 'RPZ PASSTHRU did not preserve the explicitly allowed CNAME target\n%s\n' "$allow_answer" >&2
+                cat "$tmp/authority.log" 2>/dev/null >&2 || :
+                exit 1
+        }
+        grep -Fqx 'safe.blocked.test. 1' "$tmp/authority.log" || {
+                printf 'Allowed CNAME target did not reach the local authority\n' >&2
+                exit 1
+        }
         cleanup_cname
         trap 'cleanup_tmp' EXIT HUP INT TERM
-        printf 'Unbound CNAME target filtering: PASS (blocked target was not forwarded)\n'
+        printf 'Unbound RPZ QNAME filtering: PASS (direct, wildcard, CNAME target and allow passthrough)\n'
 else
         printf 'Unbound CNAME target filtering: SKIP (unbound, dig or python3 unavailable)\n'
 fi

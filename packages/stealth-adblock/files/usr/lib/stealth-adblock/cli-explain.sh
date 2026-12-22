@@ -31,25 +31,35 @@ sa_cmd_explain() {
 }
 
 sa_print_cname_diagnostics() {
-        # Resolver status must distinguish query-name rules from verified
-        # inspection of upstream CNAME chains. None of the current adapters
-        # intercepts and checks every CNAME target in the response path.
         printf 'cname_rule_scope=queried-hostname-and-suffix\n'
-        case "${SA_RESOLVER_KIND:-}" in
+        case "$SA_RESOLVER_KIND" in
                 dnsmasq)
                         printf 'cname_target_filtering=not-implemented\n'
                         printf 'cname_target_verification=not-supported-by-current-adapter\n'
-                        printf 'cname_diagnostic=The dnsmasq adapter emits rules for queried hostnames and does not inspect upstream CNAME answers.\n'
+                        printf 'cname_diagnostic=The dnsmasq adapter filters queried names but does not inspect recursively resolved CNAME targets.\n'
                         ;;
                 smartdns)
                         printf 'cname_target_filtering=not-implemented\n'
                         printf 'cname_target_verification=not-supported-by-current-adapter\n'
-                        printf 'cname_diagnostic=The SmartDNS adapter emits hostname rules but does not verify inline upstream CNAME targets against feeds.\n'
+                        printf 'cname_diagnostic=The SmartDNS adapter filters queried names but does not verify recursively resolved CNAME targets.\n'
                         ;;
                 unbound)
-                        printf 'cname_target_filtering=unverified\n'
-                        printf 'cname_target_verification=requires-live-cname-chain-test\n'
-                        printf 'cname_diagnostic=Generated blocked-name local-zones are present, but upstream CNAME target behavior has not been verified on a live resolver.\n'
+                        if [ "$(sa_cfg enabled)" = 1 ] &&
+                           sa_unbound_rpz_configured "$SA_UNBOUND_EXT" &&
+                           sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" &&
+                           sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" &&
+                           cmp -s "$SA_UNBOUND_RPZ" "$SA_UNBOUND_ACTIVE_RPZ" &&
+                           sa_unbound_respip_enabled; then
+                                printf 'cname_target_filtering=configured\n'
+                                printf 'cname_target_verification=rpz-qname-and-respip-configured\n'
+                                printf 'cname_target_policy=rpz-qname-exact-and-wildcard\n'
+                                printf 'cname_diagnostic=Unbound RPZ QNAME policy and respip are configured; the separate live test verifies CNAME-target filtering.\n'
+                        else
+                                printf 'cname_target_filtering=not-active\n'
+                                printf 'cname_target_verification=unbound-rpz-not-active\n'
+                                printf 'cname_target_policy=not-installed\n'
+                                printf 'cname_diagnostic=Unbound CNAME-target filtering requires an active managed RPZ zone and the respip module.\n'
+                        fi
                         ;;
                 *)
                         printf 'cname_target_filtering=unavailable\n'
