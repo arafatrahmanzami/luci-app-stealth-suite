@@ -233,7 +233,7 @@ local mangle_rules = m:section(TypedSection, "mangle_rule", translate("DSCP / TC
 mangle_rules.anonymous = false
 mangle_rules.addremove = true
 mangle_rules.template = "cbi/tblsection"
-mangle_rules.description = translate("Optional per-interface DSCP marking and TCP SYN MSS adjustment at mangle + 1 priority. DSCP is 0-63. TCP MSS is a fixed value from 536 to 65535 and is applied only to TCP SYN packets. These controls do not create queues or enable SQM. Rules are disabled by default and use the same validation, timed confirmation and rollback workflow.")
+mangle_rules.description = translate("Optional per-interface DSCP marking and TCP SYN MSS ceiling at mangle + 1 priority. DSCP is 0-63. The MSS ceiling is 536-65535 and only lowers TCP SYN packets whose existing advertised MSS is above that value; smaller MSS values are not increased. These controls do not create queues or enable SQM. Rules are disabled by default and use the same validation, timed confirmation and rollback workflow.")
 local mangle_name = mangle_rules:option(Value, "name", translate("Name"))
 mangle_name.rmempty = false
 local mangle_enabled = mangle_rules:option(Flag, "enabled", translate("Enabled"))
@@ -242,7 +242,7 @@ mangle_enabled.rmempty = false
 add_rule_order(mangle_rules)
 local mangle_action = mangle_rules:option(ListValue, "action", translate("Action"))
 mangle_action:value("set_dscp", translate("Set DSCP"))
-mangle_action:value("clamp_mss", translate("Set TCP SYN MSS"))
+mangle_action:value("clamp_mss", translate("Set TCP SYN MSS ceiling"))
 mangle_action.default = "set_dscp"
 local mangle_chain = mangle_rules:option(ListValue, "chain", translate("Hook"))
 mangle_chain:value("prerouting", "Prerouting")
@@ -284,7 +284,7 @@ local mangle_sport = mangle_rules:option(Value, "sport", translate("Source port 
 mangle_sport.rmempty = true
 local mangle_dport = mangle_rules:option(Value, "dport", translate("Destination port / range"))
 mangle_dport.rmempty = true
-local mangle_value = mangle_rules:option(Value, "value", translate("DSCP (0-63) or TCP MSS (536-65535)"))
+local mangle_value = mangle_rules:option(Value, "value", translate("DSCP (0-63) or TCP MSS ceiling (536-65535)"))
 mangle_value.datatype = "uinteger"
 mangle_value.default = "46"
 mangle_value.rmempty = false
@@ -297,7 +297,7 @@ function mangle_value.validate(self, value, section)
         if action == "set_dscp" and (n < 0 or n > 63) then
                 return nil, translate("DSCP must be between 0 and 63.")
         elseif action == "clamp_mss" and (n < 536 or n > 65535) then
-                return nil, translate("TCP MSS must be between 536 and 65535.")
+                return nil, translate("TCP MSS ceiling must be between 536 and 65535.")
         end
         return value
 end

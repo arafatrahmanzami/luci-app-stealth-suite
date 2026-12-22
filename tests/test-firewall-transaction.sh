@@ -598,9 +598,9 @@ grep -F 'chain action_mangle_forward { type filter hook forward priority -149; p
 grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip dscp set 46' "$TMP/ttl-render.nft" >/dev/null
 SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_FAMILY=ipv6 run_cli firewall render > "$TMP/dscp-v6-render.nft"
 grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip6 dscp set 46' "$TMP/dscp-v6-render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto tcp tcp dport 443 tcp flags syn counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto tcp tcp dport 443 tcp flags syn tcp option maxseg size > 1360 counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" >/dev/null
 _dscp_line=$(grep -nF 'counter ip dscp set 46' "$TMP/ttl-render.nft" | cut -d: -f1)
-_mss_line=$(grep -nF 'tcp option maxseg size set 1360' "$TMP/ttl-render.nft" | cut -d: -f1)
+_mss_line=$(grep -nF 'tcp option maxseg size > 1360 counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" | cut -d: -f1)
 [ -n "$_dscp_line" ] && [ -n "$_mss_line" ] && [ "$_dscp_line" -lt "$_mss_line" ]
 _ttl_v6_line=$(grep -nF 'counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" | cut -d: -f1)
 _ttl_v4_line=$(grep -nF 'counter ip ttl set 64' "$TMP/ttl-render.nft" | cut -d: -f1)

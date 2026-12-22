@@ -793,7 +793,7 @@ ss_fw_render_mangle_rules_for_chain() {
                                         *) printf 'TCP MSS clamp rule %s must use forward, output or postrouting.\n' "$_rule" >&2; return 1 ;;
                                 esac
                                 ss_fw_valid_mss_value "$_value" || { printf 'Invalid TCP MSS value in %s (expected an integer from 536 to 65535).\n' "$_rule" >&2; return 1; }
-                                printf '  %s tcp flags syn counter tcp option maxseg size set %s\n' "$SS_FW_MATCH" "$_value"
+                                printf '  %s tcp flags syn tcp option maxseg size > %s counter tcp option maxseg size set %s\n' "$SS_FW_MATCH" "$_value" "$_value"
                                 ;;
                         *) printf 'Unsupported mangle action in %s (use set_dscp or clamp_mss).\n' "$_rule" >&2; return 1 ;;
                 esac
