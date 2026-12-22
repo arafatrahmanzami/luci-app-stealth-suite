@@ -1,6 +1,6 @@
 # Firewall policy engine (development increment)
 
-**Status:** TTL/Hop Limit rules in the limited dual-stack Raw/mangle/Filter/address-list profile and IPv4-only NAT profile passed host tests and native `nft -c` parsing. DSCP/MSS mangle actions are added by the current source increment; their host/native-parser acceptance is pending. None of this is live-router/kernel runtime acceptance.
+**Status:** The limited dual-stack Raw/mangle/Filter/address-list profile, IPv4-only NAT profile, TTL/Hop Limit rewriting, DSCP marking and TCP MSS ceiling rules passed the full host suite and native `nft -c` parsing on `e8af561`. This is not live-router/kernel runtime acceptance.
 
 ## Ownership model
 
@@ -12,7 +12,7 @@ The `inet` table family is used with an explicit `meta nfproto ipv4` or `meta nf
 
 - Raw-priority hooks: `prerouting`, `input`, `forward`, `output` and `postrouting`, with IPv4/IPv6 address, interface, protocol, ICMP type/code and TCP/UDP port matches plus `accept`/`drop` actions. `prerouting` and router `output` run before conntrack attaches state; `input`, `forward` and `postrouting` run later. Conntrack-state matches are intentionally not exposed by this Raw rule family at any hook.
 - TTL/Hop Limit mangle hooks: `prerouting`, `input`, `forward`, `output`, and `postrouting` at nftables `mangle` priority (`-150`). IPv4 uses `ip ttl set N`; IPv6 uses `ip6 hoplimit set N`. Values are positive integers from 1–255. Every enabled rule must select at least one direct Linux device or named interface group; rules can additionally match address family, address lists, protocol, ports and conntrack state. Prerouting/input cannot select an output device; output cannot select an input device.
-- DSCP/TCP MSS actions use separate five-hook chains at priority `-149` (one step after TTL/Hop Limit). `set_dscp` writes IPv4 `ip dscp` or IPv6 `ip6 dscp` using a six-bit value (0–63). `clamp_mss` applies a fixed TCP MSS ceiling (536–65535) only to TCP SYN packets whose existing advertised MSS is greater than the configured ceiling; it never raises a smaller MSS. MSS rules are limited to `forward`, `output` or `postrouting`. Both actions require direct device or named interface-group scope and are disabled by default.
+- DSCP/TCP MSS actions use separate five-hook chains at priority `-149` (one step after TTL/Hop Limit). `set_dscp` writes IPv4 `ip dscp` or IPv6 `ip6 dscp` using a six-bit value (0–63). `clamp_mss` applies a fixed TCP MSS ceiling (536–65535) only to TCP SYN packets whose existing advertised MSS is greater than the configured ceiling, then sets that value. It never raises a smaller MSS. MSS rules are limited to `forward`, `output` or `postrouting`. Both actions require direct device or named interface-group scope and are disabled by default.
 - Match fields: family-specific IPv4/IPv6 source/destination address or prefix; input/output Linux device names or reusable named interface groups; TCP/UDP, ICMPv4 and ICMPv6 protocol; numeric ICMP type/code (0–255); TCP/UDP source and destination port/range; conntrack state; reusable IPv4/IPv6 address-list sets.
 - Actions: `accept`, `drop`, and `reject` on `prerouting`, `input`, `forward`, and `output`; `postrouting` supports `accept` and `drop` only because nftables does not permit `reject` on that hook.
 - Optional rate-limited logging, emitted as a separate log-only rule before the action rule.
@@ -147,7 +147,7 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 - Reversible WAN input/ICMP policies and original-value ownership capture.
 - Raw ingress/bridge-family hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; custom base-chain hook priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
-- Packet/connection mark allocation, queue/classifier integration, QoS/SQM enforcement, rate policing and traffic counters UI remain unimplemented. DSCP and fixed TCP SYN MSS actions are now included as typed per-interface mangle rules in source; their parser/host acceptance remains pending.
+- Packet/connection mark allocation, queue/classifier integration, QoS/SQM enforcement, rate policing and traffic counters UI remain unimplemented. DSCP marking and TCP SYN MSS ceiling actions are included as typed per-interface mangle rules and passed host/native-parser checks; these are not queueing or bandwidth-shaping features.
 - Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.
 - Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
 - Hardware/kernel runtime acceptance and performance measurements.
