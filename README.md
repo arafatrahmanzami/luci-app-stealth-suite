@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r10` | Shared diagnostics, firewall engine, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r15` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r13` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r20` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -25,13 +25,13 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.6, `ramips/mt7620` | APK | Verified four-package build; retained as the previous successful baseline |
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current CI build target; check the workflow result for the branch/commit being used |
-| OpenWrt 24.10.x | IPK | Source Makefiles support the package build system; no IPK release bundle is published or certified yet |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four-package SDK build verified on commit `a3a43907`; artifact `17559856768`, SHA-256 `21656465a4a551a4c1981673178c2c664297764fbe613f94826775d9df6009e7` |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Dedicated SDK job added; first package build on commit `482881e9` is running and has not yet produced a verified artifact |
+| OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest tested recovery-branch source revision before the 25.12.7 workflow update was `2405c0bbe7d3216c5cb853a3039438a30989154b`. Its OpenWrt 25.12.6 MT7620 build and host tests passed. The documentation-only branch head was subsequently tested by CI as well. The current workflow is pinned to OpenWrt 25.12.7; the exact run and artifact digest are recorded in [Current status](docs/current-status.md) after CI completes.
+The latest fully green code-bearing checkpoint is `a3a43907e6331019268b71ea8cfbbd014bf338e7`: host run `51087808266` and OpenWrt 25.12.7 MT7620 SDK run `51087808355` both passed. The downloaded four-APK artifact is recorded above. The next commit `482881e9` adds the separate OpenWrt 24.10.8 IPK job; its first CI run is still being validated. See [Current status](docs/current-status.md) for the per-run evidence.
 
 ## Implemented functionality
 
@@ -50,14 +50,15 @@ The latest tested recovery-branch source revision before the 25.12.7 workflow up
 ### Network and firewall core
 
 - Read-only capability, interface, route/rule, firewall, conntrack and PBR/multi-WAN diagnostics.
-- Read-only device inventory joining DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels.
+- Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
 - Dual-stack Raw and stateful Filter rules across the five standard inet hooks, reusable IPv4/IPv6 address lists, ICMPv4/ICMPv6 numeric type/code selectors and static named Linux-device interface groups.
-- IPv4 masquerade, static SNAT, DNAT and TCP/UDP redirect.
+- IPv4/IPv6 masquerade, static SNAT, DNAT and TCP/UDP redirect, subject to the target kernel's nftables NAT support. IPv6 NAT is optional and is not needed for ordinary routed IPv6.
 - Optional per-interface IPv4 TTL / IPv6 Hop Limit rewrite, DSCP marking and TCP SYN MSS ceiling rules. These are disabled unless explicitly configured and applied.
+- Forward-only source-MAC matching and static MAC device groups in the suite-owned Filter policy. This is a network selector, not authentication; MAC randomization/spoofing and same-bridge switching are outside its guarantee.
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
-- Six explicitly allowlisted global sysctls with ownership-aware apply/restore, plus a bounded read-only tunables catalogue.
-- Conditional native PBR and mwan4 UCI editors. PBR and mwan4 retain ownership of their runtime marks, route tables and services.
+- Ten explicit ownership-managed sysctl controls, including four optional conntrack limits/timeouts; all writable settings are opt-in and bounded. Other discovered tunables remain read-only.
+- Conditional native PBR, mwan3 and mwan4 UCI editors. The editors write only their respective external UCI files; each external service owns runtime marks, routes, queues and service lifecycle. A separate SQM editor writes only `/etc/config/sqm` and validates installed scripts/devices without invoking the SQM service.
 
 ## Important limitations
 
@@ -65,13 +66,13 @@ The following are **not implemented or not target-verified**. They must not be i
 
 - Stealth Suite packet/connection mark allocation and runtime collision-safe mark ownership.
 - PCC, weighted load balancing, connection affinity, health tracking, failover and failback.
-- Complete mwan3 configuration adapter; mwan3 remains diagnostic-only.
+- mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- QoS/SQM queue/classifier integration, rate policing and traffic counters.
-- IPv6 NAT/NAT66, advanced NAT pools/hairpin behavior, WAN-zone policy management, bridge/VLAN management and Raw bridge ingress.
-- Conntrack tuning/control; current conntrack view is read-only.
-- Per-interface/driver/module writable tunables; only the six-key sysctl allowlist can be written.
-- Presence/Trusted Device Control enforcement, group expressions, schedules and isolation.
+- Integrated QoS classifiers, PCC-to-SQM coupling, rate policing and traffic counters. A guarded SQM configuration editor is present, but upstream sqm-scripts owns qdisc creation and live queue behavior.
+- Advanced NAT pools/hairpin behavior, WAN-zone policy management, bridge/VLAN management, bridge-family rules and Raw bridge ingress. Basic family-aware IPv6 NAT is implemented, but target-kernel acceptance is still required.
+- General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
+- Per-interface/driver/module writable tunables and boot-parameter management; only the ten explicitly validated sysctl keys can be written.
+- Presence confidence groups, any/all anchor expressions, schedules, grace/override policy, history and full isolation. Static MAC-group matching is available only on routed forward firewall rules and does not authenticate devices.
 - Per-network/per-device DNS profiles and encrypted DNS (DoH/DoT/DoQ) enforcement.
 - CNAME-target filtering, per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception.
 - CrowdSec firewall-bouncer integration.
@@ -96,8 +97,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r10.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r15.apk
+  /tmp/stealth-suite-core-0.3.0-r13.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r20.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -110,7 +111,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
 
-These releases use `opkg`, not `apk`. No prebuilt IPK release bundle is published or certified yet. Build all four packages using the **exact same OpenWrt release and target SDK** as the router, confirm the generated package metadata says `Architecture: all`, then copy the generated IPKs to the router.
+These releases use `opkg`, not `apk`. A separate OpenWrt 24.10.8 ramips/mt7620 IPK build is being tested in CI. Until that job succeeds and its four-package checksum archive is downloaded and verified, there is no verified IPK bundle to install. Other OPKG releases/targets still require their own matching SDK build. Always use the **exact same OpenWrt release and target SDK** as the router.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
@@ -118,8 +119,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r1_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r10_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r15_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r13_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r20_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.

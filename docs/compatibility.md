@@ -19,13 +19,13 @@ The package payloads are shell, Lua, UCI, ACL, init-script and data files. They 
 
 | Firmware / target | Format | Evidence | Status |
 |---|---|---|---|
-| OpenWrt 25.12.6 ramips/mt7620 | APK | Four distinct package artifacts compiled and checked in GitHub Actions; host tests and native nftables parser checks passed | Verified build baseline; not a live-router certification |
-| OpenWrt 25.12.7 ramips/mt7620 | APK | Current SDK workflow is pinned to official 25.12.7 SDK and source tag | Awaiting the branch CI result for that workflow revision |
-| OpenWrt 24.10.x | IPK | Package Makefiles declare architecture-independent metadata | No IPK SDK build or release asset has been verified yet |
+| OpenWrt 25.12.7 ramips/mt7620 | APK | Four package artifacts verified on code checkpoint `a3a43907`; artifact `17559856768`, SHA-256 `21656465a4a551a4c1981673178c2c664297764fbe613f94826775d9df6009e7` | Verified build; not a live-router certification |
+| OpenWrt 24.10.8 ramips/mt7620 | IPK | Dedicated CI job uses the official 24.10.8 SDK and LuCI feed pin; first build is running on `482881e9` | Awaiting successful build, four-artifact verification and download |
+| Other OpenWrt 24.10 releases/targets | IPK | No per-release/per-target SDK matrix | Not individually certified |
 | X-WRT | APK or IPK depending on exact release | No matching X-WRT SDK build/ABI check in this repository | Not certified |
 | Other OpenWrt targets | APK or IPK according to release | Package metadata is `all`; no SDK matrix or device matrix for every target | Not individually certified |
 
-A successful build for `ramips/mt7620` verifies that target SDK's package integration. It does not prove every target's LuCI feed, runtime package dependencies, firewall kernel support, resolver behavior or available memory. The 25.12.7 workflow currently tests one representative SDK target; it is not a test matrix for every OpenWrt CPU family.
+A successful build for `ramips/mt7620` verifies that target SDK's package integration. It does not prove every target's LuCI feed, runtime package dependencies, firewall kernel support, resolver behavior or available memory. The 25.12.7 APK and 24.10.8 IPK workflows currently test the representative `ramips/mt7620` target only; they are not a test matrix for every OpenWrt release or CPU family.
 
 ## Package-manager selection
 

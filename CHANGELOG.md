@@ -4,6 +4,12 @@ This changelog records the recovered DNS baseline, shared-core work, firewall/ro
 
 ## 0.3.0 release-candidate preparation — 2026-12-22
 
+- Added family-aware IPv6 masquerade, DNAT and static SNAT, including `ip6` NAT rendering, bracketed address-with-port syntax, family-matched source validation and native nftables check-only coverage. IPv6 NAT is opt-in and target-kernel dependent.
+- Added static MAC device groups and source-MAC selectors for routed forward Filter rules only; router input/output chains reject MAC matching. This is a firewall selector, not authentication or same-bridge isolation.
+- Expanded the ownership-aware sysctl manager from six to ten explicit controls, adding conservative optional conntrack table/TCP/UDP timeout settings with opt-in, validation, restoration and rollback.
+- Added a guarded native mwan3 UCI editor and a validated SQM configuration editor. These pages write only `/etc/config/mwan3` and `/etc/config/sqm`; external daemons retain health-check, mark, route, qdisc and service lifecycle ownership.
+- Verified code checkpoint `a3a43907` with complete POSIX/Lua/Unbound/BusyBox host tests and native nftables parsing (host run `51087808266`) plus OpenWrt 25.12.7 MT7620 APK build (run `51087808355`, artifact `17559856768`).
+- Added a dedicated OpenWrt 24.10.8 MT7620 IPK build and dual-format tag-release gate. The first IPK build runs on commit `482881e9`; the artifact is not yet verified.
 - Recovered and published the standalone `luci-app-stealth-suite` project on `recovered/stealth-suite-20261221`; OpenLink remains an independent project and is not a dependency.
 - Preserved the four-package layout: `stealth-adblock`, `stealth-suite-core`, `luci-app-stealth-suite` and the optional `stealth-suite` meta-package.
 - Added explicit package-architecture checks: all four package definitions are architecture-independent (`all`) and contain scripts/Lua/UCI/data rather than a per-target application binary.
