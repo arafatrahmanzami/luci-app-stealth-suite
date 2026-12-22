@@ -1,0 +1,380 @@
+local M = {}
+
+local function text(value, limit, required, label)
+        if type(value) ~= "string" then
+                return nil, (label or "Value") .. " must be text."
+        end
+        if required and value:match("^%s*$") then
+                return nil, (label or "Value") .. " is required."
+        end
+        if #value > limit then
+                return nil, (label or "Value") .. " is too long (maximum " .. limit .. " bytes)."
+        end
+        for i = 1, #value do
+                local byte = string.byte(value, i)
+                if byte < 32 or byte == 127 then
+                        return nil, (label or "Value") .. " must not contain control characters or line breaks."
+                end
+        end
+        return true
+end
+
+local function list(value)
+        if type(value) == "table" then return value end
+        if type(value) == "string" and value ~= "" then return { value } end
+        return {}
+end
+
+local function identifier(value, label, limit)
+        local ok, err = text(value, limit or 15, true, label or "Section ID")
+        if not ok then return nil, err end
+        if not value:match("^[A-Za-z0-9_%-]+$") then
+                return nil, (label or "Section ID") .. " must contain only letters, digits, underscore or hyphen."
+        end
+        return true
+end
+
+local function boolean(value, label)
+        if value == nil or value == "" or value == "0" or value == "1" then return true end
+        return nil, (label or "Boolean option") .. " must be 0 or 1."
+end
+
+local function integer(value, default, minimum, maximum, label)
+        if value == nil or value == "" then value = tostring(default) end
+        if type(value) ~= "string" and type(value) ~= "number" then
+                return nil, (label or "Value") .. " must be an integer."
+        end
+        local str = tostring(value)
+        local number = tonumber(str)
+        if not str:match("^%d+$") or not number or number ~= math.floor(number)
+                or number < minimum or number > maximum then
+                return nil, (label or "Value") .. " must be a whole number from " .. minimum .. " to " .. maximum .. "."
+        end
+        return number
+end
+
+local function unique_list(value, allowed, label, maximum)
+        local values = list(value)
+        local seen = {}
+        if maximum and #values > maximum then
+                return nil, (label or "List") .. " may contain no more than " .. maximum .. " entries."
+        end
+        for _, item in ipairs(values) do
+                if type(item) ~= "string" or item == "" then
+                        return nil, (label or "List") .. " contains an empty entry."
+                end
+                if allowed and not allowed[item] then
+                        return nil, "Unsupported " .. (label or "list") .. " value: " .. item .. "."
+                end
+                if seen[item] then
+                        return nil, (label or "List") .. " must not contain duplicates."
+                end
+                seen[item] = true
+        end
+        return values
+end
+
+local function mask_bits(value)
+        if type(value) ~= "string" then return nil end
+        local hex = value:gsub("^0[xX]", "")
+        if hex == "" or #hex > 8 or not hex:match("^[%x]+$") then return nil end
+        hex = string.rep("0", 8 - #hex) .. hex:upper()
+        local bits = {
+                ["0"]="0000", ["1"]="0001", ["2"]="0010", ["3"]="0011",
+                ["4"]="0100", ["5"]="0101", ["6"]="0110", ["7"]="0111",
+                ["8"]="1000", ["9"]="1001", A="1010", B="1011",
+                C="1100", D="1101", E="1110", F="1111"
+        }
+        local result = {}
+        for i = 1, #hex do
+                result[#result + 1] = bits[hex:sub(i, i)]
+        end
+        return table.concat(result)
+end
+
+function M.mask(value)
+        local bits = mask_bits(value)
+        if not bits or not bits:find("1", 1, true) then
+                return nil, "Mark mask must be a non-zero hexadecimal value of at most 32 bits."
+        end
+        return true
+end
+
+function M.masks_overlap(first, second)
+        local a, b = mask_bits(first), mask_bits(second)
+        if not a or not b then
+                return nil, "Cannot compare mark masks that are not valid 32-bit hexadecimal values."
+        end
+        for i = 1, 32 do
+                if a:sub(i, i) == "1" and b:sub(i, i) == "1" then
+                        return true
+                end
+        end
+        return false
+end
+
+local function ipv4(value)
+        local address, prefix = value, nil
+        local slash = value:find("/", 1, true)
+        if slash then
+                if value:find("/", slash + 1, true) then return false end
+                address, prefix = value:sub(1, slash - 1), value:sub(slash + 1)
+                if prefix == "" or not prefix:match("^%d+$") then return false end
+        end
+        if address == "" then return false end
+        local count = 0
+        for part in address:gmatch("[^%.]+") do
+                count = count + 1
+                if not part:match("^%d+$") then return false end
+                local n = tonumber(part)
+                if not n or n > 255 or (#part > 1 and part:sub(1, 1) == "0") then return false end
+        end
+        if count ~= 4 then return false end
+        if prefix ~= nil then
+                local n = tonumber(prefix)
+                if not n or n > 32 or not prefix:match("^%d+$") then return false end
+        end
+        return true
+end
+
+local function ipv6(value)
+        local address, prefix = value, nil
+        local slash = value:find("/", 1, true)
+        if slash then
+                if value:find("/", slash + 1, true) then return false end
+                address, prefix = value:sub(1, slash - 1), value:sub(slash + 1)
+                if prefix == "" or not prefix:match("^%d+$") then return false end
+        end
+        if not address or address == "" or address:find("[^%x:]", 1) then return false end
+        if address:find(":::", 1, true) then return false end
+        local _, double_count = address:gsub("::", "")
+        if double_count > 1 then return false end
+        local has_double = address:find("::", 1, true) ~= nil
+        if not has_double and (address:sub(1, 1) == ":" or address:sub(-1) == ":") then return false end
+        local groups = 0
+        for group in address:gmatch("[^:]+") do
+                if #group > 4 or not group:match("^[%x]+$") then return false end
+                groups = groups + 1
+        end
+        if has_double then
+                if groups >= 8 then return false end
+        elseif groups ~= 8 then
+                return false
+        end
+        if prefix ~= nil then
+                local n = tonumber(prefix)
+                if not n or n > 128 or not prefix:match("^%d+$") then return false end
+        end
+        return true
+end
+
+local function address(value, family, label)
+        if value == nil or value == "" then return true end
+        local ok, err = text(value, 64, false, label or "Address")
+        if not ok then return nil, err end
+        local v4, v6 = ipv4(value), ipv6(value)
+        if not v4 and not v6 then
+                return nil, (label or "Address") .. " must be a numeric IPv4 or IPv6 address/prefix."
+        end
+        if family == "ipv4" and not v4 then
+                return nil, (label or "Address") .. " does not match IPv4 family."
+        end
+        if family == "ipv6" and not v6 then
+                return nil, (label or "Address") .. " does not match IPv6 family."
+        end
+        return true
+end
+
+local function port_list(value, label)
+        if value == nil or value == "" then return true end
+        local ok, err = text(value, 256, false, label or "Port list")
+        if not ok then return nil, err end
+        local count = 0
+        for token in value:gmatch("%S+") do
+                count = count + 1
+                if count > 15 then
+                        return nil, (label or "Port list") .. " may contain no more than 15 entries."
+                end
+                local first, last = token:match("^(%d+)%-(%d+)$")
+                if first then
+                        first, last = tonumber(first), tonumber(last)
+                        if first < 1 or last > 65535 or first > last then
+                                return nil, (label or "Port list") .. " ranges must be ordered and between 1 and 65535."
+                        end
+                else
+                        local number = tonumber(token)
+                        if not token:match("^%d+$") or not number or number < 1 or number > 65535 then
+                                return nil, (label or "Port list") .. " must contain numeric ports or ranges such as 8000-8100."
+                        end
+                end
+        end
+        return true
+end
+
+local families = { ipv4 = true, ipv6 = true }
+local methods = {
+        ping = true, arping = true, httping = true, nslookup = true,
+        ["nping-tcp"] = true, ["nping-udp"] = true, ["nping-icmp"] = true
+}
+local protocols = { all = true, tcp = true, udp = true }
+local last_resorts = { default = true, unreachable = true, blackhole = true }
+local reserved_strategies = { default = true, unreachable = true, blackhole = true }
+
+function M.identifier(value, label, limit)
+        return identifier(value, label, limit)
+end
+
+function M.interface(section_id, values)
+        local ok, err = identifier(section_id, "mwan4 interface ID", 15)
+        if not ok then return nil, err end
+        if type(values) ~= "table" then return nil, "Interface settings are missing." end
+        ok, err = boolean(values.enabled, "Interface enabled flag")
+        if not ok then return nil, err end
+        local selected_families
+        selected_families, err = unique_list(values.family, families, "address family", 2)
+        if not selected_families then return nil, err end
+        if #selected_families == 0 then selected_families = { "ipv4" } end
+        local track_ips
+        track_ips, err = unique_list(values.track_ip, nil, "tracking address", 16)
+        if not track_ips then return nil, err end
+        for _, ip in ipairs(track_ips) do
+                local valid_text, text_err = text(ip, 255, true, "Tracking address")
+                if not valid_text then return nil, text_err end
+                if not ip:match("^[A-Za-z0-9_.:%-]+$") then
+                        return nil, "Tracking addresses must be host names or numeric IP addresses."
+                end
+        end
+        if values.enabled == "1" and #track_ips == 0 then
+                return nil, "An enabled mwan4 interface requires at least one track_ip target."
+        end
+        local max_reliability = values.enabled == "1" and math.max(1, #track_ips) or 16
+        local reliability
+        reliability, err = integer(values.reliability, 1, 1, max_reliability, "Reliability")
+        if not reliability then return nil, err end
+        local method = values.track_method or "ping"
+        if not methods[method] then return nil, "Unsupported track_method. Use ping, arping, httping, nslookup or nping-tcp/udp/icmp." end
+        local ranges = {
+                { "count", 1, 20, 1, "Probe count" },
+                { "timeout", 1, 60, 4, "Probe timeout" },
+                { "interval", 1, 3600, 10, "Probe interval" },
+                { "down", 1, 100, 5, "Down threshold" },
+                { "up", 1, 100, 5, "Up threshold" },
+                { "size", 1, 1400, 56, "Probe packet size" },
+                { "max_ttl", 1, 255, 60, "Maximum probe TTL" },
+                { "failure_interval", 1, 3600, tonumber(values.interval) or 10, "Failure interval" },
+                { "recovery_interval", 1, 3600, tonumber(values.interval) or 10, "Recovery interval" },
+                { "failure_latency", 1, 60000, 1000, "Failure latency threshold" },
+                { "recovery_latency", 1, 60000, 500, "Recovery latency threshold" },
+                { "failure_loss", 0, 100, 40, "Failure loss threshold" },
+                { "recovery_loss", 0, 100, 10, "Recovery loss threshold" }
+        }
+        for _, field in ipairs(ranges) do
+                local number
+                number, err = integer(values[field[1]], field[4], field[2], field[3], field[5])
+                if not number then return nil, err end
+        end
+        for _, key in ipairs({ "httping_ssl", "keep_failure_interval", "check_quality" }) do
+                ok, err = boolean(values[key], key)
+                if not ok then return nil, err end
+        end
+        return true
+end
+
+function M.route(section_id, values, known_interfaces)
+        local ok, err = identifier(section_id, "mwan4 route ID", 63)
+        if not ok then return nil, err end
+        if type(values) ~= "table" then return nil, "Route settings are missing." end
+        local iface = values.interface or ""
+        if not known_interfaces or not known_interfaces[iface] then
+                return nil, "Route must reference an existing mwan4 interface section."
+        end
+        local metric
+        metric, err = integer(values.metric, 1, 1, 256, "Route metric")
+        if not metric then return nil, err end
+        local weight
+        weight, err = integer(values.weight, 1, 1, 1000, "Route weight")
+        if not weight then return nil, err end
+        return true
+end
+
+function M.strategy(section_id, values, known_routes)
+        local ok, err = identifier(section_id, "mwan4 strategy ID", 15)
+        if not ok then return nil, err end
+        if type(values) ~= "table" then return nil, "Strategy settings are missing." end
+        local last_resort = values.last_resort or "unreachable"
+        if not last_resorts[last_resort] then
+                return nil, "Strategy last_resort must be default, unreachable or blackhole."
+        end
+        local routes
+        routes, err = unique_list(values.use_route, nil, "strategy route", 64)
+        if not routes then return nil, err end
+        if #routes == 0 then return nil, "A strategy must include at least one route." end
+        for _, route in ipairs(routes) do
+                if not known_routes or not known_routes[route] then
+                        return nil, "Strategy references an unknown route: " .. route .. "."
+                end
+        end
+        return true
+end
+
+function M.rule(section_id, values, known_strategies, known_interfaces)
+        local ok, err = identifier(section_id, "mwan4 rule ID", 15)
+        if not ok then return nil, err end
+        if type(values) ~= "table" then return nil, "Rule settings are missing." end
+        local selected_families
+        selected_families, err = unique_list(values.family, families, "rule family", 2)
+        if not selected_families then return nil, err end
+        local proto = values.proto or "all"
+        if not protocols[proto] then return nil, "Rule protocol must be all, tcp or udp." end
+        local src_ip = values.src_ip or ""
+        local dest_ip = values.dest_ip or ""
+        if #selected_families == 1 then
+                ok, err = address(src_ip, selected_families[1], "Source address")
+                if not ok then return nil, err end
+                ok, err = address(dest_ip, selected_families[1], "Destination address")
+                if not ok then return nil, err end
+        else
+                ok, err = address(src_ip, nil, "Source address")
+                if not ok then return nil, err end
+                ok, err = address(dest_ip, nil, "Destination address")
+                if not ok then return nil, err end
+        end
+        local src_iface = values.src_iface or ""
+        if src_iface ~= "" and (not known_interfaces or not known_interfaces[src_iface]) then
+                return nil, "Rule source interface must reference a configured logical network interface."
+        end
+        local src_port = values.src_port or ""
+        local dest_port = values.dest_port or ""
+        ok, err = port_list(src_port, "Source ports")
+        if not ok then return nil, err end
+        ok, err = port_list(dest_port, "Destination ports")
+        if not ok then return nil, err end
+        if proto == "all" and (src_port ~= "" or dest_port ~= "") then
+                return nil, "Select TCP or UDP when using source or destination ports."
+        end
+        local ipset = values.ipset or ""
+        if ipset ~= "" then
+                ok, err = text(ipset, 31, true, "Firewall set name")
+                if not ok then return nil, err end
+                if not ipset:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                        return nil, "Firewall set name must be a simple nftables identifier."
+                end
+        end
+        local strategy = values.use_strategy or ""
+        if not reserved_strategies[strategy] and not (known_strategies and known_strategies[strategy]) then
+                return nil, "Rule must reference an existing mwan4 strategy or the default, unreachable or blackhole action."
+        end
+        ok, err = boolean(values.sticky, "Rule sticky flag")
+        if not ok then return nil, err end
+        ok, err = boolean(values.logging, "Rule logging flag")
+        if not ok then return nil, err end
+        local timeout
+        timeout, err = integer(values.timeout, 600, 1, 604800, "Sticky timeout")
+        if not timeout then return nil, err end
+        if src_ip == "" and dest_ip == "" and src_iface == "" and src_port == "" and dest_port == "" and ipset == "" then
+                return nil, "Add a source/destination address, source interface, port or IP set selector."
+        end
+        return true
+end
+
+return M

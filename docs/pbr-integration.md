@@ -12,9 +12,10 @@ not create a substitute routing engine.
 - When PBR detects mwan4 integration, mwan4 remains the owner of its marks,
   tables and marking chains; PBR references the strategy targets supported by
   that installed PBR version.
-- Stealth Suite writes only native UCI pbr records. It does not call PBR
+- The PBR page writes only native UCI pbr records. It does not call PBR
   start/stop/reload commands and does not edit network, firewall, mwan3,
-  mwan4 or sqm configurations.
+  mwan4 or sqm configurations. A separate conditional mwan4 page writes only
+  native /etc/config/mwan4 sections and leaves mwan4 runtime ownership intact.
 - Version-specific PBR options that are not represented in the UI are left
   untouched. The page intentionally exposes stable common options and native
   policy fields rather than guessing at version-specific resolver backends.

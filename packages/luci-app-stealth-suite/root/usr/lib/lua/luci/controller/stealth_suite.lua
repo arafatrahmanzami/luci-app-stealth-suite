@@ -5,6 +5,7 @@ function index()
         local has_core = fs.access("/etc/config/stealth-suite")
         local has_dns = fs.access("/etc/config/stealth-adblock")
         local has_pbr = fs.access("/etc/config/pbr")
+        local has_mwan4 = fs.access("/etc/config/mwan4")
         if not has_core and not has_dns then return end
 
         entry({"admin", "network", "stealth-suite"}, cbi("stealth-suite/overview"), _("Stealth Suite"), 58).dependent = true
@@ -16,6 +17,9 @@ function index()
                 entry({"admin", "network", "stealth-suite", "multiwan"}, cbi("stealth-suite/multiwan"), _("Routing & Multi-WAN"), 30).dependent = true
                 if has_pbr then
                         entry({"admin", "network", "stealth-suite", "pbr"}, cbi("stealth-suite/pbr"), _("Policy Routing (PBR)"), 35).dependent = true
+                end
+                if has_mwan4 then
+                        entry({"admin", "network", "stealth-suite", "mwan4"}, cbi("stealth-suite/mwan4"), _("mwan4 Multi-WAN"), 36).dependent = true
                 end
                 entry({"admin", "network", "stealth-suite", "core-backup"}, cbi("stealth-suite/core-backup"), _("Core Backup / Restore"), 55).dependent = true
                 entry({"admin", "network", "stealth-suite", "tunables"}, cbi("stealth-suite/tunables"), _("System Tunables"), 40).dependent = true

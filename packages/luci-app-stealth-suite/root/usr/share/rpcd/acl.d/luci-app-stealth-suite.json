@@ -5,7 +5,8 @@
       "uci": [
         "stealth-adblock",
         "stealth-suite",
-        "pbr"
+        "pbr",
+        "mwan4"
       ],
       "file": {
         "/tmp/stealth-adblock-backups": [
@@ -39,7 +40,8 @@
       "uci": [
         "stealth-adblock",
         "stealth-suite",
-        "pbr"
+        "pbr",
+        "mwan4"
       ],
       "file": {
         "/tmp/stealth-adblock-restore/*": [
