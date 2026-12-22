@@ -610,6 +610,7 @@ jobs:
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubus.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubus.so
           fetch_24_recipe system/uci/Makefile 6e4d8da97c755e9508053c49057f0718560ad090
+          fetch_24_recipe system/uci/files/lib/config/uci.sh 6ebfb73ae440195a61f22b0f1e861231d87bffaf
           apply_cmake_compat package/system/uci/Makefile libuci
           grep -F 'PKG_SOURCE_VERSION:=16ff0badbde7e17ec3bd1f827ffe45922956cf86' package/system/uci/Makefile
           make -j1 V=s package/system/uci/compile
