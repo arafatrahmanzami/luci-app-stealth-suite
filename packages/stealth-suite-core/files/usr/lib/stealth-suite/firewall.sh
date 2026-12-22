@@ -364,6 +364,76 @@ ss_fw_find_interface_group() {
         return 1
 }
 
+ss_fw_valid_mac() {
+        awk -v value="$1" 'BEGIN {
+                n = split(value, octets, ":")
+                if (n != 6) exit 1
+                for (i = 1; i <= 6; i++)
+                        if (length(octets[i]) != 2 || octets[i] !~ /^[[:xdigit:]][[:xdigit:]]$/)
+                                exit 1
+        }'
+}
+
+ss_fw_mac_group_members() {
+        _group=$1
+        ss_fw_valid_id "$_group" || return 1
+        "$SS_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                awk -v key="stealth-suite.$_group.member" '
+                        {
+                                separator = index($0, "=")
+                                if (!separator || substr($0, 1, separator - 1) != key) next
+                                value = substr($0, separator + 1)
+                                sub(/^\047/, "", value)
+                                sub(/\047$/, "", value)
+                                value = tolower(value)
+                                n = split(value, octets, ":")
+                                if (n != 6) {
+                                        invalid = 1
+                                } else {
+                                        for (i = 1; i <= 6; i++)
+                                                if (length(octets[i]) != 2 || octets[i] !~ /^[[:xdigit:]][[:xdigit:]]$/)
+                                                        invalid = 1
+                                }
+                                if (invalid) next
+                                if (seen[value]++) duplicate = 1
+                                else print value
+                        }
+                        END { if (invalid || duplicate) exit 1 }
+                '
+}
+
+ss_fw_find_mac_group() {
+        _wanted_group=$1
+        ss_fw_valid_id "$_wanted_group" || return 1
+        for _candidate_group in $(ss_fw_sections mac_group); do
+                [ "$_candidate_group" = "$_wanted_group" ] || continue
+                [ "$(ss_fw_get "$_candidate_group" enabled 0)" = 1 ] || return 1
+                _candidate_members=$(ss_fw_mac_group_members "$_candidate_group") || return 1
+                [ -n "$_candidate_members" ] || return 1
+                return 0
+        done
+        return 1
+}
+
+ss_fw_render_mac_groups() {
+        for _group in $(ss_fw_sections mac_group); do
+                [ "$(ss_fw_get "$_group" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_group" || { printf 'Invalid MAC group identifier: %s\n' "$_group" >&2; return 1; }
+                for _list in $(ss_fw_sections address_list); do
+                        [ "$_list" != "mac_$_group" ] || { printf 'MAC group %s collides with address-list set name ss_mac_%s.\n' "$_group" "$_group" >&2; return 1; }
+                done
+                _members=$(ss_fw_mac_group_members "$_group") || { printf 'Invalid or duplicate MAC address in group %s.\n' "$_group" >&2; return 1; }
+                [ -n "$_members" ] || { printf 'Enabled MAC group %s has no members.\n' "$_group" >&2; return 1; }
+                _elements=
+                for _member in $_members; do
+                        ss_fw_valid_mac "$_member" || { printf 'Invalid MAC address in group %s.\n' "$_group" >&2; return 1; }
+                        if [ -n "$_elements" ]; then _elements="$_elements, $_member"; else _elements=$_member; fi
+                done
+                printf ' set ss_mac_%s { type ether_addr; elements = { %s }; }\n' "$_group" "$_elements"
+        done
+}
+
+
 ss_fw_render_interface_groups() {
         for _group in $(ss_fw_sections interface_group); do
                 [ "$(ss_fw_get "$_group" enabled 0)" = 1 ] || continue
@@ -407,6 +477,7 @@ ss_fw_render_sets() {
                 printf ' }\n'
         done
         ss_fw_render_interface_groups || return 1
+        ss_fw_render_mac_groups || return 1
 }
 
 ss_fw_validate_address_entries() {
@@ -846,6 +917,12 @@ ss_fw_render_raw_rules_for_chain() {
                                 ;;
                 esac
                 ss_fw_rule_match "$_rule" || return 1
+                _src_mac=$(ss_fw_get "$_rule" src_mac '')
+                _src_mac_group=$(ss_fw_get "$_rule" src_mac_group '')
+                [ -z "$_src_mac" ] && [ -z "$_src_mac_group" ] || {
+                        printf 'Source-MAC selectors are not supported by Raw rules (%s).\n' "$_rule" >&2
+                        return 1
+                }
                 _action=$(ss_fw_get "$_rule" action '')
                 case "$_action" in accept|drop) ;; *) printf 'Raw rule %s supports only accept or drop.\n' "$_rule" >&2; return 1 ;; esac
                 _log=$(ss_fw_get "$_rule" log 0)
@@ -881,6 +958,27 @@ ss_fw_render_rules_for_chain() {
                         prerouting) [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable before routing in filter prerouting rule %s.\n' "$_rule" >&2; return 1; } ;;
                 esac
                 ss_fw_rule_match "$_rule" || return 1
+                _src_mac=$(ss_fw_get "$_rule" src_mac '')
+                _src_mac_group=$(ss_fw_get "$_rule" src_mac_group '')
+                if [ -n "$_src_mac" ] || [ -n "$_src_mac_group" ]; then
+                        [ "$_wanted_chain" = forward ] || {
+                                printf 'Source-MAC selectors are supported only in forward filter rules (%s).\\n' "$_rule" >&2
+                                return 1
+                        }
+                fi
+                if [ -n "$_src_mac" ] && [ -n "$_src_mac_group" ]; then
+                        printf 'Filter rule %s cannot select both an explicit source MAC and a MAC group.\\n' "$_rule" >&2
+                        return 1
+                fi
+                if [ -n "$_src_mac" ]; then
+                        _src_mac=$(printf '%s' "$_src_mac" | tr 'A-F' 'a-f')
+                        ss_fw_valid_mac "$_src_mac" || { printf 'Invalid source MAC address in filter rule %s.\\n' "$_rule" >&2; return 1; }
+                        SS_FW_MATCH="$SS_FW_MATCH ether saddr $_src_mac"
+                fi
+                if [ -n "$_src_mac_group" ]; then
+                        ss_fw_find_mac_group "$_src_mac_group" || { printf 'Unknown, disabled or invalid MAC group in filter rule %s.\\n' "$_rule" >&2; return 1; }
+                        SS_FW_MATCH="$SS_FW_MATCH ether saddr @ss_mac_$_src_mac_group"
+                fi
                 _action=$(ss_fw_get "$_rule" action '')
                 case "$_action" in accept|drop|reject) ;; *) printf 'Invalid action in rule %s.\n' "$_rule" >&2; return 1 ;; esac
                 if [ "$_wanted_chain" = postrouting ] && [ "$_action" = reject ]; then

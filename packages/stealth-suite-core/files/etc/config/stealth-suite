@@ -76,6 +76,11 @@ config tunable 'conntrack_udp_stream'
 
 # Firewall policies are inactive until the administrator enables this module,
 # defines typed rules and explicitly applies them with timed confirmation.
+# Optional static trusted-device MAC set; remains disabled until populated/enabled.
+config mac_group 'trusted_devices'
+        option name 'Trusted devices'
+        option enabled '0'
+
 config address_list 'trusted_v4'
         option name 'Trusted IPv4'
         option family 'ipv4'

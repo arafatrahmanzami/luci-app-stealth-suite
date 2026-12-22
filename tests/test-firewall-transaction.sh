@@ -78,7 +78,7 @@ CONFIG
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.wan_devices.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.enabled) echo 1 ;;
-      stealth-suite.drop_guest_ssh.chain) echo forward ;;
+      stealth-suite.drop_guest_ssh.chain) echo "${SS_TEST_FILTER_CHAIN:-forward}" ;;
       stealth-suite.drop_guest_ssh.family) echo ipv4 ;;
       stealth-suite.drop_guest_ssh.iifname) echo "${SS_TEST_FILTER_DIRECT_IIF:-}" ;;
       stealth-suite.drop_guest_ssh.iif_group) echo lan_devices ;;
@@ -924,6 +924,82 @@ fi
 grep -F 'collides with address-list set name' "$TMP/group-collision.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_COLLIDE_GROUP
+
+# MAC groups are static ether_addr sets and source-MAC selectors are forward-only.
+for _bad_mac_group in duplicate invalid empty; do
+  SS_TEST_BAD_MAC_GROUP=$_bad_mac_group
+  export SS_TEST_BAD_MAC_GROUP
+  : > "$SS_TEST_NFT_LOG"
+  if run_cli firewall render > "$TMP/mac-group-$_bad_mac_group.log" 2>&1; then
+    echo "invalid MAC group ($_bad_mac_group) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+  unset SS_TEST_BAD_MAC_GROUP
+done
+SS_TEST_MAC_GROUP_ENABLED=0
+export SS_TEST_MAC_GROUP_ENABLED
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/mac-group-disabled.log" 2>&1; then
+  echo 'disabled MAC group was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'Unknown, disabled or invalid MAC group' "$TMP/mac-group-disabled.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_MAC_GROUP_ENABLED
+
+SS_TEST_MAC_SET_COLLISION=1
+export SS_TEST_MAC_SET_COLLISION
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/mac-group-collision.log" 2>&1; then
+  echo 'MAC group/address-list set-name collision was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'collides with address-list set name' "$TMP/mac-group-collision.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_MAC_SET_COLLISION
+
+SS_TEST_FILTER_SRC_MAC=02:00:00:00:00:99
+SS_TEST_FILTER_SRC_MAC_GROUP=
+export SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+run_cli firewall render > "$TMP/filter-src-mac.nft"
+grep -F 'ether saddr 02:00:00:00:00:99' "$TMP/filter-src-mac.nft" >/dev/null
+unset SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+
+SS_TEST_FILTER_SRC_MAC=02:00:00:00:00:99
+SS_TEST_FILTER_SRC_MAC_GROUP=trusted_devices
+export SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/filter-src-mac-ambiguous.log" 2>&1; then
+  echo 'simultaneous explicit MAC and MAC group selectors were unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'cannot select both an explicit source MAC and a MAC group' "$TMP/filter-src-mac-ambiguous.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+
+SS_TEST_FILTER_SRC_MAC=02:00:00:00:00:zz
+SS_TEST_FILTER_SRC_MAC_GROUP=
+export SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/filter-src-mac-invalid.log" 2>&1; then
+  echo 'invalid explicit source MAC was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'Invalid source MAC address' "$TMP/filter-src-mac-invalid.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_FILTER_SRC_MAC SS_TEST_FILTER_SRC_MAC_GROUP
+
+SS_TEST_FILTER_CHAIN=input
+export SS_TEST_FILTER_CHAIN
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall render > "$TMP/filter-src-mac-input.log" 2>&1; then
+  echo 'source MAC selector on router input was unexpectedly accepted' >&2
+  exit 1
+fi
+grep -F 'supported only in forward filter rules' "$TMP/filter-src-mac-input.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_FILTER_CHAIN
 run_cli firewall status > "$TMP/firewall-status.log"
 grep -F 'Configured interface groups (Linux device names):' "$TMP/firewall-status.log" >/dev/null
 grep -F 'br-lan: not currently present (pending)' "$TMP/firewall-status.log" >/dev/null

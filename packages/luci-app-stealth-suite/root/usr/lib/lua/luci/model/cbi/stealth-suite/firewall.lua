@@ -69,6 +69,33 @@ function group_members.validate(self, value)
         return value
 end
 
+local mac_groups = m:section(TypedSection, "mac_group", translate("Trusted-device MAC groups"))
+mac_groups.anonymous = false
+mac_groups.addremove = true
+mac_groups.template = "cbi/tblsection"
+mac_groups.description = translate("Static MAC address sets can match routed client traffic in forward Filter rules only. MAC addresses are not identity proof; randomized/spoofed addresses and same-bridge switching are outside this policy.")
+local mac_name = mac_groups:option(Value, "name", translate("Group name"))
+mac_name.rmempty = false
+local mac_enabled = mac_groups:option(Flag, "enabled", translate("Enabled"))
+mac_enabled.default = "0"
+mac_enabled.rmempty = false
+local mac_members = mac_groups:option(DynamicList, "member", translate("Member MAC addresses"))
+mac_members.rmempty = true
+function mac_members.validate(self, value)
+        local values = type(value) == "table" and value or { value }
+        local seen = {}
+        for _, address in ipairs(values) do
+                if type(address) ~= "string" or not address:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                        return nil, translate("Enter each MAC address as six two-digit hexadecimal octets.")
+                end
+                local normalized = address:lower()
+                if seen[normalized] then return nil, translate("Duplicate MAC addresses are not allowed.") end
+                seen[normalized] = true
+        end
+        return value
+end
+
+
 local timeout = module:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
 timeout.datatype = "uinteger"
 timeout.default = "90"
@@ -305,7 +332,7 @@ end
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true
-rules.description = translate("Prerouting, input, forward, output and postrouting hooks are available. Prerouting is before routing (so output-device matches are unavailable); postrouting is after routing but before source NAT, and supports accept/drop only. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 selectors, family-matched address lists and ICMP/ICMPv6 type/code matches are supported. Rule order is configurable within each hook: lower order values run first, with UCI section order breaking ties. This does not change nftables base-chain hook priority.")
+rules.description = translate("Prerouting, input, forward, output and postrouting hooks are available. Prerouting is before routing (so output-device matches are unavailable); postrouting is after routing but before source NAT, and supports accept/drop only. Interface fields refer to live Linux device names, not logical UCI network names. IPv4/IPv6 selectors, family-matched address lists and ICMP/ICMPv6 type/code matches are supported. Source-MAC selectors are limited to forward rules. Rule order is configurable within each hook: lower order values run first, with UCI section order breaking ties. This does not change nftables base-chain hook priority.")
 rules.template = "cbi/tblsection"
 local rname = rules:option(Value, "name", translate("Name"))
 rname.rmempty = false
@@ -332,6 +359,26 @@ oif.placeholder = "eth0.2"
 oif.rmempty = true
 add_group_selector(rules, "iif_group", translate("Input interface-group ID"))
 add_group_selector(rules, "oif_group", translate("Output interface-group ID"))
+local source_mac = rules:option(Value, "src_mac", translate("Source MAC (forward only)"))
+source_mac.rmempty = true
+source_mac:depends("chain", "forward")
+function source_mac.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                return nil, translate("Enter a MAC address as six two-digit hexadecimal octets.")
+        end
+        return value:lower()
+end
+local source_mac_group = rules:option(Value, "src_mac_group", translate("Source MAC group ID (forward only)"))
+source_mac_group.rmempty = true
+source_mac_group:depends("chain", "forward")
+function source_mac_group.validate(self, value)
+        if value == nil or value == "" then return value end
+        if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                return nil, translate("Use a MAC-group section ID containing only letters, digits and underscores.")
+        end
+        return value
+end
 local src = rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
 src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 src.rmempty = true
