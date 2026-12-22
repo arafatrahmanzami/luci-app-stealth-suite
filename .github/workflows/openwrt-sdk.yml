@@ -553,6 +553,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and verify full-history Git bundle
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+          git branch --force recovered/stealth-suite-20261221 HEAD
+          git symbolic-ref HEAD refs/heads/recovered/stealth-suite-20261221
+          mkdir -p release-assets
+          git bundle create release-assets/stealth-suite-source.bundle --all
+          git bundle verify release-assets/stealth-suite-source.bundle
+          git bundle list-heads release-assets/stealth-suite-source.bundle
+          (cd release-assets && sha256sum stealth-suite-source.bundle > SHA256SUMS-source)
+          printf 'Commit: %s\\nTag: %s\\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > release-assets/SOURCE.txt
       - name: Download verified package artifacts
         uses: actions/download-artifact@v4
         with:
@@ -585,6 +598,9 @@ jobs:
             release-assets/ipk/*.ipk
             release-assets/SHA256SUMS-25.12.7-APK
             release-assets/SHA256SUMS-24.10.8-IPK
+            release-assets/stealth-suite-source.bundle
+            release-assets/SHA256SUMS-source
+            release-assets/SOURCE.txt
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
