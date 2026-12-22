@@ -36,12 +36,12 @@ sa_print_cname_diagnostics() {
                 dnsmasq)
                         printf 'cname_target_filtering=not-implemented\n'
                         printf 'cname_target_verification=not-supported-by-current-adapter\n'
-                        printf 'cname_diagnostic=The dnsmasq adapter filters queried names but does not inspect recursively resolved CNAME targets.\n'
+                        printf 'cname_diagnostic=The dnsmasq adapter emits rules for queried hostnames and does not inspect upstream CNAME answers.\n'
                         ;;
                 smartdns)
                         printf 'cname_target_filtering=not-implemented\n'
                         printf 'cname_target_verification=not-supported-by-current-adapter\n'
-                        printf 'cname_diagnostic=The SmartDNS adapter filters queried names but does not verify recursively resolved CNAME targets.\n'
+                        printf 'cname_diagnostic=The SmartDNS adapter emits hostname rules but does not verify inline upstream CNAME targets against feeds.\n'
                         ;;
                 unbound)
                         if [ "$(sa_cfg enabled)" = 1 ] &&
