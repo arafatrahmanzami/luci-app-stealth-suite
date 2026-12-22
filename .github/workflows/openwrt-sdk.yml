@@ -260,7 +260,7 @@ jobs:
           ' package/system/uci/Makefile > package/system/uci/Makefile.policy
           mv package/system/uci/Makefile.policy package/system/uci/Makefile
           grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/uci/Makefile
-          make -j2 package/system/uci/compile
+          make -j1 V=s package/system/uci/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
           test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
           # This is only the core-header staging build. Disable optional ucode
