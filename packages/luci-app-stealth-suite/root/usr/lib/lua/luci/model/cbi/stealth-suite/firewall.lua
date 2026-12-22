@@ -166,6 +166,69 @@ local raw_burst = raw_rules:option(Value, "log_burst", translate("Log burst"))
 raw_burst.datatype = "uinteger"
 raw_burst.default = "10"
 
+local ttl_rules = m:section(TypedSection, "ttl_rule", translate("TTL / IPv6 Hop Limit rewriting"))
+ttl_rules.anonymous = false
+ttl_rules.addremove = true
+ttl_rules.template = "cbi/tblsection"
+ttl_rules.description = translate("Optional per-interface packet rewriting at nftables mangle priority (-150). IPv4 rules set the IP TTL; IPv6 rules set the Hop Limit. Values must be 1-255. Select the interface/direction and address family carefully. Rules are disabled by default and use the same explicit validate/apply/confirmation/rollback workflow as other firewall rules.")
+local ttl_name = ttl_rules:option(Value, "name", translate("Name"))
+ttl_name.rmempty = false
+local ttl_enabled = ttl_rules:option(Flag, "enabled", translate("Enabled"))
+ttl_enabled.default = "0"
+ttl_enabled.rmempty = false
+add_rule_order(ttl_rules)
+local ttl_chain = ttl_rules:option(ListValue, "chain", translate("Hook"))
+ttl_chain:value("prerouting", "Prerouting (input device only)")
+ttl_chain:value("input", "Input (input device only)")
+ttl_chain:value("forward", "Forward (input and output devices)")
+ttl_chain:value("output", "Router output (output device only)")
+ttl_chain:value("postrouting", "Postrouting (input and output devices)")
+ttl_chain.default = "forward"
+local ttl_family = ttl_rules:option(ListValue, "family", translate("Address family / field"))
+ttl_family:value("ipv4", "IPv4 TTL")
+ttl_family:value("ipv6", "IPv6 Hop Limit")
+ttl_family.default = "ipv4"
+local ttl_iif = ttl_rules:option(Value, "iifname", translate("Input device"))
+ttl_iif.placeholder = "br-lan"
+ttl_iif.rmempty = true
+local ttl_oif = ttl_rules:option(Value, "oifname", translate("Output device"))
+ttl_oif.placeholder = "eth0.2"
+ttl_oif.rmempty = true
+add_group_selector(ttl_rules, "iif_group", translate("Input interface-group ID"))
+add_group_selector(ttl_rules, "oif_group", translate("Output interface-group ID"))
+local ttl_src = ttl_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
+ttl_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
+ttl_src.rmempty = true
+local ttl_dst = ttl_rules:option(Value, "dst_addr", translate("Destination IPv4 / IPv6 address or prefix"))
+ttl_dst.placeholder = "198.51.100.0/24 or 2001:db8::/32"
+ttl_dst.rmempty = true
+local ttl_src_list = ttl_rules:option(Value, "src_list", translate("Source address-list ID"))
+ttl_src_list.rmempty = true
+local ttl_dst_list = ttl_rules:option(Value, "dst_list", translate("Destination address-list ID"))
+ttl_dst_list.rmempty = true
+local ttl_proto = ttl_rules:option(ListValue, "protocol", translate("Protocol"))
+ttl_proto:value("all", translate("All"))
+ttl_proto:value("tcp", "TCP")
+ttl_proto:value("udp", "UDP")
+ttl_proto:value("icmp", "ICMPv4")
+ttl_proto:value("icmpv6", "ICMPv6")
+ttl_proto.default = "all"
+local ttl_sport = ttl_rules:option(Value, "sport", translate("Source port / range"))
+ttl_sport.rmempty = true
+local ttl_dport = ttl_rules:option(Value, "dport", translate("Destination port / range"))
+ttl_dport.rmempty = true
+local ttl_value = ttl_rules:option(Value, "value", translate("New TTL / Hop Limit (1-255)"))
+ttl_value.datatype = "uinteger"
+ttl_value.default = "64"
+ttl_value.rmempty = false
+function ttl_value.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 1 or n > 255 then
+                return nil, translate("Use a whole number from 1 to 255; zero is not valid.")
+        end
+        return value
+end
+
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true

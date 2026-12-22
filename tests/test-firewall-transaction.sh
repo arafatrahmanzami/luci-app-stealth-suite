@@ -37,6 +37,8 @@ stealth-suite.raw_icmpv6_echo=raw_rule
 stealth-suite.raw_router_input=raw_rule
 stealth-suite.raw_routed_forward=raw_rule
 stealth-suite.raw_egress_post=raw_rule
+stealth-suite.ttl_v4=ttl_rule
+stealth-suite.ttl_v6=ttl_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -288,6 +290,40 @@ CONFIG
       stealth-suite.raw_egress_post.ct_state) echo '' ;;
       stealth-suite.raw_egress_post.action) echo drop ;;
       stealth-suite.raw_egress_post.log) echo 0 ;;
+      stealth-suite.ttl_v4.enabled) echo "${SS_TEST_TTL_V4_ENABLED:-0}" ;;
+      stealth-suite.ttl_v4.order) echo "${SS_TEST_TTL_V4_ORDER:-20}" ;;
+      stealth-suite.ttl_v4.chain) echo "${SS_TEST_TTL_V4_CHAIN:-forward}" ;;
+      stealth-suite.ttl_v4.family) echo ipv4 ;;
+      stealth-suite.ttl_v4.iifname) echo br-guest ;;
+      stealth-suite.ttl_v4.iif_group) echo '' ;;
+      stealth-suite.ttl_v4.oifname) echo eth0.2 ;;
+      stealth-suite.ttl_v4.oif_group) echo '' ;;
+      stealth-suite.ttl_v4.src_addr) echo '' ;;
+      stealth-suite.ttl_v4.dst_addr) echo '' ;;
+      stealth-suite.ttl_v4.src_list) echo '' ;;
+      stealth-suite.ttl_v4.dst_list) echo '' ;;
+      stealth-suite.ttl_v4.protocol) echo all ;;
+      stealth-suite.ttl_v4.sport) echo '' ;;
+      stealth-suite.ttl_v4.dport) echo '' ;;
+      stealth-suite.ttl_v4.ct_state) echo '' ;;
+      stealth-suite.ttl_v4.value) echo "${SS_TEST_TTL_V4_VALUE:-64}" ;;
+      stealth-suite.ttl_v6.enabled) echo "${SS_TEST_TTL_V6_ENABLED:-0}" ;;
+      stealth-suite.ttl_v6.order) echo "${SS_TEST_TTL_V6_ORDER:-10}" ;;
+      stealth-suite.ttl_v6.chain) echo forward ;;
+      stealth-suite.ttl_v6.family) echo ipv6 ;;
+      stealth-suite.ttl_v6.iifname) echo br-lan ;;
+      stealth-suite.ttl_v6.iif_group) echo '' ;;
+      stealth-suite.ttl_v6.oifname) echo eth0.2 ;;
+      stealth-suite.ttl_v6.oif_group) echo '' ;;
+      stealth-suite.ttl_v6.src_addr) echo '' ;;
+      stealth-suite.ttl_v6.dst_addr) echo '' ;;
+      stealth-suite.ttl_v6.src_list) echo '' ;;
+      stealth-suite.ttl_v6.dst_list) echo '' ;;
+      stealth-suite.ttl_v6.protocol) echo all ;;
+      stealth-suite.ttl_v6.sport) echo '' ;;
+      stealth-suite.ttl_v6.dport) echo '' ;;
+      stealth-suite.ttl_v6.ct_state) echo '' ;;
+      stealth-suite.ttl_v6.value) echo "${SS_TEST_TTL_V6_VALUE:-65}" ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -480,6 +516,11 @@ run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_prerouting { type filter hook prerouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_postrouting { type filter hook postrouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain mangle_prerouting { type filter hook prerouting priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain mangle_input { type filter hook input priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain mangle_forward { type filter hook forward priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain mangle_output { type filter hook output priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'chain mangle_postrouting { type filter hook postrouting priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname "eth0.2" meta l4proto tcp tcp dport 8080 counter reject' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" ip6 saddr 2001:db8::/64 meta l4proto tcp tcp dport 443 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_blocked_v4 { type ipv4_addr; flags interval; elements = { 203.0.113.0/24 }; }' "$TMP/render.nft" >/dev/null
@@ -505,6 +546,15 @@ grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport
 grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
+! grep -F 'ip ttl set ' "$TMP/render.nft" >/dev/null
+! grep -F 'ip6 hoplimit set ' "$TMP/render.nft" >/dev/null
+# Mangle rules are optional, family-specific, interface-scoped and ordered.
+SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
+grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" counter ip ttl set 64' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" >/dev/null
+_ttl_v6_line=$(grep -nF 'counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" | cut -d: -f1)
+_ttl_v4_line=$(grep -nF 'counter ip ttl set 64' "$TMP/ttl-render.nft" | cut -d: -f1)
+[ -n "$_ttl_v6_line" ] && [ -n "$_ttl_v4_line" ] && [ "$_ttl_v6_line" -lt "$_ttl_v4_line" ]
 ! grep -F 'delete table inet fw4' "$TMP/render.nft" >/dev/null
 # Explicit per-rule order is scoped to each generated hook. Lower numbers
 # run first even when their UCI sections appear later; equal order values
@@ -569,6 +619,32 @@ for _order_case in 'SS_TEST_RAW_EARLY_ORDER=65536' 'SS_TEST_SNAT_ORDER=65536' 'S
   ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
   unset "$_order_name"
 done
+
+# Enabled TTL/Hop Limit rules must validate their per-hook order too.
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_ORDER=65536 run_cli firewall render > "$TMP/bad-ttl-order.log" 2>&1; then
+  echo 'TTL rule accepted an out-of-range order' >&2
+  exit 1
+fi
+grep -F 'Invalid rule order' "$TMP/bad-ttl-order.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# TTL/Hop Limit values must be canonical positive integers in the protocol range.
+for _bad_ttl in 0 256 01 bad -1 '64;drop'; do
+  : > "$SS_TEST_NFT_LOG"
+  if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_VALUE="$_bad_ttl" run_cli firewall render > "$TMP/bad-ttl.log" 2>&1; then
+    echo "invalid TTL value ($_bad_ttl) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid TTL/Hop Limit value' "$TMP/bad-ttl.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+done
+# Prerouting runs before route selection; an output-interface selector is invalid.
+if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_CHAIN=prerouting run_cli firewall render > "$TMP/ttl-bad-hook.log" 2>&1; then
+  echo 'TTL rule accepted an output interface in prerouting' >&2
+  exit 1
+fi
+grep -F 'Output device/group is unavailable in mangle prerouting' "$TMP/ttl-bad-hook.log" >/dev/null
 
 # Dual-stack address and ICMP selectors are typed. Invalid family/protocol
 # combinations, cross-family set references, out-of-range ICMP fields and bad
@@ -780,9 +856,9 @@ unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 # report that limitation rather than misclassifying it as a syntax success.
 if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN" ]; then
   if [ "$(id -u)" -eq 0 ]; then
-    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/ttl-render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
   elif command -v sudo >/dev/null 2>&1; then
-    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/ttl-render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
   else
     _native_rc=1
     echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-nft.log"
@@ -1000,4 +1076,4 @@ unset SS_TEST_NFT_FAIL_APPLY
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
 
-printf 'dual-stack Raw/Filter hooks, address sets, ICMPv4/v6 type-code validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
+printf 'dual-stack Raw/Filter hooks, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'

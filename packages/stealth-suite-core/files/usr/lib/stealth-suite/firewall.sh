@@ -105,6 +105,13 @@ ss_fw_valid_u8() {
         }'
 }
 
+# TTL and Hop Limit must be positive; zero would make the packet expire.
+ss_fw_valid_ttl_value() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^[1-9][0-9]*$/ || length(value) > 3 || value + 0 > 255) exit 1
+        }'
+}
+
 ss_fw_valid_rule_order() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 5 || value + 0 > 65535) exit 1
@@ -168,6 +175,10 @@ ss_fw_ordered_sections() {
                                 filter_rule)
                                         _order_section_chain=$(ss_fw_get "$_order_section" chain '')
                                         case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported filter hook in rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
+                                        ;;
+                                ttl_rule)
+                                        _order_section_chain=$(ss_fw_get "$_order_section" chain '')
+                                        case "$_order_section_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported mangle hook in TTL/Hop Limit rule %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
                                         ;;
                                 nat_rule)
                                         _order_action=$(ss_fw_get "$_order_section" action '')
@@ -611,6 +622,21 @@ ss_fw_render_file() {
                 printf ' chain raw_postrouting { type filter hook postrouting priority raw; policy accept;\n'
                 ss_fw_render_raw_rules_for_chain postrouting || return 1
                 printf ' }\n'
+                printf ' chain mangle_prerouting { type filter hook prerouting priority mangle; policy accept;\n'
+                ss_fw_render_ttl_rules_for_chain prerouting || return 1
+                printf ' }\n'
+                printf ' chain mangle_input { type filter hook input priority mangle; policy accept;\n'
+                ss_fw_render_ttl_rules_for_chain input || return 1
+                printf ' }\n'
+                printf ' chain mangle_forward { type filter hook forward priority mangle; policy accept;\n'
+                ss_fw_render_ttl_rules_for_chain forward || return 1
+                printf ' }\n'
+                printf ' chain mangle_output { type filter hook output priority mangle; policy accept;\n'
+                ss_fw_render_ttl_rules_for_chain output || return 1
+                printf ' }\n'
+                printf ' chain mangle_postrouting { type filter hook postrouting priority mangle; policy accept;\n'
+                ss_fw_render_ttl_rules_for_chain postrouting || return 1
+                printf ' }\n'
                 printf ' chain prerouting { type nat hook prerouting priority dstnat; policy accept;\n'
                 ss_fw_render_nat_rules_for_chain prerouting || return 1
                 printf ' }\n'
@@ -634,6 +660,43 @@ ss_fw_render_file() {
                 printf ' }\n'
                 printf '}\n'
         } > "$_output" || return 1
+}
+
+# Optional per-interface TTL/Hop Limit rewriting lives at nftables mangle
+# priority (-150), after conntrack attaches state and before DNAT/filter.
+# It uses the same typed match validation, owned table, and timed transaction
+# as the rest of the firewall policy engine.
+ss_fw_render_ttl_rules_for_chain() {
+        _wanted_chain=$1
+        _ordered_rules=$(ss_fw_ordered_sections ttl_rule "$_wanted_chain") || return 1
+        for _rule in $_ordered_rules; do
+                [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_rule" || { printf 'Invalid TTL/Hop Limit rule identifier: %s\n' "$_rule" >&2; return 1; }
+                _chain=$(ss_fw_get "$_rule" chain '')
+                case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Unsupported TTL/Hop Limit hook in %s.\n' "$_rule" >&2; return 1 ;; esac
+                [ "$_chain" = "$_wanted_chain" ] || continue
+                _iif=$(ss_fw_get "$_rule" iifname '')
+                _oif=$(ss_fw_get "$_rule" oifname '')
+                _iif_group=$(ss_fw_get "$_rule" iif_group '')
+                _oif_group=$(ss_fw_get "$_rule" oif_group '')
+                case "$_wanted_chain" in
+                        prerouting|input)
+                                [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in mangle %s rule %s.\n' "$_wanted_chain" "$_rule" >&2; return 1; }
+                                ;;
+                        output)
+                                [ -z "$_iif" ] && [ -z "$_iif_group" ] || { printf 'Input device/group is unavailable in mangle output rule %s.\n' "$_rule" >&2; return 1; }
+                                ;;
+                esac
+                ss_fw_rule_match "$_rule" || return 1
+                _value=$(ss_fw_get "$_rule" value '')
+                ss_fw_valid_ttl_value "$_value" || { printf 'Invalid TTL/Hop Limit value in %s (expected an integer from 1 to 255).\n' "$_rule" >&2; return 1; }
+                case "$_family" in
+                        ipv4) _ttl_expr='ip ttl' ;;
+                        ipv6) _ttl_expr='ip6 hoplimit' ;;
+                        *) printf 'Unsupported family in TTL/Hop Limit rule %s.\n' "$_rule" >&2; return 1 ;;
+                esac
+                printf '  %s counter %s set %s\n' "$SS_FW_MATCH" "$_ttl_expr" "$_value"
+        done
 }
 
 ss_fw_render_raw_rules_for_chain() {

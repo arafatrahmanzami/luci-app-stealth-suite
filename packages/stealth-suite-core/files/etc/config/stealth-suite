@@ -120,3 +120,23 @@ config raw_rule 'example_raw_drop_telnet'
         option protocol 'tcp'
         option dport '23'
         option action 'drop'
+
+# Optional IPv4 TTL and IPv6 Hop Limit examples. Both remain disabled until
+# explicitly configured, validated and applied with timed confirmation.
+config ttl_rule 'example_ipv4_ttl'
+        option name 'Example IPv4 TTL'
+        option enabled '0'
+        option order '1000'
+        option chain 'postrouting'
+        option family 'ipv4'
+        option oifname 'eth0.2'
+        option value '64'
+
+config ttl_rule 'example_ipv6_hoplimit'
+        option name 'Example IPv6 Hop Limit'
+        option enabled '0'
+        option order '1000'
+        option chain 'postrouting'
+        option family 'ipv6'
+        option oifname 'eth0.2'
+        option value '64'
