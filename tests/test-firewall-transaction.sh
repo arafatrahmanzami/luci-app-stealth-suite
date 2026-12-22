@@ -846,7 +846,7 @@ export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_SNAT_FAMILY SS_TEST_SNAT_
 run_cli firewall render > "$TMP/nat-ipv6.nft"
 grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10]:8443' "$TMP/nat-ipv6.nft" >/dev/null
 grep -F 'meta nfproto ipv6 oifname @ss_if_wan_devices ip6 saddr 2001:db8:1::/64 counter snat ip6 to 2001:db8:2::20' "$TMP/nat-ipv6.nft" >/dev/null
-grep -F 'ip6 saddr @ss_blocked_v6 ip6 saddr 2001:db8:1::/64 meta nfproto ipv6 oifname @ss_if_wan_devices' "$TMP/nat-ipv6.nft" >/dev/null
+grep -F 'ip6 saddr @ss_blocked_v6 ip6 saddr 2001:db8:1::/64 iifname @ss_if_lan_devices meta nfproto ipv6 oifname @ss_if_wan_devices counter masquerade' "$TMP/nat-ipv6.nft" >/dev/null
 grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/nat-ipv6.nft" >/dev/null
 unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_SNAT_FAMILY SS_TEST_SNAT_SRC SS_TEST_SNAT_TARGET SS_TEST_MASQ_FAMILY SS_TEST_MASQ_SRC_ADDR SS_TEST_MASQ_SRC_LIST SS_TEST_REDIRECT_FAMILY
 
