@@ -19,15 +19,18 @@ SA_DNSMASQ_INIT=${STEALTH_ADBLOCK_DNSMASQ_INIT:-/etc/init.d/dnsmasq}
 SA_UNBOUND_INIT=${STEALTH_ADBLOCK_UNBOUND_INIT:-/etc/init.d/unbound}
 SA_UNBOUND_ETC=${STEALTH_ADBLOCK_UNBOUND_ETC:-/etc/unbound}
 SA_UNBOUND_EXT=${STEALTH_ADBLOCK_UNBOUND_EXT:-$SA_UNBOUND_ETC/unbound_ext.conf}
+SA_UNBOUND_RPZ=${STEALTH_ADBLOCK_UNBOUND_RPZ:-$SA_UNBOUND_ETC/stealth-adblock.rpz}
 SA_UNBOUND_VARDIR=${STEALTH_ADBLOCK_UNBOUND_VARDIR:-/var/lib/unbound}
 SA_UNBOUND_ACTIVE_CONF=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_CONF:-$SA_UNBOUND_VARDIR/unbound.conf}
 SA_UNBOUND_ACTIVE_EXT=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_EXT:-$SA_UNBOUND_VARDIR/unbound_ext.conf}
+SA_UNBOUND_ACTIVE_RPZ=${STEALTH_ADBLOCK_UNBOUND_ACTIVE_RPZ:-$SA_UNBOUND_VARDIR/stealth-adblock.rpz}
 SA_UNBOUND_CHECKCONF=${STEALTH_ADBLOCK_UNBOUND_CHECKCONF:-unbound-checkconf}
 SA_UNBOUND_CONTROL=${STEALTH_ADBLOCK_UNBOUND_CONTROL:-unbound-control}
 SA_UNBOUND_DEFAULTS=${STEALTH_ADBLOCK_UNBOUND_DEFAULTS:-/usr/lib/unbound/defaults.sh}
 SA_UNBOUND_GENERATOR=${STEALTH_ADBLOCK_UNBOUND_GENERATOR:-/usr/lib/unbound/unbound.sh}
 SA_UNBOUND_BEGIN='# BEGIN STEALTH-ADBLOCK MANAGED'
 SA_UNBOUND_END='# END STEALTH-ADBLOCK MANAGED'
+SA_UNBOUND_RPZ_MARKER='; managed by Stealth AdBlock; do not edit'
 SA_SMARTDNS_BIN=${STEALTH_ADBLOCK_SMARTDNS_BIN:-smartdns}
 SA_SMARTDNS_INIT=${STEALTH_ADBLOCK_SMARTDNS_INIT:-/etc/init.d/smartdns}
 SA_SMARTDNS_ETC=${STEALTH_ADBLOCK_SMARTDNS_ETC:-/etc/smartdns}
@@ -191,6 +194,13 @@ sa_dnsmasq_confdir_for() {
         [ -n "$dir" ] || return 1
         printf '%s\n' "$dir"
 }
+sa_unbound_respip_enabled() {
+        [ -r "$SA_UNBOUND_ACTIVE_CONF" ] || return 1
+        modules=$(sed -n 's/^[[:space:]]*module-config:[[:space:]]*"\{0,1\}\([^"]*\).*/\1/p' "$SA_UNBOUND_ACTIVE_CONF" | sed -n '1p')
+        [ -n "$modules" ] || return 1
+        printf '%s\n' "$modules" | grep -Eq '(^|[[:space:]])respip([[:space:]]|$)'
+}
+
 sa_unbound_adapter_available() {
         [ -x "$SA_UNBOUND_INIT" ] || return 1
         command -v "$SA_UNBOUND_CHECKCONF" >/dev/null 2>&1 || return 1
@@ -226,6 +236,11 @@ sa_reload_unbound() {
         [ -f "$SA_UNBOUND_EXT" ] && [ -f "$SA_UNBOUND_ACTIVE_EXT" ] || return 1
         cmp -s "$SA_UNBOUND_EXT" "$SA_UNBOUND_ACTIVE_EXT" || return 1
         grep -Fqx "include: $SA_UNBOUND_ACTIVE_EXT" "$SA_UNBOUND_ACTIVE_CONF" || return 1
+        if grep -Fq 'zonefile: stealth-adblock.rpz' "$SA_UNBOUND_EXT"; then
+                [ -f "$SA_UNBOUND_RPZ" ] && [ -f "$SA_UNBOUND_ACTIVE_RPZ" ] || return 1
+                cmp -s "$SA_UNBOUND_RPZ" "$SA_UNBOUND_ACTIVE_RPZ" || return 1
+                sa_unbound_respip_enabled || return 1
+        fi
         "$SA_UNBOUND_CHECKCONF" "$SA_UNBOUND_ACTIVE_CONF" >/dev/null 2>&1 || return 1
         return 0
 }
