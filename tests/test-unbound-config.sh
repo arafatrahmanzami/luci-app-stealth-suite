@@ -9,6 +9,10 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/state"
+# Unbound may drop privileges before reading its config or using its working directory.
+# Keep the temporary root traversable and the empty state directory writable.
+chmod 755 "$tmp"
+chmod 1777 "$tmp/state"
 cat > "$tmp/unbound.conf" <<EOF_CONF
 server:
   directory: "$tmp/state"
