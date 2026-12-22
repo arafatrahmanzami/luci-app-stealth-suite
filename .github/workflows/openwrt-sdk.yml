@@ -442,6 +442,31 @@ jobs:
           CONFIG_PACKAGE_stealth-suite=m
           CONFIG
           make defconfig
+          # ucode's optional feed extensions have development dependencies
+          # omitted from the binary SDK; stage the core libraries first.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          make defconfig
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected optional ucode module enabled before legacy Lua staging" >&2
+            exit 1
+          fi
           grep -F 'CONFIG_PACKAGE_stealth-adblock=m' .config
           grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
           grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
