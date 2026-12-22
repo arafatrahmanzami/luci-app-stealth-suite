@@ -174,6 +174,7 @@ ss_backup_verify_checksums() {
 ss_backup_section_type_allowed() {
         case "$1" in
                 core|module|tunable|address_list|address_entry|raw_rule|filter_rule|nat_rule|masquerade_rule|\
+                mac_group|ttl_rule|mangle_rule|\
                 interface_group|interface_group_member|device_label|device_group|presence_anchor|presence_policy|\
                 wan_policy|wan_input_policy|wan_icmp_policy|wan_zone_policy|\
                 pbr_policy|pbr_route_policy|pbr_rule|\

@@ -38,6 +38,21 @@ config filter_rule 'guest_ssh'
         option chain 'forward'
         option action 'drop'
 
+config mac_group 'trusted_devices'
+        option enabled '1'
+        option member '02:00:00:00:00:10'
+
+config ttl_rule 'ttl_wan'
+        option enabled '1'
+        option chain 'postrouting'
+        option value '64'
+
+config mangle_rule 'dscp_voice'
+        option enabled '1'
+        option chain 'forward'
+        option action 'set_dscp'
+        option value '46'
+
 config pbr_policy 'video'
         option enabled '1'
         option target 'wan'
@@ -194,6 +209,9 @@ grep -F "option label 'Work Laptop'" "$STEALTH_SUITE_CONFIG" >/dev/null
 grep -F "config pbr_policy 'video'" "$STEALTH_SUITE_CONFIG" >/dev/null
 grep -A2 "config pbr_policy 'video'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config filter_rule 'guest_ssh'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
+grep -A2 "config mac_group 'trusted_devices'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
+grep -A2 "config ttl_rule 'ttl_wan'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
+grep -A2 "config mangle_rule 'dscp_voice'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config wan_policy 'wan_guard'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config mwan4_strategy 'balanced'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config sqm_profile 'cake'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
