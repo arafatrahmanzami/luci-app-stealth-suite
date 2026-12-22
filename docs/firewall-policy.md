@@ -1,6 +1,6 @@
 # Firewall policy engine (development increment)
 
-**Status:** The limited dual-stack Raw/mangle/Filter/address-list profile, IPv4-only NAT profile, TTL/Hop Limit rewriting, DSCP marking and TCP MSS ceiling rules passed the full host suite and native `nft -c` parsing on `e8af561`. This is not live-router/kernel runtime acceptance.
+**Status:** The limited dual-stack Raw/mangle/Filter/address-list profile, IPv4-only NAT profile, TTL/Hop Limit rewriting, DSCP marking and TCP MSS ceiling rules passed the full host suite and native `nft -c` parsing on current source commit `c8bced77`. This is not live-router/kernel runtime acceptance.
 
 ## Ownership model
 
@@ -147,9 +147,9 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 - Reversible WAN input/ICMP policies and original-value ownership capture.
 - Raw ingress/bridge-family hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; custom base-chain hook priorities; cloning and full CRUD tooling.
 - IPv6 NAT/NAT66, DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection.
-- Packet/connection mark allocation, queue/classifier integration, QoS/SQM enforcement, rate policing and traffic counters UI remain unimplemented. DSCP marking and TCP SYN MSS ceiling actions are included as typed per-interface mangle rules and passed host/native-parser checks; these are not queueing or bandwidth-shaping features.
+- Packet/connection mark allocation, queue/classifier integration, QoS/SQM enforcement, rate policing and traffic counters UI remain unimplemented. DSCP marking and TCP SYN MSS ceiling actions are included as typed per-interface mangle rules and passed host/native-parser checks on `c8bced77`; these are not queueing or bandwidth-shaping features.
 - Automatic logical-interface/network/client selector discovery, bridge/VLAN filtering, flow-offload acceptance, and interface hotplug reconciliation. Static named Linux-device interface groups are supported.
 - Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
 - Hardware/kernel runtime acceptance and performance measurements.
 
-Do not treat the current rules as a replacement firewall, a complete RouterOS feature set, or proof of end-to-end packet behavior. The host tests use a fake nft executable to exercise validation, ownership and rollback logic. A real nftables parser/kernel check, SDK package build and router-level acceptance are still required before advertising production support or installing on a live router.
+Do not treat the current rules as a replacement firewall, a complete RouterOS feature set, or proof of end-to-end packet behavior. The host tests use a fake nft executable to exercise validation, ownership and rollback logic; separate native `nft -c` syntax checks and an OpenWrt 25.12.6 MT7620 SDK package build have passed on `c8bced77`. Kernel behavior, live-router transaction/rollback, X-WRT-specific packaging, resource usage and target-device acceptance are still required before advertising production support or installing on a live router.
