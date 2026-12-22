@@ -979,6 +979,27 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
     echo 'native nftables parser/check: FAIL' >&2
     exit 1
   fi
+
+  # The IPv6 DSCP fixture is rendered separately so the real parser validates
+  # ip6 dscp as well as the combined IPv4 DSCP/MSS/TTL fixture above.
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dscp-v6-render.nft" >"$TMP/native-nft-v6.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dscp-v6-render.nft" >"$TMP/native-nft-v6.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-nft-v6.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native IPv6 DSCP nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-nft-v6.log"; then
+    echo 'native IPv6 DSCP nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-nft-v6.log" >&2
+    echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
+    exit 1
+  fi
 else
   echo 'native nftables parser/check: SKIP (real nft binary not supplied)'
 fi
