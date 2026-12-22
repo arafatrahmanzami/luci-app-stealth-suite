@@ -679,6 +679,10 @@ ss_fw_render_ttl_rules_for_chain() {
                 _oif=$(ss_fw_get "$_rule" oifname '')
                 _iif_group=$(ss_fw_get "$_rule" iif_group '')
                 _oif_group=$(ss_fw_get "$_rule" oif_group '')
+                if [ -z "$_iif" ] && [ -z "$_iif_group" ] && [ -z "$_oif" ] && [ -z "$_oif_group" ]; then
+                        printf 'TTL/Hop Limit rule %s must select at least one interface or interface group.\n' "$_rule" >&2
+                        return 1
+                fi
                 case "$_wanted_chain" in
                         prerouting|input)
                                 [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Output device/group is unavailable in mangle %s rule %s.\n' "$_wanted_chain" "$_rule" >&2; return 1; }

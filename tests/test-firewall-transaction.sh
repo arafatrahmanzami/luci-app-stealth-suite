@@ -294,9 +294,9 @@ CONFIG
       stealth-suite.ttl_v4.order) echo "${SS_TEST_TTL_V4_ORDER:-20}" ;;
       stealth-suite.ttl_v4.chain) echo "${SS_TEST_TTL_V4_CHAIN:-forward}" ;;
       stealth-suite.ttl_v4.family) echo ipv4 ;;
-      stealth-suite.ttl_v4.iifname) echo br-guest ;;
+      stealth-suite.ttl_v4.iifname) [ "${SS_TEST_TTL_V4_NO_INTERFACES:-0}" = 1 ] && echo '' || echo br-guest ;;
       stealth-suite.ttl_v4.iif_group) echo '' ;;
-      stealth-suite.ttl_v4.oifname) echo eth0.2 ;;
+      stealth-suite.ttl_v4.oifname) [ "${SS_TEST_TTL_V4_NO_INTERFACES:-0}" = 1 ] && echo '' || echo eth0.2 ;;
       stealth-suite.ttl_v4.oif_group) echo '' ;;
       stealth-suite.ttl_v4.src_addr) echo '' ;;
       stealth-suite.ttl_v4.dst_addr) echo '' ;;
@@ -627,6 +627,15 @@ if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_ORDER=65536 run_cli firewall render >
   exit 1
 fi
 grep -F 'Invalid rule order' "$TMP/bad-ttl-order.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# Enabled TTL/Hop Limit rules must be interface-scoped; global rewrites are rejected.
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_NO_INTERFACES=1 run_cli firewall render > "$TMP/ttl-no-interface.log" 2>&1; then
+  echo 'TTL rule accepted without an interface selector' >&2
+  exit 1
+fi
+grep -F 'must select at least one interface or interface group' "$TMP/ttl-no-interface.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 
 # TTL/Hop Limit values must be canonical positive integers in the protocol range.
