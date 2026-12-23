@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; last fully validated code/package checkpoint `91cc17bf15fa492bd2842dafa94b338f066d47c3`; WAN-input increment is staged locally and awaits CI)
-**Package set in the working tree:** DNS `0.1.0-r1`; core `0.3.0-r17`; LuCI `0.1.0-r22`; meta `0.3.0-r9`. The two bumped packages are not yet CI-validated in this snapshot. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Package set on the recovery branch:** DNS `0.1.0-r1`; core `0.3.0-r17`; LuCI `0.1.0-r22`; meta `0.3.0-r9`. The two bumped packages are committed; their CI validation is pending. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
