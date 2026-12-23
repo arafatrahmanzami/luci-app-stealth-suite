@@ -1,8 +1,8 @@
 #!/bin/sh
 # On-demand presence-anchor evaluation. Advisory only: no authentication
 # and no firewall, DHCP, routing or network-policy mutation.
-SS_PRESENCE_UCI_BIN=${STEALTH_SUITE_UCI_BIN:-uci}
-SS_PRESENCE_STATE_DIR=${STEALTH_SUITE_PRESENCE_STATE_DIR:-/tmp/stealth-suite-presence}
+SS_PRESENCE_UCI_BIN=${STEALTH_SUITE_UCI_BIN:-${SS_PRESENCE_UCI_BIN:-uci}}
+SS_PRESENCE_STATE_DIR=${STEALTH_SUITE_PRESENCE_STATE_DIR:-${SS_PRESENCE_STATE_DIR:-/tmp/stealth-suite-presence}}
 SS_PRESENCE_STATE_FILE=$SS_PRESENCE_STATE_DIR/state.tsv
 SS_PRESENCE_HISTORY_FILE=$SS_PRESENCE_STATE_DIR/events.log
 SS_PRESENCE_LOCK=$SS_PRESENCE_STATE_DIR/lock
