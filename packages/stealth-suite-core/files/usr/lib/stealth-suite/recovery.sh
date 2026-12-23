@@ -14,6 +14,7 @@ SS_RECOVERY_DNS_RUNTIME=${STEALTH_ADBLOCK_RUNTIME_DIR:-/tmp/stealth-adblock}
 SS_RECOVERY_FW_PENDING=${STEALTH_SUITE_FW_PENDING:-/etc/stealth-suite/firewall/pending}
 SS_RECOVERY_FW_LOCK=${STEALTH_SUITE_FW_LOCK:-/var/lock/stealth-suite-firewall.lock}
 SS_RECOVERY_TUNABLE_LOCK=${STEALTH_SUITE_TUNABLE_LOCK:-/tmp/stealth-suite-tunables.lock}
+SS_RECOVERY_TOKEN_COUNTER=${SS_RECOVERY_TOKEN_COUNTER:-0}
 
 ss_recovery_err() { printf 'ERROR: %s\n' "$*" >&2; }
 ss_recovery_info() { printf '%s\n' "$*"; }
@@ -24,7 +25,11 @@ ss_recovery_name_valid() { case "$1" in ''|.*|*[!A-Za-z0-9_.-]*) return 1;; esac
 ss_recovery_token() {
         _srt_now=$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null)
         case "$_srt_now" in ''|*[!0-9TZ]*) _srt_now=$(date +%s 2>/dev/null);; esac
-        _srt_token="$_srt_now-$$"
+        case "$SS_RECOVERY_TOKEN_COUNTER" in ''|*[!0-9]*) SS_RECOVERY_TOKEN_COUNTER=0;; esac
+        SS_RECOVERY_TOKEN_COUNTER=$((SS_RECOVERY_TOKEN_COUNTER + 1))
+        _srt_random=$(od -An -N4 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+        case "$_srt_random" in ''|*[!0-9a-f]*) _srt_random="$SS_RECOVERY_TOKEN_COUNTER";; esac
+        _srt_token="$_srt_now-$_srt_random-$SS_RECOVERY_TOKEN_COUNTER"
         ss_recovery_token_valid "$_srt_token" || return 1
         printf '%s\n' "$_srt_token"
 }

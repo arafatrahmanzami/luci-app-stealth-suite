@@ -73,6 +73,9 @@ export RECOVERY_TEST_DNS_COUNT="$tmp/dns-restore-count"
 
 ss_backup_hash() { sha256sum "$1" | awk '{ print tolower($1) }'; }
 . "$CORE/usr/lib/stealth-suite/recovery.sh"
+_token_one=$(ss_recovery_token)
+_token_two=$(ss_recovery_token)
+[ "$_token_one" != "$_token_two" ]
 
 ss_recovery_dispatch create stealth-suite-recovery-test.tar.gz > "$tmp/create.out"
 archive="$tmp/backups/stealth-suite-recovery-test.tar.gz"
