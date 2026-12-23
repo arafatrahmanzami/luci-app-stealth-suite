@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 complete native mwan3 health/conntrack controls — 2026-12-23 (CI pending)
+
+- Added the current mwan3 `flush_conntrack` `ifup`/`ifdown` event list to the native editor; regression tests reject obsolete `always`/`never` scalar values.
+- Exposed `keep_failure_interval`, probe packet size/maximum TTL, `httping_ssl`, `check_quality`, and failure/recovery latency and packet-loss thresholds.
+- Added positive/negative native-schema tests and LuCI field-wiring assertions. Advanced `luci-app-stealth-suite` to `0.1.0-r30`; host, BusyBox and dual-SDK validation pending.
+
+# Changelog
+
 ## 0.3.0 802.1ad QinQ discovery — 2026-12-23 (CI pending)
 
 - Distinguish 802.1ad provider VLAN netdevs from ordinary 802.1Q VLAN devices while retaining parent-device and VLAN-ID metadata.

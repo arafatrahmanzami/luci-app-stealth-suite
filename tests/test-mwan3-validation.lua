@@ -18,10 +18,14 @@ local policies = { balanced = true }
 local networks = { lan = true }
 
 expect_ok(validation.interface("wan", {
-        enabled = "1", family = "ipv4", track_ip = { "1.1.1.1", "1.0.0.1" },
-        reliability = "2", track_method = "ping", count = "1", timeout = "4",
-        interval = "10", down = "5", up = "5"
-}), "valid monitored interface")
+        enabled = "1", family = "ipv4", flush_conntrack = { "ifup", "ifdown" },
+        track_ip = { "1.1.1.1", "1.0.0.1" }, reliability = "2",
+        track_method = "ping", count = "1", timeout = "4", interval = "10",
+        down = "5", up = "5", failure_interval = "5", keep_failure_interval = "1",
+        recovery_interval = "5", size = "56", max_ttl = "60", httping_ssl = "0",
+        check_quality = "1", failure_latency = "1000", recovery_latency = "500",
+        failure_loss = "40", recovery_loss = "10"
+}), "valid monitored interface with native health controls")
 
 expect_bad(validation.interface("wan_interface_name_too_long", {
         enabled = "0", family = "ipv4", track_ip = {}
@@ -30,6 +34,15 @@ expect_bad(validation.interface("wan_interface_name_too_long", {
 expect_bad(validation.interface("wan", {
         enabled = "1", family = "ipv4", track_ip = {}, reliability = "1"
 }), "enabled interface requires tracking targets")
+expect_bad(validation.interface("wan", {
+        enabled = "0", family = "ipv4", track_ip = {}, flush_conntrack = { "always" }
+}), "legacy always event is rejected")
+expect_bad(validation.interface("wan", {
+        enabled = "0", family = "ipv4", track_ip = {}, flush_conntrack = { "never" }
+}), "legacy never event is rejected")
+expect_bad(validation.interface("wan", {
+        enabled = "0", family = "ipv4", track_ip = {}, check_quality = "yes"
+}), "quality flag must be boolean")
 
 expect_ok(validation.member("wan_m1_w3", {
         interface = "wan", metric = "1", weight = "3"

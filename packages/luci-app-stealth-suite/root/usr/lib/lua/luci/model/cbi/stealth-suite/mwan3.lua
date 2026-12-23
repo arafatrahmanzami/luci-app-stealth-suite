@@ -113,6 +113,12 @@ family:value("ipv6", "IPv6")
 family.default = "ipv4"
 family.rmempty = true
 
+local flush_conntrack = interfaces:option(DynamicList, "flush_conntrack", translate("Flush conntrack on"))
+flush_conntrack:value("ifup", translate("Interface comes up"))
+flush_conntrack:value("ifdown", translate("Interface goes down"))
+flush_conntrack.rmempty = true
+flush_conntrack.description = translate("Current mwan3 uses ifup/ifdown event-list values. The installed mwan3 upgrade script migrates legacy always/never values; do not enter those obsolete values here.")
+
 local track_ip = interfaces:option(DynamicList, "track_ip", translate("Tracking targets"))
 track_ip.rmempty = true
 track_ip.description = translate("Numeric IP addresses or host names probed by mwan3.")
@@ -135,16 +141,38 @@ add_number(interfaces, "interval", translate("Probe interval (seconds)"), 5, 1, 
 add_number(interfaces, "down", translate("Failures before interface is down"), 3, 1, 100)
 add_number(interfaces, "up", translate("Successes before interface is up"), 3, 1, 100)
 add_number(interfaces, "failure_interval", translate("Failure probe interval (seconds)"), 5, 1, 3600)
+local keep_failure_interval = interfaces:option(Flag, "keep_failure_interval", translate("Keep failure interval while degraded"))
+keep_failure_interval.default = "0"
+keep_failure_interval.rmempty = true
 add_number(interfaces, "recovery_interval", translate("Recovery probe interval (seconds)"), 5, 1, 3600)
+
+local probe_size = add_number(interfaces, "size", translate("Probe packet size"), 56, 1, 1400)
+local max_ttl = add_number(interfaces, "max_ttl", translate("Maximum probe TTL"), 60, 1, 255)
+local httping_ssl = interfaces:option(Flag, "httping_ssl", translate("Use SSL with httping"))
+httping_ssl.default = "0"
+httping_ssl.rmempty = true
+local check_quality = interfaces:option(Flag, "check_quality", translate("Check latency and packet loss"))
+check_quality.default = "0"
+check_quality.rmempty = true
+add_number(interfaces, "failure_latency", translate("Failure latency threshold (ms)"), 1000, 1, 60000)
+add_number(interfaces, "recovery_latency", translate("Recovery latency threshold (ms)"), 500, 1, 60000)
+add_number(interfaces, "failure_loss", translate("Failure packet-loss threshold (%)"), 40, 0, 100)
+add_number(interfaces, "recovery_loss", translate("Recovery packet-loss threshold (%)"), 10, 0, 100)
+probe_size.description = translate("Packet size passed to the native ping tracker.")
+max_ttl.description = translate("Maximum TTL used by the native ping tracker.")
+check_quality.description = translate("When enabled, mwan3 uses failure/recovery latency and loss thresholds for probe quality.")
 
 local parse_interfaces = interfaces.parse
 function interfaces.parse(self, ...)
         parse_interfaces(self, ...)
         for _, section in ipairs(self:cfgsections()) do
                 local values = values_for(section, {
-                        "enabled", "family", "track_ip", "reliability", "track_method",
-                        "count", "timeout", "interval", "down", "up", "failure_interval", "recovery_interval"
-                }, { track_ip = true })
+                        "enabled", "family", "flush_conntrack", "track_ip", "reliability", "track_method",
+                        "count", "timeout", "interval", "down", "up", "failure_interval",
+                        "keep_failure_interval", "recovery_interval", "size", "max_ttl",
+                        "httping_ssl", "check_quality", "failure_latency", "recovery_latency",
+                        "failure_loss", "recovery_loss"
+                }, { track_ip = true, flush_conntrack = true })
                 local ok, err = validation.interface(section, values)
                 if not ok then track_ip:add_error(section, "invalid", translate(err)) end
         end
