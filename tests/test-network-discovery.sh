@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-set -x
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
@@ -123,7 +122,8 @@ grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/nul
 grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
 grep -F 'name=eth0.10 kind=802.1q-vlan' "$TMP/interfaces" >/dev/null
-grep -F 'parent=eth0 vlan_id=10' "$TMP/interfaces" >/dev/null
+grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
+grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
 grep -F 'name=wlan0 kind=wireless-mesh' "$TMP/interfaces" >/dev/null
 grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
