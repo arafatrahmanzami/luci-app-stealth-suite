@@ -106,6 +106,8 @@ ss_presence_evaluate() (
                 ss_presence_section_valid "$_section" || { printf 'Skipping invalid anchor section ID.\n' >&2; continue; }
                 _enabled=$(ss_presence_get "$_section" enabled 0)
                 _name=$(ss_presence_get "$_section" name "$_section")
+                _name=$(printf '%s' "$_name" | tr -cd 'A-Za-z0-9 _.-' | cut -c1-48)
+                [ -n "$_name" ] || _name=$_section
                 _match=$(ss_presence_get "$_section" match any)
                 _confidence=$(ss_presence_get "$_section" confidence wifi)
                 _grace=$(ss_presence_get "$_section" grace_seconds 60)

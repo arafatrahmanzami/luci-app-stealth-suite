@@ -2,7 +2,7 @@
 
 ## 0.3.0 on-demand presence anchor evaluation — 2026-12-23
 
-- Added any/all member expressions, Wi-Fi-only or general observed confidence, bounded grace, local-time schedules, manual overrides and a 128-transition volatile history.
+- Added bounded any/all member expressions (32 groups/64 members each), Wi-Fi-only or general observed confidence, bounded grace, local-time schedules, manual overrides and a 128-transition volatile history.
 - Added on-demand `presence evaluate` and `presence history` commands plus LuCI configuration; no background daemon, device authentication or firewall enforcement is introduced.
 - Advanced `stealth-suite-core` to `0.3.0-r31` and `luci-app-stealth-suite` to `0.1.0-r35`; CI verification pending.
 
