@@ -318,86 +318,34 @@ ss_backup_disable_imported_activation() {
 }
 
 ss_cmd_backup_validate() {
-        archive=$1
-        case "$archive" in '' ) ss_backup_err 'Backup validation requires an archive path'; return 2;; /*) :;; *) archive="$(pwd)/$archive";; esac
+        _sbv_archive=$1
+        case "$_sbv_archive" in '' ) ss_backup_err 'Backup validation requires an archive path'; return 2;; /*) :;; *) _sbv_archive="$(pwd)/$_sbv_archive";; esac
         case "$SS_BACKUP_MAX_BYTES" in ''|*[!0-9]*) SS_BACKUP_MAX_BYTES=16777216;; esac
         [ "$SS_BACKUP_MAX_BYTES" -ge 1024 ] 2>/dev/null || SS_BACKUP_MAX_BYTES=16777216
         [ "$SS_BACKUP_MAX_BYTES" -le 67108864 ] 2>/dev/null || SS_BACKUP_MAX_BYTES=16777216
         [ ! -L "$SS_BACKUP_WORK_DIR" ] || { ss_backup_err 'Core backup validation work directory is a symlink'; return 1; }
         mkdir -p "$SS_BACKUP_WORK_DIR" || return 1
         chmod 700 "$SS_BACKUP_WORK_DIR" 2>/dev/null || :
-        work="$SS_BACKUP_WORK_DIR/validate.$"
-        new="$work/new"
-        rm -rf "$work"
-        mkdir -p "$work" "$new" || return 1
-        chmod 700 "$work" "$new" 2>/dev/null || :
-        trap 'rm -rf "$work"' 0 HUP INT TERM
-        ss_backup_archive_validate "$archive" "$work" || return 1
-        ( umask 077; tar -xzf "$archive" -C "$new" ) || { ss_backup_err 'Could not stage core backup for validation'; return 1; }
-        root="$new/stealth-suite-core"
-        [ -f "$root/manifest" ] && [ ! -L "$root/manifest" ] || { ss_backup_err 'Core backup manifest is missing'; return 1; }
-        grep -Fxq 'format=1' "$root/manifest" || { ss_backup_err 'Unsupported core backup format'; return 1; }
-        grep -Fxq 'scope=core-uci-only' "$root/manifest" || { ss_backup_err 'Core backup has an unsupported scope'; return 1; }
-        grep -Eq '^created_epoch=[0-9]+
-        archive=$1
-        case "$archive" in /*) :;; *) archive="$(pwd)/$archive";; esac
-        config=${STEALTH_SUITE_CONFIG:-/etc/config/stealth-suite}
-        case "$SS_BACKUP_MAX_BYTES" in ''|*[!0-9]*) SS_BACKUP_MAX_BYTES=16777216;; esac
-        [ "$SS_BACKUP_MAX_BYTES" -ge 1024 ] 2>/dev/null || SS_BACKUP_MAX_BYTES=16777216
-        [ "$SS_BACKUP_MAX_BYTES" -le 67108864 ] 2>/dev/null || SS_BACKUP_MAX_BYTES=16777216
-        [ ! -L "$SS_BACKUP_WORK_DIR" ] && [ ! -L "${config%/*}" ] || { ss_backup_err 'Core restore work/config directory is a symlink'; return 1; }
-        mkdir -p "$SS_BACKUP_WORK_DIR" || return 1
-        chmod 700 "$SS_BACKUP_WORK_DIR" 2>/dev/null || :
-        ssbr_work="$SS_BACKUP_WORK_DIR/restore.$$"
-        new="$ssbr_work/new"
-        rm -rf "$ssbr_work"
-        mkdir -p "$ssbr_work" "$new" || return 1
-        chmod 700 "$ssbr_work" "$new" 2>/dev/null || :
-        trap 'rm -rf "$ssbr_work"' 0 HUP INT TERM
-        ss_backup_archive_validate "$archive" "$ssbr_work" || return 1
-        ( umask 077; tar -xzf "$archive" -C "$new" ) || { ss_backup_err 'Could not stage core backup archive'; return 1; }
-        root="$new/stealth-suite-core"
-        [ -f "$root/manifest" ] && [ ! -L "$root/manifest" ] || { ss_backup_err 'Core backup manifest is missing'; return 1; }
-        grep -Fxq 'format=1' "$root/manifest" || { ss_backup_err 'Unsupported core backup format'; return 1; }
-        grep -Fxq 'scope=core-uci-only' "$root/manifest" || { ss_backup_err 'Core backup has an unsupported scope'; return 1; }
-        grep -Eq '^created_epoch=[0-9]+$' "$root/manifest" || { ss_backup_err 'Core backup timestamp is invalid'; return 1; }
-        ss_backup_verify_checksums "$root" || return 1
-        staged_config="$root/config"
-        [ ! -L "$staged_config" ] && [ -f "$staged_config/stealth-suite" ] && [ ! -L "$staged_config/stealth-suite" ] || { ss_backup_err 'Core backup configuration is missing or unsafe'; return 1; }
-        ss_backup_validate_config "$staged_config" "$ssbr_work" || return 1
-        ss_backup_disable_imported_activation "$staged_config" "$ssbr_work" || { ss_backup_err 'Could not safely deactivate imported core policies'; return 1; }
-        [ ! -L "$config" ] || { ss_backup_err 'Live core UCI config is a symlink; refusing restore'; return 1; }
-        [ -f "$config" ] || { ss_backup_err 'Live core UCI config is missing; refusing in-place restore'; return 1; }
-        # A pending interactive UCI delta must not be discarded by replacing
-        # the backing file. Refuse rather than call `uci revert` over an admin's
-        # unsaved edits.
-        pending=$(uci -q changes stealth-suite 2>/dev/null) || { ss_backup_err 'Could not inspect pending core UCI changes'; return 1; }
-        [ -z "$pending" ] || { ss_backup_err 'Pending Stealth Suite UCI changes exist; save or discard them before restore'; return 1; }
-        # Create a verified pre-restore checkpoint before the only live write.
-        stamp=$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null)
-        case "$stamp" in ''|*[!0-9TZ]*) stamp=$(date +%s 2>/dev/null);; esac
-        if ! ss_cmd_backup_create "stealth-suite-core-pre-restore-$stamp-$$.tar.gz" raw >/dev/null; then
-                trap 'rm -rf "$ssbr_work"' 0 HUP INT TERM
-                ss_backup_err 'Could not create pre-restore checkpoint; live configuration was not changed'
-                return 1
-        fi
-        # The nested backup creator has its own cleanup trap; restore ours.
-        trap 'rm -rf "$ssbr_work"' 0 HUP INT TERM
-        ss_backup_file_replace "$staged_config/stealth-suite" "$config" 600 || { ss_backup_err 'Atomic core configuration replacement failed; live config was not changed'; return 1; }
-        ss_backup_info 'Core configuration restored. Activation switches were disabled and safe mode was enabled.'
-        ss_backup_info 'Only /etc/config/stealth-suite was replaced. No DNS, firewall, routing, SQM, presence, tunables or external package service was reloaded or activated.'
-        ss_backup_info 'Review the imported policies and explicitly re-enable individual modules when ready.'
-        rm -rf "$ssbr_work"
-        trap - 0 HUP INT TERM
-}
- "$root/manifest" || { ss_backup_err 'Core backup timestamp is invalid'; return 1; }
-        ss_backup_verify_checksums "$root" || return 1
-        staged_config="$root/config"
-        [ ! -L "$staged_config" ] && [ -f "$staged_config/stealth-suite" ] && [ ! -L "$staged_config/stealth-suite" ] || { ss_backup_err 'Core backup configuration is missing or unsafe'; return 1; }
-        ss_backup_validate_config "$staged_config" "$work" || return 1
-        ss_backup_disable_imported_activation "$staged_config" "$work" || { ss_backup_err 'Core backup cannot be safely deactivated'; return 1; }
+        _sbv_work="$SS_BACKUP_WORK_DIR/validate.$$"
+        _sbv_new="$_sbv_work/new"
+        rm -rf "$_sbv_work"
+        mkdir -p "$_sbv_work" "$_sbv_new" || return 1
+        chmod 700 "$_sbv_work" "$_sbv_new" 2>/dev/null || :
+        trap 'rm -rf "$_sbv_work"' 0 HUP INT TERM
+        ss_backup_archive_validate "$_sbv_archive" "$_sbv_work" || return 1
+        ( umask 077; tar -xzf "$_sbv_archive" -C "$_sbv_new" ) || { ss_backup_err 'Could not stage core backup for validation'; return 1; }
+        _sbv_root="$_sbv_new/stealth-suite-core"
+        [ -f "$_sbv_root/manifest" ] && [ ! -L "$_sbv_root/manifest" ] || { ss_backup_err 'Core backup manifest is missing'; return 1; }
+        grep -Fxq 'format=1' "$_sbv_root/manifest" || { ss_backup_err 'Unsupported core backup format'; return 1; }
+        grep -Fxq 'scope=core-uci-only' "$_sbv_root/manifest" || { ss_backup_err 'Core backup has an unsupported scope'; return 1; }
+        grep -Eq '^created_epoch=[0-9]+$' "$_sbv_root/manifest" || { ss_backup_err 'Core backup timestamp is invalid'; return 1; }
+        ss_backup_verify_checksums "$_sbv_root" || return 1
+        _sbv_config="$_sbv_root/config"
+        [ ! -L "$_sbv_config" ] && [ -f "$_sbv_config/stealth-suite" ] && [ ! -L "$_sbv_config/stealth-suite" ] || { ss_backup_err 'Core backup configuration is missing or unsafe'; return 1; }
+        ss_backup_validate_config "$_sbv_config" "$_sbv_work" || return 1
+        ss_backup_disable_imported_activation "$_sbv_config" "$_sbv_work" || { ss_backup_err 'Core backup cannot be safely deactivated'; return 1; }
         ss_backup_info 'Core backup validated. No live configuration or runtime state was changed.'
-        rm -rf "$work"
+        rm -rf "$_sbv_work"
         trap - 0 HUP INT TERM
 }
 ss_cmd_backup_restore() {

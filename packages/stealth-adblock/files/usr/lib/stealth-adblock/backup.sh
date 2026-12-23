@@ -327,153 +327,6 @@ sa_backup_validate_config() {
         return 0
 }
 
-sa_cmd_backup_validate() {
-        archive="$1"
-        case "$archive" in '' ) sa_err 'Backup validation requires an archive path'; return 2;; /*) :;; *) archive="$(pwd)/$archive";; esac
-        [ ! -L "$SA_RUNTIME_DIR" ] || { sa_err 'Runtime directory is a symlink; refusing validation'; return 1; }
-        work="$SA_RUNTIME_DIR/validate.$"
-        new="$work/new"
-        rm -rf "$work"
-        mkdir -p "$work" "$new" || return 1
-        chmod 700 "$work" "$new" 2>/dev/null || :
-        trap 'rm -rf "$work"' 0 HUP INT TERM
-        sa_backup_archive_validate "$archive" "$work" || return 1
-        ( umask 077; tar -xzf "$archive" -C "$new" ) || { sa_err 'Could not stage DNS backup for validation'; return 1; }
-        root="$new/stealth-suite"
-        [ -f "$root/manifest" ] && [ ! -L "$root/manifest" ] || { sa_err 'Backup manifest is missing or invalid'; return 1; }
-        grep -Fxq 'format=1' "$root/manifest" || { sa_err 'Unsupported backup format version'; return 1; }
-        grep -Eq '^created_epoch=[0-9]+
-        old="$1"
-        # Restore the previous persistent data set without touching any
-        # unrelated files or the currently active resolver fragment.
-        for name in local.allow local.block temporary.allow; do
-                [ -f "$old/data/$name" ] || continue
-                sa_atomic_replace "$old/data/$name" "$SA_DATA_DIR/$name" 600 || sa_err "Could not roll back $name"
-        done
-        for file in "$SA_CACHE_DIR"/*.rules; do
-                [ -f "$file" ] || continue
-                rm -f "$file"
-        done
-        for file in "$old/data/cache"/*.rules; do
-                [ -f "$file" ] || continue
-                sa_atomic_replace "$file" "$SA_CACHE_DIR/${file##*/}" 600 || sa_err "Could not roll back cache ${file##*/}"
-        done
-        if [ -f "$old/config/stealth-adblock" ]; then
-                sa_atomic_replace "$old/config/stealth-adblock" "$SA_UCI_CONFIG" 600 || sa_err 'Could not roll back UCI configuration'
-        else
-                rm -f "$SA_UCI_CONFIG" || sa_err 'Could not remove newly created UCI config during rollback'
-        fi
-        uci -q revert stealth-adblock >/dev/null 2>&1 || :
-        sa_schedule_update >/dev/null 2>&1 || sa_err 'Could not restore the previous refresh schedule'
-}
-
-sa_cmd_backup_restore() {
-        archive="$1"
-        case "$archive" in /*) :;; *) archive="$(pwd)/$archive";; esac
-        work="$SA_RUNTIME_DIR/restore.$$"
-        old="$work/old"
-        new="$work/new"
-        [ -n "$archive" ] || { sa_err 'Restore archive path is required'; return 2; }
-        [ ! -L "$SA_RUNTIME_DIR" ] || { sa_err 'Runtime directory is a symlink; refusing restore'; return 1; }
-        sa_refresh_lock_acquire || return 1
-        trap 'sa_refresh_lock_release; rm -rf "$work"' 0
-        trap 'exit 1' HUP INT TERM
-        rm -rf "$work"
-        mkdir -p "$work" "$old/config" "$old/data/cache" "$new" || return 1
-        sa_backup_archive_validate "$archive" "$work" || return 1
-        ( umask 077; tar -xzf "$archive" -C "$new" ) || { sa_err 'Could not stage backup archive'; return 1; }
-        root="$new/stealth-suite"
-        [ -f "$root/manifest" ] && [ ! -L "$root/manifest" ] || { sa_err 'Backup manifest is missing or invalid'; return 1; }
-        grep -Fxq 'format=1' "$root/manifest" || { sa_err 'Unsupported backup format version'; return 1; }
-        grep -Eq '^created_epoch=[0-9]+$' "$root/manifest" || { sa_err 'Backup manifest has an invalid creation timestamp'; return 1; }
-        sa_backup_verify_checksums "$root" || return 1
-        sa_backup_validate_config "$root/config" || return 1
-        for name in local.allow local.block temporary.allow; do
-                sa_backup_validate_domain_file "$root/data/$name" "$(case "$name" in local.allow) printf allow;; local.block) printf block;; *) printf temporary;; esac)" "$work" || return 1
-        done
-        cache_bytes=0
-        [ ! -L "$SA_DATA_DIR" ] && [ ! -L "$SA_CACHE_DIR" ] || { sa_err 'Persistent data/cache directory is a symlink; refusing restore'; return 1; }
-        mkdir -p "$root/data/cache" "$SA_CACHE_DIR" || return 1
-        for file in "$root"/data/cache/*.rules; do
-                [ -f "$file" ] || continue
-                [ ! -L "$file" ] || { sa_err 'Backup contains a symlinked feed cache'; return 1; }
-                base=${file##*/}; id=${base%.rules}; sa_valid_id "$id" || { sa_err 'Backup contains an invalid feed cache name'; return 1; }
-                sa_backup_validate_cache "$file" || return 1
-                size=$(sa_file_bytes "$file") || return 1
-                cache_bytes=$((cache_bytes + size))
-                [ "$cache_bytes" -le 8388608 ] || { sa_err 'Backup feed cache exceeds 8 MiB restore safety limit'; return 1; }
-        done
-        # Preserve run-control state so restore cannot unexpectedly switch or
-        # enable/disable the live resolver. Other settings, feed definitions,
-        # cache and local rules are restored; the administrator can Apply later.
-        current_enabled=$(uci -q get stealth-adblock.main.enabled 2>/dev/null); case "$current_enabled" in 0|1) :;; *) current_enabled=0;; esac
-        current_paused=$(uci -q get stealth-adblock.main.paused 2>/dev/null); case "$current_paused" in 0|1) :;; *) current_paused=0;; esac
-        current_resolver=$(uci -q get stealth-adblock.main.resolver 2>/dev/null); case "$current_resolver" in auto|dnsmasq|unbound|smartdns) :;; *) current_resolver=auto;; esac
-        for key in enabled paused resolver; do
-                case "$key" in enabled) val=$current_enabled;; paused) val=$current_paused;; resolver) val=$current_resolver;; esac
-                uci -q -c "$root/config" set "stealth-adblock.main.$key=$val" || { sa_err "Could not preserve current runtime option $key in restored config"; return 1; }
-        done
-        uci -q -c "$root/config" commit stealth-adblock || { sa_err 'Could not finalize restored UCI configuration'; return 1; }
-        # Snapshot the current files and caches first. No existing backup or
-        # unrelated /etc file is removed by this transaction.
-        [ ! -L "$SA_UCI_CONFIG" ] || { sa_err 'Live UCI config is a symlink; refusing restore'; return 1; }
-        [ -f "$SA_UCI_CONFIG" ] && cp "$SA_UCI_CONFIG" "$old/config/stealth-adblock" || { [ ! -e "$SA_UCI_CONFIG" ] || return 1; }
-        for name in local.allow local.block temporary.allow; do
-                [ ! -L "$SA_DATA_DIR/$name" ] || { sa_err "Live $name is a symlink; refusing restore"; return 1; }
-                [ -f "$SA_DATA_DIR/$name" ] || { sa_err "Live $name is missing or not a regular file"; return 1; }
-                cp "$SA_DATA_DIR/$name" "$old/data/$name" || return 1
-        done
-        for file in "$SA_CACHE_DIR"/*.rules; do
-                [ -e "$file" ] || continue
-                [ ! -L "$file" ] && [ -f "$file" ] || { sa_err 'Live cache contains a non-regular object; refusing restore'; return 1; }
-                cp "$file" "$old/data/cache/${file##*/}" || return 1
-        done
-        # Install each file through a same-directory temporary file, and roll
-        # all persistent files back if any replacement fails.
-        if ! sa_atomic_replace "$root/config/stealth-adblock" "$SA_UCI_CONFIG" 600; then
-                sa_err 'Could not install restored UCI configuration'; return 1
-        fi
-        for name in local.allow local.block temporary.allow; do
-                if ! sa_atomic_replace "$root/data/$name" "$SA_DATA_DIR/$name" 600; then
-                        sa_backup_restore_rollback "$old"; sa_err 'Restore failed while installing local rules; previous files restored'; return 1
-                fi
-        done
-        for file in "$SA_CACHE_DIR"/*.rules; do
-                [ -e "$file" ] || continue
-                rm -f "$file" || { sa_backup_restore_rollback "$old"; sa_err 'Could not replace existing cache set; previous files restored'; return 1; }
-        done
-        for file in "$root"/data/cache/*.rules; do
-                [ -f "$file" ] || continue
-                if ! sa_atomic_replace "$file" "$SA_CACHE_DIR/${file##*/}" 600; then
-                        sa_backup_restore_rollback "$old"; sa_err 'Restore failed while installing feed caches; previous files restored'; return 1
-                fi
-        done
-        uci -q revert stealth-adblock >/dev/null 2>&1 || :
-        sa_schedule_update >/dev/null 2>&1 || sa_log 'Backup restored, but the managed cron schedule could not be refreshed; review the scheduler'
-        sa_info 'Backup restored. Current enabled/paused/resolver state and the active DNS fragment were left unchanged.'
-        sa_info 'Review the restored feed sources and local rules, then use Apply to activate the restored policy. Use Disable separately to turn protection off.'
-}
- "$root/manifest" || { sa_err 'Backup manifest has an invalid creation timestamp'; return 1; }
-        sa_backup_verify_checksums "$root" || return 1
-        sa_backup_validate_config "$root/config" || return 1
-        for name in local.allow local.block temporary.allow; do
-                sa_backup_validate_domain_file "$root/data/$name" "$(case "$name" in local.allow) printf allow;; local.block) printf block;; *) printf temporary;; esac)" "$work" || return 1
-        done
-        cache_bytes=0
-        [ -d "$root/data/cache" ] && [ ! -L "$root/data/cache" ] || { sa_err 'Backup cache directory is missing or unsafe'; return 1; }
-        for file in "$root"/data/cache/*.rules; do
-                [ -f "$file" ] || continue
-                [ ! -L "$file" ] || { sa_err 'Backup contains a symlinked feed cache'; return 1; }
-                base=${file##*/}; id=${base%.rules}; sa_valid_id "$id" || { sa_err 'Backup contains an invalid feed cache name'; return 1; }
-                sa_backup_validate_cache "$file" || return 1
-                size=$(sa_file_bytes "$file") || return 1
-                cache_bytes=$((cache_bytes + size))
-                [ "$cache_bytes" -le 8388608 ] || { sa_err 'Backup feed cache exceeds 8 MiB restore safety limit'; return 1; }
-        done
-        sa_info 'DNS backup validated. No live configuration, local rules, cache or resolver state was changed.'
-        rm -rf "$work"
-        trap - 0 HUP INT TERM
-}
 sa_backup_restore_rollback() {
         old="$1"
         # Restore the previous persistent data set without touching any
@@ -499,6 +352,44 @@ sa_backup_restore_rollback() {
         sa_schedule_update >/dev/null 2>&1 || sa_err 'Could not restore the previous refresh schedule'
 }
 
+sa_cmd_backup_validate() {
+        _sav_archive=$1
+        case "$_sav_archive" in '' ) sa_err 'Backup validation requires an archive path'; return 2;; /*) :;; *) _sav_archive="$(pwd)/$_sav_archive";; esac
+        [ ! -L "$SA_RUNTIME_DIR" ] || { sa_err 'Runtime directory is a symlink; refusing validation'; return 1; }
+        _sav_work="$SA_RUNTIME_DIR/validate.$$"
+        _sav_new="$_sav_work/new"
+        rm -rf "$_sav_work"
+        mkdir -p "$_sav_work" "$_sav_new" || return 1
+        chmod 700 "$_sav_work" "$_sav_new" 2>/dev/null || :
+        trap 'rm -rf "$_sav_work"' 0 HUP INT TERM
+        sa_backup_archive_validate "$_sav_archive" "$_sav_work" || return 1
+        ( umask 077; tar -xzf "$_sav_archive" -C "$_sav_new" ) || { sa_err 'Could not stage DNS backup for validation'; return 1; }
+        _sav_root="$_sav_new/stealth-suite"
+        [ -f "$_sav_root/manifest" ] && [ ! -L "$_sav_root/manifest" ] || { sa_err 'Backup manifest is missing or invalid'; return 1; }
+        grep -Fxq 'format=1' "$_sav_root/manifest" || { sa_err 'Unsupported backup format version'; return 1; }
+        grep -Eq '^created_epoch=[0-9]+$' "$_sav_root/manifest" || { sa_err 'Backup manifest has an invalid creation timestamp'; return 1; }
+        sa_backup_verify_checksums "$_sav_root" || return 1
+        sa_backup_validate_config "$_sav_root/config" || return 1
+        for _sav_name in local.allow local.block temporary.allow; do
+                sa_backup_validate_domain_file "$_sav_root/data/$_sav_name" "$(case "$_sav_name" in local.allow) printf allow;; local.block) printf block;; *) printf temporary;; esac)" "$_sav_work" || return 1
+        done
+        _sav_cache_bytes=0
+        [ -d "$_sav_root/data/cache" ] && [ ! -L "$_sav_root/data/cache" ] || { sa_err 'Backup cache directory is missing or unsafe'; return 1; }
+        for _sav_file in "$_sav_root"/data/cache/*.rules; do
+                [ -f "$_sav_file" ] || continue
+                [ ! -L "$_sav_file" ] || { sa_err 'Backup contains a symlinked feed cache'; return 1; }
+                _sav_base=$$_sav_file##*/
+                _sav_id=$$_sav_base%.rules
+                sa_valid_id "$_sav_id" || { sa_err 'Backup contains an invalid feed cache name'; return 1; }
+                sa_backup_validate_cache "$_sav_file" || return 1
+                _sav_size=$(sa_file_bytes "$_sav_file") || return 1
+                _sav_cache_bytes=$(($_sav_cache_bytes + $_sav_size))
+                [ "$_sav_cache_bytes" -le 8388608 ] || { sa_err 'Backup feed cache exceeds 8 MiB restore safety limit'; return 1; }
+        done
+        sa_info 'DNS backup validated. No live configuration, local rules, cache or resolver state was changed.'
+        rm -rf "$_sav_work"
+        trap - 0 HUP INT TERM
+}
 sa_cmd_backup_restore() {
         archive="$1"
         case "$archive" in /*) :;; *) archive="$(pwd)/$archive";; esac
