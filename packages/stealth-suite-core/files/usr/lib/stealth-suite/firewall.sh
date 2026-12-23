@@ -615,6 +615,7 @@ ss_fw_rule_match() {
         case "$_proto" in
                 all) ;;
                 tcp|udp) SS_FW_MATCH="$SS_FW_MATCH meta l4proto $_proto" ;;
+                tcp_udp) SS_FW_MATCH="$SS_FW_MATCH meta l4proto { tcp, udp }" ;;
                 icmp)
                         [ "$_family" = ipv4 ] || { printf 'ICMP is IPv4-only; use ICMPv6 for IPv6 rule %s.\n' "$_section" >&2; return 1; }
                         SS_FW_MATCH="$SS_FW_MATCH meta l4proto icmp"
@@ -637,13 +638,23 @@ ss_fw_rule_match() {
         _sport=$(ss_fw_get "$_section" sport '')
         _dport=$(ss_fw_get "$_section" dport '')
         if [ -n "$_sport" ] || [ -n "$_dport" ]; then
-                case "$_proto" in tcp|udp) ;; *) printf 'Ports require TCP or UDP in %s.\n' "$_section" >&2; return 1 ;; esac
+                case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'Ports require TCP, UDP or TCP+UDP in %s.\n' "$_section" >&2; return 1 ;; esac
         fi
         if [ -n "$_sport" ]; then
                 ss_fw_valid_port "$_sport" || { printf 'Invalid source port in %s.\n' "$_section" >&2; return 1; }
-                SS_FW_MATCH="$SS_FW_MATCH $_proto sport $_sport"
+                if [ "$_proto" = tcp_udp ]; then
+                        SS_FW_MATCH="$SS_FW_MATCH th sport $_sport"
+                else
+                        SS_FW_MATCH="$SS_FW_MATCH $_proto sport $_sport"
+                fi
         fi
-        if [ -n "$_dport" ]; then ss_fw_valid_port "$_dport" || { printf 'Invalid destination port in %s.\n' "$_section" >&2; return 1; }; case "$_proto" in tcp|udp) SS_FW_MATCH="$SS_FW_MATCH $_proto dport $_dport" ;; esac; fi
+        if [ -n "$_dport" ]; then
+                ss_fw_valid_port "$_dport" || { printf 'Invalid destination port in %s.\n' "$_section" >&2; return 1; }
+                case "$_proto" in
+                        tcp|udp) SS_FW_MATCH="$SS_FW_MATCH $_proto dport $_dport" ;;
+                        tcp_udp) SS_FW_MATCH="$SS_FW_MATCH th dport $_dport" ;;
+                esac
+        fi
         _states=$(ss_fw_get "$_section" ct_state '')
         if [ -n "$_states" ]; then
                 ss_fw_valid_states "$_states" || { printf 'Invalid connection-state selector in %s.\n' "$_section" >&2; return 1; }
@@ -692,7 +703,7 @@ ss_fw_render_nat_rules_for_chain() {
                                               ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
                                 esac
                                 if [ -n "$_to_port" ]; then
-                                        case "$_proto" in tcp|udp) ;; *) printf 'DNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'DNAT target ports require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid DNAT target port in %s.\n' "$_rule" >&2; return 1; }
                                         if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
                                 else
@@ -709,7 +720,7 @@ ss_fw_render_nat_rules_for_chain() {
                                               ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
                                 esac
                                 if [ -n "$_to_port" ]; then
-                                        case "$_proto" in tcp|udp) ;; *) printf 'SNAT target ports require TCP or UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'SNAT target ports require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid SNAT target port in %s.\n' "$_rule" >&2; return 1; }
                                         if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
                                 else
@@ -720,7 +731,7 @@ ss_fw_render_nat_rules_for_chain() {
                         redirect)
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Redirect rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 [ -z "$_to_addr" ] || { printf 'Redirect rule %s must not specify a target address.\n' "$_rule" >&2; return 1; }
-                                case "$_proto" in tcp|udp) ;; *) printf 'Redirect rule %s requires TCP or UDP.\n' "$_rule" >&2; return 1 ;; esac
+                                case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'Redirect rule %s requires TCP, UDP or TCP+UDP.\n' "$_rule" >&2; return 1 ;; esac
                                 if [ -n "$_to_port" ]; then
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid redirect target port in %s.\n' "$_rule" >&2; return 1; }
                                         printf '  %s counter redirect to :%s\n' "$SS_FW_MATCH" "$_to_port"

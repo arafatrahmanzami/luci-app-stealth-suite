@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 combined TCP+UDP NAT matching and DNS redirect — 2026-12-23 (CI pending)
+
+- Added a `tcp_udp` protocol selector using nftables `meta l4proto { tcp, udp }` plus `th` source/destination-port matching.
+- Enabled a single scoped DNS redirect rule to cover both UDP/53 and TCP/53 for IPv4 and IPv6; updated the disabled package example and LuCI selector.
+- Added a negative unsupported-protocol test and native `nft -c` coverage for the combined IPv4/IPv6 redirect statements.
+- Advanced core to `0.3.0-r26` and LuCI to `0.1.0-r32`; host/BusyBox and both SDK builds pending.
+
+# Changelog
+
 ## 0.1.0 PBR/mwan4 strategy target suggestions — 2026-12-23 (CI pending)
 
 - Added read-only configured mwan4 strategy suggestions to the PBR target field when mwan4 is configured without a competing mwan3 config.

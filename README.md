@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r25` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r31` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r26` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r32` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -54,7 +54,7 @@ The last fully verified package checkpoint is `c298b03a92fd0ad40ed6d7282f272392a
 - Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
 - Dual-stack Raw and stateful Filter rules across the five standard inet hooks, reusable IPv4/IPv6 address lists, ICMPv4/ICMPv6 numeric type/code selectors and static named Linux-device interface groups.
-- IPv4/IPv6 masquerade, static SNAT, DNAT and TCP/UDP redirect, subject to the target kernel's nftables NAT support. IPv6 NAT is optional and is not needed for ordinary routed IPv6.
+- IPv4/IPv6 masquerade, static SNAT, DNAT and TCP, UDP or combined TCP+UDP redirect, subject to the target kernel's nftables NAT support. The combined match supports both UDP/53 and TCP/53 in one scoped DNS redirect. Encrypted DNS transports are not intercepted. IPv6 NAT is optional and is not needed for ordinary routed IPv6.
 - Optional per-interface IPv4 TTL / IPv6 Hop Limit rewrite, DSCP marking and TCP SYN MSS ceiling rules. These are disabled unless explicitly configured and applied.
 - Forward-only source-MAC matching and static MAC device groups in the suite-owned Filter policy. This is a network selector, not authentication; MAC randomization/spoofing and same-bridge switching are outside its guarantee.
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
@@ -98,8 +98,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r25.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r31.apk
+  /tmp/stealth-suite-core-0.3.0-r26.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r32.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:

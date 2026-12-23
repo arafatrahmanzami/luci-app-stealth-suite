@@ -595,9 +595,11 @@ local nat_proto = nat_rules:option(ListValue, "protocol", translate("Protocol"))
 nat_proto:value("all", translate("All"))
 nat_proto:value("tcp", "TCP")
 nat_proto:value("udp", "UDP")
+nat_proto:value("tcp_udp", translate("TCP + UDP"))
 nat_proto:value("icmp", "ICMPv4")
 nat_proto:value("icmpv6", "ICMPv6")
 nat_proto.default = "all"
+nat_proto.description = translate("For redirect rules choose TCP, UDP or TCP + UDP. The combined option matches the same destination port on both transports (useful for complete ordinary DNS redirection).")
 local nat_sport = nat_rules:option(Value, "sport", translate("Source port / range"))
 nat_sport.rmempty = true
 local nat_dport = nat_rules:option(Value, "dport", translate("Destination port / range"))

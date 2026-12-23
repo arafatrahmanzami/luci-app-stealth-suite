@@ -134,7 +134,7 @@ config nat_rule 'example_redirect_dns'
         option family 'ipv4'
         option action 'redirect'
         option iifname 'br-guest'
-        option protocol 'udp'
+        option protocol 'tcp_udp'
         option dport '53'
         option to_port '1053'
 

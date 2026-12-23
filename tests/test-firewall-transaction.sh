@@ -240,7 +240,7 @@ CONFIG
       stealth-suite.redirect_dns.dst_addr) echo '' ;;
       stealth-suite.redirect_dns.src_list) echo '' ;;
       stealth-suite.redirect_dns.dst_list) echo '' ;;
-      stealth-suite.redirect_dns.protocol) echo udp ;;
+      stealth-suite.redirect_dns.protocol) echo "${SS_TEST_REDIRECT_PROTOCOL:-tcp_udp}" ;;
       stealth-suite.redirect_dns.sport) echo '' ;;
       stealth-suite.redirect_dns.dport) echo 53 ;;
       stealth-suite.redirect_dns.ct_state) echo '' ;;
@@ -670,8 +670,13 @@ grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" meta l4proto ipv6-i
 grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
-grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
-grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
+grep -F 'meta l4proto { tcp, udp } th dport 53' "$TMP/render.nft" >/dev/null
+! grep -F 'iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
+if SS_TEST_REDIRECT_PROTOCOL=all run_cli firewall render > "$TMP/redirect-invalid-protocol.log" 2>&1; then
+  echo 'DNS redirect accepted a protocol without TCP/UDP ports' >&2; exit 1
+fi
+grep -F 'Ports require TCP, UDP or TCP+UDP in redirect_dns.' "$TMP/redirect-invalid-protocol.log" >/dev/null
 ! grep -F 'ip ttl set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'ip6 hoplimit set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'dscp set ' "$TMP/render.nft" >/dev/null
@@ -731,7 +736,7 @@ _filter_later_line=$(grep -nF 'meta nfproto ipv4 iifname "br-lan" ip saddr 192.0
 _raw_early_line=$(grep -nF 'meta nfproto ipv4 iifname "br-guest" meta l4proto udp udp dport 5353 counter drop' "$TMP/render.nft" | cut -d: -f1)
 _raw_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 23 counter drop' "$TMP/render.nft" | cut -d: -f1)
 [ -n "$_raw_early_line" ] && [ -n "$_raw_later_line" ] && [ "$_raw_early_line" -lt "$_raw_later_line" ]
-_nat_early_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" | cut -d: -f1)
+_nat_early_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 53 counter redirect to :1053' "$TMP/render.nft" | cut -d: -f1)
 _nat_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" | cut -d: -f1)
 [ -n "$_nat_early_line" ] && [ -n "$_nat_later_line" ] && [ "$_nat_early_line" -lt "$_nat_later_line" ]
 _masq_early_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/render.nft" | cut -d: -f1)
@@ -962,7 +967,7 @@ run_cli firewall render > "$TMP/nat-ipv6.nft"
 grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10]:8443' "$TMP/nat-ipv6.nft" >/dev/null
 grep -F 'meta nfproto ipv6 oifname @ss_if_wan_devices ip6 saddr 2001:db8:1::/64 counter snat ip6 to 2001:db8:2::20' "$TMP/nat-ipv6.nft" >/dev/null
 grep -F 'ip6 saddr @ss_blocked_v6 ip6 saddr 2001:db8:1::/64 iifname @ss_if_lan_devices meta nfproto ipv6 oifname @ss_if_wan_devices counter masquerade' "$TMP/nat-ipv6.nft" >/dev/null
-grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/nat-ipv6.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 53 counter redirect to :1053' "$TMP/nat-ipv6.nft" >/dev/null
 unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_SNAT_FAMILY SS_TEST_SNAT_SRC SS_TEST_SNAT_TARGET SS_TEST_MASQ_FAMILY SS_TEST_MASQ_SRC_ADDR SS_TEST_MASQ_SRC_LIST SS_TEST_REDIRECT_FAMILY
 
 SS_TEST_DNAT_FAMILY=ipv6
