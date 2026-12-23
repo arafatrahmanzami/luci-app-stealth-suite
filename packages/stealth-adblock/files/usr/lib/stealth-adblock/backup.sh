@@ -356,12 +356,15 @@ sa_cmd_backup_validate() {
         _sav_archive=$1
         case "$_sav_archive" in '' ) sa_err 'Backup validation requires an archive path'; return 2;; /*) :;; *) _sav_archive="$(pwd)/$_sav_archive";; esac
         [ ! -L "$SA_RUNTIME_DIR" ] || { sa_err 'Runtime directory is a symlink; refusing validation'; return 1; }
+        _sav_original_runtime_dir=$SA_RUNTIME_DIR
         _sav_work="$SA_RUNTIME_DIR/validate.$$"
         _sav_new="$_sav_work/new"
         rm -rf "$_sav_work"
         mkdir -p "$_sav_work" "$_sav_new" || return 1
         chmod 700 "$_sav_work" "$_sav_new" 2>/dev/null || :
         trap 'rm -rf "$_sav_work"' 0 HUP INT TERM
+        SA_RUNTIME_DIR="$_sav_work/runtime"
+        mkdir -p "$SA_RUNTIME_DIR" || return 1
         sa_backup_archive_validate "$_sav_archive" "$_sav_work" || return 1
         ( umask 077; tar -xzf "$_sav_archive" -C "$_sav_new" ) || { sa_err 'Could not stage DNS backup for validation'; return 1; }
         _sav_root="$_sav_new/stealth-suite"
@@ -387,6 +390,7 @@ sa_cmd_backup_validate() {
                 [ "$_sav_cache_bytes" -le 8388608 ] || { sa_err 'Backup feed cache exceeds 8 MiB restore safety limit'; return 1; }
         done
         sa_info 'DNS backup validated. No live configuration, local rules, cache or resolver state was changed.'
+        SA_RUNTIME_DIR=$_sav_original_runtime_dir
         rm -rf "$_sav_work"
         trap - 0 HUP INT TERM
 }

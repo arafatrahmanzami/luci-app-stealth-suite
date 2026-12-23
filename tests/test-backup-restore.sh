@@ -119,6 +119,7 @@ STEALTH_ADBLOCK_UCI_CONFIG="$tmp/validation-config/stealth-adblock" \
   "$CLI" backup validate "$archive" > "$tmp/validate-no-init.out"
 [ ! -e "$tmp/validation-data" ] && [ ! -e "$tmp/validation-config" ]
 [ -d "$tmp/validation-runtime" ]
+[ -z "$(find "$tmp/validation-runtime" -mindepth 1 -print -quit)" ]
 # The archive cache member is recognized by basename and checked against the feed ID.
 grep -F 'DNS backup validated. No live configuration, local rules, cache or resolver state was changed.' "$tmp/validate-no-init.out" >/dev/null
 grep -F 'Backup created:' "$tmp/create.out" >/dev/null
