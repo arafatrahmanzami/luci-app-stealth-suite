@@ -1,4 +1,6 @@
 sa_unbound_rpz_paths_safe() {
+        [ ! -L "$SA_UNBOUND_ACTIVE_EXT" ] || { sa_err 'Refusing to replace a symlinked runtime unbound_ext.conf'; return 1; }
+        [ ! -e "$SA_UNBOUND_ACTIVE_EXT" ] || [ -f "$SA_UNBOUND_ACTIVE_EXT" ] || { sa_err 'Runtime unbound_ext.conf is not a regular file'; return 1; }
         [ ! -L "$SA_UNBOUND_RPZ" ] || { sa_err 'Refusing to replace a symlinked Unbound RPZ file'; return 1; }
         [ ! -e "$SA_UNBOUND_RPZ" ] || [ -f "$SA_UNBOUND_RPZ" ] || { sa_err 'Unbound RPZ path is not a regular file'; return 1; }
         [ ! -L "$SA_UNBOUND_ACTIVE_RPZ" ] || { sa_err 'Refusing to replace a symlinked runtime RPZ file'; return 1; }
@@ -171,6 +173,14 @@ sa_disable_unbound() {
                 : > "$SA_RUNTIME_DIR/unbound-disable.candidate" || return 1
         fi
 
+        active_ext_existed=0
+        if [ -f "$SA_UNBOUND_ACTIVE_EXT" ]; then
+                cp "$SA_UNBOUND_ACTIVE_EXT" "$SA_RUNTIME_DIR/unbound-disable-before-active.conf" || return 1
+                active_ext_existed=1
+        else
+                : > "$SA_RUNTIME_DIR/unbound-disable-before-active.conf" || return 1
+        fi
+
         rpz_before_present=0
         if [ -f "$SA_UNBOUND_RPZ" ]; then
                 sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" || { sa_err 'Refusing to remove an unowned RPZ file'; return 1; }
@@ -184,6 +194,15 @@ sa_disable_unbound() {
                 : > "$SA_RUNTIME_DIR/unbound-disable-before.rpz" || return 1
         fi
 
+        active_rpz_before_present=0
+        if [ -f "$SA_UNBOUND_ACTIVE_RPZ" ]; then
+                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || { sa_err 'Refusing to snapshot an unowned runtime RPZ file'; return 1; }
+                cp "$SA_UNBOUND_ACTIVE_RPZ" "$SA_RUNTIME_DIR/unbound-disable-before-active.rpz" || return 1
+                active_rpz_before_present=1
+        else
+                : > "$SA_RUNTIME_DIR/unbound-disable-before-active.rpz" || return 1
+        fi
+
         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable.candidate" "$target" 600 || return 1
         if sa_unbound_rpz_owned "$SA_UNBOUND_RPZ"; then rm -f "$SA_UNBOUND_RPZ" || return 1; fi
         if sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1; fi
@@ -194,8 +213,20 @@ sa_disable_unbound() {
                 else
                         rm -f "$target"
                 fi
+                if [ "$active_ext_existed" = 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before-active.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
+                else
+                        rm -f "$SA_UNBOUND_ACTIVE_EXT"
+                fi
                 if [ "$rpz_before_present" = 1 ]; then
                         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before.rpz" "$SA_UNBOUND_RPZ" 600 || :
+                else
+                        rm -f "$SA_UNBOUND_RPZ"
+                fi
+                if [ "$active_rpz_before_present" = 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before-active.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || :
+                elif sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
+                        rm -f "$SA_UNBOUND_ACTIVE_RPZ" || :
                 fi
                 sa_reload_unbound || :
                 sa_err 'Unbound failed after removing managed rules; the previous extension and RPZ zonefile were restored where possible'
@@ -207,8 +238,18 @@ sa_disable_unbound() {
                 elif [ -f "$SA_DATA_DIR/active.conf" ]; then
                         sa_atomic_replace "$SA_DATA_DIR/active.conf" "$target" 600 || :
                 fi
+                if [ "$active_ext_existed" = 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before-active.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
+                else
+                        rm -f "$SA_UNBOUND_ACTIVE_EXT"
+                fi
                 if [ "$rpz_before_present" = 1 ]; then
                         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before.rpz" "$SA_UNBOUND_RPZ" 600 || :
+                fi
+                if [ "$active_rpz_before_present" = 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-disable-before-active.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || :
+                elif sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
+                        rm -f "$SA_UNBOUND_ACTIVE_RPZ" || :
                 fi
                 sa_reload_unbound || :
                 sa_err 'Could not save disabled state; previous Unbound extension and RPZ zonefile were restored where possible'
