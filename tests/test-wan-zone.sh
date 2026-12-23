@@ -55,6 +55,12 @@ case "$command" in
     awk -v key="$key" 'index($0,key"=")!=1 { print }' "$SS_TEST_UCI_STATE" > "$SS_TEST_UCI_STATE.tmp"
     mv "$SS_TEST_UCI_STATE.tmp" "$SS_TEST_UCI_STATE"
     ;;
+  changes)
+    [ "$1" = firewall ] || exit 2
+    if [ "$SS_TEST_UCI_DIRTY" = 1 ]; then
+      printf '%s\n' 'firewall.@zone[1].input=DROP'
+    fi
+    ;;
   commit)
     [ "$1" = firewall ] || exit 2
     echo commit >> "$SS_TEST_UCI_LOG"
@@ -89,6 +95,7 @@ export SS_TEST_POLICY=DROP
 export SS_TEST_TIMEOUT=90
 export SS_TEST_FW4_FAIL_CHECK=0
 export SS_TEST_FW4_FAIL_RELOAD=0
+export SS_TEST_UCI_DIRTY=0
 export STEALTH_SUITE_WAN_ZONE_UCI_BIN="$BIN/uci"
 export STEALTH_SUITE_WAN_ZONE_FW4_BIN="$BIN/fw4"
 export STEALTH_SUITE_WAN_ZONE_STATE_DIR="$TMP/state"
@@ -172,6 +179,16 @@ if ss_wz_validate_config >/dev/null 2>&1; then
   echo "Missing fw4 zone was accepted" >&2
   exit 1
 fi
+
+# Pre-existing staged firewall UCI edits are never committed by this module.
+SS_TEST_UCI_DIRTY=1
+if ss_wz_apply >/dev/null 2>&1; then
+  echo "WAN-zone apply accepted unrelated pending firewall UCI edits" >&2
+  exit 1
+fi
+[ "$(uci -q get 'firewall.@zone[0].input')" = ACCEPT ]
+[ ! -e "$STEALTH_SUITE_WAN_ZONE_STATE_DIR/pending" ]
+SS_TEST_UCI_DIRTY=0
 
 # fw4 preflight failure makes no change and creates no journal.
 SS_TEST_ZONE=wan

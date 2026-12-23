@@ -118,11 +118,22 @@ ss_wz_current_policy() {
         esac
         printf '%s\n' "$_policy"
 }
+ss_wz_require_clean_config() {
+        _pending_changes=$("$SS_WZ_UCI_BIN" -q changes firewall 2>/dev/null) || {
+                printf 'Cannot inspect pending firewall UCI changes; refusing to write.\n' >&2
+                return 1
+        }
+        [ -z "$_pending_changes" ] || {
+                printf 'Pending firewall UCI edits exist; save or revert them before applying a WAN-zone policy.\n' >&2
+                return 1
+        }
+}
 
 ss_wz_set_policy() {
         _section=$1
         _policy=$2
         ss_wz_valid_section_id "$_section" || return 1
+        ss_wz_require_clean_config || return 1
         case "$_policy" in
                 ACCEPT|REJECT|DROP)
                         "$SS_WZ_UCI_BIN" -q set "firewall.$_section.input=$_policy" || return 1
@@ -133,6 +144,11 @@ ss_wz_set_policy() {
                 *) return 1 ;;
         esac
         "$SS_WZ_UCI_BIN" -q commit firewall || return 1
+        _actual=$(ss_wz_current_policy "$_section") || return 1
+        [ "$_actual" = "$_policy" ] || {
+                printf 'Committed fw4 zone input policy does not match the requested transaction value.\n' >&2
+                return 1
+        }
 }
 
 ss_wz_fw4_check() {
@@ -253,6 +269,7 @@ ss_wz_apply() {
                 ss_wz_unlock
                 return 1
         }
+        ss_wz_require_clean_config || { ss_wz_unlock; return 1; }
         _zone=$(ss_wz_get wan_zone zone wan)
         SS_WZ_TARGET_POLICY=$(ss_wz_get wan_zone input_policy DROP)
         _timeout=$(ss_wz_get wan_zone confirm_timeout 90)
