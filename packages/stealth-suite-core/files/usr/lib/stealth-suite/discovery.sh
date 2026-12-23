@@ -35,11 +35,12 @@ ss_net_uci_topology() {
                         print "Configured netifd devices, bridges, VLANs and switch VLANs"
                         for (section in kinds) {
                                 kind=kinds[section]
-                                if (kind=="device" || kind=="bridge-vlan" || kind=="switch_vlan")
-                                        printf "  section=%s type=%s name=%s ports=%s parent=%s vid=%s vlan=%s\n",
+                                if (kind=="device" || kind=="bridge-vlan" || kind=="switch" || kind=="switch_vlan")
+                                        printf "  section=%s type=%s name=%s device=%s ports=%s parent=%s vid=%s vlan=%s\n",
                                           safe(section), safe(kind), safe(values[section SUBSEP "name"]),
-                                          safe(values[section SUBSEP "ports"]), safe(values[section SUBSEP "ifname"]),
-                                          safe(values[section SUBSEP "vid"]), safe(values[section SUBSEP "vlan"])
+                                          safe(values[section SUBSEP "device"]), safe(values[section SUBSEP "ports"]),
+                                          safe(values[section SUBSEP "ifname"]), safe(values[section SUBSEP "vid"]),
+                                          safe(values[section SUBSEP "vlan"])
                         }
                 }
         '
@@ -200,7 +201,19 @@ ss_net_topology_tools() {
         printf 'Bridge VLAN membership (read-only)\n'
         if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" vlan show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; bridge ports are shown from sysfs\n'; fi
         printf 'Switch/DSA discovery\n'
-        if ss_has "$_ssnt_swconfig"; then "$_ssnt_swconfig" list 2>&1 | sed -n '1,30p'; else printf '  swconfig unavailable (DSA devices are inspected through sysfs/iproute2)\n'; fi
+        if ss_has "$_ssnt_swconfig"; then
+                _ssnt_switch_list=$("$_ssnt_swconfig" list 2>&1 || :)
+                printf '%s\n' "$_ssnt_switch_list" | sed -n '1,30p'
+                printf '%s\n' "$_ssnt_switch_list" | awk '
+                        /^Found:/ && $2 ~ /^[A-Za-z0-9_.:-]+$/ { print $2 }
+                ' | while IFS= read -r _ssnt_switch; do
+                        [ -n "$_ssnt_switch" ] || continue
+                        printf '  swconfig state: %s (read-only)\n' "$_ssnt_switch"
+                        "$_ssnt_swconfig" dev "$_ssnt_switch" show 2>&1 | sed -n '1,100p'
+                done
+        else
+                printf '  swconfig unavailable (DSA devices are inspected through sysfs/iproute2)\n'
+        fi
         printf 'Wireless interfaces and modes\n'
         if ss_has "$_ssnt_iw"; then "$_ssnt_iw" dev 2>&1 | sed -n '1,100p'; elif ss_has "$_ssnt_iwinfo"; then printf '  iwinfo installed; per-interface status is available\n'; else printf '  wireless telemetry unavailable (iw/iwinfo absent)\n'; fi
         printf 'Batman-adv mesh interfaces\n'

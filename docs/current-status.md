@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r20`; LuCI `0.1.0-r25`; rebuild/checksum verification is pending for the discovery and mwan4 setup increment. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r21`; LuCI `0.1.0-r25`; rebuild/checksum verification is pending for the discovery and mwan4 setup increment. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -110,3 +110,8 @@ The latest source adds sysfs/iproute2, netifd/UCI, DSA/switch-port, bridge/VLAN,
 ## WAN setup workflow increment (validation pending)
 
 The native mwan4 editor now embeds the live read-only WAN discovery report, requires mwan4 interface section IDs to match an existing logical network interface, exposes the current `flush_conntrack` ifup/ifdown list values, and offers saved mwan4 interface sections in route selectors. This improves configuration and validation only: weighted routing/PCC, health checks, sticky affinity and failover runtime remain owned by the installed mwan4 package. LuCI source release r25 awaits host/BusyBox and both SDK checks.
+
+
+## Switch/VLAN discovery increment (validation pending)
+
+Legacy `swconfig` switches are now enumerated individually and queried with read-only `swconfig dev <switch> show`, in addition to the configured `switch`/`switch_vlan` UCI sections. This complements DSA sysfs metadata and `bridge vlan show`. Core source release r21 awaits host/BusyBox and SDK validation.

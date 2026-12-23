@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 switch/VLAN discovery increment — 2026-12-23 (CI pending)
+
+- Extended legacy switch discovery from `swconfig list` to bounded, read-only `swconfig dev <switch> show` for each validated switch identifier.
+- Included UCI `switch` and `switch_vlan` section details in the logical topology report and added fixture coverage for legacy switch VLAN port output.
+- Advanced `stealth-suite-core` to `0.3.0-r21`. Host, BusyBox and dual-SDK validation are pending.
+
+
 ## 0.3.0 discovery-assisted mwan4 setup increment — 2026-12-23 (CI pending)
 
 - Embedded the live read-only WAN candidate report in the conditional native mwan4 editor.

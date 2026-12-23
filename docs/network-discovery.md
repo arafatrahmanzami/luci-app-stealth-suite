@@ -1,19 +1,19 @@
 # Network and WAN discovery
 
-Stealth Suite performs discovery when the administrator opens the Network & Interface Inventory page or runs \`stealth-suite interfaces\` / \`stealth-suite wan discover\`. There is no polling daemon, no hotplug writer and no configuration mutation in the discovery path.
+Stealth Suite performs discovery when the administrator opens the Network & Interface Inventory page or runs `stealth-suite interfaces` / `stealth-suite wan discover`. There is no polling daemon, no hotplug writer and no configuration mutation in the discovery path.
 
 ## Evidence sources
 
 1. **Linux netdev/sysfs:** interface name, ifindex/iflink, operational state, carrier, MTU, MAC, master, lower-device relation, bridge ports, driver, physical switch-port metadata, device-bus path and wireless metadata.
 2. **iproute2:** detailed link kind, 802.1Q VLAN ID/parent hints, IPv4/IPv6 default routes, policy-routing tables and current kernel link state.
-3. **netifd and UCI:** live \`ubus network.interface dump\` plus selected non-secret network UCI fields (logical interface protocol/device, bridge/device type, ports, VLAN ID, switch VLAN sections).
-4. **Topology-specific tools:** \`bridge vlan show\`, \`swconfig list\`, \`iw dev\`, and \`batctl if\` when installed. Missing tools are reported, not treated as proof that a technology is absent.
+3. **netifd and UCI:** live `ubus network.interface dump` plus selected non-secret network UCI fields (logical interface protocol/device, bridge/device type, ports, VLAN ID, switch VLAN sections).
+4. **Topology-specific tools:** `bridge vlan show`, `swconfig list` plus a read-only `swconfig dev <switch> show` for each discovered legacy switch, `iw dev`, and `batctl if` when installed. Missing tools are reported, not treated as proof that a technology is absent.
 
 ## Interface families inspected
 
 The inventory classifies physical Ethernet/USB netdevs, DSA switch ports, bridge devices and bridge ports, 802.1Q VLAN netdevs and bridge VLAN membership, macvlan/ipvlan, PPP, bonds, veth, tun/tap, WireGuard, wireless AP/client/mesh, batman-adv and modem-related QMI/MBIM/NCM/RNDIS links. Driver and device-bus hints are shown separately from the classification so administrators can distinguish a detected type from a heuristic.
 
-OpenWrt logical interfaces (such as \`wan\`, \`wan6\`, \`lte\` or \`wwan\`) are not physical links. They are listed separately with selected non-secret UCI fields and are not collapsed into Linux netdev names.
+OpenWrt logical interfaces (such as `wan`, `wan6`, `lte` or `wwan`) are not physical links. They are listed separately with selected non-secret UCI fields and are not collapsed into Linux netdev names.
 
 ## WAN candidate logic
 
@@ -26,6 +26,6 @@ A candidate list is advisory: a modem may be disconnected, a route may be a VPN 
 
 ## Resource and safety limits
 
-The scan is on-demand and read-only. It caps sysfs enumeration at 128 netdevs, limits topology command output, avoids full UCI dumps that could expose PPP credentials, and does not write \`/etc/config/network\`, \`/etc/config/firewall\`, switch settings, PBR, mwan3 or mwan4. No link is brought up/down. The LuCI pages rescan on page load; there is no background polling.
+The scan is on-demand and read-only. It caps sysfs enumeration at 128 netdevs, validates switch identifiers before querying them and limits topology command output, avoids full UCI dumps that could expose PPP credentials, and does not write `/etc/config/network`, `/etc/config/firewall`, switch settings, PBR, mwan3 or mwan4. No link is brought up/down. The LuCI pages rescan on page load; there is no background polling.
 
 Classification depends on the kernel, driver and installed utilities. Unsupported driver metadata or unavailable commands are reported as unknown/unavailable. The result is not hardware certification and does not prove that a detected link is suitable as a WAN.

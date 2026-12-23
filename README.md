@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r20` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `stealth-suite-core` | `0.3.0-r21` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
 | `luci-app-stealth-suite` | `0.1.0-r25` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
@@ -98,7 +98,7 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r20.apk \
+  /tmp/stealth-suite-core-0.3.0-r21.apk \
   /tmp/luci-app-stealth-suite-0.1.0-r25.apk
 ```
 

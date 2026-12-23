@@ -70,8 +70,11 @@ printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Unta
 BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
-[ "$*" = list ] || exit 2
-echo 'Found: switch0 - MediaTek MT7530'
+case "$*" in
+  list) echo 'Found: switch0 - MediaTek MT7530' ;;
+  'dev switch0 show') printf '%s\n' 'VLAN 10: ports: 0t 1' 'VLAN 20: ports: 0t 2' ;;
+  *) exit 2 ;;
+esac
 SWCONFIG
 cat > "$TMP/bin/batctl" <<'BATCTL'
 #!/bin/sh
@@ -96,6 +99,7 @@ network.vlan10.name='br-lan.10'
 network.vlan10.type='8021q'
 network.vlan10.ifname='br-lan'
 network.vlan10.vid='10'
+network.switch0=switch
 network.@switch_vlan[0]=switch_vlan
 network.@switch_vlan[0].device='switch0'
 network.@switch_vlan[0].vlan='10'
@@ -130,6 +134,9 @@ grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
 grep -F 'name=wwan0 kind=cellular-modem-netdev' "$TMP/interfaces" >/dev/null
 grep -F 'switch_vlan' "$TMP/interfaces" >/dev/null
 grep -F 'Found: switch0 - MediaTek MT7530' "$TMP/interfaces" >/dev/null
+grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
+grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
+grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
