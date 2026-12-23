@@ -58,8 +58,9 @@ chmod +x "$tmp/bin/pidof"
 cat > "$tmp/bin/unbound-checkconf" <<'CHECKCONF'
 #!/bin/sh
 file=$1
-[ -f "$file" ] || exit 1
-! grep -qi 'INVALID_UNBOUND_DIRECTIVE' "$file" || exit 1
+printf 'checker=%s arg=%s exists=%s mode=%s cwd=%s\\n' "$0" "$file" "$([ -f "$file" ] && printf yes || printf no)" "$(stat -c '%a' "$file" 2>/dev/null || printf missing)" "$PWD" >> "$TEST_CHECKCONF_LOG"
+[ -f "$file" ] || { printf 'missing input: %s\\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
+! grep -qi 'INVALID_UNBOUND_DIRECTIVE' "$file" || { printf 'invalid directive in: %s\\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
 if grep -Fq 'zonefile:' "$file"; then
   grep -Fq 'name: "stealth-adblock.rpz."' "$file" || exit 1
 fi
@@ -137,6 +138,8 @@ export TEST_UNBOUND_ACTIVE_EXT="$tmp/var/lib/unbound/unbound_ext.conf"
 export TEST_UNBOUND_RPZ="$tmp/etc/unbound/stealth-adblock.rpz.conf"
 export TEST_UNBOUND_ACTIVE_RPZ="$tmp/var/lib/unbound/stealth-adblock.rpz.conf"
 export TEST_UNBOUND_ACTIVE_CONF="$tmp/var/lib/unbound/unbound.conf"
+export TEST_CHECKCONF_LOG="$tmp/checkconf.calls"
+: > "$TEST_CHECKCONF_LOG"
 export TEST_FEED_FILE="$tmp/feed.txt"
 export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
 export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
@@ -174,9 +177,15 @@ fi
 run_cli detect > "$tmp/detect.out"
 grep -Fx 'unbound_adapter=available' "$tmp/detect.out" >/dev/null
 run_cli status > "$tmp/status.out"
-grep -Fx 'cname_target_filtering=not-active' "$tmp/status.out" >/dev/null
-grep -Fx 'cname_target_verification=unbound-rpz-not-active' "$tmp/status.out" >/dev/null
-grep -F 'requires an active managed RPZ zone' "$tmp/status.out" >/dev/null
+if ! grep -Fx 'cname_target_filtering=not-active' "$tmp/status.out" >/dev/null ||
+   ! grep -Fx 'cname_target_verification=unbound-rpz-not-active' "$tmp/status.out" >/dev/null ||
+   ! grep -F 'requires an active managed RPZ zone' "$tmp/status.out" >/dev/null; then
+  printf '%s\\n' 'Unbound status assertions failed:' >&2
+  cat "$tmp/status.out" >&2 || :
+  printf '%s\\n' 'Mock checkconf calls:' >&2
+  cat "$TEST_CHECKCONF_LOG" >&2 || :
+  exit 1
+fi
 run_cli enable > "$tmp/enable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = 1 ]
 grep -F 'rpz:' "$TEST_UNBOUND_EXT" >/dev/null
