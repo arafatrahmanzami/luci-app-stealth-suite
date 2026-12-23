@@ -1,4 +1,5 @@
 local validation = require "stealth_suite.pbr_validate"
+local fs = require "nixio.fs"
 
 local m = Map("pbr", translate("Policy-Based Routing"),
         translate("Native editor for the installed PBR service. It writes only /etc/config/pbr; routing marks, tables, firewall chains and runtime reloads remain owned by PBR and its WAN manager."))
@@ -74,6 +75,22 @@ icmp.rmempty = true
 icmp.description = translate("Optional logical interface used by PBR for ICMP traffic.")
 icmp.validate = validate_with(validation.target)
 
+local function configured_names(package, section_type)
+        local names = {}
+        m.uci:foreach(package, section_type, function(section)
+                names[#names + 1] = section[".name"]
+        end)
+        table.sort(names)
+        return names
+end
+
+local mwan4_strategy_names = {}
+local mwan4_configured = fs.access("/etc/config/mwan4")
+local mwan3_configured = fs.access("/etc/config/mwan3")
+if mwan4_configured and not mwan3_configured then
+        mwan4_strategy_names = configured_names("mwan4", "strategy")
+end
+
 local policies = m:section(TypedSection, "policy", translate("Traffic routing policies"))
 policies.anonymous = true
 policies.addremove = true
@@ -92,6 +109,11 @@ local target = policies:option(Value, "interface", translate("Target interface /
 target.rmempty = false
 target.placeholder = "wan, vpn0, or mwan4 strategy"
 target.description = translate("Use a logical network interface or a mwan4 strategy supported by the installed PBR version. The special target 'ignore' bypasses PBR matching.")
+if #mwan4_strategy_names > 0 then
+        target.description = target.description .. " " .. translate("Configured mwan4 strategy suggestions (read-only): ") .. table.concat(mwan4_strategy_names, ", ")
+elseif mwan4_configured and mwan3_configured then
+        target.description = target.description .. " " .. translate("Both mwan3 and mwan4 configs are present; resolve that conflict before using mwan4 strategy targets.")
+end
 target.validate = validate_with(validation.target)
 
 local src = policies:option(Value, "src_addr", translate("Source address / device / MAC"))

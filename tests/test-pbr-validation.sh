@@ -18,5 +18,13 @@ PBR_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/
 grep -q 'policies.anonymous = true' "$PBR_PAGE"
 grep -q 'local parse_traffic_policies = policies.parse' "$PBR_PAGE"
 grep -q 'proto:value("tcp udp"' "$PBR_PAGE"
+grep -q 'configured_names("mwan4", "strategy")' "$PBR_PAGE"
+grep -q 'Configured mwan4 strategy suggestions (read-only)' "$PBR_PAGE"
+grep -q 'if mwan4_configured and not mwan3_configured then' "$PBR_PAGE"
+grep -q 'Both mwan3 and mwan4 configs are present' "$PBR_PAGE"
+if grep -Eq 'sys.exec|/etc/init.d/pbr (start|stop|restart|reload)|pbr (start|stop|restart|reload)' "$PBR_PAGE"; then
+        echo "PBR editor must not control the external runtime service" >&2
+        exit 1
+fi
 
 printf 'PBR UI integration checks: PASS\n'

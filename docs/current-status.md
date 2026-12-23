@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r25`; LuCI `0.1.0-r30`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r25`; LuCI `0.1.0-r31`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -155,3 +155,8 @@ The network inventory now distinguishes 802.1ad provider VLAN devices from ordin
 ## Complete native mwan3 health/conntrack editor (validation pending)
 
 The mwan3 LuCI editor now exposes migrated `ifup`/`ifdown` `flush_conntrack` events and the native tracking options already handled by its validator: failure/recovery probe intervals, keep-failure-interval behavior, packet size, maximum TTL, SSL for httping, quality checks, and failure/recovery latency and packet-loss thresholds. Legacy `always`/`never` values are not written by this editor. LuCI source release r30 awaits host, BusyBox and both SDK checks.
+
+
+## PBR/mwan4 target suggestions (validation pending)
+
+The native PBR editor now lists existing `/etc/config/mwan4` strategy section names as read-only target suggestions when mwan4 config exists and mwan3 config does not. It retains free-form, syntax-validated target entry for supported custom interfaces/tunnels and does not change PBR or mwan4 runtime ownership. When both manager configs exist, the UI displays a warning and does not offer mwan4 strategy suggestions. LuCI source release r31 awaits host, BusyBox and both SDK checks.

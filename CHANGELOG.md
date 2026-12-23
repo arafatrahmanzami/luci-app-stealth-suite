@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 PBR/mwan4 strategy target suggestions — 2026-12-23 (CI pending)
+
+- Added read-only configured mwan4 strategy suggestions to the PBR target field when mwan4 is configured without a competing mwan3 config.
+- Kept custom interface/tunnel target entry available and syntax-validated; PBR remains the owner of any runtime mwan4 integration detection, marks and route tables.
+- Added UI assertions and advanced `luci-app-stealth-suite` to `0.1.0-r31`; host, BusyBox and dual-SDK validation pending.
+
+# Changelog
+
 ## 0.1.0 complete native mwan3 health/conntrack controls — 2026-12-23 (CI pending)
 
 - Added the current mwan3 `flush_conntrack` `ifup`/`ifdown` event list to the native editor; regression tests reject obsolete `always`/`never` scalar values.

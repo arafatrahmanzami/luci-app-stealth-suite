@@ -39,7 +39,7 @@ Stealth Suite therefore continues to allocate no marks, route tables or ip rules
 The editor creates native PBR policy sections for traffic routing and
 dns_policy sections for DNS redirection. A policy target is a logical network
 interface, supported tunnel, or an mwan4 strategy when the installed PBR
-release supports that mode. The special ignore target is accepted.
+release supports that mode. The UI suggestions come from existing UCI strategy sections and do not prove that mwan4 is currently running; PBR performs its own runtime integration detection. When an mwan4 config is present without a competing mwan3 config, the PBR target field displays the configured mwan4 strategy names as read-only suggestions; custom interface/tunnel target entry remains available and syntax-validated. The special ignore target is accepted.
 
 The editor limits policy chains to prerouting, forward and output. These are
 the supported PBR chains; input and postrouting are not valid PBR policy
