@@ -56,6 +56,7 @@ ss_net_link_kind() {
         case "$_ssnl_detail" in
                 *' macvlan '*) printf 'macvlan'; return ;;
                 *' ipvlan '*) printf 'ipvlan'; return ;;
+                *' vlan protocol 802.1ad '*|*' vlan protocol 802.1AD '*) printf '802.1ad-vlan'; return ;;
                 *' vlan '*|*' vlan protocol '*|*'vlan id '*) printf '802.1q-vlan'; return ;;
                 *' wireguard '*) printf 'wireguard'; return ;;
                 *' veth '*) printf 'veth'; return ;;

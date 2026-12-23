@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 802.1ad QinQ discovery — 2026-12-23 (CI pending)
+
+- Distinguish 802.1ad provider VLAN netdevs from ordinary 802.1Q VLAN devices while retaining parent-device and VLAN-ID metadata.
+- Added a QinQ/802.1ad iproute2 fixture. Advanced `stealth-suite-core` to `0.3.0-r25`; host, BusyBox and both SDK checks pending.
+
+# Changelog
+
 ## 0.1.0 mwan4 weighted/failover guidance — 2026-12-23 (CI pending)
 
 - Clarified same-metric weighted pools, higher-metric standby/failover tiers, health-check target/reliability controls, strategy last-resort actions and per-rule sticky affinity in the native mwan4 editor.

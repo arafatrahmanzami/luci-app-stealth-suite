@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r24`; LuCI `0.1.0-r29`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r25`; LuCI `0.1.0-r29`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -145,3 +145,8 @@ On-demand Network & Interface Inventory now includes a bounded USB sysfs scan fo
 ## Native mwan4 load-balancing and failover guidance (validation pending)
 
 The mwan4 editor now explains same-metric weighted pools, higher-metric standby/failover routes, health-check thresholds, strategy last-resort behavior and per-rule sticky assignment. The fields already existed; this increment makes their native semantics and common patterns explicit and adds corresponding static UI assertions. LuCI source release r29 awaits host/BusyBox and both SDK checks. Runtime traffic distribution and failover still require target-router tests.
+
+
+## 802.1ad QinQ VLAN classification (validation pending)
+
+The network inventory now distinguishes 802.1ad provider VLAN devices from ordinary 802.1Q VLAN netdevs and continues reporting parent interface and VLAN ID. The fixture covers a parent Ethernet interface with both protocols. Core source release r25 awaits host/BusyBox and both SDK checks.

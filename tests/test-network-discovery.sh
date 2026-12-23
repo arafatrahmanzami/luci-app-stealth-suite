@@ -8,7 +8,7 @@ mkdir -p "$TMP/bin" "$TMP/sys/class/net"
 mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
 mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
 mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
-mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
+mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/eth0.20" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
 mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
 mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan" "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/drivers/e1000"
 mkdir -p "$TMP/sys/bus/usb/devices/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0" "$TMP/sys/class/tty"
@@ -20,7 +20,7 @@ ln -s "$TMP/drivers/qmi_wwan" "$TMP/sys/bus/usb/devices/1-1:1.0/driver"
 ln -s "$TMP/devices/usb1/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0/device"
 ln -s "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0/device"
 : > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
-for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
+for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
   printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
@@ -45,6 +45,7 @@ cat > "$TMP/bin/ip" <<'IP'
 #!/bin/sh
 case "$*" in
   '-d -o link show dev eth0.10') echo '4: eth0.10@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1Q id 10 <REORDER_HDR>' ;;
+  '-d -o link show dev eth0.20') echo '16: eth0.20@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1ad id 20 <REORDER_HDR>' ;;
   '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
   '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
@@ -153,6 +154,7 @@ grep -F 'name=gretap0 kind=gretap' "$TMP/interfaces" >/dev/null
 grep -F 'name=vrf-blue kind=vrf' "$TMP/interfaces" >/dev/null
 grep -F 'name=ifb0 kind=ifb' "$TMP/interfaces" >/dev/null
 grep -F 'name=eth0.10 kind=802.1q-vlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=eth0.20 kind=802.1ad-vlan' "$TMP/interfaces" >/dev/null
 grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
 grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
