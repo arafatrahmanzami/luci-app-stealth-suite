@@ -86,6 +86,11 @@ ss_mark_hex_bits() {
         }'
 }
 
+ss_mark_hex_mask_valid() {
+        _ss_mask_bits=$(ss_mark_hex_bits "$1") || return 1
+        case "$_ss_mask_bits" in *1*) return 0;; *) return 1;; esac
+}
+
 ss_mark_masks_overlap() {
         _ss_left_bits=$(ss_mark_hex_bits "$1") || return 1
         _ss_right_bits=$(ss_mark_hex_bits "$2") || return 1
@@ -138,7 +143,7 @@ ss_mark_inventory() {
         if [ "$_ss_mark_pbr" = 1 ]; then
                 _ss_mark_pbr_mask=$(ss_mark_read_setting pbr.config.fw_mask 00ff0000) || _ss_mark_pbr_mask=
                 _ss_mark_pbr_uplink=$(ss_mark_read_setting pbr.config.uplink_mark 00010000) || _ss_mark_pbr_uplink=
-                _ss_mark_pbr_bits=$(ss_mark_hex_bits "$_ss_mark_pbr_mask" 2>/dev/null) || _ss_mark_pbr_bits=
+                _ss_mark_pbr_bits=$(ss_mark_hex_mask_valid "$_ss_mark_pbr_mask" 2>/dev/null && ss_mark_hex_bits "$_ss_mark_pbr_mask" 2>/dev/null) || _ss_mark_pbr_bits=
                 if [ -n "$_ss_mark_pbr_bits" ]; then
                         printf 'PBR fw_mask: %s (effective UCI/package default)\n' "$_ss_mark_pbr_mask"
                 else
@@ -159,7 +164,7 @@ ss_mark_inventory() {
 
         if [ "$_ss_mark_mwan3" = 1 ]; then
                 _ss_mark_mwan3_mask=$(ss_mark_read_setting mwan3.globals.mmx_mask 0x3F00) || _ss_mark_mwan3_mask=
-                _ss_mark_mwan3_bits=$(ss_mark_hex_bits "$_ss_mark_mwan3_mask" 2>/dev/null) || _ss_mark_mwan3_bits=
+                _ss_mark_mwan3_bits=$(ss_mark_hex_mask_valid "$_ss_mark_mwan3_mask" 2>/dev/null && ss_mark_hex_bits "$_ss_mark_mwan3_mask" 2>/dev/null) || _ss_mark_mwan3_bits=
                 if [ -n "$_ss_mark_mwan3_bits" ]; then
                         printf 'mwan3 mmx_mask: %s (effective UCI/package default)\n' "$_ss_mark_mwan3_mask"
                 else
@@ -169,7 +174,7 @@ ss_mark_inventory() {
 
         if [ "$_ss_mark_mwan4" = 1 ]; then
                 _ss_mark_mwan4_mask=$(ss_mark_read_setting mwan4.globals.mmx_mask 0x3F00) || _ss_mark_mwan4_mask=
-                _ss_mark_mwan4_bits=$(ss_mark_hex_bits "$_ss_mark_mwan4_mask" 2>/dev/null) || _ss_mark_mwan4_bits=
+                _ss_mark_mwan4_bits=$(ss_mark_hex_mask_valid "$_ss_mark_mwan4_mask" 2>/dev/null && ss_mark_hex_bits "$_ss_mark_mwan4_mask" 2>/dev/null) || _ss_mark_mwan4_bits=
                 if [ -n "$_ss_mark_mwan4_bits" ]; then
                         printf 'mwan4 mmx_mask: %s (effective UCI/package default)\n' "$_ss_mark_mwan4_mask"
                 else
@@ -191,6 +196,92 @@ ss_mark_inventory() {
                 printf 'mwan3 vs mwan4 mask overlap: %s\n' "$_ss_mark_overlap"
         fi
         printf 'Free mark bits: not inferred; manual firewall rules and other services may own additional bits.\n'
+        ss_backend_ownership_report \
+                "$_ss_mark_pbr" "$_ss_mark_pbr_mask" \
+                "$_ss_mark_mwan3" "$_ss_mark_mwan3_mask" \
+                "$_ss_mark_mwan4" "$_ss_mark_mwan4_mask"
+}
+
+ss_backend_ownership_mask_overlap() {
+        _ss_bo_manager=$1
+        _ss_bo_record_backend=$2
+        _ss_bo_record_mask=$3
+        _ss_bo_manager_present=$4
+        _ss_bo_manager_mask=$5
+        if [ "$_ss_bo_manager_present" != 1 ]; then
+                printf 'not-detected'
+        elif ! ss_mark_hex_mask_valid "$_ss_bo_manager_mask" >/dev/null 2>&1; then
+                printf 'unknown-invalid-manager-mask'
+        else
+                _ss_bo_overlap=$(ss_mark_masks_overlap "$_ss_bo_record_mask" "$_ss_bo_manager_mask" 2>/dev/null) || _ss_bo_overlap=unknown
+                if [ "$_ss_bo_record_backend" = "$_ss_bo_manager" ]; then
+                        printf 'same-backend-class; mask-overlap=%s (owner identity not verified)' "$_ss_bo_overlap"
+                else
+                        printf '%s' "$_ss_bo_overlap"
+                fi
+        fi
+}
+
+# Explicit administrator-declared ownership records. These records document
+# external use; they do not reserve marks/tables/priorities or prove runtime use.
+ss_backend_ownership_report() {
+        _ss_bo_pbr=$1; _ss_bo_pbr_mask=$2
+        _ss_bo_mwan3=$3; _ss_bo_mwan3_mask=$4
+        _ss_bo_mwan4=$5; _ss_bo_mwan4_mask=$6
+        _ss_bo_show=$(uci -q show stealth-suite 2>/dev/null) || _ss_bo_show=
+        _ss_bo_sections=$(printf '%s\n' "$_ss_bo_show" | awk -F= '
+                $1 ~ /^stealth-suite\.[A-Za-z0-9_-]+$/ && $2 == "backend_ownership" {
+                        section = $1
+                        sub(/^stealth-suite\./, "", section)
+                        print section
+                }
+        ')
+        printf '\nDeclared backend ownership ledger (administrator declarations; runtime use is not verified):\n'
+        if [ -z "$_ss_bo_sections" ]; then
+                printf '  No backend ownership records declared.\n'
+                return 0
+        fi
+        _ss_bo_count=0
+        for _ss_bo_section in $_ss_bo_sections; do
+                case "$_ss_bo_section" in ''|*[!A-Za-z0-9_-]*) continue;; esac
+                _ss_bo_enabled=$(uci -q get "stealth-suite.$_ss_bo_section.enabled" 2>/dev/null) || _ss_bo_enabled=0
+                [ "$_ss_bo_enabled" = 1 ] || continue
+                _ss_bo_backend=$(uci -q get "stealth-suite.$_ss_bo_section.backend" 2>/dev/null) || _ss_bo_backend=
+                _ss_bo_owner=$(uci -q get "stealth-suite.$_ss_bo_section.owner" 2>/dev/null) || _ss_bo_owner=
+                _ss_bo_resource=$(uci -q get "stealth-suite.$_ss_bo_section.resource" 2>/dev/null) || _ss_bo_resource=
+                _ss_bo_object=$(uci -q get "stealth-suite.$_ss_bo_section.object_id" 2>/dev/null) || _ss_bo_object=
+                _ss_bo_value=$(uci -q get "stealth-suite.$_ss_bo_section.value" 2>/dev/null) || _ss_bo_value=
+                _ss_bo_notes=$(uci -q get "stealth-suite.$_ss_bo_section.notes" 2>/dev/null) || _ss_bo_notes=
+                _ss_bo_backend=$(printf '%s' "$_ss_bo_backend" | tr -cd 'A-Za-z0-9_.:-' | cut -c1-32)
+                _ss_bo_owner=$(printf '%s' "$_ss_bo_owner" | tr -cd 'A-Za-z0-9_.:-' | cut -c1-48)
+                _ss_bo_resource=$(printf '%s' "$_ss_bo_resource" | tr -cd 'A-Za-z0-9_.:-' | cut -c1-32)
+                _ss_bo_object=$(printf '%s' "$_ss_bo_object" | tr -cd 'A-Za-z0-9_.:-' | cut -c1-48)
+                _ss_bo_value=$(printf '%s' "$_ss_bo_value" | tr -cd 'A-Za-z0-9_.:/@+-' | cut -c1-64)
+                _ss_bo_notes=$(printf '%s' "$_ss_bo_notes" | tr -cd 'A-Za-z0-9_.:,/@+ -' | cut -c1-160)
+                case "$_ss_bo_backend" in pbr|mwan3|mwan4|sqm|firewall|netifd|custom) ;; *) _ss_bo_backend=unknown;; esac
+                case "$_ss_bo_resource" in fwmark_mask|routing_table|rule_priority|interface|qdisc) ;; *) _ss_bo_resource=unknown;; esac
+                [ -n "$_ss_bo_owner" ] || _ss_bo_owner=unknown
+                [ -n "$_ss_bo_object" ] || _ss_bo_object=unknown
+                [ -n "$_ss_bo_value" ] || _ss_bo_value=unknown
+                _ss_bo_count=$((_ss_bo_count + 1))
+                printf '  %s: backend=%s owner=%s resource=%s object=%s value=%s state=declared-only\n' \
+                        "$_ss_bo_section" "$_ss_bo_backend" "$_ss_bo_owner" "$_ss_bo_resource" "$_ss_bo_object" "$_ss_bo_value"
+                if [ "$_ss_bo_resource" = fwmark_mask ]; then
+                        if ! ss_mark_hex_mask_valid "$_ss_bo_value" >/dev/null 2>&1; then
+                                printf '    mark-mask validation: invalid/unavailable\n'
+                        else
+                                printf '    overlap with PBR mask: %s\n' "$(ss_backend_ownership_mask_overlap pbr "$_ss_bo_backend" "$_ss_bo_value" "$_ss_bo_pbr" "$_ss_bo_pbr_mask")"
+                                printf '    overlap with mwan3 mask: %s\n' "$(ss_backend_ownership_mask_overlap mwan3 "$_ss_bo_backend" "$_ss_bo_value" "$_ss_bo_mwan3" "$_ss_bo_mwan3_mask")"
+                                printf '    overlap with mwan4 mask: %s\n' "$(ss_backend_ownership_mask_overlap mwan4 "$_ss_bo_backend" "$_ss_bo_value" "$_ss_bo_mwan4" "$_ss_bo_mwan4_mask")"
+                        fi
+                else
+                        printf '    runtime resource check: not performed; verify the recorded resource on the target system'
+                        [ -n "$_ss_bo_notes" ] && printf ' (notes: %s)' "$_ss_bo_notes"
+                        printf '\n'
+                fi
+        done
+        printf '  Active declared records: %s\n' "$_ss_bo_count"
+        printf '  Declarations never prove a resource is reserved, exclusive or safe to reuse.\n'
 }
 
 ss_mark_runtime_summary() {
@@ -266,11 +357,13 @@ ss_mark_runtime_summary() {
 }
 
 ss_multiwan_inspect() {
-        pbr=0; pbr_luci=0; mwan3=0; mwan4=0
+        pbr=0; pbr_luci=0; mwan3=0; mwan4=0; sqm=0; sqm_config=0
         ss_package_installed pbr && pbr=1
         ss_package_installed luci-app-pbr && pbr_luci=1
         ss_package_installed mwan3 && mwan3=1
         ss_package_installed mwan4 && mwan4=1
+        ss_package_installed sqm-scripts && sqm=1
+        ss_path_file /etc/config/sqm && sqm_config=1
 
         printf 'Routing integration inventory (read-only)\n'
         printf 'PBR core: %s' "$([ "$pbr" = 1 ] && printf 'installed' || printf 'not installed')"
@@ -302,6 +395,16 @@ ss_multiwan_inspect() {
                 fi
                 printf 'mwan4 service: %s\n' "$(ss_service_state mwan4 /var/run/mwan4)"
                 printf 'mwan4 UCI section types: %s\n' "$(ss_uci_section_types mwan4)"
+        fi
+
+        printf 'SQM package: %s' "$( [ "$sqm" = 1 ] && printf 'installed' || printf 'not installed' )"
+        [ "$sqm" = 1 ] && printf ' (version %s)' "$(ss_package_version sqm-scripts)"
+        printf '\n'
+        if [ "$sqm_config" = 1 ]; then
+                printf 'SQM configuration: present (section types: %s)\n' "$(ss_uci_section_types sqm)"
+                printf 'SQM qdisc/service ownership: sqm-scripts; runtime queue state is not inferred by this inventory.\n'
+        else
+                printf 'SQM configuration: not present\n'
         fi
 
         if [ "$mwan3" = 1 ] && [ "$mwan4" = 1 ]; then

@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4" "$TMP/system/etc/config"
 printf "1\\n" > "$TMP/sys/class/net/eth0/ifindex"
 printf "1\\n" > "$TMP/sys/class/net/eth0/iflink"
 printf "1\\n" > "$TMP/sys/class/net/eth0/type"
@@ -102,6 +102,12 @@ case "$2" in
       mwan4)
         printf '%s\n' 'mwan4.globals=globals' 'mwan4.wan=interface' 'mwan4.wan_default=route' 'mwan4.balanced=strategy' 'mwan4.https=rule'
         ;;
+      stealth-suite)
+        printf '%s\n' 'stealth-suite.custom_vpn_mark=backend_ownership' 'stealth-suite.custom_vpn_table=backend_ownership' 'stealth-suite.pbr_declared_mark=backend_ownership'
+        ;;
+      sqm)
+        printf '%s\n' 'sqm.upload=queue'
+        ;;
       *) exit 1 ;;
     esac
     ;;
@@ -111,6 +117,27 @@ case "$2" in
       pbr.config.uplink_mark) echo "$SS_TEST_PBR_UPLINK_MARK" ;;
       mwan3.globals.mmx_mask) echo "$SS_TEST_MWAN3_MASK" ;;
       mwan4.globals.mmx_mask) echo "$SS_TEST_MWAN4_MASK" ;;
+      stealth-suite.custom_vpn_mark.enabled) echo 1 ;;
+      stealth-suite.custom_vpn_mark.backend) echo custom ;;
+      stealth-suite.custom_vpn_mark.owner) echo wireguard_policy ;;
+      stealth-suite.custom_vpn_mark.resource) echo fwmark_mask ;;
+      stealth-suite.custom_vpn_mark.object_id) echo vpn_route_mark ;;
+      stealth-suite.custom_vpn_mark.value) echo 0x00001000 ;;
+      stealth-suite.custom_vpn_mark.notes) echo WireGuard route mark ;;
+      stealth-suite.custom_vpn_table.enabled) echo 1 ;;
+      stealth-suite.custom_vpn_table.backend) echo netifd ;;
+      stealth-suite.custom_vpn_table.owner) echo custom_static_route ;;
+      stealth-suite.custom_vpn_table.resource) echo routing_table ;;
+      stealth-suite.custom_vpn_table.object_id) echo vpn_route_table ;;
+      stealth-suite.custom_vpn_table.value) echo 100 ;;
+      stealth-suite.custom_vpn_table.notes) echo VPN route table ;;
+      stealth-suite.pbr_declared_mark.enabled) echo 1 ;;
+      stealth-suite.pbr_declared_mark.backend) echo pbr ;;
+      stealth-suite.pbr_declared_mark.owner) echo custom_pbr_extension ;;
+      stealth-suite.pbr_declared_mark.resource) echo fwmark_mask ;;
+      stealth-suite.pbr_declared_mark.object_id) echo pbr_extension_mask ;;
+      stealth-suite.pbr_declared_mark.value) echo 0x00001000 ;;
+      stealth-suite.pbr_declared_mark.notes) echo Declared PBR extension mark ;;
       firewall.@defaults[0].flow_offloading) echo 1 ;;
       firewall.@defaults[0].flow_offloading_hw) echo 0 ;;
       stealth-suite.main.enabled) echo 0 ;;
@@ -147,7 +174,8 @@ export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
 : "${SS_TEST_MWAN3_MASK:=0x3F00}"
 : "${SS_TEST_MWAN4_MASK:=0x3F00}"
 export SS_TEST_PBR_MASK SS_TEST_PBR_UPLINK_MARK SS_TEST_MWAN3_MASK SS_TEST_MWAN4_MASK
-export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq"
+export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq sqm-scripts"
+: > "$TMP/system/etc/config/sqm"
 : > "$TMP/system/usr/share/ucode/mwan3/common.uc"
 : > "$TMP/system/lib/mwan3/mwan3-skeleton.nft"
 : > "$TMP/system/lib/mwan4/mwan4.uc"
@@ -193,6 +221,8 @@ grep -F 'mwan3 implementation: community-nft' "$TMP/multiwan" >/dev/null
 grep -F 'mwan3 UCI section types: globals,interface,member,policy,rule' "$TMP/multiwan" >/dev/null
 grep -F 'mwan4 implementation: native ucode/nftables markers found' "$TMP/multiwan" >/dev/null
 grep -F 'mwan4 UCI section types: globals,interface,route,rule,strategy' "$TMP/multiwan" >/dev/null
+grep -F 'SQM package: installed' "$TMP/multiwan" >/dev/null
+grep -F 'SQM configuration: present (section types: queue)' "$TMP/multiwan" >/dev/null
 grep -F 'PBR fw_mask: 00ff0000' "$TMP/multiwan" >/dev/null
 grep -F 'PBR uplink_mark: 00010000 (subset of fw_mask: yes)' "$TMP/multiwan" >/dev/null
 grep -F 'mwan3 mmx_mask: 0x3F00' "$TMP/multiwan" >/dev/null
@@ -210,6 +240,19 @@ grep -F 'iptables-save :: -A pbr_prerouting -m mark --mark 0x10000/0xff0000 -j R
 grep -F 'ip6tables-save mark-expression lines: 1' "$TMP/multiwan" >/dev/null
 grep -F 'ip6tables-save :: -A mwan3_prerouting -m connmark --mark 0x100/0x3f00 -j ACCEPT' "$TMP/multiwan" >/dev/null
 grep -F 'Free mark bits: not inferred' "$TMP/multiwan" >/dev/null
+grep -F 'Declared backend ownership ledger (administrator declarations; runtime use is not verified)' "$TMP/multiwan" >/dev/null
+grep -F 'custom_vpn_mark: backend=custom owner=wireguard_policy resource=fwmark_mask object=vpn_route_mark value=0x00001000 state=declared-only' "$TMP/multiwan" >/dev/null
+grep -F 'overlap with PBR mask: no' "$TMP/multiwan" >/dev/null
+grep -F 'overlap with mwan3 mask: yes' "$TMP/multiwan" >/dev/null
+grep -F 'custom_vpn_table: backend=netifd owner=custom_static_route resource=routing_table object=vpn_route_table value=100 state=declared-only' "$TMP/multiwan" >/dev/null
+grep -F 'runtime resource check: not performed' "$TMP/multiwan" >/dev/null
+# A backend-class match does not claim that the record owner is the detected runtime owner.
+SS_TEST_PBR_MASK=00001000 SS_TEST_PBR_UPLINK_MARK=00000010 run_cli multiwan inspect > "$TMP/multiwan-same-backend-class"
+grep -F 'overlap with PBR mask: same-backend-class; mask-overlap=yes (owner identity not verified)' "$TMP/multiwan-same-backend-class" >/dev/null
+# Zero mark masks are invalid and must never be compared as available/free space.
+SS_TEST_PBR_MASK=00000000 run_cli multiwan inspect > "$TMP/multiwan-zero-manager-mask"
+grep -F 'PBR fw_mask: invalid/unavailable' "$TMP/multiwan-zero-manager-mask" >/dev/null
+grep -F 'overlap with PBR mask: unknown-invalid-manager-mask' "$TMP/multiwan-zero-manager-mask" >/dev/null
 # Custom masks that overlap are identified; no allocation or route mutation occurs.
 SS_TEST_PBR_MASK=00003f00 SS_TEST_PBR_UPLINK_MARK=00000010 run_cli multiwan inspect > "$TMP/multiwan-overlap"
 grep -F 'PBR vs mwan3 mask overlap: yes' "$TMP/multiwan-overlap" >/dev/null

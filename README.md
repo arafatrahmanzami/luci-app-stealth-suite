@@ -15,9 +15,9 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r3` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r26` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r32` | Unified LuCI management interface |
-| `stealth-suite` | `0.3.0-r11` | Optional convenience meta-package |
+| `stealth-suite-core` | `0.3.0-r27` | Shared diagnostics, firewall/NAT, ownership inventory, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r33` | Unified LuCI management interface |
+| `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
 
@@ -32,6 +32,8 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
 The latest validated source/package checkpoint is `c5cfc0810b6284f0c09432d105075593736da244` (`c5cfc08`). Host run [51322192889](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192889) passed the POSIX/Lua suite, native nftables syntax/capability check, PBR/mwan3/mwan4 validators and LuCI integration checks, read-only DNS redirect handoff audit, real Unbound parser and RPZ/CNAME tests, BusyBox ash/awk suite, and offline Git bundle verification. SDK run [51322192880](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192880) built and checksum-verified all four packages for both OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact `17657099990` (ZIP SHA-256 `ad883625283e01dbee43274cdb3db76fa299bbb91be1449cf1b1ca14a68c4a5e`) verifies and clones to this exact commit. IPK artifact `17658906886` (ZIP SHA-256 `89ede2516645bd1e8344eef8654c669af347a43abcd8815883f7295239fc7651`); APK artifact `17657543660` (ZIP SHA-256 `7d5077a278d1e39f49135ec5e9c40ec0f8b38aec63b5fb395560fa5e63e0fd55`). Verified package versions are DNS `r3`, core `r26`, LuCI `r32`, and meta `r11`; every IPK declares `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+
+**Current source candidates:** core `0.3.0-r27`, LuCI `0.1.0-r33`, and convenience meta-package `0.3.0-r12` add the administrator-declared external resource ownership ledger. These candidate versions are not included in the verified c5cfc08 artifacts above; do not install them until this increment passes host and both SDK workflows.
 
 ## Implemented functionality
 
@@ -61,13 +63,14 @@ The latest validated source/package checkpoint is `c5cfc0810b6284f0c09432d105075
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
 - Ten explicit ownership-managed sysctl controls, including four optional conntrack limits/timeouts; all writable settings are opt-in and bounded. Other discovered tunables remain read-only.
 - Conditional native PBR, mwan3 and mwan4 UCI editors. The editors write only their respective external UCI files; each external service owns runtime marks, routes, queues and service lifecycle. A separate SQM editor writes only `/etc/config/sqm` and validates installed scripts/devices without invoking the SQM service.
+- Administrator-declared resource ownership ledger for PBR, mwan3/mwan4, SQM, firewall, netifd and custom backends. It records fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs; declared mark masks are compared with detected manager masks. Declarations are inventory only, never kernel reservations or runtime ownership proof.
 
 ## Important limitations
 
 The following are **not implemented or not target-verified**. They must not be interpreted as working controls merely because the UI has diagnostics or a related configuration field:
 
-- Stealth Suite packet/connection mark allocation and runtime collision-safe mark ownership.
-- A standalone Stealth Suite-owned PCC/weighted-balancing dataplane and mark allocator are not implemented. The native mwan4 editor does expose weighted routes, sticky source-affinity rules, health-check settings and failover strategies; the installed upstream mwan4 service owns runtime marks, routing, probes and failover.
+- Stealth Suite packet/connection mark allocation and runtime collision-safe mark ownership. The manual ledger records declarations and configured-mask overlap only; it does not reserve resources, prove handwritten-rule coverage or control external services.
+- A standalone Stealth Suite-owned PCC/weighted-balancing dataplane and mark allocator are not implemented. The native mwan4 editor exposes weighted routes, sticky source-affinity rules, health-check settings and failover strategies; the installed upstream mwan4 service owns runtime marks, routing, probes and failover. The ownership ledger is administrator-maintained documentation, not automatic collision prevention.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
 - Integrated QoS classifiers, PCC-to-SQM coupling, rate policing and traffic counters. A guarded SQM configuration editor is present, but upstream sqm-scripts owns qdisc creation and live queue behavior.

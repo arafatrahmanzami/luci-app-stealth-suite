@@ -74,8 +74,13 @@ config ownership_ledger 'pbr_ownership'
         option object_id 'stealth-suite-video'
 
 config backend_ownership 'mwan4_ownership'
+        option enabled '1'
         option backend 'mwan4'
+        option owner 'mwan4'
+        option resource 'fwmark_mask'
         option object_id 'balanced'
+        option value '0x00003F00'
+        option notes 'mwan4 native mark mask'
 UCI
 cat > "$tmp/external/pbr" <<'EXT'
 config policy 'keep'
@@ -216,7 +221,9 @@ grep -A2 "config wan_policy 'wan_guard'" "$STEALTH_SUITE_CONFIG" | grep -F "opti
 grep -A2 "config mwan4_strategy 'balanced'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config sqm_profile 'cake'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
 grep -A2 "config ownership_ledger 'pbr_ownership'" "$STEALTH_SUITE_CONFIG" | grep -F "option backend 'pbr'" >/dev/null
-grep -A2 "config backend_ownership 'mwan4_ownership'" "$STEALTH_SUITE_CONFIG" | grep -F "option backend 'mwan4'" >/dev/null
+grep -A3 "config backend_ownership 'mwan4_ownership'" "$STEALTH_SUITE_CONFIG" | grep -F "option backend 'mwan4'" >/dev/null
+grep -A10 "config backend_ownership 'mwan4_ownership'" "$STEALTH_SUITE_CONFIG" | grep -F "option enabled '0'" >/dev/null
+grep -A10 "config backend_ownership 'mwan4_ownership'" "$STEALTH_SUITE_CONFIG" | grep -F "option value '0x00003F00'" >/dev/null
 cmp -s "$tmp/external/pbr" "$tmp/pbr.before"
 cmp -s "$tmp/external/mwan4" "$tmp/mwan4.before"
 # A staged administrator change must block restore rather than be discarded.
@@ -244,6 +251,22 @@ fi
 grep -F 'checksum verification failed' "$tmp/tamper.out" >/dev/null
 cmp -s "$STEALTH_SUITE_CONFIG" "$tmp/live.before-bad"
 
+
+# Correctly checksummed archives with an invalid ownership-ledger mark mask are rejected.
+mkdir -p "$tmp/invalid-ledger"
+tar -xzf "$archive" -C "$tmp/invalid-ledger"
+sed "s/option value '0x00003F00'/option value '0x100000000'/" \
+  "$tmp/invalid-ledger/stealth-suite-core/config/stealth-suite" > "$tmp/invalid-ledger/config.new"
+mv "$tmp/invalid-ledger/config.new" "$tmp/invalid-ledger/stealth-suite-core/config/stealth-suite"
+# Recreate valid integrity metadata so semantic validation, not checksum validation, is exercised.
+sha256sum "$tmp/invalid-ledger/stealth-suite-core/manifest" "$tmp/invalid-ledger/stealth-suite-core/config/stealth-suite" | sed "s|$tmp/invalid-ledger/||" > "$tmp/invalid-ledger/stealth-suite-core/checksums.sha256"
+( cd "$tmp/invalid-ledger" && tar -czf "$tmp/invalid-ledger.tar.gz" stealth-suite-core )
+cp "$STEALTH_SUITE_CONFIG" "$tmp/live-before-invalid-ledger"
+if run_cli backup restore "$tmp/invalid-ledger.tar.gz" > "$tmp/invalid-ledger.out" 2>&1; then
+  echo 'invalid backend ownership ledger unexpectedly restored' >&2; exit 1
+fi
+grep -F 'invalid 32-bit mark mask' "$tmp/invalid-ledger.out" >/dev/null
+cmp -s "$tmp/live-before-invalid-ledger" "$STEALTH_SUITE_CONFIG"
 # Correctly checksummed archives with duplicate labels are still semantically rejected.
 mkdir -p "$tmp/duplicate"
 tar -xzf "$archive" -C "$tmp/duplicate"

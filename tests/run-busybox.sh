@@ -25,6 +25,8 @@ busybox ash "$ROOT/tests/test-firewall-watchdog.sh"
 busybox ash "$ROOT/tests/test-tunables-transaction.sh"
 busybox ash "$ROOT/tests/test-tunables-catalog.sh"
 busybox ash "$ROOT/tests/test-mwan4-validation.sh"
+LUA=${LUA:-lua5.1}
+LUA_PATH="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/?.lua;;" "$LUA" "$ROOT/tests/test-ownership-validation.lua"
 busybox ash "$ROOT/tests/test-normalize.sh"
 busybox ash "$ROOT/tests/test-compile.sh"
 busybox ash "$ROOT/tests/test-dnsmasq-config.sh"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 administrator-declared external resource ownership ledger — 2026-12-23 (CI pending)
+
+- Added a Routing & Multi-WAN ledger for administrator-declared PBR, mwan3/mwan4, SQM, firewall, netifd and custom resource ownership.
+- Records cover non-zero fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs. Declared masks are compared with detected manager masks, including same-backend-class cases; owner identity and runtime use are never inferred. No mark/table/priority is allocated or reserved.
+- Added bounded Lua validation, duplicate-record rejection, read-only CLI reporting, SQM package/config visibility, and semantic core-backup restore validation. Imported records are disabled for review.
+- Advanced `stealth-suite-core` to `0.3.0-r27`, `luci-app-stealth-suite` to `0.1.0-r33`, and convenience meta-package `stealth-suite` to `0.3.0-r12`; host/BusyBox and both SDK checks pending.
+
 ## 0.1.0 read-only DNS redirect handoff audit — 2026-12-23 (CI verified on c5cfc08)
 
 - Extended the DNS network-policy audit to read the optional Stealth Suite firewall UCI config and report enabled port-53 redirect rules, family, TCP/UDP transport coverage, input scope and target port.

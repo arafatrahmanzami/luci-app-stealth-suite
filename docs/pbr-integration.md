@@ -34,6 +34,14 @@ to an owner, declare unused bits safe, reserve a mask, or allocate marks. Manual
 firewall rules and other packages may use bits not represented in manager UCI. The raw-line listing is evidence for human review, not a parser or proof that any remaining bit is unused.
 Stealth Suite therefore continues to allocate no marks, route tables or ip rules.
 
+## Administrator-declared resource ownership ledger
+
+The Routing & Multi-WAN page can record declared external ownership for a backend/package and object: fwmark mask, routing-table ID, ip-rule priority, Linux interface or qdisc. Supported backend classes include PBR, mwan3, mwan4, SQM, firewall, netifd and custom services. Declared mark masks are compared with installed manager masks. When a record uses the same backend class as a detected manager, the mask is still compared, but this does not prove that the declared owner is the actual runtime owner.
+
+These entries are documentation/inventory, not kernel reservations. A declaration does not prove that a service is running, that handwritten nftables/iptables rules use no additional mark bits, or that a route table/priority is exclusive. Non-mark resources are not automatically reconciled with live kernel state. Stealth Suite still allocates no mark bits, route tables or ip rules and never edits external manager configs.
+
+Core backup validates the record schema and imports ownership entries disabled so they can be reviewed before being re-enabled. The ledger does not start, stop or reload PBR, mwan3, mwan4 or SQM.
+
 ## Policy types
 
 The editor creates native PBR policy sections for traffic routing and
