@@ -28,10 +28,10 @@ The Routing & Multi-WAN page reports the effective PBR `fw_mask` and
 `uplink_mark`, and the `mmx_mask` values used by installed mwan3/mwan4
 packages (including package defaults when the UCI value is absent). It compares
 the configured masks for overlap and reports live IPv4/IPv6 `ip rule`
-fwmark selectors plus counts of nftables and legacy iptables mark expressions.
+fwmark selectors plus a bounded listing of the first 20 raw nftables and legacy iptables mark-expression lines (512 characters per line).
 This is diagnostic evidence only: it does not attribute every handwritten rule
 to an owner, declare unused bits safe, reserve a mask, or allocate marks. Manual
-firewall rules and other packages may use bits not represented in manager UCI.
+firewall rules and other packages may use bits not represented in manager UCI. The raw-line listing is evidence for human review, not a parser or proof that any remaining bit is unused.
 Stealth Suite therefore continues to allocate no marks, route tables or ip rules.
 
 ## Policy types

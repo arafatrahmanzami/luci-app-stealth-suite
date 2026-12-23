@@ -34,10 +34,20 @@ case "$*" in
   --version) echo 'nftables v1.1.1' ;;
   'list tables') echo 'table inet fw4' ;;
   '-a list ruleset')
-    printf '%s\n' 'table inet pbr { chain pbr_prerouting { meta mark & 0x00ff0000 != 0 return; } }' 'table inet mwan4 { chain mwan4_prerouting { ct mark set meta mark; } }'
+    printf '%s\n' \
+      'table inet pbr {' ' chain pbr_prerouting {' '  meta mark & 0x00ff0000 != 0 return' ' }' '}' \
+      'table inet mwan4 {' ' chain mwan4_prerouting {' '  ct mark set meta mark' ' }' '}''
     ;;
   *) echo "unexpected nft mutation/probe: $*" >> "$SS_TEST_MUTATIONS"; exit 90 ;;
 esac
+STUB
+cat > "$TMP/bin/iptables-save" <<'STUB'
+#!/bin/sh
+printf '%s\n' '*mangle' '-A pbr_prerouting -m mark --mark 0x10000/0xff0000 -j RETURN'
+STUB
+cat > "$TMP/bin/ip6tables-save" <<'STUB'
+#!/bin/sh
+printf '%s\n' '*mangle' '-A mwan3_prerouting -m connmark --mark 0x100/0x3f00 -j ACCEPT'
 STUB
 cat > "$TMP/bin/fw4" <<'STUB'
 #!/bin/sh
@@ -175,6 +185,12 @@ grep -F 'mwan3 vs mwan4 mask overlap: yes' "$TMP/multiwan" >/dev/null
 grep -F 'IPv4 fwmark rule selectors:' "$TMP/multiwan" >/dev/null
 grep -F 'IPv6 fwmark rule selectors:' "$TMP/multiwan" >/dev/null
 grep -F 'nftables meta/ct mark-expression lines: 2' "$TMP/multiwan" >/dev/null
+grep -F 'table inet pbr / chain pbr_prerouting :: meta mark & 0x00ff0000 != 0 return' "$TMP/multiwan" >/dev/null
+grep -F 'table inet mwan4 / chain mwan4_prerouting :: ct mark set meta mark' "$TMP/multiwan" >/dev/null
+grep -F 'iptables-save mark-expression lines: 1' "$TMP/multiwan" >/dev/null
+grep -F 'iptables-save :: -A pbr_prerouting -m mark --mark 0x10000/0xff0000 -j RETURN' "$TMP/multiwan" >/dev/null
+grep -F 'ip6tables-save mark-expression lines: 1' "$TMP/multiwan" >/dev/null
+grep -F 'ip6tables-save :: -A mwan3_prerouting -m connmark --mark 0x100/0x3f00 -j ACCEPT' "$TMP/multiwan" >/dev/null
 grep -F 'Free mark bits: not inferred' "$TMP/multiwan" >/dev/null
 # Custom masks that overlap are identified; no allocation or route mutation occurs.
 SS_TEST_PBR_MASK=00003f00 SS_TEST_PBR_UPLINK_MARK=00000010 run_cli multiwan inspect > "$TMP/multiwan-overlap"

@@ -210,16 +210,54 @@ ss_mark_runtime_summary() {
         fi
 
         if ss_has nft; then
-                _ss_mark_nft_count=$(nft -a list ruleset 2>/dev/null | awk '/(meta|ct)[[:space:]]+mark([[:space:]]|$)/ { count++ } END { print count + 0 }')
-                printf 'nftables meta/ct mark-expression lines: %s (owner not inferred)\n' "$_ss_mark_nft_count"
+                _ss_mark_nft_summary=$(nft -a list ruleset 2>/dev/null | awk '
+                        /^[[:space:]]*table[[:space:]]/ {
+                                table = $0
+                                sub(/^[[:space:]]*/, "", table)
+                                sub(/[[:space:]]*\{.*/, "", table)
+                        }
+                        /^[[:space:]]*chain[[:space:]]/ {
+                                chain = $0
+                                sub(/^[[:space:]]*/, "", chain)
+                                sub(/[[:space:]]*\{.*/, "", chain)
+                        }
+                        /(meta|ct)[[:space:]]+mark([[:space:]]|$)/ {
+                                count++
+                                if (count <= 20) {
+                                        line = $0
+                                        if (length(line) > 512) line = substr(line, 1, 512) " [line truncated]"
+                                        lines[count] = "  " table " / " chain " :: " line
+                                }
+                        }
+                        END {
+                                printf "nftables meta/ct mark-expression lines: %d (owner not inferred; first 20 shown)\n", count + 0
+                                for (i = 1; i <= count && i <= 20; i++) print lines[i]
+                                if (count > 20) printf "  ... %d additional nftables mark lines omitted\n", count - 20
+                        }
+                ')
+                printf '%s\n' "$_ss_mark_nft_summary"
         else
-                printf 'nftables mark-expression count: unavailable\n'
+                printf 'nftables mark-expression inventory: unavailable\n'
         fi
 
         for _ss_mark_save in iptables-save ip6tables-save; do
                 if ss_has "$_ss_mark_save"; then
-                        _ss_mark_legacy_count=$("$_ss_mark_save" 2>/dev/null | awk '/MARK|CONNMARK|--set-xmark|--set-mark|--mark/ { count++ } END { print count + 0 }')
-                        printf '%s mark-expression lines: %s (owner not inferred)\n' "$_ss_mark_save" "$_ss_mark_legacy_count"
+                        _ss_mark_legacy_summary=$("$_ss_mark_save" 2>/dev/null | awk -v label="$_ss_mark_save" '
+                                /MARK|CONNMARK|--set-xmark|--set-mark|--mark/ {
+                                        count++
+                                        if (count <= 20) {
+                                                line = $0
+                                                if (length(line) > 512) line = substr(line, 1, 512) " [line truncated]"
+                                                lines[count] = "  " label " :: " line
+                                        }
+                                }
+                                END {
+                                        printf "%s mark-expression lines: %d (owner not inferred; first 20 shown)\n", label, count + 0
+                                        for (i = 1; i <= count && i <= 20; i++) print lines[i]
+                                        if (count > 20) printf "  ... %d additional %s mark lines omitted\n", count - 20, label
+                                }
+                        ')
+                        printf '%s\n' "$_ss_mark_legacy_summary"
                 else
                         printf '%s: unavailable\n' "$_ss_mark_save"
                 fi
