@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 network DNS audit scratch cleanup — 2026-12-23 (CI pending)
+
+- Cleaned both per-run temporary UCI snapshots on the empty-network-inventory early-return path.
+- Added an empty-topology regression to ensure the audit leaves no files in its runtime scratch directory.
+- Kept the network DNS audit strictly read-only; per-network and encrypted-DNS enforcement remain unimplemented.
+- Advanced `stealth-adblock` to `0.1.0-r2` and convenience meta-package `stealth-suite` to `0.3.0-r10`; host/BusyBox and both SDK checks pending.
+
+# Changelog
+
 ## 0.3.0 combined TCP+UDP NAT matching and DNS redirect — 2026-12-23 (CI pending)
 
 - Added a `tcp_udp` protocol selector using nftables `meta l4proto { tcp, udp }` plus `th` source/destination-port matching.

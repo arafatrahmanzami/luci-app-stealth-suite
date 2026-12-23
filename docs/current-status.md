@@ -165,3 +165,8 @@ The native PBR editor now lists existing `/etc/config/mwan4` strategy section na
 ## Combined TCP+UDP NAT / complete DNS redirect match (validation pending)
 
 The firewall engine now accepts `protocol 'tcp_udp'` and renders `meta l4proto { tcp, udp } th dport ...` (or `th sport ...`) so one scoped redirect can cover both UDP/53 and TCP/53 for IPv4 or IPv6. The disabled sample redirect and LuCI selector use the combined option. This does not implement encrypted DNS interception: DoT/DoH/DoQ remain outside the redirect. Core `r26` and LuCI `r32` await host, BusyBox and both SDK checks.
+
+
+## Empty network inventory cleanup (validation pending)
+
+The read-only DNS handoff audit now removes its per-run network/DHCP scratch snapshots before returning when no logical network interfaces are found. A regression test covers the empty-topology early return and confirms the runtime scratch directory is empty afterward. The audit remains read-only; per-network DNS and encrypted-DNS enforcement are still not implemented. DNS package `r2` and convenience meta-package `r10` await host/BusyBox and both SDK checks.

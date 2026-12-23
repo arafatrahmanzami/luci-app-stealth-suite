@@ -39,7 +39,11 @@ sa_cmd_network_policy_inspect() {
         printf 'per_network_enforcement=not_implemented\n'
         printf 'encrypted_dns_enforcement=not_implemented\n'
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
-        [ -n "$network_sections" ] || { printf 'network_inventory=empty-or-unavailable\n'; return 0; }
+        if [ -z "$network_sections" ]; then
+                printf 'network_inventory=empty-or-unavailable\n'
+                rm -f "$network_file" "$dhcp_file"
+                return 0
+        fi
         for iface in $network_sections; do
                 sa_valid_id "$iface" || continue
                 proto=$(sa_network_policy_get "network.$iface.proto")

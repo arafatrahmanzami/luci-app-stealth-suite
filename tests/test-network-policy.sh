@@ -15,6 +15,7 @@ cat > "$tmp/bin/uci" <<'UCI'
 printf '%s\n' "$*" >> "$TEST_UCI_LOG"
 case "$*" in
   '-q show network')
+    [ "${TEST_EMPTY_NETWORK:-0}" = 1 ] && exit 0
     cat <<'OUT'
 network.loopback=interface
 network.loopback.proto='static'
@@ -103,6 +104,15 @@ grep -Fx 'ra_modified=0' "$tmp/audit.txt" >/dev/null
 if grep -E '(^| )(set|add|delete|rename|commit|revert|import|export)( |$)' "$TEST_UCI_LOG" >/dev/null; then
   echo 'network policy inspection unexpectedly attempted a UCI mutation' >&2; exit 1
 fi
-# Per-run scratch inventory must be cleaned up.
+# Per-run scratch inventory must be cleaned up after a normal scan.
 [ -z "$(find "$tmp/run" -type f -print -quit)" ]
-echo 'network policy read-only audit: PASS'
+
+# An empty topology takes an early return but must still retire both scratch
+# snapshots rather than leaking files in the persistent runtime directory.
+TEST_EMPTY_NETWORK=1
+export TEST_EMPTY_NETWORK
+"$CLI" network-policy inspect > "$tmp/empty-audit.txt"
+grep -Fx 'network_inventory=empty-or-unavailable' "$tmp/empty-audit.txt" >/dev/null
+[ -z "$(find "$tmp/run" -type f -print -quit)" ]
+
+echo 'network policy read-only audit, empty-topology cleanup and no-mutation checks: PASS'
