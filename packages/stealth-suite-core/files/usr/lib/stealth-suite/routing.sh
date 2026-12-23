@@ -356,6 +356,195 @@ ss_mark_runtime_summary() {
         done
 }
 
+# Best-effort, read-only runtime resource inventory. This parses kernel
+# observations; it never reserves a mark/table/priority or changes runtime.
+ss_runtime_resource_inventory() {
+        printf '\nObserved runtime resource inventory (read-only; observations are not reservations)\n'
+
+        if ss_has ip; then
+                for _ss_ri_family in 4 6; do
+                        printf 'IPv%s policy-rule resources:\n' "$_ss_ri_family"
+                        ip -"$_ss_ri_family" rule show 2>/dev/null | awk -v family="$_ss_ri_family" '
+                                function valid_mask(value, raw) {
+                                        raw = value
+                                        sub(/^0[xX]/, "", raw)
+                                        return raw != "" && length(raw) <= 8 &&
+                                               raw ~ /^[[:xdigit:]]+$/ && toupper(raw) ~ /[1-9A-F]/
+                                }
+                                {
+                                        priority = $1
+                                        sub(/:$/, "", priority)
+                                        table = "unspecified"
+                                        mark_value = ""
+                                        mark_mask = ""
+                                        mark_state = ""
+                                        for (i = 1; i <= NF; i++) {
+                                                if (($i == "lookup" || $i == "table") && (i + 1) <= NF)
+                                                        table = $(i + 1)
+                                                if ($i == "fwmark" && (i + 1) <= NF) {
+                                                        count = split($(i + 1), mark_parts, "/")
+                                                        mark_value = mark_parts[1]
+                                                        if (count > 1) {
+                                                                mark_mask = mark_parts[2]
+                                                                mark_state = "explicit"
+                                                        } else {
+                                                                mark_mask = "0xffffffff"
+                                                                mark_state = "kernel-default"
+                                                        }
+                                                }
+                                        }
+                                        if (priority ~ /^[0-9]+$/) {
+                                                if (shown < 64) {
+                                                        line = "  priority=" priority " table=" table
+                                                        if (mark_value != "") {
+                                                                line = line " fwmark=" mark_value
+                                                                if (valid_mask(mark_mask))
+                                                                        line = line " effective-mask=" mark_mask " (" mark_state ")"
+                                                                else
+                                                                        line = line " effective-mask=invalid"
+                                                        }
+                                                        print line
+                                                }
+                                                shown++
+                                        }
+                                }
+                                END {
+                                        printf "  IPv%s policy rules observed: %d", family, shown + 0
+                                        if (shown > 64) printf " (first 64 shown)"
+                                        printf "\n"
+                                }
+                        '
+                        printf 'IPv%s non-main route-table references:\n' "$_ss_ri_family"
+                        ip -"$_ss_ri_family" route show table all 2>/dev/null | awk '
+                                {
+                                        table = ""
+                                        for (i = 1; i < NF; i++)
+                                                if ($i == "table") { table = $(i + 1); break }
+                                        if (table != "" && table != "main" && table != "local" && table != "default")
+                                                if (!seen[table]++) {
+                                                        if (count < 64) print "  table=" table
+                                                        count++
+                                                }
+                                }
+                                END {
+                                        printf "  distinct non-main route tables observed: %d", count + 0
+                                        if (count > 64) printf " (first 64 shown)"
+                                        printf "\n"
+                                }
+                        '
+                done
+        else
+                printf 'iproute2 policy-rule/table inventory: unavailable\n'
+        fi
+
+        printf 'Configured route-table name mappings (read-only):\n'
+        _ss_ri_table_count=0
+        for _ss_ri_file in "$(ss_system_path /etc/iproute2/rt_tables)" "$(ss_system_path /etc/iproute2/rt_tables.d)"/*.conf; do
+                [ -f "$_ss_ri_file" ] || continue
+                awk '
+                        /^[[:space:]]*#/ || NF < 2 { next }
+                        $1 ~ /^[0-9]+$/ && $2 ~ /^[A-Za-z0-9_.-]+$/ {
+                                if (shown < 64) printf "  id=%s name=%s source=%s\n", $1, $2, FILENAME
+                                shown++
+                        }
+                        END { if (shown > 64) printf "  table mapping list capped at 64 entries\n" }
+                ' "$_ss_ri_file"
+                _ss_ri_table_count=$((_ss_ri_table_count + 1))
+        done
+        [ "$_ss_ri_table_count" -gt 0 ] || printf '  no readable rt_tables mapping file found\n'
+
+        if ss_has nft; then
+                printf 'nftables runtime mark-mask observations:\n'
+                nft -a list ruleset 2>/dev/null | awk '
+                        /^[[:space:]]*table[[:space:]]/ {
+                                table = $0
+                                sub(/^[[:space:]]*/, "", table)
+                                sub(/[[:space:]]*\\{.*/, "", table)
+                        }
+                        /^[[:space:]]*chain[[:space:]]/ {
+                                chain = $0
+                                sub(/^[[:space:]]*/, "", chain)
+                                sub(/[[:space:]]*\\{.*/, "", chain)
+                        }
+                        /(meta|ct)[[:space:]]+mark([[:space:]]|$)/ {
+                                line = $0
+                                mask = ""
+                                for (i = 1; i < NF; i++)
+                                        if ($i == "&" && $(i + 1) ~ /^0[xX][[:xdigit:]]+$/) {
+                                                mask = $(i + 1)
+                                                break
+                                        }
+                                if (shown < 64) {
+                                        if (mask != "")
+                                                printf "  table=%s chain=%s explicit-mask=%s expression=%s\n", table, chain, mask, substr(line, 1, 220)
+                                        else
+                                                printf "  table=%s chain=%s mask=not-isolated-from-expression expression=%s\n", table, chain, substr(line, 1, 220)
+                                }
+                                shown++
+                        }
+                        END {
+                                printf "  nftables mark expressions observed: %d", shown + 0
+                                if (shown > 64) printf " (first 64 shown)"
+                                printf "\n"
+                        }
+                '
+        else
+                printf 'nftables runtime mark-mask observations: unavailable\n'
+        fi
+
+        for _ss_ri_save in iptables-save ip6tables-save; do
+                if ss_has "$_ss_ri_save"; then
+                        printf '%s explicit mark-mask observations:\n' "$_ss_ri_save"
+                        "$_ss_ri_save" 2>/dev/null | awk -v label="$_ss_ri_save" '
+                                {
+                                        for (i = 1; i <= NF; i++) {
+                                                if ($i == "--mark" || $i == "--connmark" ||
+                                                    $i == "--set-mark" || $i == "--set-xmark") {
+                                                        token = $(i + 1)
+                                                        slash = index(token, "/")
+                                                        if (slash > 0) {
+                                                                mask = substr(token, slash + 1)
+                                                                if (shown < 64)
+                                                                        printf "  %s explicit-mask=%s option=%s value=%s\n", label, mask, $i, substr(token, 1, 80)
+                                                        } else if (shown < 64) {
+                                                                printf "  %s mask-not-explicit option=%s value=%s\n", label, $i, substr(token, 1, 80)
+                                                        }
+                                                        shown++
+                                                }
+                                        }
+                                }
+                                END {
+                                        printf "  %s mark options observed: %d", label, shown + 0
+                                        if (shown > 64) printf " (first 64 shown)"
+                                        printf "\n"
+                                }
+                        '
+                else
+                        printf '%s explicit mark-mask observations: unavailable\n' "$_ss_ri_save"
+                fi
+        done
+
+        if ss_has tc; then
+                printf 'Runtime qdisc inventory (tc; read-only):\n'
+                tc -s qdisc show 2>/dev/null | awk '
+                        $1 == "qdisc" && NF >= 5 && $4 == "dev" {
+                                if (shown < 64)
+                                        printf "  interface=%s qdisc=%s handle=%s evidence=%s\n", $5, $2, $3, substr($0, 1, 180)
+                                shown++
+                        }
+                        END {
+                                printf "  qdisc entries observed: %d", shown + 0
+                                if (shown > 64) printf " (first 64 shown)"
+                                printf "\n"
+                        }
+                '
+        else
+                printf 'Runtime qdisc inventory: tc unavailable\n'
+        fi
+
+        printf 'Coverage boundary: parsed live ip rules/routes, nft mark expressions, legacy mark options, rt_tables names and tc qdiscs only. Unknown expressions and manually managed resources may remain undiscovered; no free resource is inferred.\n'
+}
+
 ss_multiwan_inspect() {
         pbr=0; pbr_luci=0; mwan3=0; mwan4=0; sqm=0; sqm_config=0
         ss_package_installed pbr && pbr=1
@@ -432,6 +621,7 @@ ss_multiwan_inspect() {
         printf '\nMark-mask ownership (read-only)\n'
         ss_mark_inventory "$pbr" "$mwan3" "$mwan4"
         ss_mark_runtime_summary
+        ss_runtime_resource_inventory
         printf '\nNo Stealth Suite marks, routing tables or ip rules are allocated or modified.\n'
 }
 

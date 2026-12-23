@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4" "$TMP/system/etc/config"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4" "$TMP/system/etc/config" "$TMP/system/etc/iproute2/rt_tables.d"
 printf "1\\n" > "$TMP/sys/class/net/eth0/ifindex"
 printf "1\\n" > "$TMP/sys/class/net/eth0/iflink"
 printf "1\\n" > "$TMP/sys/class/net/eth0/type"
@@ -26,8 +26,8 @@ cat > "$TMP/bin/ip" <<'STUB'
 case "$*" in
   '-4 rule show') echo '0: from all lookup local'; echo '1000: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
   '-6 rule show') echo '0: from all lookup local'; echo '1100: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
-  '-4 route show table all') echo 'default via 192.0.2.1 dev eth0' ;;
-  '-6 route show table all') echo 'default via 2001:db8::1 dev eth0' ;;
+  '-4 route show table all') echo 'default via 192.0.2.1 dev eth0'; echo 'default via 198.51.100.1 dev eth1 table 100' ;;
+  '-6 route show table all') echo 'default via 2001:db8::1 dev eth0'; echo 'default via 2001:db8:1::1 dev eth1 table 100' ;;
   '-o link show') echo '2: eth0: <UP>' ;;
   '-d -o link show dev eth0') echo '1: eth0: <BROADCAST,UP> mtu 1500 qdisc noop state UP mode DEFAULT group default qlen 1000' ;;
   '-4 route show default'|'-6 route show default'|'-4 route show table all default'|'-6 route show table all default'|'-4 rule show'|'-6 rule show') : ;;
@@ -157,7 +157,10 @@ esac
 STUB
 cat > "$TMP/bin/tc" <<'STUB'
 #!/bin/sh
-exit 0
+case "$*" in
+  '-s qdisc show') printf '%s\n' 'qdisc cake 8011: dev eth0 root refcnt 2 bandwidth 100Mbit' 'qdisc fq_codel 8012: dev eth1 root refcnt 2' ;;
+  *) exit 0 ;;
+esac
 STUB
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:/usr/bin:/bin"
@@ -169,6 +172,8 @@ export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+printf '100 pbr_wan\n' > "$TMP/system/etc/iproute2/rt_tables"
+printf '200 vpn_route\n' > "$TMP/system/etc/iproute2/rt_tables.d/custom.conf"
 : "${SS_TEST_PBR_MASK:=00ff0000}"
 : "${SS_TEST_PBR_UPLINK_MARK:=00010000}"
 : "${SS_TEST_MWAN3_MASK:=0x3F00}"
@@ -239,6 +244,19 @@ grep -F 'iptables-save mark-expression lines: 1' "$TMP/multiwan" >/dev/null
 grep -F 'iptables-save :: -A pbr_prerouting -m mark --mark 0x10000/0xff0000 -j RETURN' "$TMP/multiwan" >/dev/null
 grep -F 'ip6tables-save mark-expression lines: 1' "$TMP/multiwan" >/dev/null
 grep -F 'ip6tables-save :: -A mwan3_prerouting -m connmark --mark 0x100/0x3f00 -j ACCEPT' "$TMP/multiwan" >/dev/null
+grep -F 'Observed runtime resource inventory (read-only; observations are not reservations)' "$TMP/multiwan" >/dev/null
+grep -F 'IPv4 policy-rule resources:' "$TMP/multiwan" >/dev/null
+grep -F 'priority=1000 table=100 fwmark=0x00010000 effective-mask=0x00ff0000 (explicit)' "$TMP/multiwan" >/dev/null
+grep -F 'distinct non-main route tables observed: 1' "$TMP/multiwan" >/dev/null
+grep -F 'id=100 name=pbr_wan' "$TMP/multiwan" >/dev/null
+grep -F 'id=200 name=vpn_route' "$TMP/multiwan" >/dev/null
+grep -F 'nftables runtime mark-mask observations:' "$TMP/multiwan" >/dev/null
+grep -F 'explicit-mask=0x00ff0000' "$TMP/multiwan" >/dev/null
+grep -F 'iptables-save explicit-mask=0xff0000 option=--mark value=0x10000/0xff0000' "$TMP/multiwan" >/dev/null
+grep -F 'ip6tables-save explicit-mask=0x3f00 option=--mark value=0x100/0x3f00' "$TMP/multiwan" >/dev/null
+grep -F 'interface=eth0 qdisc=cake handle=8011:' "$TMP/multiwan" >/dev/null
+grep -F 'interface=eth1 qdisc=fq_codel handle=8012:' "$TMP/multiwan" >/dev/null
+grep -F 'no free resource is inferred' "$TMP/multiwan" >/dev/null
 grep -F 'Free mark bits: not inferred' "$TMP/multiwan" >/dev/null
 grep -F 'Declared backend ownership ledger (administrator declarations; runtime use is not verified)' "$TMP/multiwan" >/dev/null
 grep -F 'custom_vpn_mark: backend=custom owner=wireguard_policy resource=fwmark_mask object=vpn_route_mark value=0x00001000 state=declared-only' "$TMP/multiwan" >/dev/null
