@@ -183,6 +183,68 @@ ss_net_interfaces_sysfs() {
         [ "$_ssni_count" -gt 0 ] || printf '  no Linux netdevs were enumerated\n'
 }
 
+
+# Enumerate USB hardware identities and modem-control tty/usbmisc nodes without
+# reading serial, IMEI, SIM, or other device-unique subscriber identifiers.
+# The scan is bounded and only reads sysfs metadata.
+ss_net_usb_modems() {
+        _ssnu_root=${STEALTH_SUITE_SYS_BUS_USB:-/sys/bus/usb/devices}
+        _ssnu_usbmisc=${STEALTH_SUITE_SYS_CLASS_USBMISC:-/sys/class/usbmisc}
+        _ssnu_tty=${STEALTH_SUITE_SYS_CLASS_TTY:-/sys/class/tty}
+        _ssnu_count=0
+        printf 'USB device/modem discovery (read-only; serial/IMEI/SIM data is not read)\\n'
+        if [ -d "$_ssnu_root" ]; then
+                for _ssnu_path in "$_ssnu_root"/*; do
+                        [ -r "$_ssnu_path/idVendor" ] && [ -r "$_ssnu_path/idProduct" ] || continue
+                        _ssnu_count=$((_ssnu_count + 1))
+                        if [ "$_ssnu_count" -gt 64 ]; then
+                                printf '  USB inventory capped at 64 devices\\n'
+                                break
+                        fi
+                        _ssnu_name=$(basename "$_ssnu_path")
+                        _ssnu_vendor=$(cat "$_ssnu_path/idVendor" 2>/dev/null || :)
+                        _ssnu_product=$(cat "$_ssnu_path/idProduct" 2>/dev/null || :)
+                        case "$_ssnu_vendor:$_ssnu_product" in
+                                [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;;
+                                *) continue ;;
+                        esac
+                        _ssnu_manufacturer=$(cat "$_ssnu_path/manufacturer" 2>/dev/null | tr -cd '[:alnum:] ._+-' | cut -c1-48)
+                        _ssnu_product_name=$(cat "$_ssnu_path/product" 2>/dev/null | tr -cd '[:alnum:] ._+-' | cut -c1-64)
+                        _ssnu_drivers=
+                        for _ssnu_iface in "$_ssnu_path":*; do
+                                [ -L "$_ssnu_iface/driver" ] || continue
+                                _ssnu_driver=$(readlink "$_ssnu_iface/driver" 2>/dev/null || :)
+                                _ssnu_driver=$(basename "$_ssnu_driver")
+                                case " $_ssnu_drivers " in *" $_ssnu_driver "*) continue ;; esac
+                                if [ -n "$_ssnu_drivers" ]; then _ssnu_drivers="$_ssnu_drivers,$_ssnu_driver"; else _ssnu_drivers=$_ssnu_driver; fi
+                        done
+                        [ -n "$_ssnu_manufacturer" ] || _ssnu_manufacturer=-
+                        [ -n "$_ssnu_product_name" ] || _ssnu_product_name=-
+                        [ -n "$_ssnu_drivers" ] || _ssnu_drivers=unknown
+                        printf '  usb-device=%s vendor=%s product=%s manufacturer=%s product_name=%s drivers=%s\\n' \\
+                                "$_ssnu_name" "$_ssnu_vendor" "$_ssnu_product" \\
+                                "$_ssnu_manufacturer" "$_ssnu_product_name" "$_ssnu_drivers"
+                done
+        else
+                printf '  USB sysfs device tree unavailable (%s)\\n' "$_ssnu_root"
+        fi
+        _ssnu_nodes=0
+        for _ssnu_node in "$_ssnu_usbmisc"/cdc-wdm* "$_ssnu_tty"/ttyUSB* "$_ssnu_tty"/ttyACM*; do
+                [ -e "$_ssnu_node" ] || continue
+                _ssnu_nodes=$((_ssnu_nodes + 1))
+                [ "$_ssnu_nodes" -le 64 ] || { printf '  modem node list capped at 64\\n'; break; }
+                _ssnu_name=$(basename "$_ssnu_node")
+                _ssnu_device=$(readlink "$_ssnu_node/device" 2>/dev/null || printf 'unknown')
+                _ssnu_driver=unknown
+                if [ -L "$_ssnu_node/device/driver" ]; then
+                        _ssnu_driver=$(readlink "$_ssnu_node/device/driver" 2>/dev/null || :)
+                        _ssnu_driver=$(basename "$_ssnu_driver")
+                fi
+                printf '  modem-node=%s device_path=%s driver=%s\\n' "$_ssnu_name" "$_ssnu_device" "$_ssnu_driver"
+        done
+        [ "$_ssnu_nodes" -gt 0 ] || printf '  no cdc-wdm/ttyUSB/ttyACM modem nodes detected\\n'
+}
+
 ss_net_default_routes() {
         _ssnr_ip=${STEALTH_SUITE_IP_BIN:-ip}
         printf 'Active IPv4/IPv6 default-route evidence (current kernel routing state)\n'
@@ -245,6 +307,7 @@ ss_net_discover() {
         ss_netifd_dump
         printf '\n'; ss_net_uci_topology
         printf '\n'; ss_net_interfaces_sysfs
+        printf '\n'; ss_net_usb_modems
         printf '\n'; ss_net_default_routes
         printf '\n'; ss_net_topology_tools
         printf '\nClassification coverage: physical/USB netdevs, DSA switch ports, bridges and bridge ports,\n'

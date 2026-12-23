@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r23`; LuCI `0.1.0-r28`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r24`; LuCI `0.1.0-r28`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -135,3 +135,8 @@ The mwan4 editor now refuses writes when `/etc/config/mwan3` is also present, ma
 ## Presence device-label editor (validation pending)
 
 The Presence & Trusted Devices page now manages local `device_label` metadata consumed by the existing read-only joined inventory. MAC addresses are normalized and validated, labels are bounded and single-line, section IDs are constrained, and duplicate MAC labels are rejected. This does not authenticate devices or enforce access policy; the static MAC groups remain separately configured optional firewall selectors. LuCI source release r28 awaits host/BusyBox and both SDK checks.
+
+
+## USB modem/control-node discovery (validation pending)
+
+On-demand Network & Interface Inventory now includes a bounded USB sysfs scan for vendor/product IDs, sanitized manufacturer/product names, USB interface driver hints and `/sys/class/usbmisc/cdc-wdm*` plus `ttyUSB`/`ttyACM` nodes. It does not read serial numbers, IMEI, SIM data or credentials. Core source release r24 awaits host/BusyBox and both SDK checks.

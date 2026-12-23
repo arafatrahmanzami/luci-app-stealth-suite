@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 USB modem hardware discovery — 2026-12-23 (CI pending)
+
+- Added a bounded, read-only USB sysfs inventory for vendor/product IDs, sanitized manufacturer/product strings, USB interface driver hints and cdc-wdm/ttyUSB/ttyACM nodes, enabling modem detection before a WWAN network device appears.
+- Explicitly excludes serial numbers, IMEI, SIM data and credentials. Added a fake sysfs modem with QMI driver/control-node regression fixture.
+- Advanced `stealth-suite-core` to `0.3.0-r24`; host, BusyBox and both SDK gates pending.
+
+# Changelog
+
 ## 0.1.0 presence device-label editor — 2026-12-23 (CI pending)
 
 - Added a LuCI editor for administrator-managed `device_label` metadata used by the read-only DHCP/neighbor/Wi-Fi inventory.
