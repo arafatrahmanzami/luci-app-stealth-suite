@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 presence device-label editor — 2026-12-23 (CI pending)
+
+- Added a LuCI editor for administrator-managed `device_label` metadata used by the read-only DHCP/neighbor/Wi-Fi inventory.
+- Added strict MAC normalization/validation, bounded single-line labels, section-ID validation and duplicate-MAC rejection with Lua regression tests.
+- Kept observations and MAC labels explicitly non-authenticating; no automatic allow/deny behavior or background presence daemon was added.
+- Advanced `luci-app-stealth-suite` to `0.1.0-r28`; host, BusyBox and SDK validation pending.
+
+# Changelog
+
 ## 0.1.0 mwan3/mwan4 mutual-exclusion guard — 2026-12-23 (CI pending)
 
 - Added a reciprocal guard to the native mwan4 editor when `/etc/config/mwan3` is present; both manager editors now refuse writes if both manager configurations coexist.
