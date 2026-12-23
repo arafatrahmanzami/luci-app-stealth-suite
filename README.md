@@ -125,7 +125,13 @@ opkg install \
   /tmp/luci-app-stealth-suite_0.1.0-r32_all.ipk
 ```
 
-The `stealth-suite` IPK is optional. Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.
+The `stealth-suite` IPK is optional. To install the convenience meta-package too:
+
+```sh
+opkg install /tmp/stealth-suite_0.3.0-r11_all.ipk
+```
+
+Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.
 
 ### Build from source / X-WRT
 
