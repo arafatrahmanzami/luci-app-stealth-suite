@@ -538,8 +538,17 @@ esac
 STUB
 cat > "$TMP/bin/jsonfilter" <<'STUB'
 #!/bin/sh
-[ "$1" = -e ] && [ "$2" = '@.l3_device' ] || exit 2
-sed -n 's/.*"l3_device"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+[ "$1" = -s ] && [ "$3" = -e ] || exit 2
+_json=$2
+case "$4" in
+  @.up)
+    case "$_json" in *'"up":true'*) echo true ;; *) echo false ;; esac
+    ;;
+  @.l3_device)
+    printf '%s\n' "$_json" | awk -F'"l3_device":"' 'NF > 1 { value = $2; sub(/".*/, "", value); print value; exit }'
+    ;;
+  *) exit 2 ;;
+esac
 STUB
 
 cat > "$TMP/bin/nft" <<'STUB'
