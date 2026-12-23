@@ -1,17 +1,17 @@
 # Changelog
 
-## 0.3.0 on-demand presence anchor evaluation — 2026-12-23
+## 0.3.0 on-demand presence anchor evaluation — 2026-12-23 (CI verified on `1776fc1`)
 
 - Added bounded any/all member expressions (32 groups/64 members each), Wi-Fi-only or general observed confidence, bounded grace, local-time schedules, manual overrides and a 128-transition volatile history.
 - Added on-demand `presence evaluate` and `presence history` commands plus LuCI configuration; no background daemon, device authentication or firewall enforcement is introduced.
 - Advanced `stealth-suite-core` to `0.3.0-r31` and `luci-app-stealth-suite` to `0.1.0-r35`; CI verification pending.
 
-## 0.3.0 guarded fw4 WAN-zone input policy — 2026-12-23
+## 0.3.0 guarded fw4 WAN-zone input policy — 2026-12-23 (CI verified on `1776fc1`)
 
 - Added a separate opt-in fw4 UCI transaction for one existing zone's default input policy; only DROP and REJECT are supported.
 - Added unique-zone resolution, exact original-value capture (including unset), fw4 check/reload, confirmation timeout, token-bound watchdog, boot rollback, confirmed restore and drift refusal.
 - Added a LuCI editor, POSIX/BusyBox tests and documentation. General fw4 zone CRUD, forwarding/NAT management, hotplug reconciliation and live-router acceptance remain outside this increment.
-- Advanced `stealth-suite-core` to `0.3.0-r30` and `luci-app-stealth-suite` to `0.1.0-r34`; CI verification is pending.
+- Advanced `stealth-suite-core` to `0.3.0-r30` and `luci-app-stealth-suite` to `0.1.0-r34`; Host and both MT7620 SDK workflows passed on `1776fc1`.
 ## 0.3.0 coordinated DNS/core configuration recovery — 2026-12-23 (CI verified on 9c519d4)
 
 - Added no-live-write validation for both the core UCI archive and DNS archive, plus a coordinated recovery bundle containing both validated component archives, runtime-exclusion policy and SHA-256 checksums.

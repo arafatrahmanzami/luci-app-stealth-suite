@@ -27,6 +27,10 @@ Manual override values are `auto`, `force_present` and `force_absent`. Overrides
 
 The evaluator retains the last-seen timestamp and current state in `/tmp/stealth-suite-presence/state.tsv`. State and event history are volatile and reset on reboot. The event log stores state/reason transitions only and is trimmed to the latest 128 entries. It is not an audit log and should not be used as proof of client identity or activity.
 
+## Verification
+
+The anchor evaluator, UCI-independent shell behavior, LuCI validators, resource caps, history handling and BusyBox compatibility are covered by the host suite. Host run [51402007752](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007752) and both SDK builds in run [51402007755](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755) passed on source commit `1776fc13d50d7593e510e1f37d1ce0d18f72d9b8`. This is not a live router or Wi-Fi-driver acceptance test.
+
 ## Deliberate boundaries
 
 Presence anchors are informational. They do not authorize, block, disconnect, rate-limit or isolate a device. Static MAC groups in the separate firewall policy page can match routed forward-chain traffic, but they are not authentication and do not see same-bridge switching. Bridge/VLAN/port isolation and identity-aware access policy require separately designed, tested controls.

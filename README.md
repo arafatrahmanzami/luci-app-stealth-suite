@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r29` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r33` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r31` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r35` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -25,15 +25,15 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `9c519d4`; Actions artifact `17685520682`, ZIP SHA-256 `c00acbfd35b233d96be896c360365a3d27f4c53b4188f8b979ca2e97f821d2af` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `9c519d4`; Actions artifact `17682554946`, ZIP SHA-256 `b92a632c65169ef6dae53786b9be8cb130e3063efc3183525be64701597f70c9` |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `1776fc1`; Actions artifact [`17691971847`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755) |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `1776fc1`; Actions artifact [`17691013365`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755) |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest validated source/package checkpoint is `9c519d46b098903f1ff2d8662688d2b88e495870` (`9c519d4`) on `feature/coordinated-recovery-20261223`, published as draft PR [#1](https://github.com/arafatrahmanzami/luci-app-stealth-suite/pull/1) against the recovery branch. Host run [51383939170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51383939170) passed native nftables, full POSIX/Lua/feed tests, real Unbound parser/RPZ CNAME, BusyBox ash/awk, coordinated recovery success/failure/rollback tests and offline Git bundle verification. SDK run [51383939152](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51383939152) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact `17684283755` (ZIP SHA-256 `70400652c694c8cab8f185f6c34af265c89f2975e2e17c7464d85c1c038ff5bc`; inner bundle SHA-256 `c65500fc0f2fd32bc0b1a23773e40d4e7ab30c643d04dc334b7934d6a4b17556`) passes `git bundle verify` and clones to this exact commit. IPK artifact `17682554946` (ZIP SHA-256 `b92a632c65169ef6dae53786b9be8cb130e3063efc3183525be64701597f70c9`); APK artifact `17685520682` (ZIP SHA-256 `c00acbfd35b233d96be896c360365a3d27f4c53b4188f8b979ca2e97f821d2af`). Verified versions are DNS `r4`, core `r29`, LuCI `r33`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The latest validated source/package checkpoint is `1776fc13d50d7593e510e1f37d1ce0d18f72d9b8` (`1776fc1`) on `recovered/stealth-suite-20261221`. Host run [51402007752](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007752) passed native nftables capability checks, full POSIX/Lua/feed tests, real Unbound parser/RPZ, BusyBox ash/awk, presence-anchor and fw4 transaction regressions, coordinated recovery success/failure/rollback tests and offline Git-bundle verification. SDK run [51402007755](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact [`17692886945`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007752) passes the host workflow's `git bundle verify` and fresh-clone check; IPK artifact [`17691013365`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755); APK artifact [`17691971847`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755). Verified versions are DNS `r4`, core `r31`, LuCI `r35`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**Verified source/package set:** DNS `r4`, core `r29`, LuCI `r33`, and meta `r12` are all included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
+**Verified source/package set:** DNS `r4`, core `r31`, LuCI `r35`, and meta `r12` are included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
 
 ## Implemented functionality
 
@@ -61,6 +61,8 @@ The latest validated source/package checkpoint is `9c519d46b098903f1ff2d8662688d
 - Optional per-interface IPv4 TTL / IPv6 Hop Limit rewrite, DSCP marking and TCP SYN MSS ceiling rules. These are disabled unless explicitly configured and applied.
 - Forward-only source-MAC matching and static MAC device groups in the suite-owned Filter policy. This is a network selector, not authentication; MAC randomization/spoofing and same-bridge switching are outside its guarantee.
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
+- Separate optional fw4 zone-default input transaction for one existing zone (`DROP`/`REJECT` only), with `fw4 check`, staged-UCI refusal, timed rollback, boot recovery, confirmed restore and drift protection; it does not manage general zones, forwarding or NAT.
+- On-demand presence anchors with `any`/`all`, Wi-Fi/observed confidence, grace, local-time windows, manual overrides and 128-event volatile history, bounded to 32 groups and 64 members/group; informational only, without background polling or firewall enforcement.
 - Ten explicit ownership-managed sysctl controls, including four optional conntrack limits/timeouts; all writable settings are opt-in and bounded. Other discovered tunables remain read-only.
 - Conditional native PBR, mwan3 and mwan4 UCI editors. The editors write only their respective external UCI files; each external service owns runtime marks, routes, queues and service lifecycle. A separate SQM editor writes only `/etc/config/sqm` and validates installed scripts/devices without invoking the SQM service.
 - Administrator-declared resource ownership ledger for PBR, mwan3/mwan4, SQM, firewall, netifd and custom backends. It records fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs; declared mark masks are compared with detected manager masks. Declarations are inventory only, never kernel reservations or runtime ownership proof.
@@ -77,7 +79,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - Advanced NAT pools/hairpin behavior, WAN-zone policy management, bridge/VLAN management, bridge-family rules and Raw bridge ingress. Basic family-aware IPv6 NAT is implemented, but target-kernel acceptance is still required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Per-interface/driver/module writable tunables and boot-parameter management; only the ten explicitly validated sysctl keys can be written.
-- Presence confidence groups, any/all anchor expressions, schedules, grace/override policy, history and full isolation. Static MAC-group matching is available only on routed forward firewall rules and does not authenticate devices.
+- Presence anchors are advisory only and do not authenticate devices or enforce access policy. Same-bridge/VLAN and port isolation remain unimplemented; static MAC-group matching is limited to routed forward firewall rules.
 - Per-network/per-device DNS profiles and encrypted DNS (DoH/DoT/DoQ) enforcement.
 - Per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception. dnsmasq and SmartDNS still do not inspect recursively followed CNAME targets; only the constrained Unbound RPZ adapter currently provides that behavior.
 - CrowdSec firewall-bouncer integration.
@@ -102,8 +104,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r29.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r33.apk
+  /tmp/stealth-suite-core-0.3.0-r31.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r35.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -124,8 +126,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r29_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r33_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r31_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r35_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:
