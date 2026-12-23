@@ -10,7 +10,7 @@ cleanup_unbound_test() {
     cat "$TEST_CHECKCONF_LOG" >&2 || :
     for debug_file in "$TEST_UNBOUND_ACTIVE_CONF" "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT" "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ"; do
       [ -n "$debug_file" ] && [ -e "$debug_file" ] || continue
-      printf '--- %s ---\\n' "$debug_file" >&2
+      printf '%s\\n' "--- $debug_file ---" >&2
       ls -l "$debug_file" >&2 || :
       sed -n '1,100p' "$debug_file" >&2 || :
     done
@@ -83,11 +83,11 @@ if grep -Fq 'zonefile:' "$file"; then
 fi
 include=$(sed -n 's/^[[:space:]]*include: //p' "$file" | sed -n '1p')
 if [ -n "$include" ] && [ -f "$include" ] && grep -Fq 'zonefile: "stealth-adblock.rpz.conf"' "$include"; then
-  [ -f "$TEST_UNBOUND_ACTIVE_RPZ" ] || exit 1
-  [ -f "$TEST_UNBOUND_RPZ" ] || exit 1
-  cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
-  IFS= read -r marker < "$TEST_UNBOUND_ACTIVE_RPZ" || exit 1
-  [ "$marker" = '; managed by Stealth AdBlock; do not edit' ] || exit 1
+  [ -f "$TEST_UNBOUND_ACTIVE_RPZ" ] || { printf 'FAIL active RPZ missing: %s\\n' "$TEST_UNBOUND_ACTIVE_RPZ" >> "$TEST_CHECKCONF_LOG"; exit 1; }
+  [ -f "$TEST_UNBOUND_RPZ" ] || { printf 'FAIL persistent RPZ missing: %s\\n' "$TEST_UNBOUND_RPZ" >> "$TEST_CHECKCONF_LOG"; exit 1; }
+  cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ" || { printf 'FAIL persistent/runtime RPZ mismatch\\n' >> "$TEST_CHECKCONF_LOG"; exit 1; }
+  IFS= read -r marker < "$TEST_UNBOUND_ACTIVE_RPZ" || { printf 'FAIL cannot read runtime RPZ marker\\n' >> "$TEST_CHECKCONF_LOG"; exit 1; }
+  [ "$marker" = '; managed by Stealth AdBlock; do not edit' ] || { printf 'FAIL unexpected runtime RPZ marker: %s\\n' "$marker" >> "$TEST_CHECKCONF_LOG"; exit 1; }
 fi
 # The production adapter checks respip capability separately from syntax parsing.
 exit 0
