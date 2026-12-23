@@ -702,6 +702,86 @@ ss_fw_render_nat_postrouting() {
         done
 }
 
+# Optional WAN-local-input guard. This is deliberately additive: it writes
+# only to the suite-owned inet table and never rewrites fw4 zone UCI. A group
+# must identify the actual WAN Linux devices, and groups across active guards
+# may not overlap. User-defined input accept rules are rendered before this
+# final guard so explicit service exceptions can be made in the same table.
+ss_fw_validate_wan_input_policies() {
+        _seen_file="$SS_FW_TMP/wan-input-members.$$"
+        : > "$_seen_file" || return 1
+        for _policy in $(ss_fw_sections wan_input_policy); do
+                [ "$(ss_fw_get "$_policy" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_policy" || { printf 'Invalid WAN input policy identifier: %s\n' "$_policy" >&2; rm -f "$_seen_file"; return 1; }
+                _group=$(ss_fw_get "$_policy" iif_group '')
+                [ -n "$_group" ] && ss_fw_find_interface_group "$_group" || {
+                        printf 'WAN input policy %s needs an enabled, non-empty interface group.\n' "$_policy" >&2
+                        rm -f "$_seen_file"
+                        return 1
+                }
+                _members=$(ss_fw_group_members "$_group") || { printf 'Invalid interface group %s in WAN input policy %s.\n' "$_group" "$_policy" >&2; rm -f "$_seen_file"; return 1; }
+                for _member in $_members; do
+                        if grep -F -x -- "$_member" "$_seen_file" >/dev/null 2>&1; then
+                                printf 'WAN input policies overlap on interface %s; use one policy per WAN device.\n' "$_member" >&2
+                                rm -f "$_seen_file"
+                                return 1
+                        fi
+                        printf '%s\n' "$_member" >> "$_seen_file" || { rm -f "$_seen_file"; return 1; }
+                done
+                for _flag in allow_dhcp4 allow_dhcp6 allow_ping4 allow_ping6 log; do
+                        _value=$(ss_fw_get "$_policy" "$_flag" "$(case "$_flag" in allow_dhcp4|allow_dhcp6) printf 1 ;; *) printf 0 ;; esac)")
+                        case "$_value" in 0|1) ;; *) printf 'Invalid %s flag in WAN input policy %s.\n' "$_flag" "$_policy" >&2; rm -f "$_seen_file"; return 1 ;; esac
+                done
+                _action=$(ss_fw_get "$_policy" action drop)
+                case "$_action" in drop|reject) ;; *) printf 'WAN input policy %s action must be drop or reject.\n' "$_policy" >&2; rm -f "$_seen_file"; return 1 ;; esac
+                if [ "$(ss_fw_get "$_policy" log 0)" = 1 ]; then
+                        _rate=$(ss_fw_get "$_policy" log_rate 5)
+                        _burst=$(ss_fw_get "$_policy" log_burst 10)
+                        case "$_rate" in ''|*[!0-9]*) rm -f "$_seen_file"; return 1 ;; esac
+                        case "$_burst" in ''|*[!0-9]*) rm -f "$_seen_file"; return 1 ;; esac
+                        [ "$_rate" -ge 1 ] && [ "$_rate" -le 1000 ] && [ "$_burst" -ge 1 ] && [ "$_burst" -le 1000 ] || {
+                                printf 'Invalid log rate/burst in WAN input policy %s.\n' "$_policy" >&2
+                                rm -f "$_seen_file"
+                                return 1
+                        }
+                fi
+        done
+        rm -f "$_seen_file"
+}
+
+ss_fw_render_wan_input_policies() {
+        ss_fw_validate_wan_input_policies || return 1
+        for _policy in $(ss_fw_sections wan_input_policy); do
+                [ "$(ss_fw_get "$_policy" enabled 0)" = 1 ] || continue
+                _group=$(ss_fw_get "$_policy" iif_group '')
+                _prefix="iifname @ss_if_$_group"
+                # Stateful replies, essential ICMP errors, IPv6 NDP/router
+                # discovery and MLD control messages are always preserved.
+                printf '  %s ct state established,related counter accept\n' "$_prefix"
+                if [ "$(ss_fw_get "$_policy" allow_dhcp4 1)" = 1 ]; then
+                        printf '  %s meta nfproto ipv4 udp sport 67 udp dport 68 counter accept\n' "$_prefix"
+                fi
+                if [ "$(ss_fw_get "$_policy" allow_dhcp6 1)" = 1 ]; then
+                        printf '  %s meta nfproto ipv6 udp sport 547 udp dport 546 counter accept\n' "$_prefix"
+                fi
+                printf '  %s meta nfproto ipv4 icmp type { 3, 11, 12 } counter accept\n' "$_prefix"
+                printf '  %s meta nfproto ipv6 icmpv6 type { 1, 2, 3, 4, 130, 131, 132, 133, 134, 135, 136, 143 } counter accept\n' "$_prefix"
+                if [ "$(ss_fw_get "$_policy" allow_ping4 0)" = 1 ]; then
+                        printf '  %s meta nfproto ipv4 icmp type 8 counter accept\n' "$_prefix"
+                fi
+                if [ "$(ss_fw_get "$_policy" allow_ping6 0)" = 1 ]; then
+                        printf '  %s meta nfproto ipv6 icmpv6 type 128 counter accept\n' "$_prefix"
+                fi
+                if [ "$(ss_fw_get "$_policy" log 0)" = 1 ]; then
+                        _rate=$(ss_fw_get "$_policy" log_rate 5)
+                        _burst=$(ss_fw_get "$_policy" log_burst 10)
+                        printf '  %s limit rate %s/second burst %s packets log prefix "StealthSuite WAN input: " level info\n' "$_prefix" "$_rate" "$_burst"
+                fi
+                _action=$(ss_fw_get "$_policy" action drop)
+                printf '  %s counter %s\n' "$_prefix" "$_action"
+        done
+}
+
 ss_fw_render_file() {
         _output=$1
         ss_fw_prepare_dirs || return 1
@@ -767,6 +847,7 @@ ss_fw_render_file() {
                 printf ' }\n'
                 printf ' chain input { type filter hook input priority -5; policy accept;\n'
                 ss_fw_render_rules_for_chain input || return 1
+                ss_fw_render_wan_input_policies || return 1
                 printf ' }\n'
                 printf ' chain forward { type filter hook forward priority -5; policy accept;\n'
                 ss_fw_render_rules_for_chain forward || return 1

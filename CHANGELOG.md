@@ -2,6 +2,13 @@
 
 This changelog records the recovered DNS baseline, shared-core work, firewall/routing increments and packaging verification. A changelog entry does not imply live-router acceptance unless it explicitly says so.
 
+## 0.3.0 WAN input guard increment — 2026-12-23 (validation pending)
+
+- Added an opt-in `wan_input_policy` in the suite-owned `inet stealth_suite` input chain. It is scoped to explicitly configured enabled Linux-device interface groups, rejects overlap between active WAN groups, preserves established/related traffic and essential ICMPv4/v6 plus IPv6 NDP/MLD, and supports optional DHCP client replies, inbound echo requests, rate-limited logging and a drop/reject terminal action.
+- Added the matching LuCI policy editor, invalid-policy/overlapping-device regression fixtures, and a native `nft -c` fixture with the full optional policy enabled. The firewall transaction test now parses the emitted WAN guard with the real nftables binary in CI.
+- Bumped `stealth-suite-core` to `0.3.0-r17` and `luci-app-stealth-suite` to `0.1.0-r22`.
+- This increment does not rewrite fw4 WAN-zone UCI, discover logical network aliases, install interface hotplug hooks, or prove target-router behavior. Native nftables parser and both SDK build gates are pending for this revision.
+
 ## 0.3.0 release-candidate verification update — 2026-12-23
 
 - Advanced `stealth-suite-core` to `0.3.0-r16`; corrected CLI status text to report the ten-key writable sysctl allowlist and distinguish conditional PBR/mwan UCI editors from external routing services' runtime ownership.

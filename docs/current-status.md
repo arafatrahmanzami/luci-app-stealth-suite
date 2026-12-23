@@ -1,7 +1,7 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; validated code/package checkpoint `91cc17bf15fa492bd2842dafa94b338f066d47c3`)
-**Package set:** DNS `0.1.0-r1`; core `0.3.0-r16`; LuCI `0.1.0-r21`; meta `0.3.0-r9`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; last fully validated code/package checkpoint `91cc17bf15fa492bd2842dafa94b338f066d47c3`; WAN-input increment is staged locally and awaits CI)
+**Package set in the working tree:** DNS `0.1.0-r1`; core `0.3.0-r17`; LuCI `0.1.0-r22`; meta `0.3.0-r9`. The two bumped packages are not yet CI-validated in this snapshot. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -26,6 +26,8 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ### Shared suite core and LuCI foundation
 
+- Opt-in WAN-local-input guard policies in the suite-owned `inet stealth_suite` input hook. Policies require an enabled, non-empty Linux-device interface group; overlapping active policy groups are rejected. They preserve established/related replies, essential IPv4 ICMP errors, essential IPv6 ICMP errors, Neighbor Discovery and MLD control, optionally allow DHCPv4/DHCPv6 client replies and inbound echo requests, then apply a terminal drop/reject with optional rate-limited logging. Explicit `filter_rule` input accepts are rendered before the final WAN guard for per-service exceptions. This does not mutate `/etc/config/firewall` WAN zones or claim logical UCI network discovery; apply remains protected by the existing timed-confirmation and rollback transaction.
+
 - New architecture-independent `stealth-suite-core` package, independent of the DNS engine and external routing/firewall managers.
 - Read-only capability inventory for fw4, nftables, iproute2, ubus/UCI, DNS resolvers, PBR, mwan3/mwan4, wireless tools, tc, sysctl and CrowdSec package presence.
 - Network interface inventory via `ubus network.interface dump`, with `ip` fallback.
@@ -39,11 +41,11 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Ten-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - LuCI pages cover overview, device inventory, firewall and diagnostics, routing/multi-WAN editors, SQM configuration, system tunables, presence telemetry and separate core backup/restore. The SQM editor writes only `/etc/config/sqm`; upstream sqm-scripts owns qdisc creation and service lifecycle.
 - Separate core backup/import for `/etc/config/stealth-suite`; DNS backup remains independent. Core restore rejects unsafe archive members, checks SHA-256 and UCI structure, validates device-label uniqueness, refuses pending unsaved UCI edits, creates a raw pre-restore checkpoint, disables imported activation switches, enables safe mode and atomically replaces only the core UCI file. External package configuration and active runtime state are excluded.
-- The complete POSIX/Lua host suite, real Unbound parser and live RPZ/CNAME integration, native nftables parser (including IPv6 NAT), BusyBox ash/awk suite, offline Git bundle creation/verification and host artifact upload passed on `91cc17b` (host run `51238195007`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs both passed on SDK run `51238194991`, including four-package compile, metadata/checksum verification and artifact upload.
+- The complete POSIX/Lua host suite, real Unbound parser and live RPZ/CNAME integration, native nftables parser (including IPv6 NAT), BusyBox ash/awk suite, offline Git bundle creation/verification and host artifact upload passed on `91cc17b` (host run `51238195007`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs both passed on SDK run `51238194991`, including four-package compile, metadata/checksum verification and artifact upload. The WAN-input guard increment has expanded the nftables transaction workflow with its own native parser fixture; results remain pending on the next published commit.
 
 ## Partially implemented / read-only only
 
-- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies passed host/native nftables checks on `91cc17b`. No live router/kernel packet behavior has been accepted.
+- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies, plus opt-in WAN-local-input guards passed host tests. Native nftables parser acceptance of the new WAN guard is still pending CI for this increment. No live router/kernel packet behavior has been accepted.
 - Network control: the firewall includes IPv6 NAT; the ownership-managed tunables include optional conntrack maximum/TCP/UDP timeout values; a guarded SQM UCI editor is present. Full bridge/VLAN/port isolation, flow-offload acceptance, general queue/classifier management and live SQM/qdisc behavior remain outstanding.
 - Tunables: ten explicit sysctl keys are writable through the ownership-aware apply/restore transaction, including four opt-in conntrack values with conservative bounds. The wider sysctl/module/NIC/boot catalogue stays read-only; per-interface/driver/module changes and boot-parameter management remain excluded.
 - Presence: joined inventory and radio/neighbor telemetry remain observational. Static MAC groups can be applied to forward-chain firewall rules, but anchor groups, any/all expressions, schedule/grace/override/history and same-bridge/VLAN isolation are not implemented.
@@ -53,7 +55,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ## Not implemented yet
 
-- Reversible WAN input/ICMP policy and preservation/restoration of original WAN zone settings.
+- Automatic fw4 WAN-zone UCI editing and restoration are not implemented. The new WAN-local-input guard acts only in the separately owned `inet stealth_suite` table; logical UCI network discovery/hotplug and live WAN policy acceptance remain outstanding.
 - Raw ingress/bridge hooks; custom chains/jump targets; schedules; custom nftables base-chain hook priorities; symbolic ICMP type-name selectors; clone/reorder/full CRUD workflows beyond numeric per-hook ordering.
 - NAT pools, hairpin/loopback automation, advanced port-forward lifecycle/inspection and WAN-zone policy management. Basic family-aware IPv4/IPv6 NAT is implemented but depends on kernel NAT support and remains live-router unverified.
 - Automatic logical-network/client selector discovery and interface hotplug lifecycle. Static named interface groups backed by nftables `ifname` sets are implemented and host-tested; the firewall status output now reports absent members as pending. Logical-interface resolution and automatic hotplug reconciliation remain outstanding.
@@ -91,10 +93,10 @@ The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixt
 
 ## Build and deployment boundary
 
-Verified current evidence at `91cc17bf15fa492bd2842dafa94b338f066d47c3`:
+Last fully verified package checkpoint (before the WAN-input increment): `91cc17bf15fa492bd2842dafa94b338f066d47c3`:
 - Host run [51238195007](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238195007) passed native nftables, POSIX/Lua, real Unbound parser and live RPZ/CNAME block/allow integration, BusyBox ash/awk, offline Git bundle verification and source artifact upload.
 - SDK run [51238194991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238194991) passed both four-package builds and artifact checks: 24.10.8 MT7620 IPK artifact `17622897427` (ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386`) and 25.12.7 MT7620 APK artifact `17623531641` (ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a`).
 - The matching source bundle is artifact `17622638072` (ZIP SHA-256 `5c16200a8a59052fd068a6c83eedcb942c40558ad41997c5daf1a046b786b45d`); its `SOURCE.txt` and cloned Git bundle both resolve to `91cc17bf15fa492bd2842dafa94b338f066d47c3` on `recovered/stealth-suite-20261221`. The bundle has been downloaded and locally verified.
-- Verified package set: DNS `r1`, core `r16`, LuCI `r21`, meta `r9`. No tag or GitHub Release has been published.
+- Verified package set at that checkpoint: DNS `r1`, core `r16`, LuCI `r21`, meta `r9`. The current working-tree WAN-input increment bumps core to `r17` and LuCI to `r22`; CI and artifacts for those bumped versions are pending. No tag or GitHub Release has been published.
 
 X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live router packet behavior, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.

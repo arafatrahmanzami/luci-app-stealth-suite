@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r16` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r21` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r17` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r22` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -97,8 +97,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r16.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r21.apk
+  /tmp/stealth-suite-core-0.3.0-r17.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r22.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -119,8 +119,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r1_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r16_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r21_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r17_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r22_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.

@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Current versions: DNS `0.1.0-r1`, core `0.3.0-r16`, LuCI `0.1.0-r21`, meta `0.3.0-r9`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. Back up both DNS and core configuration and keep an independent recovery path before installation.
+> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Current versions: DNS `0.1.0-r1`, core `0.3.0-r17`, LuCI `0.1.0-r22`, meta `0.3.0-r9`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. Back up both DNS and core configuration and keep an independent recovery path before installation.
 
 ## 1. Identify firmware and package manager
 
@@ -32,8 +32,8 @@ Example verification and copy commands from a Linux workstation:
 ```sh
 sha256sum -c SHA256SUMS
 scp stealth-adblock-0.1.0-r1.apk \
-    stealth-suite-core-0.3.0-r16.apk \
-    luci-app-stealth-suite-0.1.0-r21.apk \
+    stealth-suite-core-0.3.0-r17.apk \
+    luci-app-stealth-suite-0.1.0-r22.apk \
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r9.apk root@ROUTER_IP:/tmp/
 ```
@@ -43,8 +43,8 @@ On the router, install the three functional packages:
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r16.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r21.apk
+  /tmp/stealth-suite-core-0.3.0-r17.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r22.apk
 ```
 
 The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
@@ -65,8 +65,8 @@ Copy the IPKs to the device and install them:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r1_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r16_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r21_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r17_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r22_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:

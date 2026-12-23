@@ -95,6 +95,44 @@ function mac_members.validate(self, value)
         return value
 end
 
+local wan_policies = m:section(TypedSection, "wan_input_policy", translate("WAN router-input protection"))
+wan_policies.anonymous = false
+wan_policies.addremove = true
+wan_policies.template = "cbi/tblsection"
+wan_policies.description = translate("Optional final input guard for explicitly selected WAN Linux-device groups. It is additive in the suite-owned inet table and does not edit fw4 WAN zones. Existing/related replies, essential IPv4/IPv6 ICMP errors, IPv6 neighbour discovery/MLD, and optional DHCP client replies are preserved. Explicit input accept rules above this guard can open individual router services. Keep a wired/LAN recovery path available and use timed confirmation when applying.")
+local wan_policy_name = wan_policies:option(Value, "name", translate("Policy name"))
+wan_policy_name.rmempty = false
+local wan_policy_enabled = wan_policies:option(Flag, "enabled", translate("Enabled"))
+wan_policy_enabled.default = "0"
+wan_policy_enabled.rmempty = false
+add_group_selector(wan_policies, "iif_group", translate("WAN input interface-group ID"))
+local wan_dhcp4 = wan_policies:option(Flag, "allow_dhcp4", translate("Allow DHCPv4 client replies (UDP 67 to 68)"))
+wan_dhcp4.default = "1"
+wan_dhcp4.rmempty = false
+local wan_dhcp6 = wan_policies:option(Flag, "allow_dhcp6", translate("Allow DHCPv6 client replies (UDP 547 to 546)"))
+wan_dhcp6.default = "1"
+wan_dhcp6.rmempty = false
+local wan_ping4 = wan_policies:option(Flag, "allow_ping4", translate("Allow inbound IPv4 ping"))
+wan_ping4.default = "0"
+wan_ping4.rmempty = false
+local wan_ping6 = wan_policies:option(Flag, "allow_ping6", translate("Allow inbound IPv6 ping"))
+wan_ping6.default = "0"
+wan_ping6.rmempty = false
+local wan_action = wan_policies:option(ListValue, "action", translate("Final WAN input action"))
+wan_action:value("drop", translate("Drop"))
+wan_action:value("reject", translate("Reject"))
+wan_action.default = "drop"
+local wan_log = wan_policies:option(Flag, "log", translate("Rate-limited log before final action"))
+wan_log.default = "0"
+wan_log.rmempty = false
+local wan_rate = wan_policies:option(Value, "log_rate", translate("Log rate per second"))
+wan_rate.datatype = "uinteger"
+wan_rate.default = "5"
+wan_rate:depends("log", "1")
+local wan_burst = wan_policies:option(Value, "log_burst", translate("Log burst"))
+wan_burst.datatype = "uinteger"
+wan_burst.default = "10"
+wan_burst:depends("log", "1")
 
 local timeout = module:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
 timeout.datatype = "uinteger"

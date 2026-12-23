@@ -45,6 +45,9 @@ stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
+stealth-suite.wan_alias=interface_group
+stealth-suite.wan_input=wan_input_policy
+stealth-suite.wan_input_overlap=wan_input_policy
 stealth-suite.trusted_devices=mac_group
 CONFIG
     if [ "${SS_TEST_COLLIDE_GROUP:-0}" = 1 ]; then
@@ -63,7 +66,8 @@ CONFIG
     esac
     printf "%s\n" \
       "stealth-suite.wan_devices.member='eth0.2'" \
-      "stealth-suite.wan_devices.member='pppoe-wan'"
+      "stealth-suite.wan_devices.member='pppoe-wan'" \
+      "stealth-suite.wan_alias.member='eth0.2'"
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
         "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
@@ -92,6 +96,27 @@ CONFIG
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_devices.enabled) echo 1 ;;
+      stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
+      stealth-suite.wan_input.enabled) echo "${SS_TEST_WAN_POLICY_ENABLED:-0}" ;;
+      stealth-suite.wan_input.iif_group) echo "${SS_TEST_WAN_POLICY_GROUP:-wan_devices}" ;;
+      stealth-suite.wan_input.allow_dhcp4) echo "${SS_TEST_WAN_ALLOW_DHCP4:-1}" ;;
+      stealth-suite.wan_input.allow_dhcp6) echo 1 ;;
+      stealth-suite.wan_input.allow_ping4) echo "${SS_TEST_WAN_ALLOW_PING4:-0}" ;;
+      stealth-suite.wan_input.allow_ping6) echo "${SS_TEST_WAN_ALLOW_PING6:-0}" ;;
+      stealth-suite.wan_input.action) echo "${SS_TEST_WAN_ACTION:-drop}" ;;
+      stealth-suite.wan_input.log) echo "${SS_TEST_WAN_LOG:-0}" ;;
+      stealth-suite.wan_input.log_rate) echo 5 ;;
+      stealth-suite.wan_input.log_burst) echo 10 ;;
+      stealth-suite.wan_input_overlap.enabled) echo "${SS_TEST_WAN_OVERLAP_ENABLED:-0}" ;;
+      stealth-suite.wan_input_overlap.iif_group) echo wan_alias ;;
+      stealth-suite.wan_input_overlap.allow_dhcp4) echo 1 ;;
+      stealth-suite.wan_input_overlap.allow_dhcp6) echo 1 ;;
+      stealth-suite.wan_input_overlap.allow_ping4) echo 0 ;;
+      stealth-suite.wan_input_overlap.allow_ping6) echo 0 ;;
+      stealth-suite.wan_input_overlap.action) echo drop ;;
+      stealth-suite.wan_input_overlap.log) echo 0 ;;
+      stealth-suite.wan_input_overlap.log_rate) echo 5 ;;
+      stealth-suite.wan_input_overlap.log_burst) echo 10 ;;
       stealth-suite.drop_guest_ssh.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.chain) echo "${SS_TEST_FILTER_CHAIN:-forward}" ;;
       stealth-suite.drop_guest_ssh.family) echo ipv4 ;;
@@ -606,6 +631,34 @@ grep -F 'udp dport 53' "$TMP/render.nft" >/dev/null
 ! grep -F 'ip6 hoplimit set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'dscp set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'maxseg size set ' "$TMP/render.nft" >/dev/null
+# WAN input protection is opt-in, group-scoped and placed after explicit
+# input rules so user-added service exceptions remain possible.
+SS_TEST_WAN_POLICY_ENABLED=1 run_cli firewall render > "$TMP/wan-input.nft"
+grep -F 'iifname @ss_if_wan_devices ct state established,related counter accept' "$TMP/wan-input.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv4 udp sport 67 udp dport 68 counter accept' "$TMP/wan-input.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv6 udp sport 547 udp dport 546 counter accept' "$TMP/wan-input.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv4 icmp type { 3, 11, 12 } counter accept' "$TMP/wan-input.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv6 icmpv6 type { 1, 2, 3, 4, 130, 131, 132, 133, 134, 135, 136, 143 } counter accept' "$TMP/wan-input.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices counter drop' "$TMP/wan-input.nft" >/dev/null
+! grep -F 'iifname @ss_if_wan_devices meta nfproto ipv4 icmp type 8 counter accept' "$TMP/wan-input.nft" >/dev/null
+! grep -F 'iifname @ss_if_wan_devices meta nfproto ipv6 icmpv6 type 128 counter accept' "$TMP/wan-input.nft" >/dev/null
+SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_ALLOW_PING4=1 SS_TEST_WAN_ALLOW_PING6=1 SS_TEST_WAN_ACTION=reject SS_TEST_WAN_LOG=1 run_cli firewall render > "$TMP/wan-input-options.nft"
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv4 icmp type 8 counter accept' "$TMP/wan-input-options.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices meta nfproto ipv6 icmpv6 type 128 counter accept' "$TMP/wan-input-options.nft" >/dev/null
+grep -F 'iifname @ss_if_wan_devices counter reject' "$TMP/wan-input-options.nft" >/dev/null
+grep -F 'limit rate 5/second burst 10 packets log prefix "StealthSuite WAN input: " level info' "$TMP/wan-input-options.nft" >/dev/null
+if SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_POLICY_GROUP=missing_wan run_cli firewall render > "$TMP/wan-input-missing-group.log" 2>&1; then
+  echo 'WAN input policy accepted a missing interface group' >&2; exit 1
+fi
+if SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_ALLOW_DHCP4=maybe run_cli firewall render > "$TMP/wan-input-invalid-flag.log" 2>&1; then
+  echo 'WAN input policy accepted an invalid boolean' >&2; exit 1
+fi
+if SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_ACTION=accept run_cli firewall render > "$TMP/wan-input-invalid-action.log" 2>&1; then
+  echo 'WAN input policy accepted an unsafe terminal accept action' >&2; exit 1
+fi
+if SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_OVERLAP_ENABLED=1 SS_TEST_WAN_ALIAS_ENABLED=1 run_cli firewall render > "$TMP/wan-input-overlap.log" 2>&1; then
+  echo 'WAN input policies accepted overlapping interface membership' >&2; exit 1
+fi
 # Mangle rules are optional, family-specific, interface-scoped and ordered.
 SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 SS_TEST_DSCP_ENABLED=1 SS_TEST_MSS_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
 grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" counter ip ttl set 64' "$TMP/ttl-render.nft" >/dev/null
@@ -1113,6 +1166,28 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
     echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
     exit 1
   fi
+  # Validate the opt-in WAN router-input guard, including DHCPv4/v6,
+  # ICMPv4/v6 control traffic, optional echo, drop/reject and rate-limited log.
+  _native_rc=0
+  SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_ALLOW_PING4=1 SS_TEST_WAN_ALLOW_PING6=1 SS_TEST_WAN_ACTION=reject SS_TEST_WAN_LOG=1 run_cli firewall render > "$TMP/wan-input-native.nft"
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/wan-input-native.nft" >"$TMP/native-wan-input.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/wan-input-native.nft" >"$TMP/native-wan-input.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-wan-input.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native WAN input guard nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-wan-input.log"; then
+    echo 'native WAN input guard nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-wan-input.log" >&2
+    echo 'native WAN input guard nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+
   # Validate the IPv6 NAT statements in the inet-family NAT chains.
   _native_rc=0
   if [ "$(id -u)" -eq 0 ]; then
@@ -1336,4 +1411,4 @@ unset SS_TEST_NFT_FAIL_APPLY
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
 
-printf 'dual-stack Raw/Filter hooks, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
+printf 'dual-stack Raw/Filter hooks, WAN input guard, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'

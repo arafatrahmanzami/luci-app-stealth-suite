@@ -7,6 +7,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-device-inventory.sh"
 "$ROOT/tests/test-core-backup-restore.sh"
 "$ROOT/tests/test-firewall-transaction.sh"
+"$ROOT/tests/test-wan-input-policy.sh"
 "$ROOT/tests/test-firewall-watchdog.sh"
 "$ROOT/tests/test-tunables-transaction.sh"
 "$ROOT/tests/test-tunables-catalog.sh"

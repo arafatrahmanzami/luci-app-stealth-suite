@@ -142,9 +142,15 @@ config filter_rule 'block_group_ssh'
 
 The renderer creates an owned nftables `ifname` set and matches it using `iifname` or `oifname`. Group IDs are validated, members are restricted to safe Linux interface-name characters and 15 characters, duplicate/empty/invalid groups fail before nftables is invoked, and a group cannot be combined with a direct device selector for the same direction. Enabled groups must be non-empty. The current implementation preserves configured names as-is and does not resolve logical netifd networks or reconcile group changes automatically on interface hotplug. `stealth-suite firewall status` reports each configured member as present or not currently present (pending) using `/sys/class/net`; absent members are not silently replaced with another device. Validate group membership against the router's intended device names before applying.
 
+## WAN router-input guard
+
+Create an enabled `interface_group` containing the actual Linux device names used by each WAN link, then add an enabled `wan_input_policy` referencing that group. Active WAN policies may not overlap in their member devices. The guard is appended after the ordinary suite `filter_rule` input entries, so explicit per-service input accept rules can be placed before it. The guard always permits established/related traffic, IPv4 ICMP errors (types 3, 11 and 12), IPv6 ICMP errors, Router/Neighbor Discovery and MLD (types 1-4, 130-136 and 143), and configurable DHCP client replies. Inbound echo requests are opt-in. Unmatched WAN-local input is dropped by default, or rejected when selected; optional logging is rate-limited.
+
+This policy is intentionally confined to `inet stealth_suite`. It does not edit OpenWrt `firewall` zone UCI, does not discover logical networks from `/etc/config/network`, and does not install hotplug handlers. Administrators must verify the physical/logical Linux device names and retain a LAN recovery path. Apply through the timed confirmation mechanism; do not treat the generated policy as tested until the target kernel has accepted it.
+
 ## Explicitly not implemented in this increment
 
-- Reversible WAN input/ICMP policies and original-value ownership capture.
+- Automatic fw4 WAN-zone UCI mutation/restoration (the suite-owned WAN local-input guard is implemented as a separate additive policy).
 - Raw ingress/bridge-family hooks; custom chains/jump targets; symbolic ICMP type-name selectors; schedules; custom base-chain hook priorities; cloning and full CRUD tooling.
 - DNAT/SNAT pools, hairpin/loopback automation, NAT rule priorities, flow-affinity helpers and advanced port-forward lifecycle/inspection. Basic family-aware IPv6 NAT is implemented but must be validated on the target kernel.
 - Packet/connection mark allocation, PCC, queue/classifier integration, integrated QoS/SQM enforcement, rate policing and traffic counters UI remain unimplemented. A separate SQM editor validates and writes `/etc/config/sqm`; upstream sqm-scripts owns qdisc creation and runtime lifecycle. DSCP and MSS policies are not queueing or bandwidth-shaping features.
