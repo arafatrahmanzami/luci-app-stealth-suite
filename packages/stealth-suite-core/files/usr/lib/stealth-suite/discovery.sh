@@ -192,13 +192,13 @@ ss_net_usb_modems() {
         _ssnu_usbmisc=${STEALTH_SUITE_SYS_CLASS_USBMISC:-/sys/class/usbmisc}
         _ssnu_tty=${STEALTH_SUITE_SYS_CLASS_TTY:-/sys/class/tty}
         _ssnu_count=0
-        printf 'USB device/modem discovery (read-only; serial/IMEI/SIM data is not read)\\n'
+        printf 'USB device/modem discovery (read-only; serial/IMEI/SIM data is not read)\n'
         if [ -d "$_ssnu_root" ]; then
                 for _ssnu_path in "$_ssnu_root"/*; do
                         [ -r "$_ssnu_path/idVendor" ] && [ -r "$_ssnu_path/idProduct" ] || continue
                         _ssnu_count=$((_ssnu_count + 1))
                         if [ "$_ssnu_count" -gt 64 ]; then
-                                printf '  USB inventory capped at 64 devices\\n'
+                                printf '  USB inventory capped at 64 devices\n'
                                 break
                         fi
                         _ssnu_name=$(basename "$_ssnu_path")
@@ -221,18 +221,18 @@ ss_net_usb_modems() {
                         [ -n "$_ssnu_manufacturer" ] || _ssnu_manufacturer=-
                         [ -n "$_ssnu_product_name" ] || _ssnu_product_name=-
                         [ -n "$_ssnu_drivers" ] || _ssnu_drivers=unknown
-                        printf '  usb-device=%s vendor=%s product=%s manufacturer=%s product_name=%s drivers=%s\\n' \\
-                                "$_ssnu_name" "$_ssnu_vendor" "$_ssnu_product" \\
+                        printf '  usb-device=%s vendor=%s product=%s manufacturer=%s product_name=%s drivers=%s\n' \
+                                "$_ssnu_name" "$_ssnu_vendor" "$_ssnu_product" \
                                 "$_ssnu_manufacturer" "$_ssnu_product_name" "$_ssnu_drivers"
                 done
         else
-                printf '  USB sysfs device tree unavailable (%s)\\n' "$_ssnu_root"
+                printf '  USB sysfs device tree unavailable (%s)\n' "$_ssnu_root"
         fi
         _ssnu_nodes=0
         for _ssnu_node in "$_ssnu_usbmisc"/cdc-wdm* "$_ssnu_tty"/ttyUSB* "$_ssnu_tty"/ttyACM*; do
                 [ -e "$_ssnu_node" ] || continue
                 _ssnu_nodes=$((_ssnu_nodes + 1))
-                [ "$_ssnu_nodes" -le 64 ] || { printf '  modem node list capped at 64\\n'; break; }
+                [ "$_ssnu_nodes" -le 64 ] || { printf '  modem node list capped at 64\n'; break; }
                 _ssnu_name=$(basename "$_ssnu_node")
                 _ssnu_device=$(readlink "$_ssnu_node/device" 2>/dev/null || printf 'unknown')
                 _ssnu_driver=unknown
@@ -240,9 +240,9 @@ ss_net_usb_modems() {
                         _ssnu_driver=$(readlink "$_ssnu_node/device/driver" 2>/dev/null || :)
                         _ssnu_driver=$(basename "$_ssnu_driver")
                 fi
-                printf '  modem-node=%s device_path=%s driver=%s\\n' "$_ssnu_name" "$_ssnu_device" "$_ssnu_driver"
+                printf '  modem-node=%s device_path=%s driver=%s\n' "$_ssnu_name" "$_ssnu_device" "$_ssnu_driver"
         done
-        [ "$_ssnu_nodes" -gt 0 ] || printf '  no cdc-wdm/ttyUSB/ttyACM modem nodes detected\\n'
+        [ "$_ssnu_nodes" -gt 0 ] || printf '  no cdc-wdm/ttyUSB/ttyACM modem nodes detected\n'
 }
 
 ss_net_default_routes() {

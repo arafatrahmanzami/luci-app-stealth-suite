@@ -11,7 +11,7 @@ mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv
 mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
 mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
 mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan" "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/drivers/e1000"
-mkdir -p "$TMP/sys/bus/usb/devices/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc" "$TMP/sys/class/tty"
+mkdir -p "$TMP/sys/bus/usb/devices/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0" "$TMP/sys/class/tty"
 printf '2c7c\n' > "$TMP/sys/bus/usb/devices/1-1/idVendor"
 printf '0125\n' > "$TMP/sys/bus/usb/devices/1-1/idProduct"
 printf 'Quectel\n' > "$TMP/sys/bus/usb/devices/1-1/manufacturer"
