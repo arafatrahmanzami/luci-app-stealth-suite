@@ -36,6 +36,8 @@ local parse_labels = labels.parse
 function labels.parse(self, ...)
         parse_labels(self, ...)
         local addresses = {}
+        local first_section_by_mac = {}
+        local duplicate_section
         for _, section in ipairs(self:cfgsections()) do
                 local values = {
                         label = m.uci:get("stealth-suite", section, "label") or "",
@@ -46,11 +48,16 @@ function labels.parse(self, ...)
                         mac:add_error(section, "invalid", translate(err))
                 else
                         addresses[#addresses + 1] = checked.mac
+                        if first_section_by_mac[checked.mac] and not duplicate_section then
+                                duplicate_section = section
+                        else
+                                first_section_by_mac[checked.mac] = section
+                        end
                 end
         end
         local unique, err = validation.unique_macs(addresses)
-        if not unique then
-                mac:add_error(nil, "invalid", translate(err))
+        if not unique and duplicate_section then
+                mac:add_error(duplicate_section, "invalid", translate(err))
         end
 end
 
