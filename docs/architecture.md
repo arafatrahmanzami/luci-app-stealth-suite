@@ -133,6 +133,9 @@ The new typed firewall policy engine is separate from `firewall inspect`. It own
 
 Neither diagnostics nor the new firewall engine flushes or edits `inet fw4`; the engine does create and update its own separate table. No route table, fwmark, `ip rule` or health tracker is created by this increment. Routing integrations must use documented ownership contracts and must not flush or repurpose external package state.
 
+## Guarded fw4 WAN-zone policy
+
+A separate optional transaction edits one existing fw4 zone's default `input` policy in `/etc/config/firewall`. It accepts only `DROP` and `REJECT`, resolves the zone by its unique configured name, and changes no other zone field, global default, forwarding, NAT or direct nftables table. The transaction writes a private pre-change record, validates fw4 before and after the UCI update, reloads fw4, and starts a token-bound timed rollback. Confirmation retains an ownership record for explicit restore. Both rollback and restore compare the live UCI value with the recorded managed/original values; a third value is treated as administrator drift and is never overwritten. An init hook retries a pending rollback after fw4 has loaded. The module is disabled by default, and this feature still requires live target-router validation.
 ## Managed Linux tunables
 
 The initial editable tunables module exposes only six parameters explicitly carried forward from the user's requirements: TCP SYN cookies, IPv4/IPv6 global redirect acceptance, ICMP rate limiting, and core receive/send buffer maxima. All options and the module master switch default to disabled. The original handoff values are editable starting values, not universal hardening recommendations.

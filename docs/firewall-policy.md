@@ -148,6 +148,13 @@ Create an enabled `interface_group` containing the actual Linux device names use
 
 This policy is intentionally confined to `inet stealth_suite`. It does not edit OpenWrt `firewall` zone UCI, does not discover logical networks from `/etc/config/network`, and does not install hotplug handlers. Administrators must verify the physical/logical Linux device names and retain a LAN recovery path. The suite table runs at input priority -5; a suite-level `accept` ends only this base chain and does not override later fw4 base-chain policy. Use a corresponding fw4 zone/rule allowance for services that fw4 would otherwise reject. Apply through the timed confirmation mechanism; do not treat the generated policy as tested until the target kernel has accepted it.
 
+## Guarded fw4 WAN-zone default input policy
+
+The Firewall & NAT page includes a separate opt-in editor for an existing fw4 zone. It changes only that zone's UCI `input` option and accepts only `DROP` or `REJECT`; it does not change global `defaults.input`, forwarding policy, network membership, explicit allow rules, NAT, or the fw4 nftables table directly. Existing explicit rules that match the zone remain in place, so this control changes the zone's default verdict rather than removing all permitted traffic.
+
+The transaction resolves the selected zone by its exact UCI zone name and refuses missing or duplicate names. Before changing anything it runs `fw4 check`; after the one-option UCI commit it checks again and then runs `fw4 reload`. A private token-bound pending record captures the exact previous value, including an unset option. Confirmation moves that record to a confirmed ownership ledger; timeout or boot recovery restores the previous value. Restore is conditional: when the current value differs from both the recorded original and the managed value, Stealth Suite refuses to overwrite the administrator's later edit and retains the journal for review. This is deliberately separate from the `inet stealth_suite` nftables policy transaction.
+
+Only `DROP` and `REJECT` are available. A restrictive WAN input policy can interrupt remote router administration; keep a separate LAN or console recovery path when applying it. Explicit fw4 allow rules may still permit selected traffic. Host tests cover the UCI transaction and rollback logic; target firmware behavior must still be tested on the intended OpenWrt release before deployment.
 ## Explicitly not implemented in this increment
 
 - Automatic fw4 WAN-zone UCI mutation/restoration (the suite-owned WAN local-input guard is implemented as a separate additive policy).

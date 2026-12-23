@@ -11,6 +11,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
+. "$SS_LIB_DIR/wan-zone.sh"
 . "$SS_LIB_DIR/backup.sh"
 . "$SS_LIB_DIR/recovery.sh"
 
@@ -25,6 +26,7 @@ Usage:
   stealth-suite wan discover
   stealth-suite devices
   stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot
+  stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
   stealth-suite routes
@@ -78,6 +80,7 @@ main() {
                         [ "${1:-}" = discover ] || { printf "wan requires discover\\n" >&2; return 2; }
                         ss_wan_discover
                         ;;
+                wan-zone) ss_wz_dispatch "${1:-status}" "${2:-}" ;;
                 devices) ss_devices ;;
                 firewall)
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi

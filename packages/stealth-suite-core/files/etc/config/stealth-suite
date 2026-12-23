@@ -10,6 +10,13 @@ config module 'firewall'
         option enabled '0'
         option confirm_timeout '90'
 
+# fw4 zone edits are separate, opt-in UCI transactions. Only DROP/REJECT are supported.
+config module 'wan_zone'
+        option enabled '0'
+        option zone 'wan'
+        option input_policy 'DROP'
+        option confirm_timeout '90'
+
 config module 'network'
         option enabled '1'
 

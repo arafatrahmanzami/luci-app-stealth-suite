@@ -13,6 +13,28 @@ enabled.default = "0"
 enabled.rmempty = false
 enabled.description = translate("Disabled by default. Enabling this flag does not apply rules; use the explicit transaction controls below.")
 
+local fw4_zone = m:section(NamedSection, "wan_zone", "module", translate("fw4 WAN-zone input policy"))
+fw4_zone.addremove = false
+fw4_zone.description = translate("Optional fw4 UCI hardening for one existing zone. This changes only that zone's default router-input policy, not explicit allow rules, forwarding, NAT or global firewall defaults. DROP/REJECT can interrupt remote administration; keep an independent LAN or console recovery path and confirm during the timed window.")
+local fw4_zone_enabled = fw4_zone:option(Flag, "enabled", translate("Enable managed fw4 zone policy"))
+fw4_zone_enabled.default = "0"
+fw4_zone_enabled.rmempty = false
+local fw4_zone_name = fw4_zone:option(ListValue, "zone", translate("Existing fw4 zone"))
+uci:foreach("firewall", "zone", function(section)
+        if section.name and section.name ~= "" then fw4_zone_name:value(section.name, section.name) end
+end)
+fw4_zone_name.default = "wan"
+fw4_zone_name.rmempty = false
+local fw4_zone_input = fw4_zone:option(ListValue, "input_policy", translate("Default input policy"))
+fw4_zone_input:value("DROP", translate("DROP (silent discard)"))
+fw4_zone_input:value("REJECT", translate("REJECT (send rejection)"))
+fw4_zone_input.default = "DROP"
+fw4_zone_input.rmempty = false
+local fw4_zone_timeout = fw4_zone:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
+fw4_zone_timeout.datatype = "range(30,600)"
+fw4_zone_timeout.default = "90"
+fw4_zone_timeout.rmempty = false
+
 local function add_group_selector(section, option_name, label)
         local option = section:option(Value, option_name, label)
         option.rmempty = true
@@ -629,8 +651,27 @@ operation("confirm", translate("Confirm pending policy"), "apply")
 operation("rollback", translate("Rollback pending policy"), "reset")
 operation("disable", translate("Disable module and remove owned firewall table"), "reset")
 
+local function wan_zone_operation(name, label, style)
+        local b = m:section(SimpleSection)
+        local button = b:option(Button, "_wan_zone_" .. name, label)
+        button.inputtitle = label
+        button.inputstyle = style or "apply"
+        button.write = function(self)
+                local cmd = "/usr/sbin/stealth-suite wan-zone " .. name .. " >" .. util.shellquote(log_path) .. " 2>&1"
+                local rc = sys.call(cmd)
+                self.description = (rc == 0) and translate("Operation completed; inspect the backend output below.") or translate("Operation failed; inspect the backend output below.")
+        end
+        return button
+end
+
+wan_zone_operation("validate", translate("Validate fw4 zone policy (no change)"), "action")
+wan_zone_operation("apply", translate("Apply fw4 zone policy with timed rollback"), "apply")
+wan_zone_operation("confirm", translate("Confirm fw4 zone policy"), "apply")
+wan_zone_operation("rollback", translate("Roll back pending fw4 zone policy"), "reset")
+wan_zone_operation("restore", translate("Restore previously confirmed fw4 zone policy"), "reset")
+
 local output = m:section(SimpleSection)
 output.title = translate("Runtime ownership and transaction status")
-output.description = (sys.exec("/usr/sbin/stealth-suite firewall status 2>&1") or "") .. "\n\n" .. (sys.exec("cat " .. util.shellquote(log_path) .. " 2>/dev/null") or "")
+output.description = (sys.exec("/usr/sbin/stealth-suite firewall status 2>&1") or "") .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite wan-zone status 2>&1") or "") .. "\n\n" .. (sys.exec("cat " .. util.shellquote(log_path) .. " 2>/dev/null") or "")
 
 return m
