@@ -1,6 +1,5 @@
 local validation = require "stealth_suite.mwan4_validate"
 local fs = require "nixio.fs"
-local sys = require "luci.sys"
 local uci = require "luci.model.uci".cursor()
 
 local m = Map("mwan4", translate("mwan4 Multi-WAN"),
@@ -9,13 +8,6 @@ local m = Map("mwan4", translate("mwan4 Multi-WAN"),
 local intro = m:section(SimpleSection)
 intro.title = translate("mwan4 configuration ownership")
 intro.description = translate("Configure interface tracking, route metric/weight, strategies and traffic rules using native mwan4 UCI sections. Back up /etc/config/mwan4 before changing active policies. Runtime apply is left to mwan4's normal procd configuration trigger. The read-only Routing & Multi-WAN page reports mark-mask overlap and runtime mark consumers.")
-
-local discovery = m:section(SimpleSection)
-discovery.title = translate("Discovered WAN and uplink candidates")
-discovery.description = translate("This is a live, read-only scan of active IPv4/IPv6 routes and logical uplink candidates. Match an mwan4 interface section ID to the logical network name shown below; do not substitute a physical port or lower-layer device unless it is itself a configured logical network.")
-local candidates = discovery:option(DummyValue, "_wan_discovery", translate("WAN discovery"))
-candidates.rawhtml = false
-candidates.default = sys.exec("/usr/sbin/stealth-suite wan discover 2>&1") or translate("WAN discovery is unavailable.")
 
 local function as_list(value)
         if type(value) == "table" then return value end

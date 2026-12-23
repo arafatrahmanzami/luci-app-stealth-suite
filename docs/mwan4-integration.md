@@ -24,10 +24,11 @@ reload mwan4.
   protocol, family, optional existing fw4 IP set, sticky source affinity,
   timeout, logging and strategy/action target.
 
-The WAN editor embeds the on-demand read-only discovery report. It lists active
-default routes and uplink candidates; each mwan4 interface section ID must
-match a logical network section, and route entries can select saved mwan4
-interface sections. The user saves the interface first, then adds its route.
+The dedicated Network & Interface Inventory and Routing & Multi-WAN pages
+show on-demand read-only discovery. The native mwan4 editor does not execute
+shell commands; it lists logical network sections from UCI, validates each
+mwan4 interface ID against those names, and route entries can select saved
+mwan4 interface sections. The user saves the interface first, then adds its route.
 The editor never guesses that a Linux parent, bridge port, VLAN member or
 physical NIC is itself a logical WAN.
 
