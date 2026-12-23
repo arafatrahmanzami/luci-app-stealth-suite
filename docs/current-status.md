@@ -84,8 +84,8 @@ Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented
 - Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests and the live Unbound RPZ blocked-chain/PASSTHRU allow integration — PASS.
 - `tests/test-core-cli.sh`, `tests/test-shell-syntax.sh`, `tests/test-lua-syntax.sh` and `tests/test-wan-input-policy.sh` — PASS in the latest host run.
 - Shell syntax for the new core backup module, core CLI and focused test — PASS.
-- `sh tests/run.sh` — PASS on `c298b03` in host run `${runHost}`: complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators, DNS mocks and Unbound RPZ lifecycle tests.
-- `sh tests/run-busybox.sh` — PASS on `c298b03` in host run `${runHost}`: complete BusyBox ash/awk suite.
+- `sh tests/run.sh` — PASS on `c298b03` in host run `51253304453`: complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators, DNS mocks and Unbound RPZ lifecycle tests.
+- `sh tests/run-busybox.sh` — PASS on `c298b03` in host run `51253304453`: complete BusyBox ash/awk suite.
 - `tests/test-lua-syntax.sh` — PASS (texlua loadfile); ACL JSON parsing and `git diff --check` — PASS.
 - Native `nft -c`, POSIX/Lua, real Unbound parser/live RPZ CNAME, BusyBox, OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK packaging all passed on `c298b03`. This does not certify X-WRT or target-device/kernel behavior.
 
