@@ -31,12 +31,17 @@ sa_unbound_rpz_generate() {
 sa_unbound_restore_rpz_before() {
         existed="$1"
         if [ "$existed" = 1 ]; then
+                # A failed service restart leaves the old resolver process and
+                # runtime config in place. Restore both on-disk copies to the
+                # last known-good zone instead of deleting the active zonefile
+                # that the still-running Unbound configuration references.
                 sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.rpz" "$SA_UNBOUND_RPZ" 600 || return 1
+                sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || return 1
         else
                 rm -f "$SA_UNBOUND_RPZ"
-        fi
-        if sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
-                rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1
+                if sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
+                        rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1
+                fi
         fi
         return 0
 }
@@ -117,8 +122,9 @@ sa_apply_unbound_fragment() {
                 sa_err 'Unbound rejected the RPZ policy during restart; restoring the previous extension and zonefile'
                 if [ "$existed" -eq 1 ]; then
                         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.conf" "$target" 600 || :
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
                 else
-                        rm -f "$target"
+                        rm -f "$target" "$SA_UNBOUND_ACTIVE_EXT"
                 fi
                 sa_unbound_restore_rpz_before "$rpz_existed" || :
                 sa_reload_unbound || :
