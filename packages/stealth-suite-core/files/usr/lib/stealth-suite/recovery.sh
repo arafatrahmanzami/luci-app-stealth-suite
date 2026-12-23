@@ -226,11 +226,12 @@ ss_recovery_journal_read() {
 }
 ss_recovery_checkpoint_create() {
         _srcp_token=$1 _srcp_work=$2
-        _srcp_root="$_srcp_work/checkpoint-root"
+        _srcp_parent="$_srcp_work/checkpoint"
+        _srcp_root="$_srcp_parent/stealth-suite-recovery"
         SS_RECOVERY_LAST_CHECKPOINT="$SS_RECOVERY_STATE_DIR/checkpoint-$_srcp_token.tar.gz"
         _srcp_tmp="$SS_RECOVERY_STATE_DIR/.checkpoint-$_srcp_token.tar.gz.tmp"
         [ ! -e "$SS_RECOVERY_LAST_CHECKPOINT" ] && [ ! -L "$SS_RECOVERY_LAST_CHECKPOINT" ] || return 1
-        mkdir -p "$_srcp_root" || return 1
+        mkdir -p "$_srcp_parent" "$_srcp_root" || return 1
         ss_recovery_build_components "$_srcp_root" "pre-$_srcp_token" || return 1
         ss_recovery_pack_root "$_srcp_root" "$_srcp_tmp" || return 1
         mv "$_srcp_tmp" "$SS_RECOVERY_LAST_CHECKPOINT" && chmod 600 "$SS_RECOVERY_LAST_CHECKPOINT"
