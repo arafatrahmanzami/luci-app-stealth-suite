@@ -641,11 +641,12 @@ run_cli firewall render > "$TMP/render-lte-down.nft"
 grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$TMP/render-lte-down.nft" >/dev/null
 ! grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$TMP/render-lte-down.nft" >/dev/null
 unset SS_TEST_LTE_DOWN
+SS_TEST_WAN_POLICY_ENABLED=1
 SS_TEST_WAN_POLICY_GROUP=wan_logical
-export SS_TEST_WAN_POLICY_GROUP
+export SS_TEST_WAN_POLICY_ENABLED SS_TEST_WAN_POLICY_GROUP
 run_cli firewall render > "$TMP/render-logical-wan-guard.nft"
 grep -F 'iifname @ss_if_wan_logical ct state established,related counter accept' "$TMP/render-logical-wan-guard.nft" >/dev/null
-unset SS_TEST_WAN_POLICY_GROUP
+unset SS_TEST_WAN_POLICY_ENABLED SS_TEST_WAN_POLICY_GROUP
 grep -F 'iifname @ss_if_lan_devices' "$TMP/render.nft" >/dev/null
 grep -F 'ip saddr @ss_blocked_v4' "$TMP/render.nft" >/dev/null
 grep -F 'limit rate 5/second burst 10 packets log prefix "StealthSuite: " level info' "$TMP/render.nft" >/dev/null
