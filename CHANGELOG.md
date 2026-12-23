@@ -1,114 +1,114 @@
 # Changelog
 
-## 0.1.0 read-only DNS redirect handoff audit — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 read-only DNS redirect handoff audit — 2026-12-23 (CI verified on c5cfc08)
 
 - Extended the DNS network-policy audit to read the optional Stealth Suite firewall UCI config and report enabled port-53 redirect rules, family, TCP/UDP transport coverage, input scope and target port.
 - The audit explicitly reports `dns_redirect_runtime_state=not_verified`; it does not infer that nftables loaded the rule or that a resolver listens on the target port.
 - Added regression coverage for combined TCP+UDP versus UDP-only rules and for a disabled firewall module. No DHCP, RA, firewall or resolver config is modified.
-- Advanced `stealth-adblock` to `0.1.0-r3` and convenience meta-package `stealth-suite` to `0.3.0-r11`; host run `51319182914` and both SDK jobs in run `51319182959` passed, with all package artifacts checksum-verified.
+- Advanced `stealth-adblock` to `0.1.0-r3` and convenience meta-package `stealth-suite` to `0.3.0-r11`; host run `51322192889` and both SDK jobs in run `51322192880` passed, with all package artifacts checksum-verified.
 
-## 0.1.0 network DNS audit scratch cleanup — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 network DNS audit scratch cleanup — 2026-12-23 (CI verified on c5cfc08)
 
 - Cleaned both per-run temporary UCI snapshots on the empty-network-inventory early-return path.
 - Added an empty-topology regression to ensure the audit leaves no files in its runtime scratch directory.
 - Kept the network DNS audit strictly read-only; per-network and encrypted-DNS enforcement remain unimplemented.
-- Advanced `stealth-adblock` to `0.1.0-r2` and convenience meta-package `stealth-suite` to `0.3.0-r10`; host/BusyBox and both SDK checks passed cumulatively on 18c9e2f.
+- Advanced `stealth-adblock` to `0.1.0-r2` and convenience meta-package `stealth-suite` to `0.3.0-r10`; host/BusyBox and both SDK checks passed cumulatively on c5cfc08.
 
 
-## 0.3.0 combined TCP+UDP NAT matching and DNS redirect — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 combined TCP+UDP NAT matching and DNS redirect — 2026-12-23 (CI verified on c5cfc08)
 
 - Added a `tcp_udp` protocol selector using nftables `meta l4proto { tcp, udp }` plus `th` source/destination-port matching.
 - Enabled a single scoped DNS redirect rule to cover both UDP/53 and TCP/53 for IPv4 and IPv6; updated the disabled package example and LuCI selector.
 - Added a negative unsupported-protocol test and native `nft -c` coverage for the combined IPv4/IPv6 redirect statements.
-- Advanced core to `0.3.0-r26` and LuCI to `0.1.0-r32`; host/BusyBox and both SDK builds passed cumulatively on 18c9e2f.
+- Advanced core to `0.3.0-r26` and LuCI to `0.1.0-r32`; host/BusyBox and both SDK builds passed cumulatively on c5cfc08.
 
 
-## 0.1.0 PBR/mwan4 strategy target suggestions — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 PBR/mwan4 strategy target suggestions — 2026-12-23 (CI verified on c5cfc08)
 
 - Added read-only configured mwan4 strategy suggestions to the PBR target field when mwan4 is configured without a competing mwan3 config.
 - Kept custom interface/tunnel target entry available and syntax-validated; PBR remains the owner of any runtime mwan4 integration detection, marks and route tables.
-- Added UI assertions and advanced `luci-app-stealth-suite` to `0.1.0-r31`; host, BusyBox and dual-SDK validation passed cumulatively on 18c9e2f.
+- Added UI assertions and advanced `luci-app-stealth-suite` to `0.1.0-r31`; host, BusyBox and dual-SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.1.0 complete native mwan3 health/conntrack controls — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 complete native mwan3 health/conntrack controls — 2026-12-23 (CI verified on c5cfc08)
 
 - Added the current mwan3 `flush_conntrack` `ifup`/`ifdown` event list to the native editor; regression tests reject obsolete `always`/`never` scalar values.
 - Exposed `keep_failure_interval`, probe packet size/maximum TTL, `httping_ssl`, `check_quality`, and failure/recovery latency and packet-loss thresholds.
-- Added positive/negative native-schema tests and LuCI field-wiring assertions. Advanced `luci-app-stealth-suite` to `0.1.0-r30`; host, BusyBox and dual-SDK validation passed cumulatively on 18c9e2f.
+- Added positive/negative native-schema tests and LuCI field-wiring assertions. Advanced `luci-app-stealth-suite` to `0.1.0-r30`; host, BusyBox and dual-SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 802.1ad QinQ discovery — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 802.1ad QinQ discovery — 2026-12-23 (CI verified on c5cfc08)
 
 - Distinguish 802.1ad provider VLAN netdevs from ordinary 802.1Q VLAN devices while retaining parent-device and VLAN-ID metadata.
-- Added a QinQ/802.1ad iproute2 fixture. Advanced `stealth-suite-core` to `0.3.0-r25`; host, BusyBox and both SDK checks passed cumulatively on 18c9e2f.
+- Added a QinQ/802.1ad iproute2 fixture. Advanced `stealth-suite-core` to `0.3.0-r25`; host, BusyBox and both SDK checks passed cumulatively on c5cfc08.
 
 
-## 0.1.0 mwan4 weighted/failover guidance — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 mwan4 weighted/failover guidance — 2026-12-23 (CI verified on c5cfc08)
 
 - Clarified same-metric weighted pools, higher-metric standby/failover tiers, health-check target/reliability controls, strategy last-resort actions and per-rule sticky affinity in the native mwan4 editor.
 - Added regression assertions for the documented balancing/failover/sticky choices and practical strategy patterns in the integration guide.
 - Did not add a competing PCC engine; mwan4 retains its native packet-mark, routing and failover runtime ownership.
-- Advanced `luci-app-stealth-suite` to `0.1.0-r29`; host, BusyBox and SDK validation passed cumulatively on 18c9e2f.
+- Advanced `luci-app-stealth-suite` to `0.1.0-r29`; host, BusyBox and SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 USB modem hardware discovery — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 USB modem hardware discovery — 2026-12-23 (CI verified on c5cfc08)
 
 - Added a bounded, read-only USB sysfs inventory for vendor/product IDs, sanitized manufacturer/product strings, USB interface driver hints and cdc-wdm/ttyUSB/ttyACM nodes, enabling modem detection before a WWAN network device appears.
 - Explicitly excludes serial numbers, IMEI, SIM data and credentials. Added a fake sysfs modem with QMI driver/control-node regression fixture.
-- Advanced `stealth-suite-core` to `0.3.0-r24`; host, BusyBox and both SDK gates passed cumulatively on 18c9e2f.
+- Advanced `stealth-suite-core` to `0.3.0-r24`; host, BusyBox and both SDK gates passed cumulatively on c5cfc08.
 
 
-## 0.1.0 presence device-label editor — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 presence device-label editor — 2026-12-23 (CI verified on c5cfc08)
 
 - Added a LuCI editor for administrator-managed `device_label` metadata used by the read-only DHCP/neighbor/Wi-Fi inventory.
 - Added strict MAC normalization/validation, bounded single-line labels, section-ID validation and duplicate-MAC rejection with Lua regression tests.
 - Kept observations and MAC labels explicitly non-authenticating; no automatic allow/deny behavior or background presence daemon was added.
-- Advanced `luci-app-stealth-suite` to `0.1.0-r28`; host, BusyBox and SDK validation passed cumulatively on 18c9e2f.
+- Advanced `luci-app-stealth-suite` to `0.1.0-r28`; host, BusyBox and SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.1.0 mwan3/mwan4 mutual-exclusion guard — 2026-12-23 (CI verified on 18c9e2f)
+## 0.1.0 mwan3/mwan4 mutual-exclusion guard — 2026-12-23 (CI verified on c5cfc08)
 
 - Added a reciprocal guard to the native mwan4 editor when `/etc/config/mwan3` is present; both manager editors now refuse writes if both manager configurations coexist.
 - The guard is read-only: it does not delete, migrate, stop or modify either manager.
-- Added static regression assertions and advanced `luci-app-stealth-suite` to `0.1.0-r27`; host, BusyBox and SDK validation passed cumulatively on 18c9e2f.
+- Added static regression assertions and advanced `luci-app-stealth-suite` to `0.1.0-r27`; host, BusyBox and SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 extended network-kind discovery — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 extended network-kind discovery — 2026-12-23 (CI verified on c5cfc08)
 
 - Corrected bridge-port classification so physical interfaces enslaved to a bridge are not mislabelled as generic physical netdevs; DSA switch-port classification retains precedence.
 - Added explicit VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec and IFB detection from detailed link metadata/name hints.
-- Added fixtures for a driver-backed bridge port, overlay links, VRF and IFB. Advanced `stealth-suite-core` to `0.3.0-r23`; host, BusyBox and both SDK checks passed cumulatively on 18c9e2f.
+- Added fixtures for a driver-backed bridge port, overlay links, VRF and IFB. Advanced `stealth-suite-core` to `0.3.0-r23`; host, BusyBox and both SDK checks passed cumulatively on c5cfc08.
 
 
-## 0.3.0 logical firewall interface-group increment — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 logical firewall interface-group increment — 2026-12-23 (CI verified on c5cfc08)
 
 - Added optional logical netifd network members to reusable firewall interface groups.
 - Resolve each active logical member to its current `l3_device` through ubus/jsonfilter only at explicit render/validate/apply time; merge with static device members, deduplicate, and omit down links (fail closed).
 - Applied the same resolved membership to WAN-input overlap checking; added LuCI logical network pickers and regression coverage for PPPoE/WWAN mapping, link-down exclusion and WAN-input guard use.
-- No hotplug daemon, background polling or fw4 mutation. Advanced core to `0.3.0-r22` and LuCI to `0.1.0-r26`; host, BusyBox and SDK validation passed cumulatively on 18c9e2f.
+- No hotplug daemon, background polling or fw4 mutation. Advanced core to `0.3.0-r22` and LuCI to `0.1.0-r26`; host, BusyBox and SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 switch/VLAN discovery increment — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 switch/VLAN discovery increment — 2026-12-23 (CI verified on c5cfc08)
 
 - Extended legacy switch discovery from `swconfig list` to bounded, read-only `swconfig dev <switch> show` for each validated switch identifier.
 - Included UCI `switch` and `switch_vlan` section details in the logical topology report and added fixture coverage for legacy switch VLAN port output.
-- Advanced `stealth-suite-core` to `0.3.0-r21`. Host, BusyBox and dual-SDK validation passed cumulatively on 18c9e2f.
+- Advanced `stealth-suite-core` to `0.3.0-r21`. Host, BusyBox and dual-SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 discovery-assisted mwan4 setup increment — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 discovery-assisted mwan4 setup increment — 2026-12-23 (CI verified on c5cfc08)
 
 - Kept WAN candidate discovery on the dedicated read-only Network & Interface Inventory and Routing & Multi-WAN pages; the shell-free native mwan4 editor validates against UCI logical interface sections.
 - Validated mwan4 interface section IDs against configured logical network interfaces, made saved mwan4 interfaces selectable from route entries, and exposed current mwan4 ifup/ifdown `flush_conntrack` list values.
 - Kept weighted route/strategy, sticky source affinity, probe tracking and failover execution in the installed mwan4 service; no competing PCC/mark allocator was added.
-- Advanced luci-app-stealth-suite to `0.1.0-r25`. Host, BusyBox and dual-SDK validation passed cumulatively on 18c9e2f.
+- Advanced luci-app-stealth-suite to `0.1.0-r25`. Host, BusyBox and dual-SDK validation passed cumulatively on c5cfc08.
 
 
-## 0.3.0 on-demand network/WAN discovery increment — 2026-12-23 (CI verified on 18c9e2f)
+## 0.3.0 on-demand network/WAN discovery increment — 2026-12-23 (CI verified on c5cfc08)
 
 - Added a shared read-only discovery module for Linux netdev/sysfs and iproute2 detail, logical netifd/UCI interfaces and device sections, DSA/switch-port metadata, bridges and bridge ports, 802.1Q VLAN and bridge VLAN state, macvlan/ipvlan, PPP/bonds, wireless AP/client/mesh, batman-adv, USB cellular modem drivers and current IPv4/IPv6 default routes.
 - Added WAN candidate hints for active default-route devices and logical PPPoE/QMI/MBIM/NCM/3G/WWAN/WAN-like interfaces. Candidates are advisory and are never automatically selected or applied.
 - Added `stealth-suite wan discover`, updated the inventory and multi-WAN pages to rescan on page load, bounded enumeration at 128 netdevs and kept the scan read-only with no daemon/polling.
-- Advanced core to `0.3.0-r20` and LuCI to `0.1.0-r24`. Host/BusyBox and both SDK artifact validations passed cumulatively on 18c9e2f.
+- Advanced core to `0.3.0-r20` and LuCI to `0.1.0-r24`. Host/BusyBox and both SDK artifact validations passed cumulatively on c5cfc08.
 
 
 This changelog records the recovered DNS baseline, shared-core work, firewall/routing increments and packaging verification. A changelog entry does not imply live-router acceptance unless it explicitly says so.
