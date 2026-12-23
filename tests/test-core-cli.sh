@@ -36,7 +36,7 @@ case "$*" in
   '-a list ruleset')
     printf '%s\n' \
       'table inet pbr {' ' chain pbr_prerouting {' '  meta mark & 0x00ff0000 != 0 return' ' }' '}' \
-      'table inet mwan4 {' ' chain mwan4_prerouting {' '  ct mark set meta mark' ' }' '}''
+      'table inet mwan4 {' ' chain mwan4_prerouting {' '  ct mark set meta mark' ' }' '}'
     ;;
   *) echo "unexpected nft mutation/probe: $*" >> "$SS_TEST_MUTATIONS"; exit 90 ;;
 esac
