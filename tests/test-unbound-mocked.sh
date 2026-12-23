@@ -186,7 +186,20 @@ if ! grep -Fx 'cname_target_filtering=not-active' "$tmp/status.out" >/dev/null |
   cat "$TEST_CHECKCONF_LOG" >&2 || :
   exit 1
 fi
-run_cli enable > "$tmp/enable.out"
+if ! run_cli enable > "$tmp/enable.out" 2> "$tmp/enable.err"; then
+  printf '%s\\n' 'Unbound enable failed:' >&2
+  cat "$tmp/enable.err" >&2 || :
+  cat "$tmp/enable.out" >&2 || :
+  printf '%s\\n' 'Mock checkconf invocations:' >&2
+  cat "$TEST_CHECKCONF_LOG" >&2 || :
+  printf '%s\\n' 'Active Unbound configuration:' >&2
+  cat "$TEST_UNBOUND_ACTIVE_CONF" >&2 || :
+  printf '%s\\n' 'Persistent extension:' >&2
+  cat "$TEST_UNBOUND_EXT" >&2 || :
+  printf '%s\\n' 'Persistent RPZ:' >&2
+  cat "$TEST_UNBOUND_RPZ" >&2 || :
+  exit 1
+fi
 [ "$(cat "$TEST_ENABLED_FILE")" = 1 ]
 grep -F 'rpz:' "$TEST_UNBOUND_EXT" >/dev/null
 grep -F 'name: "stealth-adblock.rpz."' "$TEST_UNBOUND_EXT" >/dev/null
