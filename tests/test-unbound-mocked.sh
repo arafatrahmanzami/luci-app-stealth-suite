@@ -2,7 +2,24 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cleanup_unbound_test() {
+  rc=$?
+  trap - EXIT HUP INT TERM
+  if [ "$rc" -ne 0 ] && [ -n "${TEST_CHECKCONF_LOG:-}" ]; then
+    printf '%s\\n' 'Unbound test failed; checker invocations follow:' >&2
+    cat "$TEST_CHECKCONF_LOG" >&2 || :
+    for debug_file in "$TEST_UNBOUND_ACTIVE_CONF" "$TEST_UNBOUND_EXT" "$TEST_UNBOUND_ACTIVE_EXT" "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ"; do
+      [ -n "$debug_file" ] && [ -e "$debug_file" ] || continue
+      printf '--- %s ---\\n' "$debug_file" >&2
+      ls -l "$debug_file" >&2 || :
+      sed -n '1,100p' "$debug_file" >&2 || :
+    done
+  fi
+  rm -rf "$tmp"
+  exit "$rc"
+}
+trap cleanup_unbound_test EXIT
+trap 'exit 1' HUP INT TERM
 mkdir -p "$tmp/bin" "$tmp/init.d" "$tmp/etc/unbound" "$tmp/var/lib/unbound" "$tmp/usr/lib/unbound" "$tmp/data" "$tmp/cache" "$tmp/run" "$tmp/crontabs"
 : > "$tmp/etc/unbound/unbound_ext.conf"
 cat > "$tmp/etc/unbound/unbound_ext.conf" <<'USER_EXT'
@@ -58,9 +75,9 @@ chmod +x "$tmp/bin/pidof"
 cat > "$tmp/bin/unbound-checkconf" <<'CHECKCONF'
 #!/bin/sh
 file=$1
-printf 'checker=%s arg=%s exists=%s mode=%s cwd=%s\\n' "$0" "$file" "$([ -f "$file" ] && printf yes || printf no)" "$(stat -c '%a' "$file" 2>/dev/null || printf missing)" "$PWD" >> "$TEST_CHECKCONF_LOG"
-[ -f "$file" ] || { printf 'missing input: %s\\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
-! grep -qi 'INVALID_UNBOUND_DIRECTIVE' "$file" || { printf 'invalid directive in: %s\\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
+printf 'checker=%s arg=%s exists=%s mode=%s cwd=%s\n' "$0" "$file" "$([ -f "$file" ] && printf yes || printf no)" "$(stat -c '%a' "$file" 2>/dev/null || printf missing)" "$PWD" >> "$TEST_CHECKCONF_LOG"
+[ -f "$file" ] || { printf 'missing input: %s\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
+! grep -qi 'INVALID_UNBOUND_DIRECTIVE' "$file" || { printf 'invalid directive in: %s\n' "$file" >> "$TEST_CHECKCONF_LOG"; exit 1; }
 if grep -Fq 'zonefile:' "$file"; then
   grep -Fq 'name: "stealth-adblock.rpz."' "$file" || exit 1
 fi
