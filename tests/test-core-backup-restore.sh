@@ -178,6 +178,10 @@ run_cli() {
 run_cli backup create stealth-suite-core-test.tar.gz > "$tmp/create.out"
 archive="$tmp/backups/stealth-suite-core-test.tar.gz"
 [ -s "$archive" ]
+cp "$STEALTH_SUITE_CONFIG" "$tmp/core-before-validation"
+run_cli backup validate "$archive" > "$tmp/validate.out"
+grep -F 'Core backup validated. No live configuration or runtime state was changed.' "$tmp/validate.out" >/dev/null
+cmp -s "$tmp/core-before-validation" "$STEALTH_SUITE_CONFIG"
 grep -F 'Core backup created:' "$tmp/create.out" >/dev/null
 tar -tzf "$archive" > "$tmp/list"
 grep -Fqx 'stealth-suite-core/config/stealth-suite' "$tmp/list"

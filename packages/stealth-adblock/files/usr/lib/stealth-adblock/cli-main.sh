@@ -27,8 +27,9 @@ main() {
                 backup)
                         case "${1:-}" in
                                 create) sa_cmd_backup_create "${2:-}" ;;
+                                validate) [ -n "${2:-}" ] || { sa_err 'backup validate requires an archive path'; return 2; }; sa_cmd_backup_validate "$2" ;;
                                 restore) [ -n "${2:-}" ] || { sa_err 'backup restore requires an archive path'; return 2; }; sa_cmd_backup_restore "$2" ;;
-                                *) sa_err 'backup requires create or restore'; return 2 ;;
+                                *) sa_err 'backup requires create, validate or restore'; return 2 ;;
                         esac
                         ;;
                 schedule)

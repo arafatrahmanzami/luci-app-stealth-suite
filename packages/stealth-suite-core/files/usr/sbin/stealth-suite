@@ -12,6 +12,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
 . "$SS_LIB_DIR/backup.sh"
+. "$SS_LIB_DIR/recovery.sh"
 
 usage() {
         cat <<'USAGE'
@@ -30,7 +31,8 @@ Usage:
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
   stealth-suite presence inspect
   stealth-suite diagnostics
-  stealth-suite backup create [NAME.tar.gz]|restore ARCHIVE.tar.gz
+  stealth-suite backup create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz
+  stealth-suite recovery create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz|status|rollback
 
 Inventory commands are read-only. Firewall apply is an explicit nftables transaction
 owned only by inet stealth_suite and requires timed confirmation; boot restores only
@@ -106,10 +108,12 @@ main() {
                 backup)
                         case "${1:-}" in
                                 create) ss_cmd_backup_create "${2:-}" ;;
+                                validate) [ -n "${2:-}" ] || { printf 'backup validate requires an archive path\n' >&2; return 2; }; ss_cmd_backup_validate "$2" ;;
                                 restore) [ -n "${2:-}" ] || { printf 'backup restore requires an archive path\n' >&2; return 2; }; ss_cmd_backup_restore "$2" ;;
-                                *) printf 'backup requires create or restore\n' >&2; return 2 ;;
+                                *) printf 'backup requires create, validate or restore\n' >&2; return 2 ;;
                         esac
                         ;;
+                recovery) ss_recovery_dispatch "$@" ;;
                 diagnostics)
                         status
                         printf '\n[Interfaces]\n'; ss_net_discover || :

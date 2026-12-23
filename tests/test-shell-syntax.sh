@@ -26,6 +26,8 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/backup.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/recovery.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall-watchdog.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
   "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"; do

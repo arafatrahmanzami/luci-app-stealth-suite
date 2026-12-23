@@ -100,6 +100,16 @@ CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 "$CLI" backup create stealth-suite-test.tar.gz > "$tmp/create.out"
 archive="$tmp/backups/stealth-suite-test.tar.gz"
 [ -s "$archive" ]
+cp "$TEST_UCI_CONFIG" "$tmp/dns-config-before-validation"
+cp "$tmp/data/local.allow" "$tmp/dns-allow-before-validation"
+cp "$tmp/data/local.block" "$tmp/dns-block-before-validation"
+cp "$tmp/data/temporary.allow" "$tmp/dns-temp-before-validation"
+"$CLI" backup validate "$archive" > "$tmp/validate.out"
+grep -F 'DNS backup validated. No live configuration, local rules, cache or resolver state was changed.' "$tmp/validate.out" >/dev/null
+cmp -s "$tmp/dns-config-before-validation" "$TEST_UCI_CONFIG"
+cmp -s "$tmp/dns-allow-before-validation" "$tmp/data/local.allow"
+cmp -s "$tmp/dns-block-before-validation" "$tmp/data/local.block"
+cmp -s "$tmp/dns-temp-before-validation" "$tmp/data/temporary.allow"
 grep -F 'Backup created:' "$tmp/create.out" >/dev/null
 tar -tzf "$archive" | grep -Fqx 'stealth-suite/config/stealth-adblock'
 tar -tzf "$archive" | grep -Fqx 'stealth-suite/data/cache/ads_main.rules'
