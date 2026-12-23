@@ -34,4 +34,22 @@ expect_bad(validation.unique_macs({
         "AA:BB:CC:DD:EE:01", "aa:bb:cc:dd:ee:01"
 }), "duplicate MAC after case normalization")
 
-print("presence/device-label validation: PASS")
+expect_ok(validation.match("any") == "any", "any expression")
+expect_ok(validation.match("all") == "all", "all expression")
+expect_bad(validation.match("none"), "unsupported presence expression")
+expect_ok(validation.confidence("wifi") == "wifi", "Wi-Fi confidence")
+expect_ok(validation.confidence("observed") == "observed", "observed confidence")
+expect_bad(validation.confidence("ping"), "unsupported confidence")
+expect_ok(validation.grace_seconds("0") == "0", "zero grace")
+expect_ok(validation.grace_seconds("86400") == "86400", "maximum grace")
+expect_bad(validation.grace_seconds("-1"), "negative grace")
+expect_bad(validation.grace_seconds("86401"), "excessive grace")
+expect_ok(validation.time("00:00") == "00:00", "midnight schedule")
+expect_ok(validation.time("23:59") == "23:59", "end-of-day schedule")
+expect_bad(validation.time("24:00"), "invalid hour")
+expect_bad(validation.time("12:60"), "invalid minute")
+expect_ok(validation.override("force_present") == "force_present", "manual present override")
+expect_bad(validation.override("shell"), "invalid manual override")
+
+print("presence/device-label/anchor validation: PASS")
+

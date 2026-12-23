@@ -61,4 +61,81 @@ function labels.parse(self, ...)
         end
 end
 
+
+local anchors = m:section(TypedSection, "presence_anchor", translate("Presence anchor groups"))
+anchors.anonymous = false
+anchors.addremove = true
+anchors.template = "cbi/tblsection"
+anchors.description = translate("Define an on-demand any/all expression over saved MAC addresses. Evaluation uses read-only DHCP/neighbor/Wi-Fi observations, optional time windows, a grace interval and a manual override. No polling daemon or network enforcement is installed; observations are not identity proof.")
+local anchor_enabled = anchors:option(Flag, "enabled", translate("Enable evaluation"))
+anchor_enabled.default = "0"
+anchor_enabled.rmempty = false
+local anchor_name = anchors:option(Value, "name", translate("Anchor name"))
+anchor_name.rmempty = false
+anchor_name.placeholder = translate("For example: Home devices")
+function anchor_name.validate(self, value)
+        local checked, err = validation.label(value or "")
+        if not checked then return nil, translate(err) end
+        return value
+end
+local members = anchors:option(DynamicList, "members", translate("Member MAC addresses"))
+members.rmempty = false
+members.placeholder = "AA:BB:CC:DD:EE:FF"
+function members.validate(self, value)
+        local checked, err = validation.mac(value or "")
+        if not checked then return nil, translate(err) end
+        return checked
+end
+local match = anchors:option(ListValue, "match", translate("Expression"))
+match:value("any", translate("Any member present"))
+match:value("all", translate("All members present"))
+match.default = "any"
+match.rmempty = false
+local confidence = anchors:option(ListValue, "confidence", translate("Observation confidence"))
+confidence:value("wifi", translate("Associated Wi-Fi station only"))
+confidence:value("observed", translate("Any current inventory observation"))
+confidence.default = "wifi"
+confidence.rmempty = false
+local grace = anchors:option(Value, "grace_seconds", translate("Grace interval (seconds)"))
+grace.datatype = "range(0,86400)"
+grace.default = "60"
+grace.rmempty = false
+local schedule = anchors:option(Flag, "schedule_enabled", translate("Restrict evaluation to a time window"))
+schedule.default = "0"
+schedule.rmempty = false
+local start_time = anchors:option(Value, "schedule_start", translate("Schedule start (local time)"))
+start_time.default = "00:00"
+start_time.rmempty = false
+function start_time.validate(self, value)
+        local checked, err = validation.time(value or "")
+        if not checked then return nil, translate(err) end
+        return checked
+end
+local end_time = anchors:option(Value, "schedule_end", translate("Schedule end (local time)"))
+end_time.default = "00:00"
+end_time.rmempty = false
+function end_time.validate(self, value)
+        local checked, err = validation.time(value or "")
+        if not checked then return nil, translate(err) end
+        return checked
+end
+local override = anchors:option(ListValue, "override", translate("Manual override"))
+override:value("auto", translate("Automatic"))
+override:value("force_present", translate("Force present"))
+override:value("force_absent", translate("Force absent"))
+override.default = "auto"
+override.rmempty = false
+function override.validate(self, value)
+        local checked, err = validation.override(value or "")
+        if not checked then return nil, translate(err) end
+        return checked
+end
+
+local evaluation = m:section(SimpleSection)
+evaluation.title = translate("Anchor evaluation")
+evaluation.description = sys.exec("/usr/sbin/stealth-suite presence evaluate 2>&1") or translate("Presence evaluation is unavailable.")
+local history = m:section(SimpleSection)
+history.title = translate("Recent presence transitions")
+history.description = sys.exec("/usr/sbin/stealth-suite presence history 2>&1") or translate("Presence history is unavailable.")
+
 return m

@@ -12,6 +12,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
 . "$SS_LIB_DIR/wan-zone.sh"
+. "$SS_LIB_DIR/presence.sh"
 . "$SS_LIB_DIR/backup.sh"
 . "$SS_LIB_DIR/recovery.sh"
 
@@ -31,7 +32,7 @@ Usage:
   stealth-suite multiwan inspect
   stealth-suite routes
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
-  stealth-suite presence inspect
+  stealth-suite presence inspect|evaluate|history
   stealth-suite diagnostics
   stealth-suite backup create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz
   stealth-suite recovery create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz|status|rollback
@@ -52,7 +53,7 @@ status() {
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
         printf '%-27s %-18s\n' 'System tunables manager' '10-key owned subset; catalogue read-only'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
-        printf '%-27s %-18s\n' 'Presence/trusted devices' 'telemetry only'
+        printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
         printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'conditional UCI editors; external runtime'
         printf '%-27s %-18s\n' 'CrowdSec adapter' 'not implemented'
         printf '%-27s %-18s\n' 'Browser URL/cosmetic filters' 'separate future module'
@@ -105,8 +106,12 @@ main() {
                         esac
                         ;;
                 presence)
-                        [ "${1:-}" = inspect ] || { printf 'presence requires inspect\n' >&2; return 2; }
-                        ss_presence_inspect
+                        case "${1:-inspect}" in
+                                inspect) ss_presence_inspect ;;
+                                evaluate) ss_presence_evaluate ;;
+                                history) ss_presence_history ;;
+                                *) printf 'presence requires inspect, evaluate or history\n' >&2; return 2 ;;
+                        esac
                         ;;
                 backup)
                         case "${1:-}" in

@@ -18,4 +18,9 @@ if grep -F 'mac:add_error(nil,' "$PAGE" >/dev/null; then
 fi
 grep -q 'Presence inputs' "$PAGE"
 grep -q 'does not enforce access policy' "$PAGE"
+grep -q 'TypedSection, "presence_anchor"' "$PAGE"
+grep -q 'DynamicList, "members"' "$PAGE"
+grep -q 'override:value("force_present"' "$PAGE"
+grep -q 'presence evaluate' "$PAGE"
+grep -q 'presence history' "$PAGE"
 printf 'presence LuCI integration: PASS\n'

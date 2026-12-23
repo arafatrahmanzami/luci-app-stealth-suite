@@ -69,4 +69,44 @@ function M.unique_macs(values)
         return true
 end
 
+function M.match(value)
+        if value == "any" or value == "all" then return value end
+        return nil, "Choose either any or all anchor members."
+end
+
+function M.confidence(value)
+        if value == "wifi" or value == "observed" then return value end
+        return nil, "Choose Wi-Fi association or any current inventory observation."
+end
+
+function M.grace_seconds(value)
+        value = tostring(value or "")
+        local ok, err = safe_text(value, 5, "Grace interval")
+        if not ok then return nil, err end
+        if not value:match("^%d+$") then return nil, "Grace interval must be a whole number of seconds." end
+        local seconds = tonumber(value)
+        if not seconds or seconds < 0 or seconds > 86400 then
+                return nil, "Grace interval must be between 0 and 86400 seconds."
+        end
+        return tostring(seconds)
+end
+
+function M.time(value)
+        local ok, err = safe_text(value or "", 5, "Schedule time")
+        if not ok then return nil, err end
+        local hour, minute = value:match("^(%d%d):(%d%d)$")
+        hour, minute = tonumber(hour), tonumber(minute)
+        if not hour or not minute or hour > 23 or minute > 59 then
+                return nil, "Use 24-hour time in HH:MM format."
+        end
+        return string.format("%02d:%02d", hour, minute)
+end
+
+function M.override(value)
+        if value == "auto" or value == "force_present" or value == "force_absent" then
+                return value
+        end
+        return nil, "Choose automatic evaluation or an explicit manual override."
+end
+
 return M

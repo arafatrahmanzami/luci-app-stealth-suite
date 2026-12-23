@@ -27,12 +27,14 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/wan-zone.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/presence.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/wan-zone-watchdog.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/backup.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/recovery.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall-watchdog.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
-  "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"; do
+  "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite" \
+  "$ROOT/tests/test-presence-eval.sh"; do
   sh -n "$file"
   if command -v busybox >/dev/null 2>&1; then busybox ash -n "$file"; fi
 done
