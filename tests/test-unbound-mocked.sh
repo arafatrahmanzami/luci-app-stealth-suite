@@ -244,14 +244,18 @@ cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ"
 # A failed Unbound restart restores the persistent extension and does not
 # update its last-known-good state.
 cp "$TEST_UNBOUND_EXT" "$tmp/pre-failure.ext"
+cp "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-failure.active.ext"
 cp "$TEST_UNBOUND_RPZ" "$tmp/pre-failure.rpz"
+cp "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-failure.active.rpz"
 touch "$TEST_FAIL_UNBOUND_RESTART"
 if run_cli rule add block failed.unbound.test > "$tmp/failure.out" 2>&1; then
   echo 'rule update unexpectedly succeeded despite Unbound restart failure' >&2
   exit 1
 fi
 cmp -s "$TEST_UNBOUND_EXT" "$tmp/pre-failure.ext"
+cmp -s "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-failure.active.ext"
 cmp -s "$TEST_UNBOUND_RPZ" "$tmp/pre-failure.rpz"
+cmp -s "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-failure.active.rpz"
 rm -f "$TEST_FAIL_UNBOUND_RESTART"
 
 # Disable removes only our RPZ include and owned zonefile, preserving user config.
