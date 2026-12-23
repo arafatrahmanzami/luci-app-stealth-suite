@@ -1,10 +1,11 @@
 #!/bin/sh
-set -eu
+set -eux
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 LUA=${LUA:-lua5.1}
 command -v "$LUA" >/dev/null 2>&1 || { echo "Lua interpreter not found: $LUA" >&2; exit 1; }
 LUA_PATH="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/?.lua;;" \
         "$LUA" "$ROOT/tests/test-mwan3-validation.lua"
+printf "mwan3 Lua validator: PASS\\n"
 CONTROLLER="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/controller/stealth_suite.lua"
 ACL="$ROOT/packages/luci-app-stealth-suite/root/usr/share/rpcd/acl.d/luci-app-stealth-suite.json"
 PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/mwan3.lua"
