@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r22`; LuCI `0.1.0-r26`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r23`; LuCI `0.1.0-r26`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -120,3 +120,8 @@ Legacy `swconfig` switches are now enumerated individually and queried with read
 ## Logical firewall interface-group increment (validation pending)
 
 Firewall interface groups can include UCI logical network members. The renderer resolves each active network's current netifd `l3_device` through ubus/jsonfilter during explicit render/validate/apply, merges it with static Linux-device members, deduplicates values and omits down/unresolved links from the set. WAN-input overlap validation uses the same resolved membership. No hotplug daemon, polling or fw4 edits are added. Source releases are core r22 and LuCI r26; host/BusyBox and both SDK checks remain pending.
+
+
+## Expanded netdev-kind detection (validation pending)
+
+The read-only inventory now distinguishes bridge-enrolled physical ports from DSA switch ports and identifies common overlay/tunnel and virtual networking devices including VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec and IFB. Fixture coverage exercises bridge-port versus DSA-port precedence. Core source release r23 awaits host/BusyBox and both SDK checks.

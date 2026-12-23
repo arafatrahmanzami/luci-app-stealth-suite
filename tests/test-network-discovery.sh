@@ -6,11 +6,13 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/sys/class/net"
 mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
-mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
+mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
+mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
 mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
-mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan"
+mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
+mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan" "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/drivers/e1000"
 : > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
-for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9"; do
+for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
   printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
@@ -24,6 +26,10 @@ printf 'lan1\n' > "$TMP/sys/class/net/lan1/phys_port_name"
 printf '0x1\n' > "$TMP/sys/class/net/lan1/phys_switch_id"
 ln -s "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/lan1/master"
 ln -s "$TMP/sys/class/net/lan1" "$TMP/sys/class/net/br-lan/brif/lan1"
+ln -s "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/lan2/master"
+ln -s "$TMP/sys/class/net/lan2" "$TMP/sys/class/net/br-lan/brif/lan2"
+ln -s "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/sys/class/net/lan2/device"
+ln -s "$TMP/drivers/e1000" "$TMP/devices/pci0000:00/0000:00:02.0/driver"
 printf '512\n' > "$TMP/sys/class/net/pppoe-wan/type"
 ln -s "$TMP/devices/usb1/1-1" "$TMP/sys/class/net/wwan0/device"
 ln -s "$TMP/drivers/qmi_wwan" "$TMP/devices/usb1/1-1/driver"
@@ -32,6 +38,10 @@ cat > "$TMP/bin/ip" <<'IP'
 case "$*" in
   '-d -o link show dev eth0.10') echo '4: eth0.10@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1Q id 10 <REORDER_HDR>' ;;
   '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
+  '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
+  '-d -o link show dev gretap0') echo '13: gretap0: <BROADCAST,UP> mtu 1500 gretap remote 192.0.2.1' ;;
+  '-d -o link show dev vrf-blue') echo '14: vrf-blue: <NOARP,MASTER> mtu 1500 vrf table 100' ;;
   '-d -o link show dev '*) echo "1: $6: <UP> mtu 1500" ;;
   '-4 route show default') echo 'default via 198.51.100.1 dev pppoe-wan proto static metric 10' ;;
   '-6 route show default') echo 'default via 2001:db8::1 dev wwan0 proto static metric 20' ;;
@@ -125,6 +135,12 @@ grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/null
 grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
+grep -F 'name=lan2 kind=bridge-port' "$TMP/interfaces" >/dev/null
+grep -F 'name=vxlan100 kind=vxlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=geneve100 kind=geneve' "$TMP/interfaces" >/dev/null
+grep -F 'name=gretap0 kind=gretap' "$TMP/interfaces" >/dev/null
+grep -F 'name=vrf-blue kind=vrf' "$TMP/interfaces" >/dev/null
+grep -F 'name=ifb0 kind=ifb' "$TMP/interfaces" >/dev/null
 grep -F 'name=eth0.10 kind=802.1q-vlan' "$TMP/interfaces" >/dev/null
 grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
 grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null

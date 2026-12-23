@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 extended network-kind discovery — 2026-12-23 (CI pending)
+
+- Corrected bridge-port classification so physical interfaces enslaved to a bridge are not mislabelled as generic physical netdevs; DSA switch-port classification retains precedence.
+- Added explicit VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec and IFB detection from detailed link metadata/name hints.
+- Added fixtures for a driver-backed bridge port, overlay links, VRF and IFB. Advanced `stealth-suite-core` to `0.3.0-r23`; host, BusyBox and both SDK checks pending.
+
+# Changelog
+
 ## 0.3.0 logical firewall interface-group increment — 2026-12-23 (CI pending)
 
 - Added optional logical netifd network members to reusable firewall interface groups.

@@ -11,7 +11,7 @@ Stealth Suite performs discovery when the administrator opens the Network & Inte
 
 ## Interface families inspected
 
-The inventory classifies physical Ethernet/USB netdevs, DSA switch ports, bridge devices and bridge ports, 802.1Q VLAN netdevs and bridge VLAN membership, macvlan/ipvlan, PPP, bonds, veth, tun/tap, WireGuard, wireless AP/client/mesh, batman-adv and modem-related QMI/MBIM/NCM/RNDIS links. Driver and device-bus hints are shown separately from the classification so administrators can distinguish a detected type from a heuristic.
+The inventory classifies physical Ethernet/USB netdevs, DSA switch ports, bridge devices and bridge ports, 802.1Q VLAN netdevs and bridge VLAN membership, macvlan/ipvlan, PPP, bonds, veth, tun/tap, WireGuard, VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec, IFB, wireless AP/client/mesh, batman-adv and modem-related QMI/MBIM/NCM/RNDIS links. Driver and device-bus hints are shown separately from the classification so administrators can distinguish a detected type from a heuristic. DSA switch ports take precedence over generic bridge-port labels; ordinary enslaved physical devices are classified as bridge ports before generic driver classification.
 
 OpenWrt logical interfaces (such as `wan`, `wan6`, `lte` or `wwan`) are not physical links. They are listed separately with selected non-secret UCI fields and are not collapsed into Linux netdev names.
 

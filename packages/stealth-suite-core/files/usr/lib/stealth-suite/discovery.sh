@@ -62,6 +62,15 @@ ss_net_link_kind() {
                 *' tun '*) printf 'tun'; return ;;
                 *' tap '*) printf 'tap'; return ;;
                 *' batadv '*) printf 'batman-adv'; return ;;
+                *' vxlan id '*) printf 'vxlan'; return ;;
+                *' geneve id '*) printf 'geneve'; return ;;
+                *' gretap '*) printf 'gretap'; return ;;
+                *' gre '*) printf 'gre-tunnel'; return ;;
+                *' ipip '*) printf 'ipip-tunnel'; return ;;
+                *' sit '*) printf 'sit-tunnel'; return ;;
+                *' erspan '*) printf 'erspan-tunnel'; return ;;
+                *' macsec '*) printf 'macsec'; return ;;
+                *' vrf table '*) printf 'vrf'; return ;;
         esac
         if [ -d "$_ssnl_path/batman_adv" ] || [ "$_ssnl_name" = bat0 ]; then printf 'batman-adv'; return; fi
         if [ -d "$_ssnl_path/wireless" ] || [ -e "$_ssnl_path/phy80211" ]; then
@@ -78,18 +87,19 @@ ss_net_link_kind() {
         esac
         if [ -r "$_ssnl_path/phys_port_name" ] || [ -r "$_ssnl_path/phys_switch_id" ]; then printf 'dsa-switch-port'; return; fi
         case "$_ssnl_type" in 512) printf 'ppp'; return ;; 772) printf 'loopback'; return ;; esac
+        # Detect bridge membership before generic driver classification. A
+        # physical NIC enslaved to br-lan otherwise looks like a plain NIC.
+        if [ -d "$_ssnl_path/brport" ]; then printf 'bridge-port'; return; fi
+        case "$_ssnl_name" in ifb*) printf 'ifb'; return ;; esac
         case "$_ssnl_driver" in
                 ''|unknown) ;;
                 *)
-                        _ssnl_devpath=$(readlink "$_ssnl_path/device" 2>/dev/null || :)
                         case "$_ssnl_devpath" in *usb*|*USB*) printf 'usb-netdev'; return ;; esac
                         printf 'physical-netdev'; return ;;
         esac
-        if [ -d "$_ssnl_path/brport" ]; then printf 'bridge-port'; return; fi
         if [ "$_ssnl_type" = 1 ]; then printf 'ethernet-or-virtual'; return; fi
         printf 'other-netdev'
 }
-
 ss_net_parent_from_detail() {
         printf '%s\n' "$1" | sed -n 's/^[0-9][0-9]*: [^:@]*@\([^:]*\):.*/\1/p' | sed -n '1p'
 }
