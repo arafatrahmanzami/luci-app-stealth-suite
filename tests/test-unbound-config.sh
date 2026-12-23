@@ -100,6 +100,8 @@ forward-zone:
 rpz:
   name: "stealth-adblock.rpz."
   zonefile: "$tmp/stealth-adblock.rpz.conf"
+  rpz-log: yes
+  rpz-log-name: "stealth-adblock-live-test"
 EOF_CNAME
         chmod 644 "$tmp/cname-unbound.conf" "$tmp/stealth-adblock.rpz.conf"
         "$CHECKCONF" "$tmp/cname-unbound.conf" >/dev/null
@@ -161,8 +163,8 @@ EOF_CNAME
         alias_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" alias.test A +noall +answer +comments 2>/dev/null || :)
         printf '%s\n' "$alias_answer" | grep -q 'status: NXDOMAIN' || {
                 printf 'Blocked CNAME target did not produce NXDOMAIN\n%s\n' "$alias_answer" >&2
-                cat "$tmp/authority.log" 2>/dev/null >&2 || :
-                cat "$tmp/unbound-runtime.log" 2>/dev/null >&2 || :
+                cat "$tmp/authority.log" >&2 || :
+                cat "$tmp/unbound-runtime.log" >&2 || :
                 exit 1
         }
         if printf '%s\n' "$alias_answer" | grep -Eq '[[:space:]]IN[[:space:]]+A[[:space:]]'; then
@@ -180,10 +182,18 @@ EOF_CNAME
                 printf 'Blocked CNAME target unexpectedly reached the authority\n' >&2
                 exit 1
         fi
+        safe_direct_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" safe.blocked.test A +noall +answer +comments 2>/dev/null || :)
+        printf '%s\n' "$safe_direct_answer" | grep -Eq 'safe\.blocked\.test\..*[[:space:]]IN[[:space:]]+A[[:space:]]+198\.51\.100\.42' || {
+                printf 'RPZ exact PASSTHRU did not allow the child domain directly\n%s\n' "$safe_direct_answer" >&2
+                cat "$tmp/authority.log" >&2 || :
+                cat "$tmp/unbound-runtime.log" >&2 || :
+                exit 1
+        }
         allow_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" safe-alias.test A +noall +answer +comments 2>/dev/null || :)
         printf '%s\n' "$allow_answer" | grep -Eq 'safe\.blocked\.test\..*[[:space:]]IN[[:space:]]+A[[:space:]]+198\.51\.100\.42' || {
                 printf 'RPZ PASSTHRU did not preserve the explicitly allowed CNAME target\n%s\n' "$allow_answer" >&2
-                cat "$tmp/authority.log" 2>/dev/null >&2 || :
+                cat "$tmp/authority.log" >&2 || :
+                cat "$tmp/unbound-runtime.log" >&2 || :
                 exit 1
         }
         grep -Fqx 'safe.blocked.test. 1' "$tmp/authority.log" || {
