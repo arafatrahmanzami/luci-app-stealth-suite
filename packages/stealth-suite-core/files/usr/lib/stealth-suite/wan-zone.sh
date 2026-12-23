@@ -159,10 +159,10 @@ ss_wz_validate_config() {
                 return 1
         }
         _zone=$(ss_wz_get wan_zone zone wan)
-        _policy=$(ss_wz_get wan_zone input_policy DROP)
+        SS_WZ_TARGET_POLICY=$(ss_wz_get wan_zone input_policy DROP)
         _timeout=$(ss_wz_get wan_zone confirm_timeout 90)
         ss_wz_valid_zone_name "$_zone" || { printf 'Invalid selected fw4 zone name.\n' >&2; return 1; }
-        ss_wz_valid_policy "$_policy" || { printf 'Only DROP or REJECT may be applied; ACCEPT is not offered by this hardening module.\n' >&2; return 1; }
+        ss_wz_valid_policy "$SS_WZ_TARGET_POLICY" || { printf 'Only DROP or REJECT may be applied; ACCEPT is not offered by this hardening module.\n' >&2; return 1; }
         case "$_timeout" in ''|*[!0-9]*) printf 'Invalid WAN-zone confirmation timeout.\n' >&2; return 1 ;; esac
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || {
                 printf 'WAN-zone confirmation timeout must be 30-600 seconds.\n' >&2
@@ -171,7 +171,7 @@ ss_wz_validate_config() {
         _section=$(ss_wz_zone_section "$_zone") || return 1
         _current=$(ss_wz_current_policy "$_section") || return 1
         ss_wz_fw4_check || return 1
-        printf 'Valid: fw4 zone %s input policy %s (current: %s); fw4 check passed. No configuration was changed.\n' "$_zone" "$_policy" "$_current"
+        printf 'Valid: fw4 zone %s input policy %s (current: %s); fw4 check passed. No configuration was changed.\n' "$_zone" "$SS_WZ_TARGET_POLICY" "$_current"
 }
 
 ss_wz_write_record() {
@@ -254,9 +254,9 @@ ss_wz_apply() {
                 return 1
         }
         _zone=$(ss_wz_get wan_zone zone wan)
-        _policy=$(ss_wz_get wan_zone input_policy DROP)
+        SS_WZ_TARGET_POLICY=$(ss_wz_get wan_zone input_policy DROP)
         _timeout=$(ss_wz_get wan_zone confirm_timeout 90)
-        if ! ss_wz_valid_zone_name "$_zone" || ! ss_wz_valid_policy "$_policy"; then
+        if ! ss_wz_valid_zone_name "$_zone" || ! ss_wz_valid_policy "$SS_WZ_TARGET_POLICY"; then
                 printf 'Invalid WAN-zone settings; only a named zone and DROP/REJECT are accepted.\n' >&2
                 ss_wz_unlock
                 return 1
@@ -269,12 +269,12 @@ ss_wz_apply() {
         _token=$(ss_wz_token)
         _started=$(ss_wz_monotonic_seconds)
         case "$_started" in ''|*[!0-9]*) printf 'Could not read a monotonic transaction timestamp.\n' >&2; ss_wz_unlock; return 1 ;; esac
-        ss_wz_write_record "$SS_WZ_PENDING" "$_token" "$_zone" "$_section" "$_original" "$_policy" "$_timeout" "$_started" || {
+        ss_wz_write_record "$SS_WZ_PENDING" "$_token" "$_zone" "$_section" "$_original" "$SS_WZ_TARGET_POLICY" "$_timeout" "$_started" || {
                 printf 'Could not persist the WAN-zone rollback record; no change was made.\n' >&2
                 ss_wz_unlock
                 return 1
         }
-        if ! ss_wz_set_policy "$_section" "$_policy"; then
+        if ! ss_wz_set_policy "$_section" "$SS_WZ_TARGET_POLICY"; then
                 ss_wz_restore_record "$SS_WZ_PENDING" "$_token" || :
                 ss_wz_unlock
                 return 1
@@ -307,7 +307,7 @@ ss_wz_apply() {
                 rm -f "$_ready"
         fi
         ss_wz_unlock
-        printf 'fw4 zone %s input policy set to %s. Confirm within %s seconds or it will roll back.\n' "$_zone" "$_policy" "$_timeout"
+        printf 'fw4 zone %s input policy set to %s. Confirm within %s seconds or it will roll back.\n' "$_zone" "$SS_WZ_TARGET_POLICY" "$_timeout"
         printf 'Run: stealth-suite wan-zone confirm\n'
 }
 
