@@ -97,6 +97,14 @@ WAN_GROUP=missing
 if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
 WAN_GROUP=wan_devices WAN_ALLOW_DHCP4=maybe
 if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
+WAN_ALLOW_DHCP4=1 WAN_ALLOW_DHCP6=maybe
+if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
+WAN_ALLOW_DHCP6=1 WAN_ALLOW_PING4=maybe
+if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
+WAN_ALLOW_PING4=0 WAN_ALLOW_PING6=maybe
+if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
+WAN_ALLOW_PING6=0 WAN_LOG=maybe
+if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
 WAN_ALLOW_DHCP4=1 WAN_ACTION=accept
 if ss_fw_render_wan_input_policies >/dev/null 2>&1; then exit 1; fi
 WAN_ACTION=drop WAN_LOG_RATE=1001
