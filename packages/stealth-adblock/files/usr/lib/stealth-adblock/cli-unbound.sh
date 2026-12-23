@@ -31,19 +31,17 @@ sa_unbound_rpz_generate() {
 }
 
 sa_unbound_restore_rpz_before() {
-        existed="$1"
-        if [ "$existed" = 1 ]; then
-                # A failed service restart leaves the old resolver process and
-                # runtime config in place. Restore both on-disk copies to the
-                # last known-good zone instead of deleting the active zonefile
-                # that the still-running Unbound configuration references.
+        persistent_existed="$1"
+        active_existed="$2"
+        if [ "$persistent_existed" = 1 ]; then
                 sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.rpz" "$SA_UNBOUND_RPZ" 600 || return 1
-                sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || return 1
         else
                 rm -f "$SA_UNBOUND_RPZ"
-                if sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
-                        rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1
-                fi
+        fi
+        if [ "$active_existed" = 1 ]; then
+                sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before-active.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || return 1
+        elif sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
+                rm -f "$SA_UNBOUND_ACTIVE_RPZ" || return 1
         fi
         return 0
 }
@@ -64,17 +62,40 @@ sa_apply_unbound_fragment() {
                 : > "$SA_RUNTIME_DIR/unbound-before.conf" || return 1
         fi
 
-        rpz_existed=0
+        active_ext_existed=0
+        if [ -f "$SA_UNBOUND_ACTIVE_EXT" ]; then
+                cp "$SA_UNBOUND_ACTIVE_EXT" "$SA_RUNTIME_DIR/unbound-before-active.conf" || return 1
+                active_ext_existed=1
+        else
+                : > "$SA_RUNTIME_DIR/unbound-before-active.conf" || return 1
+        fi
+
+        rpz_persistent_existed=0
         if [ -f "$SA_UNBOUND_RPZ" ]; then
                 sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" || { sa_err 'The dedicated RPZ filename exists but is not owned by Stealth AdBlock; refusing to overwrite it'; return 1; }
                 cp "$SA_UNBOUND_RPZ" "$SA_RUNTIME_DIR/unbound-before.rpz" || return 1
-                rpz_existed=1
-        elif [ -f "$SA_UNBOUND_ACTIVE_RPZ" ]; then
-                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || { sa_err 'The runtime RPZ filename exists but is not owned by Stealth AdBlock; refusing to overwrite it'; return 1; }
-                cp "$SA_UNBOUND_ACTIVE_RPZ" "$SA_RUNTIME_DIR/unbound-before.rpz" || return 1
-                rpz_existed=1
+                rpz_persistent_existed=1
         else
                 : > "$SA_RUNTIME_DIR/unbound-before.rpz" || return 1
+        fi
+
+        rpz_active_existed=0
+        if [ -f "$SA_UNBOUND_ACTIVE_RPZ" ]; then
+                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || { sa_err 'The runtime RPZ filename exists but is not owned by Stealth AdBlock; refusing to overwrite it'; return 1; }
+                cp "$SA_UNBOUND_ACTIVE_RPZ" "$SA_RUNTIME_DIR/unbound-before-active.rpz" || return 1
+                rpz_active_existed=1
+        else
+                : > "$SA_RUNTIME_DIR/unbound-before-active.rpz" || return 1
+        fi
+
+        rpz_existed=0
+        if [ "$rpz_persistent_existed" = 1 ]; then
+                rpz_existed=1
+        elif [ "$rpz_active_existed" = 1 ]; then
+                # Preserve the live zone as the rollback source if the
+                # persistent copy was removed before this operation.
+                cp "$SA_RUNTIME_DIR/unbound-before-active.rpz" "$SA_RUNTIME_DIR/unbound-before.rpz" || return 1
+                rpz_existed=1
         fi
 
         if sa_unbound_rpz_configured "$target" && [ "$rpz_existed" != 1 ]; then
@@ -117,18 +138,22 @@ sa_apply_unbound_fragment() {
         if [ "$existed" -eq 0 ]; then printf '1\n' > "$SA_DATA_DIR/unbound-ext-was-absent"; fi
         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-rpz.candidate" "$SA_UNBOUND_RPZ" 600 || return 1
         if ! sa_atomic_replace "$SA_RUNTIME_DIR/unbound-ext.candidate" "$target" 600; then
-                sa_unbound_restore_rpz_before "$rpz_existed" || :
+                sa_unbound_restore_rpz_before "$rpz_persistent_existed" "$rpz_active_existed" || :
                 return 1
         fi
         if ! sa_reload_unbound; then
                 sa_err 'Unbound rejected the RPZ policy during restart; restoring the previous extension and zonefile'
                 if [ "$existed" -eq 1 ]; then
                         sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.conf" "$target" 600 || :
-                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
                 else
-                        rm -f "$target" "$SA_UNBOUND_ACTIVE_EXT"
+                        rm -f "$target"
                 fi
-                sa_unbound_restore_rpz_before "$rpz_existed" || :
+                if [ "$active_ext_existed" = 1 ]; then
+                        sa_atomic_replace "$SA_RUNTIME_DIR/unbound-before-active.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
+                else
+                        rm -f "$SA_UNBOUND_ACTIVE_EXT"
+                fi
+                sa_unbound_restore_rpz_before "$rpz_persistent_existed" "$rpz_active_existed" || :
                 sa_reload_unbound || :
                 return 1
         fi
