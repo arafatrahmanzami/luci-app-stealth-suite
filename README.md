@@ -14,8 +14,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 | Package | Current version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r3` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r28` | Shared diagnostics, live routing-resource inventory, firewall/NAT, ownership inventory, tunables and backup |
+| `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
+| `stealth-suite-core` | `0.3.0-r29` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r33` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -25,15 +25,15 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `bb1fe4a`; Actions artifact `17671051515`, ZIP SHA-256 `0d7024f19da848451c85240f66826382224c5f6773589fc83e7ca35ccf0b56f5` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `bb1fe4a`; Actions artifact `17669772864`, ZIP SHA-256 `1d3bc63248f42d23d0f551cc4febdbf88319ce09eb7f719abdd94e4e9b3574b2` |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `9c519d4`; Actions artifact `17685520682`, ZIP SHA-256 `c00acbfd35b233d96be896c360365a3d27f4c53b4188f8b979ca2e97f821d2af` |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `9c519d4`; Actions artifact `17682554946`, ZIP SHA-256 `b92a632c65169ef6dae53786b9be8cb130e3063efc3183525be64701597f70c9` |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest validated source/package checkpoint is `bb1fe4ab8d8d44425becb259a8f2ede739cf2a8c` (`bb1fe4a`) on `feature/runtime-resource-discovery-20261223`; this tested feature is ready to fast-forward into the recovery branch. Host run [51350809042](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51350809042) passed native nftables, full POSIX/Lua/feed tests, real Unbound parser/RPZ CNAME, BusyBox ash/awk and offline Git bundle verification. SDK run [51350809087](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51350809087) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact `17671060781` (ZIP SHA-256 `feaadb7a884f6463d933cbac2640450762d2e890bc509d60514007303dc800d6`; inner bundle SHA-256 `49a63753811590bca45433cae9bc51b001212d44b33c6bd8e2264a863e04d298`) clones cleanly to this exact source commit. IPK artifact `17669772864` (ZIP SHA-256 `1d3bc63248f42d23d0f551cc4febdbf88319ce09eb7f719abdd94e4e9b3574b2`); APK artifact `17671051515` (ZIP SHA-256 `0d7024f19da848451c85240f66826382224c5f6773589fc83e7ca35ccf0b56f5`). Verified versions are DNS `r3`, core `r28`, LuCI `r33`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The latest validated source/package checkpoint is `9c519d46b098903f1ff2d8662688d2b88e495870` (`9c519d4`) on `feature/coordinated-recovery-20261223`, published as draft PR [#1](https://github.com/arafatrahmanzami/luci-app-stealth-suite/pull/1) against the recovery branch. Host run [51383939170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51383939170) passed native nftables, full POSIX/Lua/feed tests, real Unbound parser/RPZ CNAME, BusyBox ash/awk, coordinated recovery success/failure/rollback tests and offline Git bundle verification. SDK run [51383939152](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51383939152) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact `17684283755` (ZIP SHA-256 `70400652c694c8cab8f185f6c34af265c89f2975e2e17c7464d85c1c038ff5bc`; inner bundle SHA-256 `c65500fc0f2fd32bc0b1a23773e40d4e7ab30c643d04dc334b7934d6a4b17556`) passes `git bundle verify` and clones to this exact commit. IPK artifact `17682554946` (ZIP SHA-256 `b92a632c65169ef6dae53786b9be8cb130e3063efc3183525be64701597f70c9`); APK artifact `17685520682` (ZIP SHA-256 `c00acbfd35b233d96be896c360365a3d27f4c53b4188f8b979ca2e97f821d2af`). Verified versions are DNS `r4`, core `r29`, LuCI `r33`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**Verified source/package set:** DNS `r3`, core `r28`, LuCI `r33`, and meta `r12` are all included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
+**Verified source/package set:** DNS `r4`, core `r29`, LuCI `r33`, and meta `r12` are all included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
 
 ## Implemented functionality
 
@@ -81,7 +81,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - Per-network/per-device DNS profiles and encrypted DNS (DoH/DoT/DoQ) enforcement.
 - Per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception. dnsmasq and SmartDNS still do not inspect recursively followed CNAME targets; only the constrained Unbound RPZ adapter currently provides that behavior.
 - CrowdSec firewall-bouncer integration.
-- Unified cross-module runtime-state recovery. DNS and core configuration backups are separate.
+- Coordinated DNS/core configuration recovery: validates both component archives before writes, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, and supports rollback after a partial failure. It restores configuration only; the currently active firewall table, tunables runtime, resolver fragments and external package configuration are deliberately preserved rather than imported.
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
 
 See [Current status](docs/current-status.md), [Requirements traceability](docs/requirements-traceability.md) and [SafeShield parity](docs/safeshield-parity.md) for the detailed status and acceptance gates.
@@ -101,8 +101,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r3.apk \
-  /tmp/stealth-suite-core-0.3.0-r28.apk \
+  /tmp/stealth-adblock-0.1.0-r4.apk \
+  /tmp/stealth-suite-core-0.3.0-r29.apk \
   /tmp/luci-app-stealth-suite-0.1.0-r33.apk
 ```
 
@@ -123,8 +123,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r3_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r28_all.ipk \
+  /tmp/stealth-adblock_0.1.0-r4_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r29_all.ipk \
   /tmp/luci-app-stealth-suite_0.1.0-r33_all.ipk
 ```
 
@@ -151,7 +151,7 @@ make package/stealth-suite/compile V=s
 
 ### First start
 
-After installation, sign in to LuCI and open **Services → Stealth Suite** (menu placement may vary by LuCI build). Start with Status and capability diagnostics. Review DNS resolver selection and the core policy pages before enabling anything. Firewall, DNS protection and writable tunables are not globally activated just by installing the packages. Create and download both backup archives before changing configuration.
+After installation, sign in to LuCI and open **Services → Stealth Suite** (menu placement may vary by LuCI build). Start with Status and capability diagnostics. Review DNS resolver selection and the core policy pages before enabling anything. Firewall, DNS protection and writable tunables are not globally activated just by installing the packages. Before changing configuration, create a coordinated recovery bundle with `stealth-suite recovery create`, validate it with `stealth-suite recovery validate ARCHIVE`, and store it off-router. Use `stealth-suite recovery status` and `stealth-suite recovery rollback` to inspect/recover an interrupted DNS/core configuration restore. This bundle does not snapshot or replay the active firewall table, tunables runtime, active resolver fragments or external service configuration.
 
 ## Development and tests
 

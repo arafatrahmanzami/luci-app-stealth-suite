@@ -1,7 +1,7 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest validated feature checkpoint `bb1fe4ab8d8d44425becb259a8f2ede739cf2a8c` on `feature/runtime-resource-discovery-20261223`; recovery fast-forward pending)
-**Verified artifacts:** DNS `0.1.0-r3`; core `0.3.0-r28`; LuCI `0.1.0-r33`; meta `0.3.0-r12`, all built from `bb1fe4a`. Host run `51350809042`; SDK run `51350809087`. The two OpenWrt SDK matrices built four packages each; all IPKs report `Architecture: all`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest validated feature checkpoint `9c519d46b098903f1ff2d8662688d2b88e495870` on `feature/coordinated-recovery-20261223`; draft PR #1 pending promotion)
+**Verified artifacts:** DNS `0.1.0-r4`; core `0.3.0-r29`; LuCI `0.1.0-r33`; meta `0.3.0-r12`, built from `9c519d4`. Host run `51383939170`; SDK run `51383939152`. Both SDK matrices built four packages; all IPKs report `Architecture: all`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -40,8 +40,8 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Presence telemetry reads wireless station and ARP/NDP observations. Static forward-chain MAC groups now provide a limited firewall selector, but presence still has no anchor-group expressions, confidence/grace policy, schedule, override workflow or history.
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Ten-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - LuCI pages cover overview, device inventory, firewall and diagnostics, routing/multi-WAN editors, SQM configuration, system tunables, presence telemetry and separate core backup/restore. The SQM editor writes only `/etc/config/sqm`; upstream sqm-scripts owns qdisc creation and service lifecycle.
-- Separate core backup/import for `/etc/config/stealth-suite`; DNS backup remains independent. Core restore rejects unsafe archive members, checks SHA-256 and UCI structure, validates device-label uniqueness, refuses pending unsaved UCI edits, creates a raw pre-restore checkpoint, disables imported activation switches, enables safe mode and atomically replaces only the core UCI file. External package configuration and active runtime state are excluded.
-- The complete POSIX/Lua and BusyBox host suites, read-only runtime-resource inventory tests (policy marks, route tables, nftables/iptables masks and qdiscs), ownership-ledger/backup-restore regressions, native nftables syntax/capability check, real Unbound parser/RPZ CNAME integration, and offline Git bundle verification passed on `bb1fe4a` (host run `51350809042`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs passed on the same source/package checkpoint (SDK run `51350809087`), including four-package compilation, IPK `Architecture: all` checks, checksum verification and artifact upload.
+- Coordinated DNS/core configuration backup and restore is implemented and host/BusyBox tested. It validates both nested archives before mutation, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, rolls DNS back after a core-stage failure, and preserves a journal for explicit recovery when automatic rollback cannot finish. Core definitions imported by core restore are disabled in safe mode; DNS enabled/paused/resolver controls and active resolver fragments remain on the current device.
+- Host run `51383939170` passed native nftables syntax/capability, full POSIX/Lua/feed tests, real Unbound parser/RPZ CNAME, BusyBox ash/awk, coordinated recovery success/failure/manual-rollback regressions, and offline Git bundle verification on `9c519d4`. SDK run `51383939152` built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK; every IPK declares `Architecture: all`.
 
 ## Partially implemented / read-only only
 
@@ -53,6 +53,14 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - External resource ledger (current source candidate): the Routing & Multi-WAN page declares PBR/mwan3/mwan4/SQM/firewall/netifd/custom ownership of mark masks, route tables, rule priorities, interfaces and qdiscs. Declared mark masks are compared against detected manager masks, including same-backend-class cases. Declarations never prove owner identity, runtime use, exclusivity or resource reservation.
 - PCC: no standalone Stealth Suite-owned connection-classifier/mark-allocation dataplane exists. The native mwan4 editor can configure weighted routes, strategies, health checks, failover behavior and sticky source-affinity rules; the installed mwan4 service owns their runtime packet/conntrack marks, routes and failover. The diagnostics remain read-only and cannot prove unclaimed mark bits because manual firewall rules or other packages can own bits outside their UCI defaults.
 - CrowdSec: package detection only; no bouncer configuration or decision synchronization.
+
+## Coordinated DNS/core configuration recovery (CI verified on 9c519d4)
+
+The `stealth-suite recovery` command supports `create`, `validate`, `restore`, `status` and `rollback`. A coordinated bundle contains the separately validated core UCI archive and DNS UCI/local-rule/feed-cache archive, a manifest, explicit runtime-exclusion policy and SHA-256 checksums. `validate` is a no-live-write operation. `restore` validates both components before writing, refuses pending UCI edits and active firewall/tunables/DNS-refresh transactions, creates a durable pre-restore checkpoint, and records phases in a private journal. It restores DNS then core; an unsuccessful second stage triggers a DNS checkpoint rollback. If that rollback cannot complete, `status` reports the journal and `rollback` retries restoration from the checkpoint. Imported core activation flags are disabled and safe mode is enabled by the existing core component restore path.
+
+**Deliberate boundary:** the bundle does not import the firewall-owned `inet stealth_suite` live table/manifest, kernel tunables runtime or original-value state, active resolver fragments, cron contents, external PBR/mwan/SQM configuration or service state. The current device's live runtime is preserved. This is a coordinated configuration recovery mechanism, not a full router image/runtime clone and not an automatic boot-time crash-reconciliation daemon.
+
+Host run `51383939170` passed native nftables, POSIX/Lua/feed, real Unbound parser, BusyBox and offline bundle gates. The POSIX suite includes successful restore, simulated core-stage failure, failed automatic DNS rollback, journal inspection and manual rollback. SDK run `51383939152` built the DNS `r4` and core `r29` packages for both supported CI SDK matrices.
 
 ## Not implemented yet
 
@@ -72,7 +80,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Browser/client URL and cosmetic filtering (separate optional package); no HTTPS interception.
 - Dedicated dnsmasq blocked-query metrics, reliable per-device attribution and richer source/domain event history.
 - Optional CrowdSec firewall-bouncer coordination.
-- A unified runtime-state recovery coordinator remains outstanding. The new core archive covers `/etc/config/stealth-suite` only; DNS state has a separate archive. Firewall active runtime manifests, tunables runtime snapshots and external package state are deliberately not imported.
+- Active-runtime recovery remains intentionally out of scope: the coordinated recovery bundle restores DNS/core configuration only. It preserves the current live firewall table, tunables runtime/original-value state, active resolver fragments and external package/service configuration; it does not import or replay those resources from another device. Automatic boot-time reconciliation after power loss, active firewall manifest restore, sysctl runtime replay and external-service recovery remain outstanding.
 
 ## Explicit tracked requirement status
 
@@ -81,6 +89,7 @@ Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented
 ## Tests run in this container
 
 - `tests/test-core-backup-restore.sh` — PASS (POSIX shell and BusyBox ash): archive creation/import, checksums, activation-off import semantics, external-config isolation, pre-restore checkpoint, traversal/symlink rejection and duplicate device-label/MAC rejection.
+- `tests/test-coordinated-recovery.sh` — PASS (POSIX shell and BusyBox ash): no-write bundle validation, successful DNS/core restore, injected core-stage failure, failed automatic DNS rollback, durable journal inspection and manual checkpoint rollback; token uniqueness and validation-workspace cleanup are asserted.
 - `tests/test-device-inventory.sh` — PASS (POSIX shell and BusyBox ash): lease expiry, IPv4/IPv6 neighbor merging, Wi-Fi association, MAC labels, ARP fallback and no-UCI-mutation assertions.
 - Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests and the live Unbound RPZ blocked-chain/PASSTHRU allow integration — PASS.
 - `tests/test-core-cli.sh`, `tests/test-shell-syntax.sh`, `tests/test-lua-syntax.sh` and `tests/test-wan-input-policy.sh` — PASS in the latest host run.
@@ -92,14 +101,15 @@ Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented
 
 The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixture-based host/BusyBox checks; they do not verify an installed upstream service. All DNS resolver lifecycle tests using mocked processes/UCI/init scripts remain host tests, not real-router acceptance. The new tunables tests use mock sysctl/UCI and do not prove kernel behavior on target firmware.
 
-- Source artifact `17671060781` (ZIP SHA-256 `feaadb7a884f6463d933cbac2640450762d2e890bc509d60514007303dc800d6`; inner bundle SHA-256 `49a63753811590bca45433cae9bc51b001212d44b33c6bd8e2264a863e04d298`); `git bundle verify` and a fresh clone pass, resolving to `bb1fe4ab8d8d44425becb259a8f2ede739cf2a8c` on `feature/runtime-resource-discovery-20261223`.
+- Source artifact `17684283755` (ZIP SHA-256 `70400652c694c8cab8f185f6c34af265c89f2975e2e17c7464d85c1c038ff5bc`; inner bundle SHA-256 `c65500fc0f2fd32bc0b1a23773e40d4e7ab30c643d04dc334b7934d6a4b17556`); `git bundle verify` and a fresh clone pass, resolving to `9c519d46b098903f1ff2d8662688d2b88e495870` on `feature/coordinated-recovery-20261223`.
+- Current SDK package artifacts: OpenWrt 24.10.8 MT7620 IPK `17682554946` (ZIP SHA-256 `b92a632c65169ef6dae53786b9be8cb130e3063efc3183525be64701597f70c9`) and OpenWrt 25.12.7 MT7620 APK `17685520682` (ZIP SHA-256 `c00acbfd35b233d96be896c360365a3d27f4c53b4188f8b979ca2e97f821d2af`). Both contain DNS `r4`, core `r29`, LuCI `r33`, and meta `r12`; every IPK control record reports `Architecture: all`.
 
 ## Build and deployment boundary
 
-- Recovery source bundle artifact `17664946644` (ZIP SHA-256 `d0ff3d78b6f8ce1163d2fe538e5e5dc30277cdf52321bdba9c743a80cf4ae8f6`); inner bundle SHA-256 `b1049b7105bfd2aae3fca57afb86fb8893b6f2a00f91d480005697230945d055`, `git bundle verify` and a fresh clone all pass, resolving to `9e079a176721a48f85262a50203315874f77b7ad` on `recovered/stealth-suite-20261221`.
+- Recovery branch checkpoint: `4e4414eed6ce8c9cf25075064d17b86300aeaa75` (`4e4414e`). The coordinated recovery feature `9c519d46b098903f1ff2d8662688d2b88e495870` is published on `feature/coordinated-recovery-20261223` and has passing host and dual-SDK CI; promotion to the recovery branch remains pending.
 
 
-Latest fully verified source/package commit: `bb1fe4ab8d8d44425becb259a8f2ede739cf2a8c` (`bb1fe4a`) on feature branch; recovery fast-forward pending.
+Latest fully verified source/package commit: `9c519d46b098903f1ff2d8662688d2b88e495870` (`9c519d4`) on `feature/coordinated-recovery-20261223`; draft PR #1 targets the recovery branch.
 - Host run [51336954090](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336954090) passed the POSIX/Lua and BusyBox host suites, native nftables syntax/capability check, PBR/mwan3/mwan4 validator and LuCI integration checks, read-only DNS handoff tests, real Unbound parser and RPZ CNAME block/allow integration, offline bundle verification and source artifact upload.
 - SDK run [51336953991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336953991) passed both four-package SDK builds and artifact checks: OpenWrt 24.10.8 MT7620 IPK artifact `17664798085` (ZIP SHA-256 `9ae99a2d8dead61a142b114aedfe9f2c61d184e6444a4de69cedf76ea0226c34`) and OpenWrt 25.12.7 MT7620 APK artifact `17665655157` (ZIP SHA-256 `eeabce4dbd458c2387f31d5f7e1a6e7ca7095c1cded550c26737c8f1dac21b08`).
 - Matching source bundle artifact `17657099990` (ZIP SHA-256 `ad883625283e01dbee43274cdb3db76fa299bbb91be1449cf1b1ca14a68c4a5e`); its `SOURCE.txt`, `git bundle verify`, and a fresh clone resolve to `9e079a176721a48f85262a50203315874f77b7ad` on `recovered/stealth-suite-20261221`, with a clean worktree.

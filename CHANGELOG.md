@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 coordinated DNS/core configuration recovery — 2026-12-23 (CI verified on 9c519d4)
+
+- Added no-live-write validation for both the core UCI archive and DNS archive, plus a coordinated recovery bundle containing both validated component archives, runtime-exclusion policy and SHA-256 checksums.
+- Added `stealth-suite recovery create|validate|restore|status|rollback`: strict archive validation, pending-transaction checks, durable pre-restore checkpoint, private phase journal, DNS-then-core restore, automatic DNS rollback after a core-stage failure and manual checkpoint rollback when a journal remains.
+- The restore intentionally preserves the current live firewall table, tunables runtime/original-value state, active resolver fragments and external package/service configuration. It is coordinated configuration recovery, not an active-runtime clone or boot-time reconciliation daemon.
+- Advanced `stealth-adblock` to `0.1.0-r4` and `stealth-suite-core` to `0.3.0-r29`. Host run `51383939170` and SDK run `51383939152` passed; IPK artifact `17682554946`, APK artifact `17685520682`, source bundle `17684283755`.
+
 ## 0.3.0 live routing-resource inventory — 2026-12-23 (CI verified on bb1fe4a)
 
 - Extended read-only Multi-WAN diagnostics to parse IPv4/IPv6 policy-rule priorities, fwmark values and effective masks, non-main route-table references, `rt_tables` name mappings, explicit masks in nftables/iptables expressions where isolated, and per-interface `tc` qdisc kind/handle observations.
