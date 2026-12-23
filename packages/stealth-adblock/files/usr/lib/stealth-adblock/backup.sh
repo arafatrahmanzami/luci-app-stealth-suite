@@ -378,8 +378,8 @@ sa_cmd_backup_validate() {
         for _sav_file in "$_sav_root"/data/cache/*.rules; do
                 [ -f "$_sav_file" ] || continue
                 [ ! -L "$_sav_file" ] || { sa_err 'Backup contains a symlinked feed cache'; return 1; }
-                _sav_base=$$_sav_file##*/
-                _sav_id=$$_sav_base%.rules
+                _sav_base=${_sav_file##*/}
+                _sav_id=${_sav_base%.rules}
                 sa_valid_id "$_sav_id" || { sa_err 'Backup contains an invalid feed cache name'; return 1; }
                 sa_backup_validate_cache "$_sav_file" || return 1
                 _sav_size=$(sa_file_bytes "$_sav_file") || return 1
