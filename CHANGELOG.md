@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 live routing-resource inventory — 2026-12-23 (CI verified on bb1fe4a)
+
+- Extended read-only Multi-WAN diagnostics to parse IPv4/IPv6 policy-rule priorities, fwmark values and effective masks, non-main route-table references, `rt_tables` name mappings, explicit masks in nftables/iptables expressions where isolated, and per-interface `tc` qdisc kind/handle observations.
+- Added bounded shell/awk fixtures for marked route selectors, route tables/name mappings, Cake and fq_codel qdiscs, and existing no-mutation assertions. The inventory does not infer owner identity or free bits and does not reserve/allocate runtime resources.
+- Advanced `stealth-suite-core` to `0.3.0-r28`. Host run `51350809042` and SDK run `51350809087` passed; verified artifacts: IPK `17669772864`, APK `17671051515`, source bundle `17671060781`.
+
 ## 0.3.0 administrator-declared external resource ownership ledger — 2026-12-23 (CI verified on 9e079a1)
 
 - Added a Routing & Multi-WAN ledger for administrator-declared PBR, mwan3/mwan4, SQM, firewall, netifd and custom resource ownership.
