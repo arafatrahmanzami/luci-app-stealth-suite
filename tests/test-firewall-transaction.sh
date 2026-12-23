@@ -531,7 +531,7 @@ cat > "$TMP/bin/ubus" <<'STUB'
 case "$2" in
   network.interface.wan) printf '%s\n' '{"l3_device":"pppoe-wan","up":true}' ;;
   network.interface.lte)
-    if [ "\${SS_TEST_LTE_DOWN:-0}" = 1 ]; then printf '%s\n' '{"l3_device":"","up":false}'; else printf '%s\n' '{"l3_device":"wwan0","up":true}'; fi
+    if [ "${SS_TEST_LTE_DOWN:-0}" = 1 ]; then printf '%s\n' '{"l3_device":"","up":false}'; else printf '%s\n' '{"l3_device":"wwan0","up":true}'; fi
     ;;
   *) exit 1 ;;
 esac
