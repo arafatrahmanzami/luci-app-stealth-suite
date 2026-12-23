@@ -235,6 +235,23 @@ grep -Fx 'cname_target_filtering=configured' "$tmp/enabled-status.out" >/dev/nul
 run_cli rule add allow ads.unbound.test >/dev/null
 grep -F 'ads.unbound.test IN CNAME rpz-passthru.' "$TEST_UNBOUND_RPZ" >/dev/null
 [ "$(cat "$tmp/data/previous-kind")" = unbound ]
+
+# A failed rollback restart must retain the currently running managed files.
+cp "$TEST_UNBOUND_EXT" "$tmp/pre-rollback.ext"
+cp "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-rollback.active.ext"
+cp "$TEST_UNBOUND_RPZ" "$tmp/pre-rollback.rpz"
+cp "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-rollback.active.rpz"
+touch "$TEST_FAIL_UNBOUND_RESTART"
+if run_cli rollback > "$tmp/rollback-failure.out" 2>&1; then
+  echo 'rollback unexpectedly succeeded despite Unbound restart failure' >&2
+  exit 1
+fi
+cmp -s "$TEST_UNBOUND_EXT" "$tmp/pre-rollback.ext"
+cmp -s "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-rollback.active.ext"
+cmp -s "$TEST_UNBOUND_RPZ" "$tmp/pre-rollback.rpz"
+cmp -s "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-rollback.active.rpz"
+rm -f "$TEST_FAIL_UNBOUND_RESTART"
+
 run_cli rollback > "$tmp/rollback.out"
 grep -F 'ads.unbound.test IN CNAME .' "$TEST_UNBOUND_RPZ" >/dev/null
 ! grep -F 'ads.unbound.test IN CNAME rpz-passthru.' "$TEST_UNBOUND_RPZ" >/dev/null
@@ -256,6 +273,23 @@ cmp -s "$TEST_UNBOUND_EXT" "$tmp/pre-failure.ext"
 cmp -s "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-failure.active.ext"
 cmp -s "$TEST_UNBOUND_RPZ" "$tmp/pre-failure.rpz"
 cmp -s "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-failure.active.rpz"
+rm -f "$TEST_FAIL_UNBOUND_RESTART"
+
+# A failed disable restart must restore both persistent and runtime copies.
+cp "$TEST_UNBOUND_EXT" "$tmp/pre-disable.ext"
+cp "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-disable.active.ext"
+cp "$TEST_UNBOUND_RPZ" "$tmp/pre-disable.rpz"
+cp "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-disable.active.rpz"
+touch "$TEST_FAIL_UNBOUND_RESTART"
+if run_cli disable > "$tmp/disable-failure.out" 2>&1; then
+  echo 'disable unexpectedly succeeded despite Unbound restart failure' >&2
+  exit 1
+fi
+[ "$(cat "$TEST_ENABLED_FILE")" = 1 ]
+cmp -s "$TEST_UNBOUND_EXT" "$tmp/pre-disable.ext"
+cmp -s "$TEST_UNBOUND_ACTIVE_EXT" "$tmp/pre-disable.active.ext"
+cmp -s "$TEST_UNBOUND_RPZ" "$tmp/pre-disable.rpz"
+cmp -s "$TEST_UNBOUND_ACTIVE_RPZ" "$tmp/pre-disable.active.rpz"
 rm -f "$TEST_FAIL_UNBOUND_RESTART"
 
 # Disable removes only our RPZ include and owned zonefile, preserving user config.
