@@ -8,6 +8,9 @@ port = int(sys.argv[1])
 log_path = sys.argv[2]
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(("127.0.0.1", port))
+if len(sys.argv) > 3:
+    with open(sys.argv[3], "w", encoding="ascii") as ready:
+        ready.write("ready\\n")
 
 
 def encode_name(name):

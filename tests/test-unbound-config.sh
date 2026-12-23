@@ -103,8 +103,28 @@ rpz:
 EOF_CNAME
         chmod 644 "$tmp/cname-unbound.conf" "$tmp/stealth-adblock.rpz.conf"
         "$CHECKCONF" "$tmp/cname-unbound.conf" >/dev/null
-        python3 "$ROOT/tests/fixtures/unbound-cname-authority.py" "$authority_port" "$tmp/authority.log" > "$tmp/authority.out" 2>&1 &
+        python3 "$ROOT/tests/fixtures/unbound-cname-authority.py" "$authority_port" "$tmp/authority.log" "$tmp/authority.ready" > "$tmp/authority.out" 2>&1 &
         authority_pid=$!
+        authority_ready=0
+        attempt=0
+        while [ "$attempt" -lt 40 ]; do
+                [ ! -f "$tmp/authority.ready" ] || { authority_ready=1; break; }
+                kill -0 "$authority_pid" 2>/dev/null || break
+                attempt=$((attempt + 1))
+                sleep 0.05
+        done
+        [ "$authority_ready" -eq 1 ] || {
+                printf 'Local DNS authority did not bind its UDP socket\n' >&2
+                cat "$tmp/authority.out" >&2 || :
+                exit 1
+        }
+        direct_authority=$(dig +time=1 +tries=1 @127.0.0.1 -p "$authority_port" alias.test A +noall +answer +comments 2>/dev/null || :)
+        printf '%s\n' "$direct_authority" | grep -Eq 'alias\.test\..*[[:space:]]CNAME[[:space:]]+blocked\.test\.' || {
+                printf 'Local DNS authority did not return its CNAME fixture\n%s\n' "$direct_authority" >&2
+                cat "$tmp/authority.out" >&2 || :
+                cat "$tmp/authority.log" >&2 || :
+                exit 1
+        }
         unbound -d -c "$tmp/cname-unbound.conf" > "$tmp/unbound-runtime.log" 2>&1 &
         resolver_pid=$!
         cleanup_cname() {
@@ -139,9 +159,10 @@ EOF_CNAME
                 exit 1
         }
         alias_answer=$(dig +time=2 +tries=1 @127.0.0.1 -p "$resolver_port" alias.test A +noall +answer +comments 2>/dev/null || :)
-        printf '%s\n' "$alias_answer" | grep -Eq 'alias\.test\..*[[:space:]]CNAME[[:space:]]+blocked\.test\.' || {
-                printf 'Test authority CNAME was not returned by Unbound\n%s\n' "$alias_answer" >&2
+        printf '%s\n' "$alias_answer" | grep -q 'status: NXDOMAIN' || {
+                printf 'Blocked CNAME target did not produce NXDOMAIN\n%s\n' "$alias_answer" >&2
                 cat "$tmp/authority.log" 2>/dev/null >&2 || :
+                cat "$tmp/unbound-runtime.log" 2>/dev/null >&2 || :
                 exit 1
         }
         if printf '%s\n' "$alias_answer" | grep -Eq '[[:space:]]IN[[:space:]]+A[[:space:]]'; then
@@ -150,6 +171,9 @@ EOF_CNAME
         fi
         grep -Fqx 'alias.test. 1' "$tmp/authority.log" || {
                 printf 'CNAME test query did not reach the local authority\n' >&2
+                cat "$tmp/authority.out" >&2 || :
+                cat "$tmp/authority.log" >&2 || :
+                cat "$tmp/unbound-runtime.log" >&2 || :
                 exit 1
         }
         if grep -Fqx 'blocked.test. 1' "$tmp/authority.log"; then
