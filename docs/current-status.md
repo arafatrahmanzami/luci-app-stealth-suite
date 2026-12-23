@@ -1,8 +1,7 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest validated source/package checkpoint `c5cfc0810b6284f0c09432d105075593736da244`)
-**Verified artifacts:** DNS `0.1.0-r3`; core `0.3.0-r26`; LuCI `0.1.0-r32`; meta `0.3.0-r11`, all built from `c5cfc08`. Host run `51322192889`; SDK run `51322192880`. The two OpenWrt SDK matrices built four packages each; all IPKs report `Architecture: all`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
-**Current source candidates:** DNS `r3`, core `r27`, LuCI `r33`, meta `r12`; the ownership-ledger increment is being validated and is not represented in the verified artifacts above.
+**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest validated source/package checkpoint `9e079a176721a48f85262a50203315874f77b7ad`)
+**Verified artifacts:** DNS `0.1.0-r3`; core `0.3.0-r27`; LuCI `0.1.0-r33`; meta `0.3.0-r12`, all built from `9e079a1`. Host run `51336954090`; SDK run `51336953991`. The two OpenWrt SDK matrices built four packages each; all IPKs report `Architecture: all`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -42,11 +41,11 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Ten-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - LuCI pages cover overview, device inventory, firewall and diagnostics, routing/multi-WAN editors, SQM configuration, system tunables, presence telemetry and separate core backup/restore. The SQM editor writes only `/etc/config/sqm`; upstream sqm-scripts owns qdisc creation and service lifecycle.
 - Separate core backup/import for `/etc/config/stealth-suite`; DNS backup remains independent. Core restore rejects unsafe archive members, checks SHA-256 and UCI structure, validates device-label uniqueness, refuses pending unsaved UCI edits, creates a raw pre-restore checkpoint, disables imported activation switches, enables safe mode and atomically replaces only the core UCI file. External package configuration and active runtime state are excluded.
-- The complete POSIX/Lua and BusyBox host suites, PBR/mwan3/mwan4 validator and LuCI integration tests, read-only network/DNS handoff audit, native nftables syntax/capability check, real Unbound parser and live RPZ/CNAME integration, offline Git bundle verification and source artifact upload passed on `c5cfc08` (host run `51322192889`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs both passed on the same source/package checkpoint (SDK run `51322192880`), including four-package compilation, IPK `Architecture: all` checks, checksum verification and artifact upload.
+- The complete POSIX/Lua and BusyBox host suites, ownership-ledger/backup-restore regression, native nftables syntax/capability check, real Unbound parser/RPZ CNAME integration, and offline Git bundle verification passed on `9e079a1` (host run `51336954090`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs both passed on the same source/package checkpoint (SDK run `51336953991`), including four-package compilation, IPK `Architecture: all` checks, checksum verification and artifact upload.
 
 ## Partially implemented / read-only only
 
-- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies, plus opt-in WAN-local-input guards passed host tests. Native nftables syntax/capability validation passed on `c5cfc08`. No live router/kernel packet behavior has been accepted.
+- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies, plus opt-in WAN-local-input guards passed host tests. Native nftables syntax/capability validation passed on `9e079a1`. No live router/kernel packet behavior has been accepted.
 - Network control: the firewall includes IPv6 NAT; the ownership-managed tunables include optional conntrack maximum/TCP/UDP timeout values; a guarded SQM UCI editor is present. Full bridge/VLAN/port isolation, flow-offload acceptance, general queue/classifier management and live SQM/qdisc behavior remain outstanding.
 - Tunables: ten explicit sysctl keys are writable through the ownership-aware apply/restore transaction, including four opt-in conntrack values with conservative bounds. The wider sysctl/module/NIC/boot catalogue stays read-only; per-interface/driver/module changes and boot-parameter management remain excluded.
 - Presence: joined inventory and radio/neighbor telemetry remain observational. Static MAC groups can be applied to forward-chain firewall rules, but anchor groups, any/all expressions, schedule/grace/override/history and same-bridge/VLAN isolation are not implemented.
@@ -77,7 +76,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ## Explicit tracked requirement status
 
-Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented as an optional typed `ttl_rule` family in the suite-owned `inet stealth_suite` table. It provides five mangle-priority hooks, interface/group scoping and strict positive values (1–255); full host and native `nft -c` tests passed. The optional `mangle_rule` actions for DSCP (0–63) and TCP SYN MSS ceiling (536–65535) are interface-scoped and disabled by default. The family-aware NAT, forward-only MAC selectors and the WAN-local-input guard are included in the `c5cfc08` native nftables CI pass. Live router/kernel behavior, fw4 WAN-zone integration, Stealth Suite-owned mark allocation and runtime queue behavior remain unverified or outstanding.
+Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented as an optional typed `ttl_rule` family in the suite-owned `inet stealth_suite` table. It provides five mangle-priority hooks, interface/group scoping and strict positive values (1–255); full host and native `nft -c` tests passed. The optional `mangle_rule` actions for DSCP (0–63) and TCP SYN MSS ceiling (536–65535) are interface-scoped and disabled by default. The family-aware NAT, forward-only MAC selectors and the WAN-local-input guard are included in the `9e079a1` native nftables CI pass. Live router/kernel behavior, fw4 WAN-zone integration, Stealth Suite-owned mark allocation and runtime queue behavior remain unverified or outstanding.
 
 ## Tests run in this container
 
@@ -86,97 +85,100 @@ Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented
 - Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests and the live Unbound RPZ blocked-chain/PASSTHRU allow integration — PASS.
 - `tests/test-core-cli.sh`, `tests/test-shell-syntax.sh`, `tests/test-lua-syntax.sh` and `tests/test-wan-input-policy.sh` — PASS in the latest host run.
 - Shell syntax for the new core backup module, core CLI and focused test — PASS.
-- `sh tests/run.sh` — PASS on `c5cfc08` in host run `51322192889`: complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators, DNS mocks and Unbound RPZ lifecycle tests.
-- `sh tests/run-busybox.sh` — PASS on `c5cfc08` in host run `51322192889`: complete BusyBox ash/awk suite.
+- `sh tests/run.sh` — PASS on `9e079a1` in host run `51336954090`: complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators, DNS mocks and Unbound RPZ lifecycle tests.
+- `sh tests/run-busybox.sh` — PASS on `9e079a1` in host run `51336954090`: complete BusyBox ash/awk suite.
 - `tests/test-lua-syntax.sh` — PASS (texlua loadfile); ACL JSON parsing and `git diff --check` — PASS.
-- The host workflow reported its native nftables syntax/capability check as PASS; POSIX/Lua, PBR/mwan3/mwan4 UI and validator checks, read-only DNS handoff audit, real `unbound-checkconf`/RPZ CNAME tests, BusyBox ash/awk, and the source-bundle gate also passed on `c5cfc08`. The two SDK builds and artifact checksum checks passed. This does not certify X-WRT or target-device/kernel behavior.
+- The host workflow reported its native nftables syntax/capability check as PASS; POSIX/Lua, PBR/mwan3/mwan4 UI and validator checks, read-only DNS handoff audit, real `unbound-checkconf`/RPZ CNAME tests, BusyBox ash/awk, and the source-bundle gate also passed on `9e079a1`. The two SDK builds and artifact checksum checks passed. This does not certify X-WRT or target-device/kernel behavior.
 
 The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixture-based host/BusyBox checks; they do not verify an installed upstream service. All DNS resolver lifecycle tests using mocked processes/UCI/init scripts remain host tests, not real-router acceptance. The new tunables tests use mock sysctl/UCI and do not prove kernel behavior on target firmware.
 
 ## Build and deployment boundary
 
-Latest fully verified source/package commit: `c5cfc0810b6284f0c09432d105075593736da244` (`c5cfc08`).
-- Host run [51322192889](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192889) passed the POSIX/Lua and BusyBox host suites, native nftables syntax/capability check, PBR/mwan3/mwan4 validator and LuCI integration checks, read-only DNS handoff tests, real Unbound parser and RPZ CNAME block/allow integration, offline bundle verification and source artifact upload.
-- SDK run [51322192880](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192880) passed both four-package SDK builds and artifact checks: OpenWrt 24.10.8 MT7620 IPK artifact `17658906886` (ZIP SHA-256 `89ede2516645bd1e8344eef8654c669af347a43abcd8815883f7295239fc7651`) and OpenWrt 25.12.7 MT7620 APK artifact `17657543660` (ZIP SHA-256 `7d5077a278d1e39f49135ec5e9c40ec0f8b38aec63b5fb395560fa5e63e0fd55`).
-- Matching source bundle artifact `17657099990` (ZIP SHA-256 `ad883625283e01dbee43274cdb3db76fa299bbb91be1449cf1b1ca14a68c4a5e`); its `SOURCE.txt`, `git bundle verify`, and a fresh clone resolve to `c5cfc0810b6284f0c09432d105075593736da244` on `recovered/stealth-suite-20261221`, with a clean worktree.
+- Recovery source bundle artifact `17664946644` (ZIP SHA-256 `d0ff3d78b6f8ce1163d2fe538e5e5dc30277cdf52321bdba9c743a80cf4ae8f6`); inner bundle SHA-256 `b1049b7105bfd2aae3fca57afb86fb8893b6f2a00f91d480005697230945d055`, `git bundle verify` and a fresh clone all pass, resolving to `9e079a176721a48f85262a50203315874f77b7ad` on `recovered/stealth-suite-20261221`.
+
+
+Latest fully verified source/package commit: `9e079a176721a48f85262a50203315874f77b7ad` (`9e079a1`).
+- Host run [51336954090](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336954090) passed the POSIX/Lua and BusyBox host suites, native nftables syntax/capability check, PBR/mwan3/mwan4 validator and LuCI integration checks, read-only DNS handoff tests, real Unbound parser and RPZ CNAME block/allow integration, offline bundle verification and source artifact upload.
+- SDK run [51336953991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336953991) passed both four-package SDK builds and artifact checks: OpenWrt 24.10.8 MT7620 IPK artifact `17664798085` (ZIP SHA-256 `9ae99a2d8dead61a142b114aedfe9f2c61d184e6444a4de69cedf76ea0226c34`) and OpenWrt 25.12.7 MT7620 APK artifact `17665655157` (ZIP SHA-256 `eeabce4dbd458c2387f31d5f7e1a6e7ca7095c1cded550c26737c8f1dac21b08`).
+- Matching source bundle artifact `17657099990` (ZIP SHA-256 `ad883625283e01dbee43274cdb3db76fa299bbb91be1449cf1b1ca14a68c4a5e`); its `SOURCE.txt`, `git bundle verify`, and a fresh clone resolve to `9e079a176721a48f85262a50203315874f77b7ad` on `recovered/stealth-suite-20261221`, with a clean worktree.
 - Verified package set: DNS `r3`, core `r26`, LuCI `r32`, meta `r11`. All four IPK control records declare `Architecture: all`. No tag or GitHub Release has been published.
 
 X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live router packet behavior, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.
 
 
-## On-demand discovery increment (CI verified on c5cfc08)
+## On-demand discovery increment (CI verified on 9e079a1)
 
 The latest source adds sysfs/iproute2, netifd/UCI, DSA/switch-port, legacy swconfig state, bridge/VLAN, wireless/mesh, batman-adv, USB modem and IPv4/IPv6 default-route discovery, with candidate WAN hints. It is read-only, capped at 128 netdevs and has no background polling. Current source releases are core r22 and LuCI r26; host/BusyBox and SDK verification is tracked per exact commit.
 
 
-## WAN setup workflow increment (CI verified on c5cfc08)
+## WAN setup workflow increment (CI verified on 9e079a1)
 
-The dedicated Network & Interface Inventory and Routing & Multi-WAN pages provide read-only WAN discovery; the native mwan4 editor remains shell-free and consumes its own live UCI logical-interface inventory. It requires mwan4 interface section IDs to match an existing logical network interface, exposes the current `flush_conntrack` ifup/ifdown list values, and offers saved mwan4 interface sections in route selectors. This improves configuration and validation only: weighted routing/PCC, health checks, sticky affinity and failover runtime remain owned by the installed mwan4 package. LuCI source release r26 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
-
-
-## Switch/VLAN discovery increment (CI verified on c5cfc08)
-
-Legacy `swconfig` switches are now enumerated individually and queried with read-only `swconfig dev <switch> show`, in addition to the configured `switch`/`switch_vlan` UCI sections. This complements DSA sysfs metadata and `bridge vlan show`. Core source release r21 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+The dedicated Network & Interface Inventory and Routing & Multi-WAN pages provide read-only WAN discovery; the native mwan4 editor remains shell-free and consumes its own live UCI logical-interface inventory. It requires mwan4 interface section IDs to match an existing logical network interface, exposes the current `flush_conntrack` ifup/ifdown list values, and offers saved mwan4 interface sections in route selectors. This improves configuration and validation only: weighted routing/PCC, health checks, sticky affinity and failover runtime remain owned by the installed mwan4 package. LuCI source release r26 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
 
 
-## Logical firewall interface-group increment (CI verified on c5cfc08)
+## Switch/VLAN discovery increment (CI verified on 9e079a1)
+
+Legacy `swconfig` switches are now enumerated individually and queried with read-only `swconfig dev <switch> show`, in addition to the configured `switch`/`switch_vlan` UCI sections. This complements DSA sysfs metadata and `bridge vlan show`. Core source release r21 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
+
+
+## Logical firewall interface-group increment (CI verified on 9e079a1)
 
 Firewall interface groups can include UCI logical network members. The renderer resolves each active network's current netifd `l3_device` through ubus/jsonfilter during explicit render/validate/apply, merges it with static Linux-device members, deduplicates values and omits down/unresolved links from the set. WAN-input overlap validation uses the same resolved membership. No hotplug daemon, polling or fw4 edits are added. Source releases are core r22 and LuCI r26; host/BusyBox and both SDK checks remain pending.
 
 
-## Expanded netdev-kind detection (CI verified on c5cfc08)
+## Expanded netdev-kind detection (CI verified on 9e079a1)
 
-The read-only inventory now distinguishes bridge-enrolled physical ports from DSA switch ports and identifies common overlay/tunnel and virtual networking devices including VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec and IFB. Fixture coverage exercises bridge-port versus DSA-port precedence. Core source release r23 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
-
-
-## Multi-WAN manager mutual-exclusion guard (CI verified on c5cfc08)
-
-The mwan4 editor now refuses writes when `/etc/config/mwan3` is also present, matching the existing reciprocal guard in the mwan3 editor. This prevents Stealth Suite from exposing two competing WAN-manager editors simultaneously; it does not remove, migrate, stop or rewrite either manager. LuCI source release r27 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+The read-only inventory now distinguishes bridge-enrolled physical ports from DSA switch ports and identifies common overlay/tunnel and virtual networking devices including VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec and IFB. Fixture coverage exercises bridge-port versus DSA-port precedence. Core source release r23 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
 
 
-## Presence device-label editor (CI verified on c5cfc08)
+## Multi-WAN manager mutual-exclusion guard (CI verified on 9e079a1)
 
-The Presence & Trusted Devices page now manages local `device_label` metadata consumed by the existing read-only joined inventory. MAC addresses are normalized and validated, labels are bounded and single-line, section IDs are constrained, and duplicate MAC labels are rejected. This does not authenticate devices or enforce access policy; the static MAC groups remain separately configured optional firewall selectors. LuCI source release r28 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
-
-
-## USB modem/control-node discovery (CI verified on c5cfc08)
-
-On-demand Network & Interface Inventory now includes a bounded USB sysfs scan for vendor/product IDs, sanitized manufacturer/product names, USB interface driver hints and `/sys/class/usbmisc/cdc-wdm*` plus `ttyUSB`/`ttyACM` nodes. It does not read serial numbers, IMEI, SIM data or credentials. Core source release r24 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+The mwan4 editor now refuses writes when `/etc/config/mwan3` is also present, matching the existing reciprocal guard in the mwan3 editor. This prevents Stealth Suite from exposing two competing WAN-manager editors simultaneously; it does not remove, migrate, stop or rewrite either manager. LuCI source release r27 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
 
 
-## Native mwan4 load-balancing and failover guidance (CI verified on c5cfc08)
+## Presence device-label editor (CI verified on 9e079a1)
 
-The mwan4 editor now explains same-metric weighted pools, higher-metric standby/failover routes, health-check thresholds, strategy last-resort behavior and per-rule sticky assignment. The fields already existed; this increment makes their native semantics and common patterns explicit and adds corresponding static UI assertions. LuCI source release r29 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08. Runtime traffic distribution and failover still require target-router tests.
-
-
-## 802.1ad QinQ VLAN classification (CI verified on c5cfc08)
-
-The network inventory now distinguishes 802.1ad provider VLAN devices from ordinary 802.1Q VLAN netdevs and continues reporting parent interface and VLAN ID. The fixture covers a parent Ethernet interface with both protocols. Core source release r25 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+The Presence & Trusted Devices page now manages local `device_label` metadata consumed by the existing read-only joined inventory. MAC addresses are normalized and validated, labels are bounded and single-line, section IDs are constrained, and duplicate MAC labels are rejected. This does not authenticate devices or enforce access policy; the static MAC groups remain separately configured optional firewall selectors. LuCI source release r28 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
 
 
-## Complete native mwan3 health/conntrack editor (CI verified on c5cfc08)
+## USB modem/control-node discovery (CI verified on 9e079a1)
 
-The mwan3 LuCI editor now exposes migrated `ifup`/`ifdown` `flush_conntrack` events and the native tracking options already handled by its validator: failure/recovery probe intervals, keep-failure-interval behavior, packet size, maximum TTL, SSL for httping, quality checks, and failure/recovery latency and packet-loss thresholds. Legacy `always`/`never` values are not written by this editor. LuCI source release r30 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
-
-
-## PBR/mwan4 target suggestions (CI verified on c5cfc08)
-
-The native PBR editor now lists existing `/etc/config/mwan4` strategy section names as read-only target suggestions when mwan4 config exists and mwan3 config does not. It retains free-form, syntax-validated target entry for supported custom interfaces/tunnels and does not change PBR or mwan4 runtime ownership. When both manager configs exist, the UI displays a warning and does not offer mwan4 strategy suggestions. LuCI source release r31 passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+On-demand Network & Interface Inventory now includes a bounded USB sysfs scan for vendor/product IDs, sanitized manufacturer/product names, USB interface driver hints and `/sys/class/usbmisc/cdc-wdm*` plus `ttyUSB`/`ttyACM` nodes. It does not read serial numbers, IMEI, SIM data or credentials. Core source release r24 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
 
 
-## Combined TCP+UDP NAT / complete DNS redirect match (CI verified on c5cfc08)
+## Native mwan4 load-balancing and failover guidance (CI verified on 9e079a1)
 
-The firewall engine now accepts `protocol 'tcp_udp'` and renders `meta l4proto { tcp, udp } th dport ...` (or `th sport ...`) so one scoped redirect can cover both UDP/53 and TCP/53 for IPv4 or IPv6. The disabled sample redirect and LuCI selector use the combined option. This does not implement encrypted DNS interception: DoT/DoH/DoQ remain outside the redirect. Core `r26` and LuCI `r32` passed host/BusyBox and both OpenWrt SDK checks on c5cfc08.
+The mwan4 editor now explains same-metric weighted pools, higher-metric standby/failover routes, health-check thresholds, strategy last-resort behavior and per-rule sticky assignment. The fields already existed; this increment makes their native semantics and common patterns explicit and adds corresponding static UI assertions. LuCI source release r29 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1. Runtime traffic distribution and failover still require target-router tests.
 
 
-## Empty network inventory cleanup (CI verified on c5cfc08)
+## 802.1ad QinQ VLAN classification (CI verified on 9e079a1)
+
+The network inventory now distinguishes 802.1ad provider VLAN devices from ordinary 802.1Q VLAN netdevs and continues reporting parent interface and VLAN ID. The fixture covers a parent Ethernet interface with both protocols. Core source release r25 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
+
+
+## Complete native mwan3 health/conntrack editor (CI verified on 9e079a1)
+
+The mwan3 LuCI editor now exposes migrated `ifup`/`ifdown` `flush_conntrack` events and the native tracking options already handled by its validator: failure/recovery probe intervals, keep-failure-interval behavior, packet size, maximum TTL, SSL for httping, quality checks, and failure/recovery latency and packet-loss thresholds. Legacy `always`/`never` values are not written by this editor. LuCI source release r30 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
+
+
+## PBR/mwan4 target suggestions (CI verified on 9e079a1)
+
+The native PBR editor now lists existing `/etc/config/mwan4` strategy section names as read-only target suggestions when mwan4 config exists and mwan3 config does not. It retains free-form, syntax-validated target entry for supported custom interfaces/tunnels and does not change PBR or mwan4 runtime ownership. When both manager configs exist, the UI displays a warning and does not offer mwan4 strategy suggestions. LuCI source release r31 passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
+
+
+## Combined TCP+UDP NAT / complete DNS redirect match (CI verified on 9e079a1)
+
+The firewall engine now accepts `protocol 'tcp_udp'` and renders `meta l4proto { tcp, udp } th dport ...` (or `th sport ...`) so one scoped redirect can cover both UDP/53 and TCP/53 for IPv4 or IPv6. The disabled sample redirect and LuCI selector use the combined option. This does not implement encrypted DNS interception: DoT/DoH/DoQ remain outside the redirect. Core `r26` and LuCI `r32` passed host/BusyBox and both OpenWrt SDK checks on 9e079a1.
+
+
+## Empty network inventory cleanup (CI verified on 9e079a1)
 
 The read-only DNS handoff audit removes its per-run network/DHCP snapshots on the empty-inventory return. Its regression test confirms the scratch directory is empty afterward. The audit remains read-only; per-network DNS and encrypted-DNS enforcement are not implemented. DNS package `r2` and meta-package `r10` were included in the 18c9 test lineage; the current package versions are DNS `r3` and meta `r11`.
 
-## Read-only DNS redirect handoff visibility (CI verified on c5cfc08)
+## Read-only DNS redirect handoff visibility (CI verified on 9e079a1)
 
 The DNS handoff audit reads the optional Stealth Suite firewall UCI file and reports enabled port-53 redirect sections, family, TCP/UDP coverage, input device/group and target port, plus the firewall module switch. It always reports `dns_redirect_runtime_state=not_verified`: UCI configuration does not prove that the owned nftables table is loaded or that a resolver is listening on the target port. The audit performs no DHCP, RA, firewall or resolver changes. Regression tests cover combined TCP+UDP, UDP-only, disabled module state, and no-mutation/scratch cleanup. DNS r3 and meta r11 were built and verified in both SDKs.
 
-## Declared external resource ownership ledger (validation pending on current source candidate)
+## Declared external resource ownership ledger (CI verified on 9e079a1)
 
-The Routing & Multi-WAN page adds administrator-declared `backend_ownership` records for PBR, mwan3, mwan4, SQM, firewall, netifd and custom backends. Supported resources are non-zero 32-bit fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs. Mark masks are compared against detected PBR/mwan masks, including when the declared backend class matches; the output explicitly says owner identity is not verified. Non-mark resources are shown as declarations without runtime checks. The ledger does not allocate or reserve resources, change external package configuration or invoke external services. Core backup validates the record schema and imports declarations disabled for review. Targeted local POSIX/BusyBox tests pass; full host and SDK validation for core r27, LuCI r33 and meta r12 is pending.
+The Routing & Multi-WAN page adds administrator-declared `backend_ownership` records for PBR, mwan3, mwan4, SQM, firewall, netifd and custom backends. Supported resources are non-zero 32-bit fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs. Mark masks are compared against detected PBR/mwan masks, including when the declared backend class matches; the output explicitly says owner identity is not verified. Non-mark resources are shown as declarations without runtime checks. The ledger does not allocate or reserve resources, change external package configuration or invoke external services. Core backup validates the record schema and imports declarations disabled for review. POSIX/Lua, native nftables syntax/capability, real Unbound parser/RPZ, BusyBox ash/awk, offline source bundle, OpenWrt 24.10.8 IPK and OpenWrt 25.12.7 APK gates all passed on `9e079a1`.

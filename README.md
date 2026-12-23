@@ -25,15 +25,15 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `c5cfc08`; Actions artifact `17657543660`, ZIP SHA-256 `7d5077a278d1e39f49135ec5e9c40ec0f8b38aec63b5fb395560fa5e63e0fd55` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `c5cfc08`; Actions artifact `17658906886`, ZIP SHA-256 `89ede2516645bd1e8344eef8654c669af347a43abcd8815883f7295239fc7651` |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `9e079a1`; Actions artifact `17665655157`, ZIP SHA-256 `eeabce4dbd458c2387f31d5f7e1a6e7ca7095c1cded550c26737c8f1dac21b08` |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `9e079a1`; Actions artifact `17664798085`, ZIP SHA-256 `9ae99a2d8dead61a142b114aedfe9f2c61d184e6444a4de69cedf76ea0226c34` |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest validated source/package checkpoint is `c5cfc0810b6284f0c09432d105075593736da244` (`c5cfc08`). Host run [51322192889](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192889) passed the POSIX/Lua suite, native nftables syntax/capability check, PBR/mwan3/mwan4 validators and LuCI integration checks, read-only DNS redirect handoff audit, real Unbound parser and RPZ/CNAME tests, BusyBox ash/awk suite, and offline Git bundle verification. SDK run [51322192880](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51322192880) built and checksum-verified all four packages for both OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact `17657099990` (ZIP SHA-256 `ad883625283e01dbee43274cdb3db76fa299bbb91be1449cf1b1ca14a68c4a5e`) verifies and clones to this exact commit. IPK artifact `17658906886` (ZIP SHA-256 `89ede2516645bd1e8344eef8654c669af347a43abcd8815883f7295239fc7651`); APK artifact `17657543660` (ZIP SHA-256 `7d5077a278d1e39f49135ec5e9c40ec0f8b38aec63b5fb395560fa5e63e0fd55`). Verified package versions are DNS `r3`, core `r26`, LuCI `r32`, and meta `r11`; every IPK declares `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The latest validated source/package checkpoint is `9e079a176721a48f85262a50203315874f77b7ad` (`9e079a1`) on `recovered/stealth-suite-20261221`. Host run [51336954090](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336954090) passed native nftables syntax/capability, the full POSIX/Lua/feed suite, real Unbound parser/RPZ CNAME checks, BusyBox ash/awk, and offline Git bundle verification. SDK run [51336953991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51336953991) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. The recovery-branch source bundle is artifact `17664946644` (ZIP SHA-256 `d0ff3d78b6f8ce1163d2fe538e5e5dc30277cdf52321bdba9c743a80cf4ae8f6`; inner bundle SHA-256 `b1049b7105bfd2aae3fca57afb86fb8893b6f2a00f91d480005697230945d055`) and clones cleanly to this exact commit/ref. IPK artifact `17664798085` (ZIP SHA-256 `9ae99a2d8dead61a142b114aedfe9f2c61d184e6444a4de69cedf76ea0226c34`); APK artifact `17665655157` (ZIP SHA-256 `eeabce4dbd458c2387f31d5f7e1a6e7ca7095c1cded550c26737c8f1dac21b08`). Verified versions are DNS `r3`, core `r27`, LuCI `r33`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**Current source candidates:** core `0.3.0-r27`, LuCI `0.1.0-r33`, and convenience meta-package `0.3.0-r12` add the administrator-declared external resource ownership ledger. These candidate versions are not included in the verified c5cfc08 artifacts above; do not install them until this increment passes host and both SDK workflows.
+**Verified source/package set:** DNS `r3`, core `r27`, LuCI `r33`, and meta `r12` are all included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
 
 ## Implemented functionality
 
@@ -102,14 +102,14 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r3.apk \
-  /tmp/stealth-suite-core-0.3.0-r26.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r32.apk
+  /tmp/stealth-suite-core-0.3.0-r27.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r33.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
 
 ```sh
-apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r11.apk
+apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
 ```
 
 The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an untrusted third-party repository to make this command work. Dependencies must be available from the router's configured, trusted OpenWrt feeds.
@@ -124,14 +124,14 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r3_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r26_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r32_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r27_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r33_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:
 
 ```sh
-opkg install /tmp/stealth-suite_0.3.0-r11_all.ipk
+opkg install /tmp/stealth-suite_0.3.0-r12_all.ipk
 ```
 
 Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.
