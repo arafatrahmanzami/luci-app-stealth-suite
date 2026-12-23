@@ -17,7 +17,7 @@ if grep -F 'mac:add_error(nil,' "$PAGE" >/dev/null; then
         exit 1
 fi
 grep -q 'Presence inputs' "$PAGE"
-grep -q 'does not enforce access policy' "$PAGE"
+grep -q 'does not enforce network access policy' "$PAGE"
 grep -q 'TypedSection, "presence_anchor"' "$PAGE"
 grep -q 'DynamicList, "members"' "$PAGE"
 grep -q 'at most 64 member MAC addresses' "$PAGE"
