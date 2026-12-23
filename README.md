@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r21` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r25` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r22` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r26` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -31,7 +31,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The last fully verified package checkpoint is `c298b03a92fd0ad40ed6d7282f272392aaa2dd78` (`c298b03`). The current source branch adds on-demand read-only interface/WAN discovery, legacy switch/VLAN inspection and discovery-assisted native mwan4 setup as core r21 and LuCI r25. Per-commit host and SDK status is recorded in the Actions history; the newest editor change still awaits a green host run. Host run [51253304453](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51253304453) and SDK run [51253304314](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51253304314) passed. Host CI includes the native nftables WAN-guard parser, expanded POSIX/Lua/feed and mark-inventory tests, live Unbound RPZ/CNAME integration, BusyBox compatibility and offline Git bundle verification. SDK CI built and checksum-verified all four APKs and all four IPKs. The matching source bundle is Actions artifact `17628763104` (ZIP SHA-256 `fa0c0b04c1e25dab6996c269f96cf17a05ef326c5e0f628475480179129d5119`) and clones to this exact commit. IPK artifact `17628684450` (ZIP SHA-256 `d0e7d546513347899c92856ca67850d58a0a7785405594a20c4118feeabd4972`); APK artifact `17629344072` (ZIP SHA-256 `529395688e4db5cc7cfce93f0eddd441f7d67bff510c29b03dc8d4a095695b9d`). No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The last fully verified package checkpoint is `c298b03a92fd0ad40ed6d7282f272392aaa2dd78` (`c298b03`). The current source branch adds on-demand read-only topology/WAN discovery, legacy switch/VLAN inspection, discovery-assisted native mwan4 validation, and logical-network-backed firewall interface groups as core r22 and LuCI r26. The r22/r26 source increment is awaiting its host/BusyBox and both SDK workflows; the last fully verified package artifacts remain core r19 and LuCI r23. Host run [51253304453](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51253304453) and SDK run [51253304314](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51253304314) passed. Host CI includes the native nftables WAN-guard parser, expanded POSIX/Lua/feed and mark-inventory tests, live Unbound RPZ/CNAME integration, BusyBox compatibility and offline Git bundle verification. SDK CI built and checksum-verified all four APKs and all four IPKs. The matching source bundle is Actions artifact `17628763104` (ZIP SHA-256 `fa0c0b04c1e25dab6996c269f96cf17a05ef326c5e0f628475480179129d5119`) and clones to this exact commit. IPK artifact `17628684450` (ZIP SHA-256 `d0e7d546513347899c92856ca67850d58a0a7785405594a20c4118feeabd4972`); APK artifact `17629344072` (ZIP SHA-256 `529395688e4db5cc7cfce93f0eddd441f7d67bff510c29b03dc8d4a095695b9d`). No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
 ## Implemented functionality
 
@@ -98,8 +98,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r21.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r25.apk
+  /tmp/stealth-suite-core-0.3.0-r22.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r26.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:

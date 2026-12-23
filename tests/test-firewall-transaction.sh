@@ -45,6 +45,7 @@ stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
+stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
 stealth-suite.wan_input=wan_input_policy
 stealth-suite.wan_input_overlap=wan_input_policy
@@ -67,6 +68,8 @@ CONFIG
     printf "%s\n" \
       "stealth-suite.wan_devices.member='eth0.2'" \
       "stealth-suite.wan_devices.member='pppoe-wan'" \
+      "stealth-suite.wan_logical.network='wan'" \
+      "stealth-suite.wan_logical.network='lte'" \
       "stealth-suite.wan_alias.member='eth0.2'"
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
@@ -96,6 +99,7 @@ CONFIG
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_devices.enabled) echo 1 ;;
+      stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
       stealth-suite.wan_input.enabled) echo "${SS_TEST_WAN_POLICY_ENABLED:-0}" ;;
       stealth-suite.wan_input.iif_group) echo "${SS_TEST_WAN_POLICY_GROUP:-wan_devices}" ;;
@@ -521,6 +525,23 @@ CONFIG
 esac
 STUB
 
+cat > "$TMP/bin/ubus" <<'STUB'
+#!/bin/sh
+[ "$1" = call ] && [ "$3" = status ] || exit 2
+case "$2" in
+  network.interface.wan) printf '%s\n' '{"l3_device":"pppoe-wan","up":true}' ;;
+  network.interface.lte)
+    if [ "\${SS_TEST_LTE_DOWN:-0}" = 1 ]; then printf '%s\n' '{"l3_device":"","up":false}'; else printf '%s\n' '{"l3_device":"wwan0","up":true}'; fi
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+cat > "$TMP/bin/jsonfilter" <<'STUB'
+#!/bin/sh
+[ "$1" = -e ] && [ "$2" = '@.l3_device' ] || exit 2
+sed -n 's/.*"l3_device"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+STUB
+
 cat > "$TMP/bin/nft" <<'STUB'
 #!/bin/sh
 printf '%s\n' "$*" >> "$SS_TEST_NFT_LOG"
@@ -574,7 +595,7 @@ case "$_target" in
 esac
 exec /bin/mv "$@"
 STUB
-chmod +x "$TMP/bin/uci" "$TMP/bin/nft" "$TMP/bin/mv"
+chmod +x "$TMP/bin/uci" "$TMP/bin/nft" "$TMP/bin/mv" "$TMP/bin/ubus" "$TMP/bin/jsonfilter"
 
 export PATH="$TMP/bin:/usr/bin:/bin"
 export SS_TEST_NFT_LOG="$TMP/nft.log"
@@ -584,6 +605,8 @@ export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
 export STEALTH_SUITE_NFT_BIN=nft
 export STEALTH_SUITE_UCI_BIN=uci
+export STEALTH_SUITE_UBUS_BIN=ubus
+export STEALTH_SUITE_JSONFILTER_BIN=jsonfilter
 export STEALTH_SUITE_FW_STATE_DIR="$TMP/state"
 export STEALTH_SUITE_FW_TMP="$TMP/run"
 export STEALTH_SUITE_FW_LOCK="$TMP/lock/transaction.lock"
@@ -611,6 +634,18 @@ grep -F 'meta nfproto ipv6 iifname "br-lan" ip6 saddr fe80::/10 ip6 saddr @ss_bl
 grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto ipv6-icmp icmpv6 type 128 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_if_lan_devices { type ifname; elements = { "br-lan", "br-guest" }; }' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_if_wan_devices { type ifname; elements = { "eth0.2", "pppoe-wan" }; }' "$TMP/render.nft" >/dev/null
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$TMP/render.nft" >/dev/null
+SS_TEST_LTE_DOWN=1
+export SS_TEST_LTE_DOWN
+run_cli firewall render > "$TMP/render-lte-down.nft"
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$TMP/render-lte-down.nft" >/dev/null
+! grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$TMP/render-lte-down.nft" >/dev/null
+unset SS_TEST_LTE_DOWN
+SS_TEST_WAN_POLICY_GROUP=wan_logical
+export SS_TEST_WAN_POLICY_GROUP
+run_cli firewall render > "$TMP/render-logical-wan-guard.nft"
+grep -F 'iifname @ss_if_wan_logical ct state established,related counter accept' "$TMP/render-logical-wan-guard.nft" >/dev/null
+unset SS_TEST_WAN_POLICY_GROUP
 grep -F 'iifname @ss_if_lan_devices' "$TMP/render.nft" >/dev/null
 grep -F 'ip saddr @ss_blocked_v4' "$TMP/render.nft" >/dev/null
 grep -F 'limit rate 5/second burst 10 packets log prefix "StealthSuite: " level info' "$TMP/render.nft" >/dev/null

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 logical firewall interface-group increment — 2026-12-23 (CI pending)
+
+- Added optional logical netifd network members to reusable firewall interface groups.
+- Resolve each active logical member to its current `l3_device` through ubus/jsonfilter only at explicit render/validate/apply time; merge with static device members, deduplicate, and omit down links (fail closed).
+- Applied the same resolved membership to WAN-input overlap checking; added LuCI logical network pickers and regression coverage for PPPoE/WWAN mapping, link-down exclusion and WAN-input guard use.
+- No hotplug daemon, background polling or fw4 mutation. Advanced core to `0.3.0-r22` and LuCI to `0.1.0-r26`; host, BusyBox and SDK validation pending.
+
+# Changelog
+
 ## 0.3.0 switch/VLAN discovery increment — 2026-12-23 (CI pending)
 
 - Extended legacy switch discovery from `swconfig list` to bounded, read-only `swconfig dev <switch> show` for each validated switch identifier.

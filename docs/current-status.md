@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r21`; LuCI `0.1.0-r25`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r22`; LuCI `0.1.0-r26`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -104,14 +104,19 @@ X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live router pa
 
 ## On-demand discovery increment (validation pending)
 
-The latest source adds sysfs/iproute2, netifd/UCI, DSA/switch-port, legacy swconfig state, bridge/VLAN, wireless/mesh, batman-adv, USB modem and IPv4/IPv6 default-route discovery, with candidate WAN hints. It is read-only, capped at 128 netdevs and has no background polling. Current source releases are core r21 and LuCI r25; host/BusyBox and SDK verification is tracked per exact commit.
+The latest source adds sysfs/iproute2, netifd/UCI, DSA/switch-port, legacy swconfig state, bridge/VLAN, wireless/mesh, batman-adv, USB modem and IPv4/IPv6 default-route discovery, with candidate WAN hints. It is read-only, capped at 128 netdevs and has no background polling. Current source releases are core r22 and LuCI r26; host/BusyBox and SDK verification is tracked per exact commit.
 
 
 ## WAN setup workflow increment (validation pending)
 
-The dedicated Network & Interface Inventory and Routing & Multi-WAN pages provide read-only WAN discovery; the native mwan4 editor remains shell-free and consumes its own live UCI logical-interface inventory. It requires mwan4 interface section IDs to match an existing logical network interface, exposes the current `flush_conntrack` ifup/ifdown list values, and offers saved mwan4 interface sections in route selectors. This improves configuration and validation only: weighted routing/PCC, health checks, sticky affinity and failover runtime remain owned by the installed mwan4 package. LuCI source release r25 awaits host/BusyBox and both SDK checks.
+The dedicated Network & Interface Inventory and Routing & Multi-WAN pages provide read-only WAN discovery; the native mwan4 editor remains shell-free and consumes its own live UCI logical-interface inventory. It requires mwan4 interface section IDs to match an existing logical network interface, exposes the current `flush_conntrack` ifup/ifdown list values, and offers saved mwan4 interface sections in route selectors. This improves configuration and validation only: weighted routing/PCC, health checks, sticky affinity and failover runtime remain owned by the installed mwan4 package. LuCI source release r26 awaits host/BusyBox and both SDK checks.
 
 
 ## Switch/VLAN discovery increment (validation pending)
 
 Legacy `swconfig` switches are now enumerated individually and queried with read-only `swconfig dev <switch> show`, in addition to the configured `switch`/`switch_vlan` UCI sections. This complements DSA sysfs metadata and `bridge vlan show`. Core source release r21 awaits host/BusyBox and SDK validation.
+
+
+## Logical firewall interface-group increment (validation pending)
+
+Firewall interface groups can include UCI logical network members. The renderer resolves each active network's current netifd `l3_device` through ubus/jsonfilter during explicit render/validate/apply, merges it with static Linux-device members, deduplicates values and omits down/unresolved links from the set. WAN-input overlap validation uses the same resolved membership. No hotplug daemon, polling or fw4 edits are added. Source releases are core r22 and LuCI r26; host/BusyBox and both SDK checks remain pending.

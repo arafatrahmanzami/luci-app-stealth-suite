@@ -3,6 +3,8 @@
 
 SS_NFT_BIN=${STEALTH_SUITE_NFT_BIN:-nft}
 SS_UCI_BIN=${STEALTH_SUITE_UCI_BIN:-uci}
+SS_UBUS_BIN=${STEALTH_SUITE_UBUS_BIN:-ubus}
+SS_JSONFILTER_BIN=${STEALTH_SUITE_JSONFILTER_BIN:-jsonfilter}
 SS_FW_STATE_DIR=${STEALTH_SUITE_FW_STATE_DIR:-/etc/stealth-suite/firewall}
 SS_FW_TMP=${STEALTH_SUITE_FW_TMP:-/tmp/stealth-suite-firewall}
 SS_FW_LOCK=${STEALTH_SUITE_FW_LOCK:-/var/lock/stealth-suite-firewall.lock}
@@ -351,6 +353,69 @@ ss_fw_group_members() {
                 '
 }
 
+# Logical netifd interface names are not nftables ifname values. Resolve the
+# current layer-3 kernel device only during an explicit render/validate/apply.
+# A down link contributes no member; it never falls back to an unrelated
+# physical port or guesses a device name.
+ss_fw_group_networks() {
+        _group=$1
+        ss_fw_valid_id "$_group" || return 1
+        "$SS_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                awk -v key="stealth-suite.$_group.network" '
+                        {
+                                separator = index($0, "=")
+                                if (!separator || substr($0, 1, separator - 1) != key) next
+                                value = substr($0, separator + 1)
+                                sub(/^\047/, "", value)
+                                sub(/\047$/, "", value)
+                                if (length(value) < 1 || length(value) > 64 || value !~ /^[A-Za-z0-9_-]+$/) {
+                                        invalid = 1
+                                } else if (seen[value]++) {
+                                        duplicate = 1
+                                } else {
+                                        print value
+                                }
+                        }
+                        END { if (invalid || duplicate) exit 1 }
+                '
+}
+
+ss_fw_logical_l3_device() {
+        _network=$1
+        case "$_network" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+        [ "\${#_network}" -le 64 ] || return 1
+        ss_has "$SS_UBUS_BIN" || { printf 'ubus is required to resolve logical network members.\n' >&2; return 1; }
+        ss_has "$SS_JSONFILTER_BIN" || { printf 'jsonfilter is required to resolve logical network members.\n' >&2; return 1; }
+        _status=$("$SS_UBUS_BIN" call "network.interface.$_network" status 2>/dev/null) || return 0
+        _device=$(printf '%s\n' "$_status" | "$SS_JSONFILTER_BIN" -e '@.l3_device' 2>/dev/null | sed -n '1p')
+        [ -n "$_device" ] || return 0
+        ss_fw_valid_ifname "$_device" || { printf 'Invalid l3_device returned for logical interface %s.\n' "$_network" >&2; return 1; }
+        printf '%s\n' "$_device"
+}
+
+ss_fw_resolved_group_members() {
+        _group=$1
+        _static=$(ss_fw_group_members "$_group") || return 1
+        _networks=$(ss_fw_group_networks "$_group") || return 1
+        _all=' '
+        _resolved=
+        for _device in $_static; do
+                case "$_all" in *" $_device "*) continue ;; esac
+                _all="$_all$_device "
+                if [ -n "$_resolved" ]; then _resolved="$_resolved
+$_device"; else _resolved=$_device; fi
+        done
+        for _network in $_networks; do
+                _device=$(ss_fw_logical_l3_device "$_network") || return 1
+                [ -n "$_device" ] || continue
+                case "$_all" in *" $_device "*) continue ;; esac
+                _all="$_all$_device "
+                if [ -n "$_resolved" ]; then _resolved="$_resolved
+$_device"; else _resolved=$_device; fi
+        done
+        printf '%s\n' "$_resolved"
+}
+
 ss_fw_find_interface_group() {
         _wanted_group=$1
         ss_fw_valid_id "$_wanted_group" || return 1
@@ -358,7 +423,8 @@ ss_fw_find_interface_group() {
                 [ "$_candidate_group" = "$_wanted_group" ] || continue
                 [ "$(ss_fw_get "$_candidate_group" enabled 0)" = 1 ] || return 1
                 _candidate_members=$(ss_fw_group_members "$_candidate_group") || return 1
-                [ -n "$_candidate_members" ] || return 1
+                _candidate_networks=$(ss_fw_group_networks "$_candidate_group") || return 1
+                [ -n "$_candidate_members" ] || [ -n "$_candidate_networks" ] || return 1
                 return 0
         done
         return 1
@@ -441,14 +507,23 @@ ss_fw_render_interface_groups() {
                 for _list in $(ss_fw_sections address_list); do
                         [ "$_list" != "if_$_group" ] || { printf 'Interface group %s collides with address-list set name ss_if_%s.\n' "$_group" "$_group" >&2; return 1; }
                 done
-                _members=$(ss_fw_group_members "$_group") || { printf 'Invalid or duplicate member in interface group %s.\n' "$_group" >&2; return 1; }
-                [ -n "$_members" ] || { printf 'Enabled interface group %s has no members.\n' "$_group" >&2; return 1; }
+                _static_members=$(ss_fw_group_members "$_group") || { printf 'Invalid or duplicate member in interface group %s.\n' "$_group" >&2; return 1; }
+                _logical_members=$(ss_fw_group_networks "$_group") || { printf 'Invalid or duplicate logical network in interface group %s.\n' "$_group" >&2; return 1; }
+                [ -n "$_static_members" ] || [ -n "$_logical_members" ] || { printf 'Enabled interface group %s has no members.\n' "$_group" >&2; return 1; }
+                _members=$(ss_fw_resolved_group_members "$_group") || { printf 'Could not resolve interface group %s.\n' "$_group" >&2; return 1; }
                 _elements=
+                _seen=' '
                 for _member in $_members; do
                         ss_fw_valid_ifname "$_member" || { printf 'Invalid member interface in group %s.\n' "$_group" >&2; return 1; }
+                        case "$_seen" in *" $_member "*) continue ;; esac
+                        _seen="$_seen$_member "
                         if [ -n "$_elements" ]; then _elements="$_elements, \"$_member\""; else _elements="\"$_member\""; fi
                 done
-                printf ' set ss_if_%s { type ifname; elements = { %s }; }\n' "$_group" "$_elements"
+                if [ -n "$_elements" ]; then
+                        printf ' set ss_if_%s { type ifname; elements = { %s }; }\n' "$_group" "$_elements"
+                else
+                        printf ' set ss_if_%s { type ifname; }\n' "$_group"
+                fi
         done
 }
 
@@ -719,7 +794,7 @@ ss_fw_validate_wan_input_policies() {
                         rm -f "$_seen_file"
                         return 1
                 }
-                _members=$(ss_fw_group_members "$_group") || { printf 'Invalid interface group %s in WAN input policy %s.\n' "$_group" "$_policy" >&2; rm -f "$_seen_file"; return 1; }
+                _members=$(ss_fw_resolved_group_members "$_group") || { printf 'Invalid or unresolved interface group %s in WAN input policy %s.\n' "$_group" "$_policy" >&2; rm -f "$_seen_file"; return 1; }
                 for _member in $_members; do
                         if grep -F -x -- "$_member" "$_seen_file" >/dev/null 2>&1; then
                                 printf 'WAN input policies overlap on interface %s; use one policy per WAN device.\n' "$_member" >&2

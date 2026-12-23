@@ -1,5 +1,6 @@
 local sys = require "luci.sys"
 local util = require "luci.util"
+local uci = require "luci.model.uci".cursor()
 
 local log_path = "/tmp/stealth-suite-firewall-ui.log"
 local m = Map("stealth-suite", translate("Firewall & NAT"),
@@ -46,7 +47,7 @@ local groups = m:section(TypedSection, "interface_group", translate("Reusable in
 groups.anonymous = false
 groups.addremove = true
 groups.template = "cbi/tblsection"
-groups.description = translate("Groups are nftables ifname sets shared by Raw, Filter and NAT rules. Members are Linux device names (for example br-lan, eth0.2 or pppoe-wan), not logical UCI network names. Enabled groups must contain unique, valid members. A rule cannot select both a direct device and a group for the same direction.")
+groups.description = translate("Groups are nftables ifname sets shared by Raw, Filter and NAT rules. Add static Linux device names, logical netifd networks, or both. Logical networks resolve to their current l3_device only when you explicitly render, validate or apply the policy; a down or unresolved link contributes no member. Re-render/re-apply after topology changes. No background polling or fw4 mutation is performed.")
 local group_name = groups:option(Value, "name", translate("Display name"))
 group_name.rmempty = false
 local group_enabled = groups:option(Flag, "enabled", translate("Enabled"))
@@ -65,6 +66,30 @@ function group_members.validate(self, value)
                         return nil, translate("Duplicate interface-group members are not allowed.")
                 end
                 seen[member] = true
+        end
+        return value
+end
+
+local network_names = {}
+uci:foreach("network", "interface", function(section)
+        network_names[section[".name"]] = true
+end)
+local logical_members = groups:option(DynamicList, "network", translate("Logical network members"))
+for name in pairs(network_names) do logical_members:value(name, name) end
+logical_members.rmempty = true
+logical_members.description = translate("Choose /etc/config/network logical interface names such as wan, wan6, lte or wwan. The firewall renderer maps each active logical interface to netifd's current l3_device; physical lower links can remain separate static members.")
+function logical_members.validate(self, value)
+        local values = type(value) == "table" and value or { value }
+        local seen = {}
+        for _, network in ipairs(values) do
+                if type(network) ~= "string" or network == "" or #network > 64 or not network:match("^[A-Za-z0-9_-]+$") then
+                        return nil, translate("Each logical network must be a valid /etc/config/network interface section ID.")
+                end
+                if not network_names[network] then
+                        return nil, translate("Choose a logical interface that exists in /etc/config/network.")
+                end
+                if seen[network] then return nil, translate("Duplicate logical network members are not allowed.") end
+                seen[network] = true
         end
         return value
 end
