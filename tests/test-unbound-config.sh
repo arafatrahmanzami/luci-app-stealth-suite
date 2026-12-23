@@ -93,6 +93,9 @@ server:
   do-ip6: no
   do-not-query-localhost: no
   access-control: 127.0.0.0/8 allow
+  # Unbound defaults the reserved .test zone to NXDOMAIN; this fixture
+  # deliberately uses .test names, so allow unmatched names to forward.
+  local-zone: "test." transparent
   module-config: "respip iterator"
 forward-zone:
   name: "."
