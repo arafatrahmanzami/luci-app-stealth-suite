@@ -383,7 +383,7 @@ ss_fw_group_networks() {
 ss_fw_logical_l3_device() {
         _network=$1
         case "$_network" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
-        [ "\${#_network}" -le 64 ] || return 1
+        [ "${#_network}" -le 64 ] || return 1
         ss_has "$SS_UBUS_BIN" || { printf 'ubus is required to resolve logical network members.\n' >&2; return 1; }
         ss_has "$SS_JSONFILTER_BIN" || { printf 'jsonfilter is required to resolve logical network members.\n' >&2; return 1; }
         _status=$("$SS_UBUS_BIN" call "network.interface.$_network" status 2>/dev/null) || return 0
