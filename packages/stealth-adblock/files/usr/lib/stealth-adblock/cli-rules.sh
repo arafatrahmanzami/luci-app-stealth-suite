@@ -115,21 +115,33 @@ sa_cmd_rollback() {
                         fi
                         [ -f "$target" ] && cp "$target" "$SA_RUNTIME_DIR/rollback-current.conf" || return 1
 
+                        current_active_ext_present=0
+                        if [ -f "$SA_UNBOUND_ACTIVE_EXT" ]; then
+                                cp "$SA_UNBOUND_ACTIVE_EXT" "$SA_RUNTIME_DIR/rollback-current-active.conf" || return 1
+                                current_active_ext_present=1
+                        else
+                                : > "$SA_RUNTIME_DIR/rollback-current-active.conf" || return 1
+                        fi
+
                         current_rpz_policy_present=0
-                        current_rpz_file_present=0
+                        current_rpz_persistent_present=0
+                        current_rpz_active_present=0
                         if [ -f "$SA_UNBOUND_RPZ" ]; then
-                                sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" || { sa_err 'Refusing rollback over an unowned RPZ file'; return 1; }
+                                sa_unbound_rpz_owned "$SA_UNBOUND_RPZ" || { sa_err 'Refusing rollback over an unowned persistent RPZ file'; return 1; }
                                 cp "$SA_UNBOUND_RPZ" "$SA_RUNTIME_DIR/rollback-current.rpz" || return 1
-                                current_rpz_file_present=1
-                        elif [ -f "$SA_UNBOUND_ACTIVE_RPZ" ]; then
-                                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || { sa_err 'Refusing rollback over an unowned runtime RPZ file'; return 1; }
-                                cp "$SA_UNBOUND_ACTIVE_RPZ" "$SA_RUNTIME_DIR/rollback-current.rpz" || return 1
-                                current_rpz_file_present=1
+                                current_rpz_persistent_present=1
                         else
                                 : > "$SA_RUNTIME_DIR/rollback-current.rpz" || return 1
                         fi
+                        if [ -f "$SA_UNBOUND_ACTIVE_RPZ" ]; then
+                                sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ" || { sa_err 'Refusing rollback over an unowned runtime RPZ file'; return 1; }
+                                cp "$SA_UNBOUND_ACTIVE_RPZ" "$SA_RUNTIME_DIR/rollback-current-active.rpz" || return 1
+                                current_rpz_active_present=1
+                        else
+                                : > "$SA_RUNTIME_DIR/rollback-current-active.rpz" || return 1
+                        fi
                         if sa_unbound_rpz_configured "$target"; then
-                                [ "$current_rpz_file_present" = 1 ] || { sa_err 'Current Unbound extension references an RPZ zonefile that is missing; refusing rollback'; return 1; }
+                                [ "$current_rpz_persistent_present" = 1 ] || [ "$current_rpz_active_present" = 1 ] || { sa_err 'Current Unbound extension references an RPZ zonefile that is missing; refusing rollback'; return 1; }
                                 current_rpz_policy_present=1
                         fi
 
@@ -144,29 +156,46 @@ sa_cmd_rollback() {
                                 cp "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_DATA_DIR/previous.conf" || :
                                 printf 'unbound\n' > "$SA_DATA_DIR/previous-kind"
                                 if [ "$current_rpz_policy_present" = 1 ]; then
-                                        cp "$SA_RUNTIME_DIR/rollback-current.rpz" "$SA_DATA_DIR/previous.rpz" || :
+                                        if [ "$current_rpz_persistent_present" = 1 ]; then
+                                                cp "$SA_RUNTIME_DIR/rollback-current.rpz" "$SA_DATA_DIR/previous.rpz" || :
+                                        else
+                                                cp "$SA_RUNTIME_DIR/rollback-current-active.rpz" "$SA_DATA_DIR/previous.rpz" || :
+                                        fi
                                         printf '1\n' > "$SA_DATA_DIR/previous-rpz-present"
-                                        cp "$SA_UNBOUND_RPZ" "$SA_DATA_DIR/last-good.rpz" || :
-                                        cp "$SA_UNBOUND_RPZ" "$SA_DATA_DIR/active.rpz" || :
                                 else
-                                        rm -f "$SA_DATA_DIR/previous.rpz" "$SA_DATA_DIR/last-good.rpz" "$SA_DATA_DIR/active.rpz"
+                                        rm -f "$SA_DATA_DIR/previous.rpz"
                                         printf '0\n' > "$SA_DATA_DIR/previous-rpz-present"
                                 fi
                                 cp "$target" "$SA_DATA_DIR/last-good.conf" || :
                                 cp "$target" "$SA_DATA_DIR/active.conf" || :
-                                rm -f "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_RUNTIME_DIR/rollback-current.rpz"
+                                if sa_unbound_rpz_configured "$target"; then
+                                        cp "$SA_UNBOUND_RPZ" "$SA_DATA_DIR/last-good.rpz" || :
+                                        cp "$SA_UNBOUND_RPZ" "$SA_DATA_DIR/active.rpz" || :
+                                else
+                                        rm -f "$SA_DATA_DIR/last-good.rpz" "$SA_DATA_DIR/active.rpz"
+                                fi
+                                rm -f "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_RUNTIME_DIR/rollback-current-active.conf" "$SA_RUNTIME_DIR/rollback-current.rpz" "$SA_RUNTIME_DIR/rollback-current-active.rpz"
                                 return 0
                         fi
                         sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.conf" "$target" 600 || :
-                        if [ "$current_rpz_file_present" = 1 ]; then
+                        if [ "$current_active_ext_present" = 1 ]; then
+                                sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current-active.conf" "$SA_UNBOUND_ACTIVE_EXT" 600 || :
+                        else
+                                rm -f "$SA_UNBOUND_ACTIVE_EXT"
+                        fi
+                        if [ "$current_rpz_persistent_present" = 1 ]; then
                                 sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current.rpz" "$SA_UNBOUND_RPZ" 600 || :
                         else
                                 rm -f "$SA_UNBOUND_RPZ"
                         fi
-                        if sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then rm -f "$SA_UNBOUND_ACTIVE_RPZ"; fi
+                        if [ "$current_rpz_active_present" = 1 ]; then
+                                sa_atomic_replace "$SA_RUNTIME_DIR/rollback-current-active.rpz" "$SA_UNBOUND_ACTIVE_RPZ" 600 || :
+                        elif sa_unbound_rpz_owned "$SA_UNBOUND_ACTIVE_RPZ"; then
+                                rm -f "$SA_UNBOUND_ACTIVE_RPZ" || :
+                        fi
                         sa_reload_unbound || :
-                        rm -f "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_RUNTIME_DIR/rollback-current.rpz"
-                        sa_err 'Unbound rollback failed; the prior extension and RPZ zonefile were restored where possible'
+                        rm -f "$SA_RUNTIME_DIR/rollback-current.conf" "$SA_RUNTIME_DIR/rollback-current-active.conf" "$SA_RUNTIME_DIR/rollback-current.rpz" "$SA_RUNTIME_DIR/rollback-current-active.rpz"
+                        sa_err 'Unbound rollback failed; the prior persistent and runtime extension/RPZ files were restored where possible'
                         return 1
                         ;;
                 smartdns)
