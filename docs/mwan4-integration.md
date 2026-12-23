@@ -13,8 +13,10 @@ reload mwan4.
   present, the mwan3 mmx_mask. Overlap or an invalid external mask blocks a
   changed mask. Other manual mark consumers remain visible in the separate
   read-only diagnostics and are not assumed absent.
-- interface: enabled state, IPv4/IPv6 families, tracking IPs/hosts, reliability,
-  supported track method and health-check timing/threshold parameters.
+- interface: section ID mapped to an existing logical interface in
+  /etc/config/network; enabled state, IPv4/IPv6 families, tracking IPs/hosts,
+  reliability, supported track method, native ifup/ifdown conntrack flushing,
+  and health-check timing/threshold parameters.
 - route: a mwan4 interface section reference, route metric and positive weight.
 - strategy: one or more route references, weighted at equal metric, plus
   last-resort default, unreachable or blackhole behavior.
@@ -22,8 +24,16 @@ reload mwan4.
   protocol, family, optional existing fw4 IP set, sticky source affinity,
   timeout, logging and strategy/action target.
 
-The UI validates section identifiers and references, family/address
-consistency, tracking reliability versus target count, route metrics/weights,
+The WAN editor embeds the on-demand read-only discovery report. It lists active
+default routes and uplink candidates; each mwan4 interface section ID must
+match a logical network section, and route entries can select saved mwan4
+interface sections. The user saves the interface first, then adds its route.
+The editor never guesses that a Linux parent, bridge port, VLAN member or
+physical NIC is itself a logical WAN.
+
+The UI validates section identifiers and references, logical-network mapping,
+flush_conntrack values, family/address consistency, tracking reliability
+versus target count, route metrics/weights,
 strategy route references, rule protocol/port combinations and mark-mask
 overlap. It intentionally does not expose version-specific mwan4 options that
 are not confirmed by the current schema.
@@ -31,8 +41,10 @@ are not confirmed by the current schema.
 Saving changes native UCI. The installed mwan4 package owns its runtime procd
 triggers and rebuild process; the LuCI page does not directly apply service
 commands. Review the configuration and maintain a recovery path before
-applying WAN changes. PBR remains separately owned and its strategy
-integration depends on the installed package versions.
+applying WAN changes. PBR remains separately owned. Where the installed PBR release supports
+mwan4 strategy targets, policies can reference an existing mwan4 strategy
+instead of a raw WAN interface. No second mark allocator or competing PCC
+dataplane is introduced by Stealth Suite.
 
 Upstream schema reference:
 https://github.com/mossdef-org/mwan4/blob/main/files/etc/config/mwan4

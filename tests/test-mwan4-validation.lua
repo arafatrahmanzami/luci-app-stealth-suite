@@ -19,12 +19,22 @@ local interfaces = { wan = true, wanb = true }
 local routes = { wan_m1_w3 = true, wanb_m1_w2 = true }
 local strategies = { balanced = true }
 local network = { lan = true }
+local logical_interfaces = { wan = true, wanb = true, lte = true }
 
 expect_ok(validation.interface("wan", {
         enabled = "1", family = { "ipv4" }, track_ip = { "1.1.1.1", "1.0.0.1" },
         reliability = "2", track_method = "ping", count = "1", timeout = "4",
         interval = "10", down = "5", up = "5"
-}), "valid tracked interface")
+}, logical_interfaces), "valid tracked interface maps to detected logical network")
+expect_ok(validation.interface("wan", {
+        enabled = "0", track_ip = {}, flush_conntrack = { "ifup", "ifdown" }
+}, logical_interfaces), "both native conntrack flush events")
+expect_bad(validation.interface("wan", {
+        enabled = "0", track_ip = {}, flush_conntrack = { "always" }
+}, logical_interfaces), "obsolete mwan3 flush_conntrack value rejected")
+expect_bad(validation.interface("unknown_wan", {
+        enabled = "0", track_ip = {}
+}, logical_interfaces), "mwan4 interface must map to a configured logical network")
 expect_bad(validation.interface("wan", {
         enabled = "1", family = { "ipv4" }, track_ip = {}, reliability = "1"
 }), "enabled interface requires tracking targets")

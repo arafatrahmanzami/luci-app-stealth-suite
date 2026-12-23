@@ -1,5 +1,6 @@
 local validation = require "stealth_suite.mwan4_validate"
 local fs = require "nixio.fs"
+local sys = require "luci.sys"
 local uci = require "luci.model.uci".cursor()
 
 local m = Map("mwan4", translate("mwan4 Multi-WAN"),
@@ -8,6 +9,13 @@ local m = Map("mwan4", translate("mwan4 Multi-WAN"),
 local intro = m:section(SimpleSection)
 intro.title = translate("mwan4 configuration ownership")
 intro.description = translate("Configure interface tracking, route metric/weight, strategies and traffic rules using native mwan4 UCI sections. Back up /etc/config/mwan4 before changing active policies. Runtime apply is left to mwan4's normal procd configuration trigger. The read-only Routing & Multi-WAN page reports mark-mask overlap and runtime mark consumers.")
+
+local discovery = m:section(SimpleSection)
+discovery.title = translate("Discovered WAN and uplink candidates")
+discovery.description = translate("This is a live, read-only scan of active IPv4/IPv6 routes and logical uplink candidates. Match an mwan4 interface section ID to the logical network name shown below; do not substitute a physical port or lower-layer device unless it is itself a configured logical network.")
+local candidates = discovery:option(DummyValue, "_wan_discovery", translate("WAN discovery"))
+candidates.rawhtml = false
+candidates.default = sys.exec("/usr/sbin/stealth-suite wan discover 2>&1") or translate("WAN discovery is unavailable.")
 
 local function as_list(value)
         if type(value) == "table" then return value end
@@ -32,9 +40,21 @@ local function collect_network_interfaces()
         return names
 end
 
+local function sorted_names(set)
+        local names = {}
+        for name in pairs(set or {}) do names[#names + 1] = name end
+        table.sort(names)
+        return names
+end
+
+local network_interfaces = collect_network_interfaces()
+local network_interface_names = table.concat(sorted_names(network_interfaces), ", ")
+if network_interface_names == "" then network_interface_names = translate("none detected") end
+
 local list_options = {
         family = true,
         track_ip = true,
+        flush_conntrack = true,
         use_route = true
 }
 
@@ -110,7 +130,7 @@ local interfaces = m:section(TypedSection, "interface", translate("WAN interface
 interfaces.anonymous = false
 interfaces.addremove = true
 interfaces.template = "cbi/tblsection"
-interfaces.description = translate("Each interface refers to a logical network interface from /etc/config/network. Health checks run only when enabled and at least one track_ip is configured. Family defaults to IPv4 when no family is selected.")
+interfaces.description = translate("Each mwan4 interface section ID must exactly match a logical interface in /etc/config/network. Detected logical interfaces: ") .. network_interface_names .. translate(". Health checks run only when enabled and at least one track_ip is configured. Family defaults to IPv4 when no family is selected. Save a new interface section first; then create routes that reference it.")
 
 local iface_enabled = interfaces:option(Flag, "enabled", translate("Enable tracking"))
 iface_enabled.default = "0"
@@ -120,6 +140,12 @@ local iface_family = interfaces:option(DynamicList, "family", translate("Address
 iface_family:value("ipv4", "IPv4")
 iface_family:value("ipv6", "IPv6")
 iface_family.rmempty = true
+
+local flush_conntrack = interfaces:option(DynamicList, "flush_conntrack", translate("Flush conntrack on"))
+flush_conntrack:value("ifup", translate("Interface comes up"))
+flush_conntrack:value("ifdown", translate("Interface goes down"))
+flush_conntrack.rmempty = true
+flush_conntrack.description = translate("Optional native mwan4 events that flush affected connection tracking state. Leave empty to preserve existing conntrack entries.")
 
 local track_ip = interfaces:option(DynamicList, "track_ip", translate("Tracking targets"))
 track_ip.rmempty = true
@@ -183,28 +209,30 @@ function interfaces.parse(self, ...)
         parse_interfaces(self, ...)
         for _, section in ipairs(self:cfgsections()) do
                 local values = section_values(section, {
-                        "enabled", "family", "track_ip", "reliability", "track_method",
+                        "enabled", "family", "flush_conntrack", "track_ip", "reliability", "track_method",
                         "count", "timeout", "interval", "down", "up", "size", "max_ttl",
                         "failure_interval", "keep_failure_interval", "recovery_interval",
                         "check_quality", "failure_latency", "recovery_latency",
                         "failure_loss", "recovery_loss", "httping_ssl"
                 })
-                local ok, err = validation.interface(section, values)
+                local ok, err = validation.interface(section, values, network_interfaces)
                 if not ok then track_ip:add_error(section, "invalid", translate(err)) end
         end
 end
 
-local network_interfaces = collect_network_interfaces()
 local routes = m:section(TypedSection, "route", translate("Route metric and weight entries"))
 routes.anonymous = false
 routes.addremove = true
 routes.template = "cbi/tblsection"
 routes.description = translate("Each route points to an interface section above. Lower metric values are preferred; equal metrics are load-balanced using the configured weights.")
 
-local route_iface = routes:option(Value, "interface", translate("mwan4 interface section ID"))
+local configured_mwan_interfaces = collect_names("mwan4", "interface")
+local route_iface = routes:option(ListValue, "interface", translate("mwan4 interface section ID"))
 route_iface.rmempty = false
-route_iface.placeholder = "wan"
-route_iface.description = translate("Must match an existing or newly-created mwan4 interface section ID, not a logical network device name.")
+for _, name in ipairs(sorted_names(configured_mwan_interfaces)) do
+        route_iface:value(name, name)
+end
+route_iface.description = translate("Choose a saved mwan4 interface section. To add a new WAN: create/save its interface section above using the matching logical /etc/config/network name, reopen this page, then add its route entry.")
 
 local route_metric = routes:option(Value, "metric", translate("Route metric"))
 route_metric.datatype = "uinteger"

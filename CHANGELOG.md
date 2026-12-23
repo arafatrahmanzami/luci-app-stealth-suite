@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 discovery-assisted mwan4 setup increment — 2026-12-23 (CI pending)
+
+- Embedded the live read-only WAN candidate report in the conditional native mwan4 editor.
+- Validated mwan4 interface section IDs against configured logical network interfaces, made saved mwan4 interfaces selectable from route entries, and exposed current mwan4 ifup/ifdown `flush_conntrack` list values.
+- Kept weighted route/strategy, sticky source affinity, probe tracking and failover execution in the installed mwan4 service; no competing PCC/mark allocator was added.
+- Advanced luci-app-stealth-suite to `0.1.0-r25`. Host, BusyBox and dual-SDK validation are pending.
+
+
 ## 0.3.0 on-demand network/WAN discovery increment — 2026-12-23 (CI pending)
 
 - Added a shared read-only discovery module for Linux netdev/sysfs and iproute2 detail, logical netifd/UCI interfaces and device sections, DSA/switch-port metadata, bridges and bridge ports, 802.1Q VLAN and bridge VLAN state, macvlan/ipvlan, PPP/bonds, wireless AP/client/mesh, batman-adv, USB cellular modem drivers and current IPv4/IPv6 default routes.

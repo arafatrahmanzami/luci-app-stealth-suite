@@ -224,10 +224,21 @@ function M.identifier(value, label, limit)
         return identifier(value, label, limit)
 end
 
-function M.interface(section_id, values)
+function M.interface(section_id, values, known_network_interfaces)
         local ok, err = identifier(section_id, "mwan4 interface ID", 15)
         if not ok then return nil, err end
         if type(values) ~= "table" then return nil, "Interface settings are missing." end
+        if known_network_interfaces ~= nil then
+                if type(known_network_interfaces) ~= "table" then
+                        return nil, "Network interface inventory is unavailable; cannot validate this mwan4 interface."
+                end
+                if not known_network_interfaces[section_id] then
+                        return nil, "mwan4 interface ID must match a logical interface section in /etc/config/network."
+                end
+        end
+        local flush_events
+        flush_events, err = unique_list(values.flush_conntrack, { ifup = true, ifdown = true }, "flush_conntrack event", 2)
+        if not flush_events then return nil, err end
         ok, err = boolean(values.enabled, "Interface enabled flag")
         if not ok then return nil, err end
         local selected_families
