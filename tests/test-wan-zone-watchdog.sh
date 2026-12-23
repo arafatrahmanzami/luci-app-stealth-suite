@@ -10,6 +10,12 @@ printf '%s\n' "$*" >> "$SS_TEST_WATCHDOG_CALLS"
 CLI
 chmod 755 "$TMP/cli"
 mkdir -p "$TMP/runtime"
+cat > "$TMP/sleep" <<'SLEEP'
+#!/bin/sh
+exit 0
+SLEEP
+chmod 755 "$TMP/sleep"
+export PATH="$TMP:$PATH"
 export SS_TEST_WATCHDOG_CALLS="$TMP/calls"
 export STEALTH_SUITE_CLI_BIN="$TMP/cli"
 export STEALTH_SUITE_WAN_ZONE_PENDING="$TMP/pending"

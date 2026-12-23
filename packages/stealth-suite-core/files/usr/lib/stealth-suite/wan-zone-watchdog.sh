@@ -1,7 +1,7 @@
 #!/bin/sh
 # Token-bound timed rollback for the explicit fw4 WAN-zone policy transaction.
-SS_WZ_PENDING=$STEALTH_SUITE_WAN_ZONE_PENDING
-[ -n "$SS_WZ_PENDING" ] || SS_WZ_PENDING=/etc/stealth-suite/wan-zone/pending
+SS_WZ_PENDING=${STEALTH_SUITE_WAN_ZONE_PENDING:-/etc/stealth-suite/wan-zone/pending}
+SS_WZ_TMP=${STEALTH_SUITE_WAN_ZONE_TMP:-/tmp/stealth-suite-wan-zone}
 SS_WZ_CLI=$STEALTH_SUITE_CLI_BIN
 [ -n "$SS_WZ_CLI" ] || SS_WZ_CLI=/usr/sbin/stealth-suite
 _token=$1
@@ -14,7 +14,7 @@ case "$_timeout" in ''|*[!0-9]*) exit 2 ;; esac
 [ ! -L "$SS_WZ_PENDING" ] || exit 1
 
 if [ -n "$_ready" ]; then
-        case "$_ready" in /tmp/stealth-suite-wan-zone/*) : ;; *) exit 1 ;; esac
+        case "$_ready" in "$SS_WZ_TMP"/*) : ;; *) exit 1 ;; esac
         printf '%s\n' "$_token" > "$_ready" || exit 1
 fi
 
