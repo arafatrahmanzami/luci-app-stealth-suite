@@ -55,6 +55,10 @@ while True:
         target = encode_name(target_name)
         answers = b"\xc0\x0c" + struct.pack("!HHIH", 5, 1, 60, len(target)) + target
         count = 1
+    elif qclass == 1 and name == "probe.test." and qtype == 1:
+        address = socket.inet_aton("198.51.100.43")
+        answers = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, len(address)) + address
+        count = 1
     elif qclass == 1 and name in ("blocked.test.", "safe.blocked.test.", "child.blocked.test.") and qtype == 1:
         address = socket.inet_aton("198.51.100.42")
         answers = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, len(address)) + address

@@ -118,9 +118,9 @@ EOF_CNAME
                 cat "$tmp/authority.out" >&2 || :
                 exit 1
         }
-        direct_authority=$(dig +time=1 +tries=1 @127.0.0.1 -p "$authority_port" alias.test A +noall +answer +comments 2>/dev/null || :)
-        printf '%s\n' "$direct_authority" | grep -Eq 'alias\.test\..*[[:space:]]CNAME[[:space:]]+blocked\.test\.' || {
-                printf 'Local DNS authority did not return its CNAME fixture\n%s\n' "$direct_authority" >&2
+        direct_authority=$(dig +time=1 +tries=1 @127.0.0.1 -p "$authority_port" probe.test A +noall +answer +comments 2>/dev/null || :)
+        printf '%s\n' "$direct_authority" | grep -Eq 'probe\.test\..*[[:space:]]IN[[:space:]]+A[[:space:]]+198\.51\.100\.43' || {
+                printf 'Local DNS authority did not answer its direct readiness probe\n%s\n' "$direct_authority" >&2
                 cat "$tmp/authority.out" >&2 || :
                 cat "$tmp/authority.log" >&2 || :
                 exit 1
