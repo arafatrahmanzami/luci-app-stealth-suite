@@ -225,6 +225,7 @@ ss_mark_runtime_summary() {
                                 count++
                                 if (count <= 20) {
                                         line = $0
+                                        sub(/^[[:space:]]*/, "", line)
                                         if (length(line) > 512) line = substr(line, 1, 512) " [line truncated]"
                                         lines[count] = "  " table " / " chain " :: " line
                                 }
