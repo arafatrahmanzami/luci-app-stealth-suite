@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r1` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r13` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
-| `luci-app-stealth-suite` | `0.1.0-r20` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r16` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
+| `luci-app-stealth-suite` | `0.1.0-r21` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r9` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -25,13 +25,13 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four-package SDK build verified on commit `a3a43907`; artifact `17559856768`, SHA-256 `21656465a4a551a4c1981673178c2c664297764fbe613f94826775d9df6009e7` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Dedicated SDK job added; first package build on commit `482881e9` is running and has not yet produced a verified artifact |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `91cc17b`; Actions artifact `17623531641`, ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a` |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, control metadata checked as `Architecture: all`, and checksums verified on `91cc17b`; Actions artifact `17622897427`, ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386` |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest fully green code-bearing checkpoint is `a3a43907e6331019268b71ea8cfbbd014bf338e7`: host run `51087808266` and OpenWrt 25.12.7 MT7620 SDK run `51087808355` both passed. The downloaded four-APK artifact is recorded above. The next commit `482881e9` adds the separate OpenWrt 24.10.8 IPK job; its first CI run is still being validated. See [Current status](docs/current-status.md) for the per-run evidence.
+The verified recovery-branch code checkpoint is `91cc17bf15fa492bd2842dafa94b338f066d47c3` (`91cc17b`). Host run [51238195007](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238195007) and SDK run [51238194991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238194991) passed. Host CI includes native nftables parsing, POSIX/Lua, live Unbound RPZ/CNAME tests, BusyBox compatibility and offline Git bundle verification. SDK CI built and checksum-verified all four APKs and all four IPKs. The source bundle is Actions artifact `17622638072` (ZIP SHA-256 `5c16200a8a59052fd068a6c83eedcb942c40558ad41997c5daf1a046b786b45d`) and clones to the same recovery-branch HEAD. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
 ## Implemented functionality
 
@@ -42,7 +42,7 @@ The latest fully green code-bearing checkpoint is `a3a43907e6331019268b71ea8cfbb
 - Local allow/block rules, temporary exceptions, source attribution and on-demand effective-rule explanation.
 - More-specific domain rules can override parent rules where the selected resolver supports the same semantics.
 - dnsmasq integration using standard directives and a uniquely owned include fragment.
-- A constrained OpenWrt UCI-managed Unbound extension adapter with real `unbound-checkconf` tests.
+- A constrained OpenWrt UCI-managed Unbound extension adapter with real `unbound-checkconf` tests and Response Policy Zone (RPZ) QNAME policies using Unbound's `respip` module. Live integration tests verify blocked CNAME targets and exact `rpz-passthru` exceptions; this capability is Unbound-only.
 - A constrained OpenWrt SmartDNS `custom.conf` adapter; real SmartDNS parser/query/handoff acceptance is still required.
 - Atomic fragment updates, last-known-good state, rollback, scheduler preservation and a one-shot boot apply path.
 - Separate DNS backup/restore with archive validation and rollback.
@@ -74,7 +74,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - Per-interface/driver/module writable tunables and boot-parameter management; only the ten explicitly validated sysctl keys can be written.
 - Presence confidence groups, any/all anchor expressions, schedules, grace/override policy, history and full isolation. Static MAC-group matching is available only on routed forward firewall rules and does not authenticate devices.
 - Per-network/per-device DNS profiles and encrypted DNS (DoH/DoT/DoQ) enforcement.
-- CNAME-target filtering, per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception.
+- Per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception. dnsmasq and SmartDNS still do not inspect recursively followed CNAME targets; only the constrained Unbound RPZ adapter currently provides that behavior.
 - CrowdSec firewall-bouncer integration.
 - Unified cross-module runtime-state recovery. DNS and core configuration backups are separate.
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
@@ -97,8 +97,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r13.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r20.apk
+  /tmp/stealth-suite-core-0.3.0-r16.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r21.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -111,7 +111,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
 
-These releases use `opkg`, not `apk`. A separate OpenWrt 24.10.8 ramips/mt7620 IPK build is being tested in CI. Until that job succeeds and its four-package checksum archive is downloaded and verified, there is no verified IPK bundle to install. Other OPKG releases/targets still require their own matching SDK build. Always use the **exact same OpenWrt release and target SDK** as the router.
+These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest. Other OPKG releases/targets still require their own matching SDK build. Always use the **exact same OpenWrt release and target SDK** as the router.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
@@ -119,8 +119,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r1_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r13_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r20_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r16_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r21_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.

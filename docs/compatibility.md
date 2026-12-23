@@ -19,8 +19,8 @@ The package payloads are shell, Lua, UCI, ACL, init-script and data files. They 
 
 | Firmware / target | Format | Evidence | Status |
 |---|---|---|---|
-| OpenWrt 25.12.7 ramips/mt7620 | APK | Four package artifacts verified on code checkpoint `a3a43907`; artifact `17559856768`, SHA-256 `21656465a4a551a4c1981673178c2c664297764fbe613f94826775d9df6009e7` | Verified build; not a live-router certification |
-| OpenWrt 24.10.8 ramips/mt7620 | IPK | Dedicated CI job uses the official 24.10.8 SDK and LuCI feed pin; first build is running on `482881e9` | Awaiting successful build, four-artifact verification and download |
+| OpenWrt 25.12.7 ramips/mt7620 | APK | Four-package build and checksum verification passed on `91cc17b`; SDK run `51238194991`, artifact `17623531641`, ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a` | Verified build; not a live-router certification |
+| OpenWrt 24.10.8 ramips/mt7620 | IPK | Four-package build, `Architecture: all` metadata checks and checksum verification passed on `91cc17b`; SDK run `51238194991`, artifact `17622897427`, ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386` | Verified build; not a live-router certification |
 | Other OpenWrt 24.10 releases/targets | IPK | No per-release/per-target SDK matrix | Not individually certified |
 | X-WRT | APK or IPK depending on exact release | No matching X-WRT SDK build/ABI check in this repository | Not certified |
 | Other OpenWrt targets | APK or IPK according to release | Package metadata is `all`; no SDK matrix or device matrix for every target | Not individually certified |
@@ -50,10 +50,10 @@ A resolver is supported only when the exact integration layout is detected and i
 | Resolver | Implemented integration | Remaining acceptance |
 |---|---|---|
 | dnsmasq | Standard `address` and `server` directives in a uniquely owned `confdir` fragment | Target firmware lifecycle and client DNS tests |
-| OpenWrt UCI-managed Unbound | `unbound_ext.conf` generated include; candidate checked with `unbound-checkconf` | Live query, DNSSEC signed/bogus and CNAME-chain tests |
+| OpenWrt UCI-managed Unbound | `unbound_ext.conf` include, `unbound-checkconf`, and `respip`/RPZ QNAME policies with exact `rpz-passthru` exceptions | Host CI live-query tests verify blocked CNAME chains return NXDOMAIN and allowed chains survive. Target-firmware DNSSEC signed/bogus, service lifecycle and client-DNS delivery tests remain outstanding |
 | OpenWrt SmartDNS | Constrained `custom.conf` include adapter; narrow generated-rule grammar validation | Real parser, query-response, DHCP/RA handoff and resource tests |
 
-Only one client-facing resolver adapter is selected at a time. SmartDNS + Unbound chaining, arbitrary custom resolver layouts and resolver-independent CNAME inspection are not implemented.
+Only one client-facing resolver adapter is selected at a time. SmartDNS + Unbound chaining, arbitrary custom resolver layouts and resolver-independent CNAME inspection are not implemented. CNAME-target filtering is currently available only through the constrained Unbound RPZ adapter; dnsmasq and SmartDNS still do not inspect recursively followed targets.
 
 ## Runtime and hardware acceptance
 

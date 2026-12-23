@@ -1,7 +1,7 @@
 # Current implementation status
 
-**Snapshot:** 2026-12-22 (recovery branch `recovered/stealth-suite-20261221`; code checkpoint `a3a43907`; workflow update `482881e9` is running the 25.12.7 and 24.10.8 SDK jobs)
-**Package set:** DNS `0.1.0-r1`; core `0.3.0-r13`; LuCI `0.1.0-r20`; meta `0.3.0-r9`. **Version line:** 0.3.0 release-candidate preparation; no GitHub Release/tag exists yet.
+**Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; validated code/package checkpoint `91cc17bf15fa492bd2842dafa94b338f066d47c3`)
+**Package set:** DNS `0.1.0-r1`; core `0.3.0-r16`; LuCI `0.1.0-r21`; meta `0.3.0-r9`. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -21,7 +21,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Bounded download/cache/candidate sizes, refresh lock, staging, last-known-good data, atomic managed fragments and rollback behavior.
 - Enable/disable/pause/resume, refresh scheduling, source-level update history, a DNS-only backup/restore archive and read-only DNS handoff audit.
 - Optional Unbound aggregate statistics only when the administrator has already enabled the control interface; no query-name retention, fabricated block counts or per-device attribution.
-- Resolver-specific CNAME diagnostics in `stealth-adblock status`: dnsmasq/SmartDNS explicitly report that the current adapters do not inspect upstream CNAME targets; Unbound reports its generated local-zone behavior as unverified until a live alias-chain test. This does not implement CNAME-aware filtering.
+- Resolver-specific CNAME behavior is explicit: dnsmasq and SmartDNS report that their current adapters do not inspect recursively followed CNAME targets. The constrained UCI-managed Unbound adapter now generates QNAME RPZ policies through `respip`, including block wildcards and exact `rpz-passthru` allow records. The live host integration test verifies blocked CNAME targets return NXDOMAIN, exact allow exceptions survive, and blocked target A data is not returned. This is Unbound-only; it is not resolver-independent CNAME inspection.
 - Existing host lifecycle tests for dnsmasq/Unbound/SmartDNS are predominantly mocked. The SmartDNS path still requires a live parser/query and DHCP-delivery test.
 
 ### Shared suite core and LuCI foundation
@@ -39,11 +39,11 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Bounded read-only dynamic tunables catalogue across available `/proc/sys` entries, loaded module parameters, selected NIC queue attributes and kernel command-line settings; prefix and result-count limits are enforced, and discovered entries are never made writable by discovery. Ten-parameter Linux sysctl allowlist with per-parameter enable/value settings, runtime apply, the owned managed file `/etc/sysctl.d/99-stealth-suite-managed.conf`, persistent original-value state under `/etc/stealth-suite/`, ownership checks, conditional restore and rollback of already-applied runtime changes when a later apply in the same transaction fails.
 - LuCI pages cover overview, device inventory, firewall and diagnostics, routing/multi-WAN editors, SQM configuration, system tunables, presence telemetry and separate core backup/restore. The SQM editor writes only `/etc/config/sqm`; upstream sqm-scripts owns qdisc creation and service lifecycle.
 - Separate core backup/import for `/etc/config/stealth-suite`; DNS backup remains independent. Core restore rejects unsafe archive members, checks SHA-256 and UCI structure, validates device-label uniqueness, refuses pending unsaved UCI edits, creates a raw pre-restore checkpoint, disables imported activation switches, enables safe mode and atomically replaces only the core UCI file. External package configuration and active runtime state are excluded.
-- The complete POSIX/Lua host suite, real Unbound parser, native nftables parser (including IPv6 NAT), and BusyBox ash/awk suite passed on `a3a43907` (host run `51087808266`). The OpenWrt 25.12.7 ramips/mt7620 SDK build passed on the same checkpoint (run `51087808355`, artifact `17559856768`). The subsequent `482881e9` commit only updates the packaging workflow; its rerun and first 24.10.8 IPK build are in progress.
+- The complete POSIX/Lua host suite, real Unbound parser and live RPZ/CNAME integration, native nftables parser (including IPv6 NAT), BusyBox ash/awk suite, offline Git bundle creation/verification and host artifact upload passed on `91cc17b` (host run `51238195007`). The OpenWrt 24.10.8 IPK and 25.12.7 APK SDK jobs both passed on SDK run `51238194991`, including four-package compile, metadata/checksum verification and artifact upload.
 
 ## Partially implemented / read-only only
 
-- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies passed host/native nftables checks on `a3a43907`. No live router/kernel packet behavior has been accepted.
+- Firewall enforcement: dual-stack Raw/Filter/address lists, family-aware IPv4/IPv6 NAT, static MAC-group selectors on forward rules, TTL/Hop Limit, DSCP and TCP MSS ceiling policies passed host/native nftables checks on `91cc17b`. No live router/kernel packet behavior has been accepted.
 - Network control: the firewall includes IPv6 NAT; the ownership-managed tunables include optional conntrack maximum/TCP/UDP timeout values; a guarded SQM UCI editor is present. Full bridge/VLAN/port isolation, flow-offload acceptance, general queue/classifier management and live SQM/qdisc behavior remain outstanding.
 - Tunables: ten explicit sysctl keys are writable through the ownership-aware apply/restore transaction, including four opt-in conntrack values with conservative bounds. The wider sysctl/module/NIC/boot catalogue stays read-only; per-interface/driver/module changes and boot-parameter management remain excluded.
 - Presence: joined inventory and radio/neighbor telemetry remain observational. Static MAC groups can be applied to forward-chain firewall rules, but anchor groups, any/all expressions, schedule/grace/override/history and same-bridge/VLAN isolation are not implemented.
@@ -65,7 +65,7 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 - Presence anchor expressions (any/all), schedules, confidence/grace/override policy, history and bridge/VLAN isolation. Static MAC groups may filter routed forwarded clients but are not an identity/authentication system.
 - Automatic PBR/mwan strategy discovery, collision-safe mark allocation and exact-version coexistence acceptance remain outstanding. Native PBR, mwan3 and mwan4 UCI editors exist, but external service lifecycle, runtime behavior and forwarding are not managed by Stealth Suite.
 - PCC, weighted multi-WAN, health tracking, failover/failback and router-originated vs forwarded connection policies.
-- DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics; CNAME-target filtering remains unimplemented (status now reports the per-resolver limitation accurately).
+- DNS enforcement for DoT/DoQ/known DoH endpoints and bypass diagnostics remains unimplemented. dnsmasq/SmartDNS CNAME-target inspection remains unavailable; Unbound RPZ CNAME-target blocking is implemented and live host-tested.
 - Browser/client URL and cosmetic filtering (separate optional package); no HTTPS interception.
 - Dedicated dnsmasq blocked-query metrics, reliable per-device attribution and richer source/domain event history.
 - Optional CrowdSec firewall-bouncer coordination.
@@ -73,22 +73,28 @@ This status distinguishes host-tested code from runtime integrations and roadmap
 
 ## Explicit tracked requirement status
 
-Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented as an optional typed `ttl_rule` family in the suite-owned `inet stealth_suite` table. It provides five mangle-priority hooks, interface/group scoping and strict positive values (1–255); full host and native `nft -c` tests passed. The optional `mangle_rule` actions for DSCP (0–63) and TCP SYN MSS ceiling (536–65535) are interface-scoped and disabled by default. The family-aware NAT and forward-only MAC selector tests also passed native nftables checks on code checkpoint `a3a43907`. Live router/kernel behavior, WAN-zone integration, mark allocation and runtime queue behavior remain unverified or outstanding.
+Per-interface TTL / IPv6 Hop Limit rewriting remains in scope and is implemented as an optional typed `ttl_rule` family in the suite-owned `inet stealth_suite` table. It provides five mangle-priority hooks, interface/group scoping and strict positive values (1–255); full host and native `nft -c` tests passed. The optional `mangle_rule` actions for DSCP (0–63) and TCP SYN MSS ceiling (536–65535) are interface-scoped and disabled by default. The family-aware NAT and forward-only MAC selector tests also passed native nftables checks on `91cc17b`. Live router/kernel behavior, WAN-zone integration, mark allocation and runtime queue behavior remain unverified or outstanding.
 
 ## Tests run in this container
 
 - `tests/test-core-backup-restore.sh` — PASS (POSIX shell and BusyBox ash): archive creation/import, checksums, activation-off import semantics, external-config isolation, pre-restore checkpoint, traversal/symlink rejection and duplicate device-label/MAC rejection.
 - `tests/test-device-inventory.sh` — PASS (POSIX shell and BusyBox ash): lease expiry, IPv4/IPv6 neighbor merging, Wi-Fi association, MAC labels, ARP fallback and no-UCI-mutation assertions.
-- Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests — PASS.
+- Updated dnsmasq/Unbound/SmartDNS mocked CNAME status tests and the live Unbound RPZ blocked-chain/PASSTHRU allow integration — PASS.
 - `tests/test-core-cli.sh`, `tests/test-shell-syntax.sh` and `tests/test-lua-syntax.sh` — PASS.
 - Shell syntax for the new core backup module, core CLI and focused test — PASS.
-- `sh tests/run.sh` — PASS in CI at `a3a43907` (run `51087808266`): complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators and DNS mocks.
-- `sh tests/run-busybox.sh` — PASS in CI at `a3a43907` (run `51087808266`): complete BusyBox ash/awk suite.
+- `sh tests/run.sh` — PASS on `91cc17b` in host run `51238195007`: complete POSIX/Lua suite, including firewall transaction/watchdog, IPv6 NAT, MAC selector tests, conntrack tunables, mwan3/mwan4/PBR/SQM validators, DNS mocks and Unbound RPZ lifecycle tests.
+- `sh tests/run-busybox.sh` — PASS on `91cc17b` in host run `51238195007`: complete BusyBox ash/awk suite.
 - `tests/test-lua-syntax.sh` — PASS (texlua loadfile); ACL JSON parsing and `git diff --check` — PASS.
-- Native `nft -c`, POSIX/Lua, real Unbound, BusyBox and OpenWrt 25.12.7 MT7620 APK packaging passed on code checkpoint `a3a43907`. This does not certify X-WRT or target-device/kernel behavior.
+- Native `nft -c`, POSIX/Lua, real Unbound parser/live RPZ CNAME, BusyBox, OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK packaging all passed on `91cc17b`. This does not certify X-WRT or target-device/kernel behavior.
 
 The multi-WAN package/schema tests and dynamic tunables catalogue tests are fixture-based host/BusyBox checks; they do not verify an installed upstream service. All DNS resolver lifecycle tests using mocked processes/UCI/init scripts remain host tests, not real-router acceptance. The new tunables tests use mock sysctl/UCI and do not prove kernel behavior on target firmware.
 
 ## Build and deployment boundary
 
-The OpenWrt 25.12.7 ramips/mt7620 SDK build passed on code checkpoint `a3a43907e6331019268b71ea8cfbbd014bf338e7` (GitHub Actions run [51087808355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51087808355)); the full host suite passed on that revision in run [51087808266](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51087808266). The verified Actions artifact is [17559856768](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51087808355), 105,702 bytes, SHA-256 `21656465a4a551a4c1981673178c2c664297764fbe613f94826775d9df6009e7`. It contains all four packages: DNS `r1`, core `r13`, LuCI `r20`, meta `r9`. The later workflow-only commit `482881e9` adds a dedicated 24.10.8 MT7620 IPK job and is being checked in runs `51095375653` (SDK builds) and `51095375054` (host suite). X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live resolver/firewall tests, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.
+Verified current evidence at `91cc17bf15fa492bd2842dafa94b338f066d47c3`:
+- Host run [51238195007](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238195007) passed native nftables, POSIX/Lua, real Unbound parser and live RPZ/CNAME block/allow integration, BusyBox ash/awk, offline Git bundle verification and source artifact upload.
+- SDK run [51238194991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238194991) passed both four-package builds and artifact checks: 24.10.8 MT7620 IPK artifact `17622897427` (ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386`) and 25.12.7 MT7620 APK artifact `17623531641` (ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a`).
+- The matching source bundle is artifact `17622638072` (ZIP SHA-256 `5c16200a8a59052fd068a6c83eedcb942c40558ad41997c5daf1a046b786b45d`); its `SOURCE.txt` and cloned Git bundle both resolve to `91cc17bf15fa492bd2842dafa94b338f066d47c3` on `recovered/stealth-suite-20261221`. The bundle has been downloaded and locally verified.
+- Verified package set: DNS `r1`, core `r16`, LuCI `r21`, meta `r9`. No tag or GitHub Release has been published.
+
+X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live router packet behavior, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.

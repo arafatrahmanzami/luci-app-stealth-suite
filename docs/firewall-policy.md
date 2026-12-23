@@ -1,6 +1,6 @@
 # Firewall policy engine (development increment)
 
-**Status:** The dual-stack Raw/mangle/Filter/address-list profile, family-aware IPv4/IPv6 NAT, forward-only source-MAC selectors, TTL/Hop Limit rewriting, DSCP marking and TCP MSS ceiling rules passed the complete host suite and native `nft -c` checks on code checkpoint `a3a43907`. This is not live-router/kernel runtime acceptance.
+**Status:** The dual-stack Raw/mangle/Filter/address-list profile, family-aware IPv4/IPv6 NAT, forward-only source-MAC selectors, TTL/Hop Limit rewriting, DSCP marking and TCP MSS ceiling rules passed the complete host suite and native `nft -c` checks on validated recovery checkpoint `91cc17b` (host run `51238195007`). This is not live-router/kernel runtime acceptance.
 
 ## Ownership model
 
@@ -152,4 +152,4 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 - Cross-package mark/table ownership, PBR/mwan adapters, PCC, health checks and WAN failover.
 - Hardware/kernel runtime acceptance and performance measurements.
 
-Do not treat the current rules as a replacement firewall, a complete RouterOS feature set, or proof of end-to-end packet behavior. The host tests use a fake nft executable to exercise validation, ownership and rollback logic; native `nft -c` checks (including family-aware IPv6 NAT) and the complete OpenWrt 25.12.7 MT7620 SDK package build passed on code checkpoint `a3a43907` (host run `51087808266`, SDK run `51087808355`). Kernel behavior, live-router transaction/rollback, X-WRT-specific packaging, resource usage and target-device acceptance are still required before advertising production support or installing on a live router.
+Do not treat the current rules as a replacement firewall, a complete RouterOS feature set, or proof of end-to-end packet behavior. The host tests use a fake nft executable to exercise validation, ownership and rollback logic; native `nft -c` checks (including family-aware IPv6 NAT) and both OpenWrt SDK package builds passed on validated recovery checkpoint `91cc17b` (host run `51238195007`, SDK run `51238194991`). Kernel behavior, live-router transaction/rollback, X-WRT-specific packaging, resource usage and target-device acceptance are still required before advertising production support or installing on a live router.

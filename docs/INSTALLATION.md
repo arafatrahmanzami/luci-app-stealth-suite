@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Release-candidate warning:** the current GitHub build pipeline has a verified OpenWrt 25.12.7 APK set for `ramips/mt7620`; the first 24.10.8 MT7620 IPK build is still being validated. The four packages declare `Architecture: all`, but other firmware targets remain unverified. X-WRT/MIR3 compatibility has not been established. Back up both DNS and core configuration and keep an independent recovery path before installation.
+> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Current versions: DNS `0.1.0-r1`, core `0.3.0-r16`, LuCI `0.1.0-r21`, meta `0.3.0-r9`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. Back up both DNS and core configuration and keep an independent recovery path before installation.
 
 ## 1. Identify firmware and package manager
 
@@ -32,8 +32,8 @@ Example verification and copy commands from a Linux workstation:
 ```sh
 sha256sum -c SHA256SUMS
 scp stealth-adblock-0.1.0-r1.apk \
-    stealth-suite-core-0.3.0-r13.apk \
-    luci-app-stealth-suite-0.1.0-r20.apk \
+    stealth-suite-core-0.3.0-r16.apk \
+    luci-app-stealth-suite-0.1.0-r21.apk \
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r9.apk root@ROUTER_IP:/tmp/
 ```
@@ -43,8 +43,8 @@ On the router, install the three functional packages:
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r1.apk \
-  /tmp/stealth-suite-core-0.3.0-r13.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r20.apk
+  /tmp/stealth-suite-core-0.3.0-r16.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r21.apk
 ```
 
 The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
@@ -57,7 +57,7 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-These releases use OPKG and `.ipk` packages. A first OpenWrt 24.10.8 `ramips/mt7620` IPK build is running in CI. Until it passes and the archive/checksums are verified, do not treat an IPK bundle as released. Other 24.10 releases/targets still require the exact matching SDK.
+These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK build passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
@@ -65,8 +65,8 @@ Copy the IPKs to the device and install them:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r1_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r13_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r20_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r16_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r21_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:

@@ -2,6 +2,16 @@
 
 This changelog records the recovered DNS baseline, shared-core work, firewall/routing increments and packaging verification. A changelog entry does not imply live-router acceptance unless it explicitly says so.
 
+## 0.3.0 release-candidate verification update — 2026-12-23
+
+- Advanced `stealth-suite-core` to `0.3.0-r16`; corrected CLI status text to report the ten-key writable sysctl allowlist and distinguish conditional PBR/mwan UCI editors from external routing services' runtime ownership.
+- Added regression assertions for the corrected system-tunables and PBR/multi-WAN status output.
+- Completed the Unbound RPZ CNAME-target path: the constrained UCI-managed Unbound adapter uses `respip`/RPZ QNAME rules, generates exact `rpz-passthru` allow exceptions, and transactionally restores active and persistent extension/zone files after failed apply, rollback or disable.
+- Fixed the CNAME integration fixture to override Unbound's default `.test` local-zone behavior so the local test authority is actually queried.
+- Verified checkpoint `91cc17bf15fa492bd2842dafa94b338f066d47c3`: host run `51238195007` passed native nftables, POSIX/Lua, real Unbound RPZ/CNAME, BusyBox and offline Git bundle checks. SDK run `51238194991` built and checksum-verified all four IPKs for OpenWrt 24.10.8 and all four APKs for OpenWrt 25.12.7, `ramips/mt7620`.
+- Published verified Actions artifacts: source bundle `17622638072` (ZIP SHA-256 `5c16200a8a59052fd068a6c83eedcb942c40558ad41997c5daf1a046b786b45d`), 24.10.8 IPK `17622897427` (ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386`), and 25.12.7 APK `17623531641` (ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a`). The source bundle clones to the exact recovery-branch HEAD.
+- No tag or GitHub Release was created. X-WRT/MIR3 firmware ABI, target-router packet behavior, resource measurements and hardware rollback acceptance remain open.
+
 ## 0.3.0 release-candidate preparation — 2026-12-22
 
 - Added family-aware IPv6 masquerade, DNAT and static SNAT, including `ip6` NAT rendering, bracketed address-with-port syntax, family-matched source validation and native nftables check-only coverage. IPv6 NAT is opt-in and target-kernel dependent.

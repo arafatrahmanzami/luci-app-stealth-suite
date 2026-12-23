@@ -12,6 +12,7 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | SHA-256 verification | Implemented when digest supplied | Requires a SHA-256 utility |
 | Normalization/deduplication | Implemented | Domain, hosts and basic AdBlock syntax |
 | Local allow/block | Implemented in CLI and LuCI | Local files; validated CBI add/remove actions |
+| CNAME-target domain blocking | Partial: implemented for constrained UCI-managed Unbound via RPZ | Live host integration verifies recursive CNAME-target blocking and exact `rpz-passthru` allow exceptions. dnsmasq and SmartDNS adapters do not inspect CNAME targets |
 | Temporary exceptions | Implemented in CLI and LuCI | Temporary allow with selectable 1h/24h/7d or permanent lifetime |
 | Parent/child policy | Implemented with resolver-specific guard | dnsmasq/Unbound preserve more-specific exceptions; SmartDNS rejects allow-ancestor/block-descendant policies that its suffix ignore flags cannot represent safely |
 | Enable/disable | Implemented | CLI and LuCI actions call the engine |
