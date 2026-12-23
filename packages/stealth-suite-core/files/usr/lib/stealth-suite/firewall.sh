@@ -387,12 +387,14 @@ ss_fw_logical_l3_device() {
         ss_has "$SS_UBUS_BIN" || { printf 'ubus is required to resolve logical network members.\n' >&2; return 1; }
         ss_has "$SS_JSONFILTER_BIN" || { printf 'jsonfilter is required to resolve logical network members.\n' >&2; return 1; }
         _status=$("$SS_UBUS_BIN" call "network.interface.$_network" status 2>/dev/null) || return 0
-        _device=$(printf '%s\n' "$_status" | "$SS_JSONFILTER_BIN" -e '@.l3_device' 2>/dev/null | sed -n '1p')
+        # jsonfilter 2026.03.12 may fail on piped stdin; -s parses a captured string.
+        _up=$("$SS_JSONFILTER_BIN" -s "$_status" -e '@.up' 2>/dev/null | sed -n '1p')
+        case "$_up" in true|1) ;; *) return 0 ;; esac
+        _device=$("$SS_JSONFILTER_BIN" -s "$_status" -e '@.l3_device' 2>/dev/null | sed -n '1p')
         [ -n "$_device" ] || return 0
         ss_fw_valid_ifname "$_device" || { printf 'Invalid l3_device returned for logical interface %s.\n' "$_network" >&2; return 1; }
         printf '%s\n' "$_device"
 }
-
 ss_fw_resolved_group_members() {
         _group=$1
         _static=$(ss_fw_group_members "$_group") || return 1
