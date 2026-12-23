@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 mwan3/mwan4 mutual-exclusion guard — 2026-12-23 (CI pending)
+
+- Added a reciprocal guard to the native mwan4 editor when `/etc/config/mwan3` is present; both manager editors now refuse writes if both manager configurations coexist.
+- The guard is read-only: it does not delete, migrate, stop or modify either manager.
+- Added static regression assertions and advanced `luci-app-stealth-suite` to `0.1.0-r27`; host, BusyBox and SDK validation pending.
+
+# Changelog
+
 ## 0.3.0 extended network-kind discovery — 2026-12-23 (CI pending)
 
 - Corrected bridge-port classification so physical interfaces enslaved to a bridge are not mislabelled as generic physical netdevs; DSA switch-port classification retains precedence.

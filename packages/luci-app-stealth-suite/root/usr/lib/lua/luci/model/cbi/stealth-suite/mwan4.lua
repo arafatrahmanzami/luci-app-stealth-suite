@@ -2,6 +2,16 @@ local validation = require "stealth_suite.mwan4_validate"
 local fs = require "nixio.fs"
 local uci = require "luci.model.uci".cursor()
 
+-- Do not expose two write-capable WAN-manager editors at once. The existing
+-- mwan3 page applies the reciprocal guard when an mwan4 config is present.
+if fs.access("/etc/config/mwan3") then
+        local blocked = Map("mwan4", translate("mwan4 editor unavailable"),
+                translate("Both mwan3 and mwan4 configurations are present. Stealth Suite will not expose a write editor while two WAN managers coexist. Resolve the manager conflict and back up both configurations before continuing."))
+        local section = blocked:section(SimpleSection)
+        section.title = translate("Multi-WAN ownership conflict")
+        return blocked
+end
+
 local m = Map("mwan4", translate("mwan4 Multi-WAN"),
         translate("Native editor for the installed mwan4 service. This page writes only /etc/config/mwan4. mwan4 remains responsible for health tracking, nftables marks, routing tables and runtime rules; Stealth Suite does not start, stop or reload the service."))
 

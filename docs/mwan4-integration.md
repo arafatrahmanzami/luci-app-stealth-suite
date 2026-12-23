@@ -1,10 +1,10 @@
 # Native mwan4 integration
 
 Stealth Suite exposes a conditional editor for an already-installed mwan4
-package. The menu appears only when /etc/config/mwan4 exists. The editor writes
+package. The menu appears only when /etc/config/mwan4 exists and /etc/config/mwan3 is absent. If both manager configs exist, both WAN-manager editors show a conflict notice and refuse writes. The editor writes
 only this native UCI config and does not install packages, allocate mark bits,
 create route tables, edit nftables/iptables chains or directly start, stop or
-reload mwan4.
+reload mwan4. The reciprocal mwan3 page applies the same manager-exclusion rule.
 
 ## Supported native sections
 
