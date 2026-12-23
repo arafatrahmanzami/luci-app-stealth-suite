@@ -21,6 +21,7 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/lib.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/capabilities.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/inventory.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/discovery.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \

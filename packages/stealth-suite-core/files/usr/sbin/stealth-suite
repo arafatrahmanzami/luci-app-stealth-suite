@@ -6,6 +6,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/lib.sh"
 . "$SS_LIB_DIR/capabilities.sh"
 . "$SS_LIB_DIR/inventory.sh"
+. "$SS_LIB_DIR/discovery.sh"
 . "$SS_LIB_DIR/routing.sh"
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
@@ -20,6 +21,7 @@ Usage:
   stealth-suite status
   stealth-suite capabilities [--json]
   stealth-suite interfaces
+  stealth-suite wan discover
   stealth-suite devices
   stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot
   stealth-suite conntrack inspect
@@ -69,7 +71,11 @@ main() {
                                 *) printf 'Unknown capabilities option.\n' >&2; return 2 ;;
                         esac
                         ;;
-                interfaces) ss_interfaces ;;
+                interfaces) ss_net_discover ;;
+                wan)
+                        [ "${1:-}" = discover ] || { printf "wan requires discover\\n" >&2; return 2; }
+                        ss_wan_discover
+                        ;;
                 devices) ss_devices ;;
                 firewall)
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
@@ -106,7 +112,8 @@ main() {
                         ;;
                 diagnostics)
                         status
-                        printf '\n[Interfaces]\n'; ss_interfaces || :
+                        printf '\n[Interfaces]\n'; ss_net_discover || :
+                        printf '\n[WAN discovery]\n'; ss_wan_discover || :
                         printf '\n[Firewall]\n'; ss_firewall_inspect
                         printf '\n[Multi-WAN]\n'; ss_multiwan_inspect
                         printf '\n[Conntrack]\n'; ss_conntrack_inspect

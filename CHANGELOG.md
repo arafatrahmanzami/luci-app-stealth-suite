@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 on-demand network/WAN discovery increment — 2026-12-23 (CI pending)
+
+- Added a shared read-only discovery module for Linux netdev/sysfs and iproute2 detail, logical netifd/UCI interfaces and device sections, DSA/switch-port metadata, bridges and bridge ports, 802.1Q VLAN and bridge VLAN state, macvlan/ipvlan, PPP/bonds, wireless AP/client/mesh, batman-adv, USB cellular modem drivers and current IPv4/IPv6 default routes.
+- Added WAN candidate hints for active default-route devices and logical PPPoE/QMI/MBIM/NCM/3G/WWAN/WAN-like interfaces. Candidates are advisory and are never automatically selected or applied.
+- Added `stealth-suite wan discover`, updated the inventory and multi-WAN pages to rescan on page load, bounded enumeration at 128 netdevs and kept the scan read-only with no daemon/polling.
+- Advanced core to `0.3.0-r20` and LuCI to `0.1.0-r24`. Host/BusyBox/SDK validation and artifact generation for this increment are pending.
+
+
 This changelog records the recovered DNS baseline, shared-core work, firewall/routing increments and packaging verification. A changelog entry does not imply live-router acceptance unless it explicitly says so.
 
 ## 0.3.0 latest recovery verification — 2026-12-23

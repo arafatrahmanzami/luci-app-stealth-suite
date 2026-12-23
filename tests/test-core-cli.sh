@@ -4,7 +4,14 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4"
+printf "1\\n" > "$TMP/sys/class/net/eth0/ifindex"
+printf "1\\n" > "$TMP/sys/class/net/eth0/iflink"
+printf "1\\n" > "$TMP/sys/class/net/eth0/type"
+printf "up\\n" > "$TMP/sys/class/net/eth0/operstate"
+printf "1\\n" > "$TMP/sys/class/net/eth0/carrier"
+printf "1500\\n" > "$TMP/sys/class/net/eth0/mtu"
+printf "02:00:00:00:00:01\\n" > "$TMP/sys/class/net/eth0/address"
 : > "$TMP/mutations"
 cat > "$TMP/bin/apk" <<'STUB'
 #!/bin/sh
@@ -22,6 +29,8 @@ case "$*" in
   '-4 route show table all') echo 'default via 192.0.2.1 dev eth0' ;;
   '-6 route show table all') echo 'default via 2001:db8::1 dev eth0' ;;
   '-o link show') echo '2: eth0: <UP>' ;;
+  '-d -o link show dev eth0') echo '1: eth0: <BROADCAST,UP> mtu 1500 qdisc noop state UP mode DEFAULT group default qlen 1000' ;;
+  '-4 route show default'|'-6 route show default'|'-4 route show table all default'|'-6 route show table all default'|'-4 rule show'|'-6 rule show') : ;;
   '-o -4 addr show') echo '2: eth0 inet 192.0.2.2/24' ;;
   '-o -6 addr show') echo '2: eth0 inet6 2001:db8::2/64' ;;
   'neigh show') echo '192.0.2.1 dev eth0 lladdr 02:00:00:00:00:01 REACHABLE' ;;
@@ -79,6 +88,14 @@ cat > "$TMP/bin/uci" <<'STUB'
 case "$2" in
   show)
     case "$3" in
+      network)
+        echo 'network.wan=interface'
+        echo 'network.wan.proto=dhcp'
+        echo 'network.wan.device=eth0'
+        echo 'network.lan=device'
+        echo 'network.lan.name=br-lan'
+        echo 'network.lan.type=bridge'
+        ;;
       mwan3)
         printf '%s\n' 'mwan3.globals=globals' 'mwan3.wan=interface' 'mwan3.member_wan=member' 'mwan3.balanced=policy' 'mwan3.https=rule'
         ;;
@@ -122,6 +139,7 @@ export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
 export STEALTH_SUITE_SYSCTL_BIN=sysctl
 export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
+export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
 : "${SS_TEST_PBR_MASK:=00ff0000}"

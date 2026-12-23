@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=19
+PKG_RELEASE:=20
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -48,6 +48,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/lib.sh $(1)/usr/lib/stealth-suite/lib.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/capabilities.sh $(1)/usr/lib/stealth-suite/capabilities.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/inventory.sh $(1)/usr/lib/stealth-suite/inventory.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/discovery.sh $(1)/usr/lib/stealth-suite/discovery.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/routing.sh $(1)/usr/lib/stealth-suite/routing.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/conntrack.sh $(1)/usr/lib/stealth-suite/conntrack.sh
