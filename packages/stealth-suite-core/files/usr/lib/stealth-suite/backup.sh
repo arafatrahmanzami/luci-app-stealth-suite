@@ -192,9 +192,9 @@ ss_backup_validate_backend_ownership() {
         : > "$records" || return 1
         while IFS= read -r line; do
                 case "$line" in stealth-suite.*=backend_ownership)
-                        section=\${line#stealth-suite.}; section=\${section%=backend_ownership}
+                        section=${line#stealth-suite.}; section=${section%=backend_ownership}
                         case "$section" in ''|*[!A-Za-z0-9_-]*) ss_backup_err 'Backend ownership record has an invalid section ID'; return 1;; esac
-                        [ "\${#section}" -le 63 ] || { ss_backup_err 'Backend ownership record section ID is too long'; return 1; }
+                        [ "${#section}" -le 63 ] || { ss_backup_err 'Backend ownership record section ID is too long'; return 1; }
                         enabled=$(uci -q -c "$config_dir" get "stealth-suite.$section.enabled" 2>/dev/null) || enabled=
                         case "$enabled" in 0|1) :;; *) ss_backup_err "Backend ownership record $section has an invalid enabled flag"; return 1;; esac
                         backend=$(uci -q -c "$config_dir" get "stealth-suite.$section.backend" 2>/dev/null) || backend=
@@ -203,7 +203,7 @@ ss_backup_validate_backend_ownership() {
                         object_id=$(uci -q -c "$config_dir" get "stealth-suite.$section.object_id" 2>/dev/null) || object_id=
                         case "$owner" in ''|*[!A-Za-z0-9_.:-]*) ss_backup_err "Backend ownership record $section has an invalid owner name"; return 1;; esac
                         case "$object_id" in ''|*[!A-Za-z0-9_.:-]*) ss_backup_err "Backend ownership record $section has an invalid object ID"; return 1;; esac
-                        [ "\${#owner}" -le 48 ] && [ "\${#object_id}" -le 48 ] || { ss_backup_err "Backend ownership record $section has an overlong owner/object ID"; return 1; }
+                        [ "${#owner}" -le 48 ] && [ "${#object_id}" -le 48 ] || { ss_backup_err "Backend ownership record $section has an overlong owner/object ID"; return 1; }
                         resource=$(uci -q -c "$config_dir" get "stealth-suite.$section.resource" 2>/dev/null) || resource=
                         value=$(uci -q -c "$config_dir" get "stealth-suite.$section.value" 2>/dev/null) || value=
                         case "$resource" in
@@ -219,16 +219,16 @@ ss_backup_validate_backend_ownership() {
                                         ;;
                                 interface)
                                         case "$value" in ''|*[!A-Za-z0-9_.:-]*) ss_backup_err "Backend ownership record $section has an invalid interface value"; return 1;; esac
-                                        [ "\${#value}" -le 15 ] || { ss_backup_err "Backend ownership record $section has an overlong interface value"; return 1; }
+                                        [ "${#value}" -le 15 ] || { ss_backup_err "Backend ownership record $section has an overlong interface value"; return 1; }
                                         ;;
                                 qdisc)
                                         case "$value" in ''|*[!A-Za-z0-9_.-]*) ss_backup_err "Backend ownership record $section has an invalid qdisc value"; return 1;; esac
-                                        [ "\${#value}" -le 48 ] || { ss_backup_err "Backend ownership record $section has an overlong qdisc value"; return 1; }
+                                        [ "${#value}" -le 48 ] || { ss_backup_err "Backend ownership record $section has an overlong qdisc value"; return 1; }
                                         ;;
                                 *) ss_backup_err "Backend ownership record $section has an unsupported resource type"; return 1;;
                         esac
                         notes=$(uci -q -c "$config_dir" get "stealth-suite.$section.notes" 2>/dev/null) || notes=
-                        [ "\${#notes}" -le 160 ] || { ss_backup_err "Backend ownership record $section has overlong notes"; return 1; }
+                        [ "${#notes}" -le 160 ] || { ss_backup_err "Backend ownership record $section has overlong notes"; return 1; }
                         printf '%s' "$notes" | LC_ALL=C awk '/[[:cntrl:]]/ { exit 1 }' || { ss_backup_err "Backend ownership record $section notes contain control characters"; return 1; }
                         printf '%s\t%s\t%s\t%s\n' "$backend" "$owner" "$resource" "$object_id" >> "$records" || return 1
                         ;;
