@@ -5,8 +5,8 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 ## Package set
 
 - `stealth-adblock` — `0.1.0-r1`
-- `stealth-suite-core` — `0.3.0-r17`
-- `luci-app-stealth-suite` — `0.1.0-r22`
+- `stealth-suite-core` — `0.3.0-r19`
+- `luci-app-stealth-suite` — `0.1.0-r23`
 - `stealth-suite` — `0.3.0-r9` (optional meta-package)
 
 All four packages are declared architecture-independent (`all`). The published build artifacts still need to match the firmware's package-manager generation and supported dependency APIs.
@@ -17,7 +17,7 @@ All four packages are declared architecture-independent (`all`). The published b
 - Separate DNS and core configuration backup/restore.
 - Joined device inventory with static forward-only MAC group selectors; IPv4/IPv6 Raw/Filter and family-aware NAT, TTL/Hop Limit, DSCP and TCP MSS ceiling policies in the suite-owned table.
 - Timed firewall confirmation and rollback, ownership checks and foreign-table protection; opt-in WAN-local-input guards with stateful replies, essential ICMPv4/v6 and NDP, optional DHCP/ping, per-device-group scoping and drop/reject; ten bounded ownership-managed sysctl controls, including optional conntrack timeouts/table maximum.
-- Guarded PBR, mwan3 and mwan4 UCI editors plus an SQM configuration editor; external routing and SQM services retain runtime ownership.
+- Guarded PBR, mwan3 and mwan4 UCI editors plus an SQM configuration editor; bounded runtime mark-expression diagnostics are read-only, external routing and SQM services retain runtime ownership.
 - POSIX, Lua, Unbound, native nftables parser and BusyBox regression coverage.
 
 ## Installation formats
@@ -36,4 +36,4 @@ Host tests and a representative SDK build do not prove target kernel packet beha
 
 ## Verification
 
-The verified current recovery-branch checkpoint is `91cc17bf15fa492bd2842dafa94b338f066d47c3`. Host run [51238195007](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238195007) passed native nftables, POSIX/Lua, live Unbound RPZ/CNAME, BusyBox and offline Git bundle validation. SDK run [51238194991](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51238194991) built and checksum-verified both four-package sets. Artifacts: source bundle `17622638072`, 24.10.8 IPK `17622897427`, 25.12.7 APK `17623531641`. The release workflow is tag-triggered; no tag-triggered GitHub Release has been created yet.
+The verified current recovery-branch checkpoint is `${newHead}`. Host run [${runHost}](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/${runHost}) passed the complete host suite, native nftables WAN-guard parsing, Unbound RPZ/CNAME integration, BusyBox and offline Git bundle validation. SDK run [${runSdk}](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/${runSdk}) built and checksum-verified both four-package sets. Artifacts: source bundle `${sourceId}`, 24.10.8 IPK `${ipkId}`, 25.12.7 APK `${apkId}`. The release workflow is tag-triggered; no tag-triggered GitHub Release has been created yet.
