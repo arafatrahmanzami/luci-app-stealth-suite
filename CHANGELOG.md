@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 mwan4 weighted/failover guidance — 2026-12-23 (CI pending)
+
+- Clarified same-metric weighted pools, higher-metric standby/failover tiers, health-check target/reliability controls, strategy last-resort actions and per-rule sticky affinity in the native mwan4 editor.
+- Added regression assertions for the documented balancing/failover/sticky choices and practical strategy patterns in the integration guide.
+- Did not add a competing PCC engine; mwan4 retains its native packet-mark, routing and failover runtime ownership.
+- Advanced `luci-app-stealth-suite` to `0.1.0-r29`; host, BusyBox and SDK validation pending.
+
+# Changelog
+
 ## 0.3.0 USB modem hardware discovery — 2026-12-23 (CI pending)
 
 - Added a bounded, read-only USB sysfs inventory for vendor/product IDs, sanitized manufacturer/product strings, USB interface driver hints and cdc-wdm/ttyUSB/ttyACM nodes, enabling modem detection before a WWAN network device appears.

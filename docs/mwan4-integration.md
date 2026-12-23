@@ -17,12 +17,16 @@ reload mwan4. The reciprocal mwan3 page applies the same manager-exclusion rule.
   /etc/config/network; enabled state, IPv4/IPv6 families, tracking IPs/hosts,
   reliability, supported track method, native ifup/ifdown conntrack flushing,
   and health-check timing/threshold parameters.
-- route: a mwan4 interface section reference, route metric and positive weight.
+- route: a mwan4 interface section reference, route metric and positive weight. Same-metric online routes form a weighted pool; higher-metric routes are standby tiers when lower-metric routes are unavailable.
 - strategy: one or more route references, weighted at equal metric, plus
-  last-resort default, unreachable or blackhole behavior.
+  last-resort default, unreachable or blackhole behavior. Lower metric tiers
+  are preferred, and the strategy last-resort action applies when every route
+  is offline.
 - rule: source/destination IP selectors, source logical interface, ports,
   protocol, family, optional existing fw4 IP set, sticky source affinity,
-  timeout, logging and strategy/action target.
+  timeout, logging and strategy/action target. Sticky affinity is maintained
+  by mwan4 per matching rule/connection assignment, not by a Stealth-owned
+  client identity or packet-mark engine.
 
 The dedicated Network & Interface Inventory and Routing & Multi-WAN pages
 show on-demand read-only discovery. The native mwan4 editor does not execute
@@ -49,3 +53,12 @@ dataplane is introduced by Stealth Suite.
 
 Upstream schema reference:
 https://github.com/mossdef-org/mwan4/blob/main/files/etc/config/mwan4
+
+
+## Practical strategy patterns
+
+- **Weighted load balancing:** create one route per active WAN, assign the same metric to those routes, and set relative weights (for example 3 and 1). Put both routes in one strategy.
+- **Primary/backup failover:** give the primary a lower metric and the backup a higher metric; include both in the same strategy and select `unreachable` (or the desired `blackhole`/`default`) as its last resort.
+- **Per-rule sticky affinity:** enable Sticky on a traffic rule and choose an appropriate timeout. The behavior is implemented by the installed mwan4 service.
+
+These are native mwan4 configuration patterns, not a separate Stealth Suite PCC dataplane. Validate actual connection distribution, NAT/return path, link-down detection and recovery on the target firmware before production use.

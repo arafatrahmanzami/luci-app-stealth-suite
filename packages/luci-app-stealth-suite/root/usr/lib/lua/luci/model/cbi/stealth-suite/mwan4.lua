@@ -151,13 +151,13 @@ flush_conntrack.description = translate("Optional native mwan4 events that flush
 
 local track_ip = interfaces:option(DynamicList, "track_ip", translate("Tracking targets"))
 track_ip.rmempty = true
-track_ip.description = translate("Numeric IP addresses or host names that mwan4 probes to determine interface availability.")
+track_ip.description = translate("Add independent reachability targets for each WAN. mwan4 considers the interface online according to the required-success count and down/up thresholds below; use stable external targets, not the WAN gateway alone.")
 
 local reliability = interfaces:option(Value, "reliability", translate("Required successful targets"))
 reliability.datatype = "uinteger"
 reliability.default = "1"
 reliability.rmempty = true
-reliability.description = translate("Must not exceed the number of track_ip targets.")
+reliability.description = translate("Minimum successful targets required for the interface to be considered reachable. This cannot exceed the number of configured tracking targets.")
 
 local track_method = interfaces:option(ListValue, "track_method", translate("Tracking method"))
 for _, method in ipairs({ "ping", "arping", "httping", "nslookup", "nping-tcp", "nping-udp", "nping-icmp" }) do
@@ -226,7 +226,7 @@ local routes = m:section(TypedSection, "route", translate("Route metric and weig
 routes.anonymous = false
 routes.addremove = true
 routes.template = "cbi/tblsection"
-routes.description = translate("Each route points to an interface section above. Lower metric values are preferred; equal metrics are load-balanced using the configured weights.")
+routes.description = translate("Each route points to a saved WAN interface. Routes sharing the lowest online metric form the active weighted pool; their positive weights set relative per-connection distribution. Use a higher metric for standby/failover routes, which are considered when lower-metric routes are unavailable.")
 
 local configured_mwan_interfaces = collect_names("mwan4", "interface")
 local route_iface = routes:option(ListValue, "interface", translate("mwan4 interface section ID"))
@@ -240,10 +240,12 @@ local route_metric = routes:option(Value, "metric", translate("Route metric"))
 route_metric.datatype = "uinteger"
 route_metric.default = "1"
 route_metric.rmempty = true
+route_metric.description = translate("Lower metrics have priority. Use the same metric across WANs to balance them together; assign a larger metric to a backup WAN for metric-priority failover.")
 local route_weight = routes:option(Value, "weight", translate("Route weight"))
 route_weight.datatype = "uinteger"
 route_weight.default = "1"
 route_weight.rmempty = true
+route_weight.description = translate("Positive relative weight (1–1000). For example, weights 3 and 1 create a 3:1 weighted pool among online routes with the same metric.")
 
 local parse_routes = routes.parse
 function routes.parse(self, ...)
@@ -261,7 +263,7 @@ local strategies = m:section(TypedSection, "strategy", translate("Weighted and f
 strategies.anonymous = false
 strategies.addremove = true
 strategies.template = "cbi/tblsection"
-strategies.description = translate("Add one or more route entries. mwan4 selects the lowest metric among online routes, then distributes traffic according to their weights. Last resort determines behavior when all listed routes are unavailable.")
+strategies.description = translate("A strategy groups routes into weighted and metric-priority tiers. Same-metric online routes share traffic by relative weight; higher-metric routes are standby tiers. Last resort applies only when every listed route is unavailable.")
 
 local strategy_routes = strategies:option(DynamicList, "use_route", translate("Routes in this strategy"))
 strategy_routes.rmempty = false
@@ -273,6 +275,7 @@ last_resort:value("blackhole", translate("Blackhole"))
 last_resort:value("default", translate("Default route"))
 last_resort.default = "unreachable"
 last_resort.rmempty = true
+last_resort.description = translate("Action when all routes in this strategy are offline: return unreachable, silently blackhole, or use the system default route.")
 
 local parse_strategies = strategies.parse
 function strategies.parse(self, ...)
@@ -290,7 +293,7 @@ local rules = m:section(TypedSection, "rule", translate("Traffic steering rules"
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules select traffic and send it to a strategy or a reserved action. Rule IDs are limited to 15 characters by mwan4. When family is empty, mwan4 evaluates the rule in both address families.")
+rules.description = translate("Rules select traffic and send it to a strategy or reserved action. Rules are evaluated by mwan4 in its own order and mark space. Sticky affinity is per rule/connection assignment, not authentication or a guarantee that every device always uses one WAN. Rule IDs are limited to 15 characters; an empty family list matches both address families.")
 
 local rule_family = rules:option(DynamicList, "family", translate("Address families"))
 rule_family:value("ipv4", "IPv4")
@@ -333,7 +336,9 @@ use_strategy.description = translate("Enter an existing strategy section ID or o
 local sticky = rules:option(Flag, "sticky", translate("Sticky source affinity"))
 sticky.default = "0"
 sticky.rmempty = true
-add_number(rules, "timeout", translate("Sticky timeout (seconds)"), 600, 1, 604800)
+sticky.description = translate("Ask mwan4 to retain the chosen WAN for matching connections using its per-rule sticky map. This does not pin all traffic from a client across unrelated rules.")
+local sticky_timeout = add_number(rules, "timeout", translate("Sticky timeout (seconds)"), 600, 1, 604800)
+sticky_timeout.description = translate("How long mwan4 keeps the per-rule sticky assignment. This is effective when Sticky source affinity is enabled.")
 local rule_logging = rules:option(Flag, "logging", translate("Log matching rule"))
 rule_logging.default = "0"
 rule_logging.rmempty = true
