@@ -1,6 +1,9 @@
 main() {
         cmd="$1"; shift || :
-        sa_mkdirs || { sa_err 'Cannot initialize state directories'; return 1; }
+        case "$cmd:${1:-}" in
+                backup:validate) : ;; # Validation stages under its private temporary workspace only.
+                *) sa_mkdirs || { sa_err 'Cannot initialize state directories'; return 1; } ;;
+        esac
         case "$cmd" in
                 help|-h|--help|'') sa_usage ;;
                 detect) sa_detect_dnsmasq ;;

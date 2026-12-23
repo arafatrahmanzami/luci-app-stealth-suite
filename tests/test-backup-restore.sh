@@ -110,6 +110,15 @@ cmp -s "$tmp/dns-config-before-validation" "$TEST_UCI_CONFIG"
 cmp -s "$tmp/dns-allow-before-validation" "$tmp/data/local.allow"
 cmp -s "$tmp/dns-block-before-validation" "$tmp/data/local.block"
 cmp -s "$tmp/dns-temp-before-validation" "$tmp/data/temporary.allow"
+# Validation must not initialize missing live DNS data/config directories.
+rm -rf "$tmp/validation-data" "$tmp/validation-config" "$tmp/validation-runtime"
+STEALTH_ADBLOCK_DATA_DIR="$tmp/validation-data" \
+STEALTH_ADBLOCK_CACHE_DIR="$tmp/validation-data/cache" \
+STEALTH_ADBLOCK_RUNTIME_DIR="$tmp/validation-runtime" \
+STEALTH_ADBLOCK_UCI_CONFIG="$tmp/validation-config/stealth-adblock" \
+  "$CLI" backup validate "$archive" > "$tmp/validate-no-init.out"
+[ ! -e "$tmp/validation-data" ] && [ ! -e "$tmp/validation-config" ]
+[ -d "$tmp/validation-runtime" ]
 grep -F 'Backup created:' "$tmp/create.out" >/dev/null
 tar -tzf "$archive" | grep -Fqx 'stealth-suite/config/stealth-adblock'
 tar -tzf "$archive" | grep -Fqx 'stealth-suite/data/cache/ads_main.rules'
