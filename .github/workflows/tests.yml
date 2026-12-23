@@ -30,7 +30,7 @@ jobs:
           git bundle verify source-artifacts/stealth-suite-source.bundle
           git bundle list-heads source-artifacts/stealth-suite-source.bundle
           (cd source-artifacts && sha256sum stealth-suite-source.bundle > SHA256SUMS)
-          printf 'Commit: %s\\nRef: %s\\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > source-artifacts/SOURCE.txt
+          printf 'Commit: %s\nRef: %s\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > source-artifacts/SOURCE.txt
       - uses: actions/upload-artifact@v4
         with:
           name: stealth-suite-source-bundle

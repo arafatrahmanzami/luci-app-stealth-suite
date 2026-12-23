@@ -723,7 +723,7 @@ jobs:
           git bundle verify release-assets/stealth-suite-source.bundle
           git bundle list-heads release-assets/stealth-suite-source.bundle
           (cd release-assets && sha256sum stealth-suite-source.bundle > SHA256SUMS-source)
-          printf 'Commit: %s\\nTag: %s\\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > release-assets/SOURCE.txt
+          printf 'Commit: %s\nTag: %s\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > release-assets/SOURCE.txt
       - name: Download verified package artifacts
         uses: actions/download-artifact@v4
         with:
