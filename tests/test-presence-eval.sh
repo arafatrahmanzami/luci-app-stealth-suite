@@ -13,10 +13,26 @@ case "$command" in
   show)
     case "$1" in
       stealth-suite)
-        printf '%s\n' 'stealth-suite.home=presence_anchor' 'stealth-suite.allhome=presence_anchor' 'stealth-suite.observed=presence_anchor'
+        if [ "$TEST_MANY_GROUPS" = 1 ]; then
+          i=1
+          while [ "$i" -le 33 ]; do
+            printf 'stealth-suite.group%s=presence_anchor\n' "$i"
+            i=$((i + 1))
+          done
+        else
+          printf '%s\n' 'stealth-suite.home=presence_anchor' 'stealth-suite.allhome=presence_anchor' 'stealth-suite.observed=presence_anchor'
+        fi
         ;;
       stealth-suite.home)
-        printf '%s\n' "stealth-suite.home.members='aa:bb:cc:dd:ee:01'"
+        if [ "$TEST_MANY_MEMBERS" = 1 ]; then
+          i=1
+          while [ "$i" -le 65 ]; do
+            printf "stealth-suite.home.members='aa:bb:cc:dd:ee:%02d'\n" "$i"
+            i=$((i + 1))
+          done
+        else
+          printf '%s\n' "stealth-suite.home.members='aa:bb:cc:dd:ee:01'"
+        fi
         ;;
       stealth-suite.allhome)
         printf '%s\n' "stealth-suite.allhome.members='aa:bb:cc:dd:ee:01'" "stealth-suite.allhome.members='bb:cc:dd:ee:ff:02'"
@@ -138,6 +154,21 @@ TEST_HOME_SCHEDULE=1
 export TEST_HOME_SCHEDULE
 out=$(ss_presence_evaluate)
 printf '%s\n' "$out" | grep -F 'Home devices [home]: scheduled_outside' >/dev/null
+
+# CPU/memory bounds fail clearly rather than partially overwriting prior state.
+TEST_MANY_MEMBERS=1
+export TEST_MANY_MEMBERS
+out=$(ss_presence_evaluate)
+printf '%s\n' "$out" | grep -F 'Home devices [home]: invalid' >/dev/null
+TEST_MANY_MEMBERS=0
+TEST_MANY_GROUPS=1
+export TEST_MANY_MEMBERS TEST_MANY_GROUPS
+if ss_presence_evaluate >/dev/null 2>&1; then
+  echo "Presence evaluator accepted more than 32 anchor groups" >&2
+  exit 1
+fi
+TEST_MANY_GROUPS=0
+export TEST_MANY_GROUPS
 
 history=$(ss_presence_history)
 printf '%s\n' "$history" | grep -F 'manual_force_present' >/dev/null

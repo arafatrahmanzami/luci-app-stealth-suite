@@ -93,6 +93,12 @@ ss_presence_evaluate() (
         _sections=$("$SS_PRESENCE_UCI_BIN" -q show stealth-suite 2>/dev/null |
                 sed -n 's/^stealth-suite\.\([A-Za-z_][A-Za-z0-9_-]*\)=presence_anchor$/\1/p') || _sections=
         [ -n "$_sections" ] || { printf 'No presence anchor groups configured.\n'; exit 0; }
+        _group_count=$(printf '%s\n' "$_sections" | awk '{ total += NF } END { print total + 0 }') || exit 1
+        case "$_group_count" in ''|*[!0-9]*) printf 'Could not count presence anchor groups.\n' >&2; exit 1 ;; esac
+        [ "$_group_count" -le 32 ] || {
+                printf 'Presence evaluation is capped at 32 anchor groups; remove excess groups for a complete view.\n' >&2
+                exit 1
+        }
         : > "$_tmp/state"
         : > "$_tmp/events"
         printf 'Presence anchor evaluation (advisory; no network policy is enforced)\n'
@@ -117,8 +123,10 @@ ss_presence_evaluate() (
                           BEGIN { q=sprintf("%c",39) }
                           $1==key { v=$2; sub("^" q,"",v); sub(q "$","",v); if(v!="") print v }
                         ')
-                _count=0 _present=0 _bad=0 _seen=" "
+                _count=0 _present=0 _bad=0 _member_scanned=0 _seen=" "
                 for _member in $_members; do
+                        _member_scanned=$((_member_scanned + 1))
+                        [ "$_member_scanned" -le 64 ] || { _bad=1; break; }
                         _member=$(printf '%s' "$_member" | tr 'A-F' 'a-f')
                         ss_presence_mac_valid "$_member" || { _bad=1; continue; }
                         case "$_seen" in *" $_member "*) continue ;; esac
@@ -172,5 +180,5 @@ ss_presence_evaluate() (
         fi
         chmod 600 "$_tmp/state" || exit 1
         mv "$_tmp/state" "$SS_PRESENCE_STATE_FILE" || exit 1
-        printf 'DHCP/neighbor observations may be stale; associated Wi-Fi stations are stronger evidence but do not authenticate a device. History and grace state are volatile under /tmp.\n'
+        printf 'DHCP/neighbor observations may be stale; associated Wi-Fi stations are stronger evidence but do not authenticate a device. Evaluation is bounded to 32 anchor groups and 64 member entries per group. History and grace state are volatile under /tmp.\n'
 )

@@ -2,7 +2,7 @@ local sys = require "luci.sys"
 local validation = require "stealth_suite.presence_validate"
 
 local m = Map("stealth-suite", translate("Presence & Trusted Devices"),
-        translate("Read-only discovery of wireless station and ARP/NDP observations. Saved device labels are local metadata; a MAC address is not authentication and this page does not enforce access policy."))
+        translate("Read-only wireless/ARP/NDP observations with optional on-demand advisory anchor evaluation. A MAC address is not identity proof and this page does not enforce network access policy."))
 
 local s = m:section(SimpleSection)
 s.title = translate("Presence inputs")
@@ -82,24 +82,50 @@ local members = anchors:option(DynamicList, "members", translate("Member MAC add
 members.rmempty = false
 members.placeholder = "AA:BB:CC:DD:EE:FF"
 function members.validate(self, value)
-        local checked, err = validation.mac(value or "")
-        if not checked then return nil, translate(err) end
-        return checked
+        local values = type(value) == "table" and value or { value }
+        if type(values) == "table" and #values > 64 then
+                return nil, translate("An anchor group may contain at most 64 member MAC addresses.")
+        end
+        local normalized, seen = {}, {}
+        for _, address in ipairs(values) do
+                local checked, err = validation.mac(address or "")
+                if not checked then return nil, translate(err) end
+                if seen[checked] then return nil, translate("Duplicate MAC addresses are not allowed in one anchor group.") end
+                seen[checked] = true
+                normalized[#normalized + 1] = checked
+        end
+        if #normalized == 0 then return nil, translate("Add at least one member MAC address.") end
+        return normalized
 end
 local match = anchors:option(ListValue, "match", translate("Expression"))
 match:value("any", translate("Any member present"))
 match:value("all", translate("All members present"))
 match.default = "any"
 match.rmempty = false
+function match.validate(self, value)
+        local checked, err = validation.match(value)
+        if not checked then return nil, translate(err) end
+        return checked
+end
 local confidence = anchors:option(ListValue, "confidence", translate("Observation confidence"))
 confidence:value("wifi", translate("Associated Wi-Fi station only"))
 confidence:value("observed", translate("Any current inventory observation"))
 confidence.default = "wifi"
 confidence.rmempty = false
+function confidence.validate(self, value)
+        local checked, err = validation.confidence(value)
+        if not checked then return nil, translate(err) end
+        return checked
+end
 local grace = anchors:option(Value, "grace_seconds", translate("Grace interval (seconds)"))
 grace.datatype = "range(0,86400)"
 grace.default = "60"
 grace.rmempty = false
+function grace.validate(self, value)
+        local checked, err = validation.grace_seconds(value)
+        if not checked then return nil, translate(err) end
+        return checked
+end
 local schedule = anchors:option(Flag, "schedule_enabled", translate("Restrict evaluation to a time window"))
 schedule.default = "0"
 schedule.rmempty = false
