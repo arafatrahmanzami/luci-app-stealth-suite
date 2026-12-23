@@ -83,9 +83,10 @@ if grep -Fq 'zonefile:' "$file"; then
 fi
 include=$(sed -n 's/^[[:space:]]*include: //p' "$file" | sed -n '1p')
 if [ -n "$include" ] && [ -f "$include" ] && grep -Fq 'zonefile: "stealth-adblock.rpz.conf"' "$include"; then
+  # checkconf validates the active runtime include and zonefile. The
+  # persistent /etc source may be intentionally absent while an old runtime
+  # copy is still loaded; successful reload parity is asserted by the adapter.
   [ -f "$TEST_UNBOUND_ACTIVE_RPZ" ] || { printf 'FAIL active RPZ missing: %s\\n' "$TEST_UNBOUND_ACTIVE_RPZ" >> "$TEST_CHECKCONF_LOG"; exit 1; }
-  [ -f "$TEST_UNBOUND_RPZ" ] || { printf 'FAIL persistent RPZ missing: %s\\n' "$TEST_UNBOUND_RPZ" >> "$TEST_CHECKCONF_LOG"; exit 1; }
-  cmp -s "$TEST_UNBOUND_RPZ" "$TEST_UNBOUND_ACTIVE_RPZ" || { printf 'FAIL persistent/runtime RPZ mismatch\\n' >> "$TEST_CHECKCONF_LOG"; exit 1; }
   IFS= read -r marker < "$TEST_UNBOUND_ACTIVE_RPZ" || { printf 'FAIL cannot read runtime RPZ marker\\n' >> "$TEST_CHECKCONF_LOG"; exit 1; }
   [ "$marker" = '; managed by Stealth AdBlock; do not edit' ] || { printf 'FAIL unexpected runtime RPZ marker: %s\\n' "$marker" >> "$TEST_CHECKCONF_LOG"; exit 1; }
 fi
