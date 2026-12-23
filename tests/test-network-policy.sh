@@ -9,7 +9,20 @@ export STEALTH_ADBLOCK_RUNTIME_DIR="$tmp/run"
 export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
 export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
 export TEST_UCI_LOG="$tmp/uci.log"
+export TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci"
 : > "$TEST_UCI_LOG"
+cat > "$TEST_STEALTH_SUITE_UCI" <<'STEALTH'
+stealth-suite.firewall=module
+stealth-suite.firewall.enabled='1'
+stealth-suite.redirect_dns=nat_rule
+stealth-suite.redirect_dns.enabled='1'
+stealth-suite.redirect_dns.action='redirect'
+stealth-suite.redirect_dns.family='ipv4'
+stealth-suite.redirect_dns.protocol='tcp_udp'
+stealth-suite.redirect_dns.dport='53'
+stealth-suite.redirect_dns.iif_group='lan_devices'
+stealth-suite.redirect_dns.to_port='1053'
+STEALTH
 cat > "$tmp/bin/uci" <<'UCI'
 #!/bin/sh
 printf '%s\n' "$*" >> "$TEST_UCI_LOG"
@@ -31,6 +44,16 @@ network.guest.device='br-guest'
 network.guest.ipaddr='192.168.20.1'
 OUT
     ;;
+  '-q show stealth-suite') cat "$TEST_STEALTH_SUITE_UCI";;
+  '-q get stealth-suite.firewall.enabled') echo "${TEST_STEALTH_FIREWALL_ENABLED:-1}";;
+  '-q get stealth-suite.redirect_dns.enabled') echo 1;;
+  '-q get stealth-suite.redirect_dns.action') echo redirect;;
+  '-q get stealth-suite.redirect_dns.dport') echo 53;;
+  '-q get stealth-suite.redirect_dns.iifname') echo '';;
+  '-q get stealth-suite.redirect_dns.iif_group') echo lan_devices;;
+  '-q get stealth-suite.redirect_dns.family') echo ipv4;;
+  '-q get stealth-suite.redirect_dns.protocol') echo "${TEST_STEALTH_REDIRECT_PROTOCOL:-tcp_udp}";;
+  '-q get stealth-suite.redirect_dns.to_port') echo 1053;;
   '-q show dhcp')
     cat <<'OUT'
 dhcp.cfg001=dnsmasq
@@ -100,6 +123,31 @@ grep -Fx 'encrypted_dns_enforcement=not_implemented' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dhcp_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'ra_modified=0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'suite_firewall_config=present' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_module_enabled=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_configured_count=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_family=ipv4' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_protocol=tcp_udp' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_transport_coverage=both_tcp_udp' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_input_scope=group:lan_devices' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_target_port=1053' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+# A UDP-only rule is configuration evidence for one transport only.
+TEST_STEALTH_REDIRECT_PROTOCOL=udp
+export TEST_STEALTH_REDIRECT_PROTOCOL
+"$CLI" network-policy inspect > "$tmp/udp-only-audit.txt"
+grep -Fx 'dns_redirect_redirect_dns_transport_coverage=single_transport_only' "$tmp/udp-only-audit.txt" >/dev/null
+unset TEST_STEALTH_REDIRECT_PROTOCOL
+
+# A configured redirect with the firewall module disabled remains
+# configuration evidence only; runtime state is still not verified.
+TEST_STEALTH_FIREWALL_ENABLED=0
+export TEST_STEALTH_FIREWALL_ENABLED
+"$CLI" network-policy inspect > "$tmp/firewall-disabled-audit.txt"
+grep -Fx 'firewall_module_enabled=0' "$tmp/firewall-disabled-audit.txt" >/dev/null
+grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/firewall-disabled-audit.txt" >/dev/null
+unset TEST_STEALTH_FIREWALL_ENABLED
+
 # UCI was queried but no mutating UCI operation was attempted.
 if grep -E '(^| )(set|add|delete|rename|commit|revert|import|export)( |$)' "$TEST_UCI_LOG" >/dev/null; then
   echo 'network policy inspection unexpectedly attempted a UCI mutation' >&2; exit 1

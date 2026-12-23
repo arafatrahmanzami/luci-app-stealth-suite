@@ -1,7 +1,7 @@
 # Current implementation status
 
 **Snapshot:** 2026-12-23 (recovery branch `recovered/stealth-suite-20261221`; latest fully validated source/package commit `c298b03a92fd0ad40ed6d7282f272392aaa2dd78`)
-**Last verified artifacts:** DNS `0.1.0-r1`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** core `0.3.0-r26`; LuCI `0.1.0-r32`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
+**Last verified artifacts:** DNS `0.1.0-r3`; core `0.3.0-r19`; LuCI `0.1.0-r23`; meta `0.3.0-r9` on `c298b03`. **Current source versions:** DNS `0.1.0-r3`; core `0.3.0-r26`; LuCI `0.1.0-r32`; meta `0.3.0-r11`; the latest source includes discovery, mwan4 validation and switch-state fixes. Last verified package artifacts remain r19/r23 until the current commit's host and both SDK workflows complete. **Version line:** 0.3.0 release-candidate preparation; no tag or GitHub Release exists yet.
 **Remote publication:** source and development follow-ups are published on `recovered/stealth-suite-20261221`; the original placeholder/default branches remain untouched. This branch is not a release.
 **Deployment:** no router has been modified or installed from this source tree
 
@@ -170,3 +170,13 @@ The firewall engine now accepts `protocol 'tcp_udp'` and renders `meta l4proto {
 ## Empty network inventory cleanup (validation pending)
 
 The read-only DNS handoff audit now removes its per-run network/DHCP scratch snapshots before returning when no logical network interfaces are found. A regression test covers the empty-topology early return and confirms the runtime scratch directory is empty afterward. The audit remains read-only; per-network DNS and encrypted-DNS enforcement are still not implemented. DNS package `r2` and convenience meta-package `r10` await host/BusyBox and both SDK checks.
+
+
+## Read-only DNS redirect handoff visibility (validation pending)
+
+The DNS handoff audit now inspects the separate Stealth Suite UCI file and reports enabled port-53 redirect sections, family, `tcp_udp` versus single-transport coverage, input device/group and target port, plus the firewall module switch. It always reports `dns_redirect_runtime_state=not_verified`: UCI configuration does not prove that the owned nftables table is loaded or that a resolver is listening on the target port. The audit performs no changes to firewall, DHCP or RA. DNS package r3 and meta-package r11 await host/BusyBox and both SDK checks.
+
+
+## Read-only DNS redirect handoff visibility (validation pending)
+
+The DNS handoff audit now inspects the optional Stealth Suite firewall UCI file and reports enabled port-53 redirect sections, family, `tcp_udp` versus single-transport coverage, input device/group and target port, plus the firewall module switch. It always reports `dns_redirect_runtime_state=not_verified`: UCI configuration does not prove that the owned nftables table is loaded or that a resolver is listening on the target port. The audit performs no DHCP, RA, firewall or resolver changes. DNS package r3 and convenience meta-package r11 await host/BusyBox and both SDK checks.

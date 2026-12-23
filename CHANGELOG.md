@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.0 read-only DNS redirect handoff audit — 2026-12-23 (CI pending)
+
+- Extended the DNS network-policy audit to read the optional Stealth Suite firewall UCI config and report enabled port-53 redirect rules, family, TCP/UDP transport coverage, input scope and target port.
+- The audit explicitly reports `dns_redirect_runtime_state=not_verified`; it does not infer that nftables loaded the rule or that a resolver listens on the target port.
+- Added regression coverage for combined TCP+UDP versus UDP-only rules and for a disabled firewall module. No DHCP, RA, firewall or resolver config is modified.
+- Advanced `stealth-adblock` to `0.1.0-r3` and convenience meta-package `stealth-suite` to `0.3.0-r11`; host/BusyBox and both SDK checks pending.
+
+# Changelog
+
+## 0.1.0 read-only DNS redirect handoff audit — 2026-12-23 (CI pending)
+
+- Extended the DNS network-policy audit to read the optional Stealth Suite firewall UCI config and report enabled port-53 redirect rules, family, TCP/UDP transport coverage, input scope and target port.
+- The audit explicitly reports `dns_redirect_runtime_state=not_verified`; it does not infer that nftables loaded the rule or that a resolver listens on the target port.
+- Added regression coverage for combined TCP+UDP versus UDP-only rules and for a disabled firewall module. No DHCP, RA, firewall or resolver config is modified.
+- Advanced `stealth-adblock` to `0.1.0-r3` and convenience meta-package `stealth-suite` to `0.3.0-r11`; host/BusyBox and both SDK checks pending.
+
+# Changelog
+
 ## 0.1.0 network DNS audit scratch cleanup — 2026-12-23 (CI pending)
 
 - Cleaned both per-run temporary UCI snapshots on the empty-network-inventory early-return path.

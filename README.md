@@ -14,10 +14,10 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 | Package | Current version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r2` | DNS feeds, local rules and resolver adapters |
+| `stealth-adblock` | `0.1.0-r3` | DNS feeds, local rules and resolver adapters |
 | `stealth-suite-core` | `0.3.0-r26` | Shared diagnostics, dual-stack firewall/NAT, tunables and backup |
 | `luci-app-stealth-suite` | `0.1.0-r32` | Unified LuCI management interface |
-| `stealth-suite` | `0.3.0-r10` | Optional convenience meta-package |
+| `stealth-suite` | `0.3.0-r11` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
 
@@ -52,6 +52,8 @@ The last fully verified package checkpoint is `c298b03a92fd0ad40ed6d7282f272392a
 - On-demand read-only discovery across physical/logical netdevs, DSA/switch ports, bridges/bridge ports, 802.1Q and bridge VLANs, macvlan/ipvlan, PPP/bonds/veth/tun/tap, Wi-Fi AP/client/mesh, batman-adv, USB modem QMI/MBIM/NCM/RNDIS, current default routes and logical WAN protocol candidates.
 - Read-only capability, interface, route/rule, firewall, conntrack and PBR/multi-WAN diagnostics, including a bounded display of raw nftables and legacy mark-expression lines (owner is not inferred; free mark bits are not allocated). Discovery does not apply a candidate or mutate network/routing configuration.
 - Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
+- The read-only DNS handoff audit reports configured Stealth Suite port-53 redirects, family, TCP/UDP coverage, input scope and target port. This is configuration evidence only; the audit explicitly does not infer nftables runtime or resolver-listener state.
+- The read-only DNS handoff audit also reports configured Stealth Suite port-53 redirect selectors and whether the UCI protocol covers both TCP and UDP. This is configuration evidence only: runtime nftables loading and resolver listening state remain unverified.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
 - Dual-stack Raw and stateful Filter rules across the five standard inet hooks, reusable IPv4/IPv6 address lists, ICMPv4/ICMPv6 numeric type/code selectors and static named Linux-device interface groups.
 - IPv4/IPv6 masquerade, static SNAT, DNAT and TCP, UDP or combined TCP+UDP redirect, subject to the target kernel's nftables NAT support. The combined match supports both UDP/53 and TCP/53 in one scoped DNS redirect. Encrypted DNS transports are not intercepted. IPv6 NAT is optional and is not needed for ordinary routed IPv6.

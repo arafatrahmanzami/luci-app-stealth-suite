@@ -12,17 +12,71 @@ sa_network_policy_clean() {
         printf '%s' "$1" | tr -cd 'A-Za-z0-9_.:,/@+-' | cut -c1-128
 }
 
+sa_network_policy_firewall_dns_audit() {
+        _snpf_file=$1
+        if ! uci -q show stealth-suite > "$_snpf_file" 2>/dev/null; then
+                printf 'suite_firewall_config=unavailable\n'
+                printf 'dns_redirect_configured_count=0\n'
+                printf 'dns_redirect_runtime_state=not_verified\n'
+                return 0
+        fi
+        _snpf_module=$(sa_network_policy_get stealth-suite.firewall.enabled)
+        case "$_snpf_module" in 0|1) ;; *) _snpf_module=unknown ;; esac
+        printf 'suite_firewall_config=present\n'
+        printf 'firewall_module_enabled=%s\n' "$_snpf_module"
+        _snpf_sections=$(sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=nat_rule$/\1/p' "$_snpf_file")
+        _snpf_count=0
+        for _snpf_section in $_snpf_sections; do
+                sa_valid_id "$_snpf_section" || continue
+                [ "$(sa_network_policy_get "stealth-suite.$_snpf_section.enabled")" = 1 ] || continue
+                [ "$(sa_network_policy_get "stealth-suite.$_snpf_section.action")" = redirect ] || continue
+                [ "$(sa_network_policy_get "stealth-suite.$_snpf_section.dport")" = 53 ] || continue
+                _snpf_iif=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpf_section.iifname")")
+                _snpf_group=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpf_section.iif_group")")
+                [ -n "$_snpf_iif" ] || [ -n "$_snpf_group" ] || continue
+                if [ -n "$_snpf_iif" ] && [ -n "$_snpf_group" ]; then
+                        _snpf_scope=invalid_device_and_group
+                elif [ -n "$_snpf_group" ]; then
+                        _snpf_scope=group:$_snpf_group
+                else
+                        _snpf_scope=device:$_snpf_iif
+                fi
+                _snpf_family=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpf_section.family")")
+                _snpf_proto=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpf_section.protocol")")
+                _snpf_target=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpf_section.to_port")")
+                [ -n "$_snpf_family" ] || _snpf_family=unknown
+                [ -n "$_snpf_proto" ] || _snpf_proto=unknown
+                [ -n "$_snpf_target" ] || _snpf_target=unspecified
+                case "$_snpf_proto" in
+                        tcp_udp) _snpf_coverage=both_tcp_udp ;;
+                        tcp|udp) _snpf_coverage=single_transport_only ;;
+                        *) _snpf_coverage=unsupported_or_unset ;;
+                esac
+                _snpf_count=$((_snpf_count + 1))
+                printf 'dns_redirect_%s_family=%s\n' "$_snpf_section" "$_snpf_family"
+                printf 'dns_redirect_%s_protocol=%s\n' "$_snpf_section" "$_snpf_proto"
+                printf 'dns_redirect_%s_transport_coverage=%s\n' "$_snpf_section" "$_snpf_coverage"
+                printf 'dns_redirect_%s_input_scope=%s\n' "$_snpf_section" "$_snpf_scope"
+                printf 'dns_redirect_%s_target_port=%s\n' "$_snpf_section" "$_snpf_target"
+        done
+        printf 'dns_redirect_configured_count=%s\n' "$_snpf_count"
+        # UCI configuration is not runtime proof. Never infer that nftables
+        # loaded the redirect or that a resolver is listening on its target.
+        printf 'dns_redirect_runtime_state=not_verified\n'
+}
+
 sa_cmd_network_policy_inspect() {
         sa_mkdirs || return 1
         network_file="$SA_RUNTIME_DIR/network-policy-network.$$"
         dhcp_file="$SA_RUNTIME_DIR/network-policy-dhcp.$$"
+        firewall_file="$SA_RUNTIME_DIR/network-policy-firewall.$$"
         if ! uci -q show network > "$network_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file"
                 sa_err 'Cannot read the OpenWrt network UCI configuration'
                 return 1
         fi
         if ! uci -q show dhcp > "$dhcp_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file"
                 sa_err 'Cannot read the OpenWrt DHCP UCI configuration'
                 return 1
         fi
@@ -39,9 +93,10 @@ sa_cmd_network_policy_inspect() {
         printf 'per_network_enforcement=not_implemented\n'
         printf 'encrypted_dns_enforcement=not_implemented\n'
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
+        sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ -z "$network_sections" ]; then
                 printf 'network_inventory=empty-or-unavailable\n'
-                rm -f "$network_file" "$dhcp_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file"
                 return 0
         fi
         for iface in $network_sections; do
@@ -98,5 +153,5 @@ sa_cmd_network_policy_inspect() {
         done
         printf 'profile_status=read_only_topology_audit_only\n'
         printf 'policy_note=Separate profiles require verified per-network resolver instances and client DNS handoff; no traffic policy was changed.\n'
-        rm -f "$network_file" "$dhcp_file"
+        rm -f "$network_file" "$dhcp_file" "$firewall_file"
 }
