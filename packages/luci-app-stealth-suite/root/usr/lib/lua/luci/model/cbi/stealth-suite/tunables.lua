@@ -88,7 +88,7 @@ parameter:value("arp_ignore", "ARP reply mode (IPv4, 0–8)")
 parameter:value("accept_ra", "Accept router advertisements (IPv6, 0–2)")
 parameter.rmempty = false
 function parameter.validate(self, v, section)
-        local fam = m.uci:get("stealth-suite", section, "family")
+        local fam = family:formvalue(section)
         local ipv4 = { rp_filter=true, accept_redirects=true, send_redirects=true,
                 log_martians=true, arp_filter=true, arp_announce=true, arp_ignore=true }
         local ipv6 = { accept_redirects=true, accept_ra=true }
@@ -106,8 +106,8 @@ local iface_value = it:option(Value, "value", translate("Value"))
 iface_value.datatype = "uinteger"
 iface_value.rmempty = false
 function iface_value.validate(self, v, section)
-        local fam = m.uci:get("stealth-suite", section, "family")
-        local param = m.uci:get("stealth-suite", section, "parameter")
+        local fam = family:formvalue(section)
+        local param = parameter:formvalue(section)
         local n = tonumber(v)
         if not n or n < 0 or n ~= math.floor(n) then
                 return nil, translate("Enter a non-negative whole number.")
