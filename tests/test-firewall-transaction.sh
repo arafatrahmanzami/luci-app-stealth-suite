@@ -656,6 +656,7 @@ run_cli() {
 
 run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
+! grep -E '(tcp|udp) dport 853' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_prerouting { type filter hook prerouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_postrouting { type filter hook postrouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'chain mangle_prerouting { type filter hook prerouting priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
@@ -1587,6 +1588,10 @@ unset SS_TEST_NFT_FAIL_APPLY
 
 # Exercise opt-in encrypted-DNS standard-port guard and fail-closed validation.
 # The generated rules apply only to forwarded traffic entering this client group.
+# The previous watchdog test deliberately unsets its test helper; keep this
+# independent transaction on the deterministic no-watchdog path.
+STEALTH_SUITE_FW_DISABLE_WATCHDOG=1
+export STEALTH_SUITE_FW_DISABLE_WATCHDOG
 SS_TEST_ENCRYPTED_DNS_ENABLED=1
 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices
 SS_TEST_ENCRYPTED_DNS_DOT=1
@@ -1632,8 +1637,24 @@ fi
 grep -F 'requires an enabled, non-empty client interface group' "$TMP/encrypted-dns-bad-group.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+# Invalid enable values are not treated as disabled; reject before nft access.
+SS_TEST_ENCRYPTED_DNS_ENABLED=2
+SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-invalid-enabled.log" 2>&1; then
+  echo 'encrypted-DNS guard accepted an invalid enable value' >&2
+  exit 1
+fi
+grep -F 'enabled flag must be 0 or 1' "$TMP/encrypted-dns-invalid-enabled.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 unset SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
 unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
+unset STEALTH_SUITE_FW_DISABLE_WATCHDOG
 
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null

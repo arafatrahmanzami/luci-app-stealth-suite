@@ -903,8 +903,8 @@ ss_fw_validate_encrypted_dns_guard() {
 }
 
 ss_fw_render_encrypted_dns_guard() {
-        [ "$(ss_fw_get firewall encrypted_dns_enabled 0)" = 1 ] || return 0
         ss_fw_validate_encrypted_dns_guard || return 1
+        [ "$(ss_fw_get firewall encrypted_dns_enabled 0)" = 1 ] || return 0
         _group=$(ss_fw_get firewall encrypted_dns_group '')
         _prefix="iifname @ss_if_$_group"
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
