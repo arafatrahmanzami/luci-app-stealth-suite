@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 opt-in logical-interface hotplug reconciliation — 2026-12-24 (CI verified on `a9a7e8c`)
+
+- Added an optional iface hotplug hook for netifd `ifup`, `ifdown` and `ifupdate` events. When `firewall.auto_reconcile=1`, it re-resolves administrator-declared logical network members in enabled firewall interface groups and refreshes only the confirmed `inet stealth_suite` table.
+- Kept the feature default-off and daemon-free. The handler skips staged UCI edits, committed-but-unapplied policy changes, pending transactions, missing/foreign/drifted tables and candidate changes during validation. It uses the existing timed confirmation/rollback transaction.
+- Added a confirmed UCI configuration checksum to the firewall manifest and pending transaction. Changes made after apply block confirmation; the checksum ignores only the `auto_reconcile` toggle so enabling this feature does not alter the policy baseline. Existing manifests need one normal Apply and Confirm to establish this baseline.
+- Advanced `stealth-suite-core` to `0.3.0-r33` and `luci-app-stealth-suite` to `0.1.0-r37`. Host run [51518688849](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51518688849) and SDK run [51518688839](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51518688839) passed; source bundle `17740828793`, IPK `17739843796` and APK `17740807967`.
+
 ## 0.3.0 ISP-Split/mwan3-nft coexistence and CPUFreq diagnostics — 2026-12-24 (CI verified on `c093731`)
 
 - Added explicit detection for the mwan3-nft package and the render_config_ipsets implementation marker required by openwrt-isp-split; diagnostics now report inet mwan3, ISP-Split-tagged rule sections, effective mwan3 mask and PBR overlap without changing any external state.
