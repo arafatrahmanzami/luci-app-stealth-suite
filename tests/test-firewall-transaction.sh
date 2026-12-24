@@ -1350,7 +1350,7 @@ SS_TEST_LTE_DOWN=1
 SS_TEST_UCI_CHANGES='stealth-suite.example.enabled=1'
 export SS_TEST_LTE_DOWN SS_TEST_UCI_CHANGES
 cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-staged-before.nft"
-run_cli firewall hotplug lte > "$TMP/hotplug-staged.log"
+run_cli firewall hotplug lte > "$TMP/hotplug-staged.log" 2>&1
 cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
 grep -F 'uncommitted UCI changes' "$TMP/hotplug-staged.log" >/dev/null
 unset SS_TEST_UCI_CHANGES
