@@ -142,7 +142,7 @@ ss_tunables_catalog() {
                                 scope=interface-queue
                                 ;;
                         cpu)
-                                name="cpu.\${path#"$cpu_root"/}"
+                                name="cpu.${path#"$cpu_root"/}"
                                 name=$(printf '%s' "$name" | tr '/' '.')
                                 case "$name" in
                                         cpu.cpufreq.*) category=cpu-governor ; scope=governor-policy ;;
