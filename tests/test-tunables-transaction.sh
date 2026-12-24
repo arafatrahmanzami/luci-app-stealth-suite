@@ -32,6 +32,7 @@ case "$2" in
       stealth-suite.*.value) echo 0 ;;
       *) exit 1 ;;
     esac ;;
+  changes) exit 0 ;;
   set|commit|revert) exit 0 ;;
   *) exit 2 ;;
 esac

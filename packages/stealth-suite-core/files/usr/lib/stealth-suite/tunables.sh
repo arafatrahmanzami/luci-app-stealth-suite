@@ -542,10 +542,44 @@ ss_tunables_apply() {
 
 ss_tunables_restore() {
         ss_has uci || { printf 'UCI is required to restore managed tunables.\n' >&2; return 1; }
+        staged=$(uci -q changes stealth-suite 2>/dev/null) || {
+                printf 'Could not inspect staged tunables configuration changes.\n' >&2
+                return 1
+        }
+        [ -z "$staged" ] || {
+                printf 'Refusing to restore tunables while staged stealth-suite UCI changes exist. Commit or revert them first.\n' >&2
+                return 1
+        }
+        sections=$(uci -q show stealth-suite 2>/dev/null) || {
+                printf 'Could not enumerate managed tunables sections for restore.\n' >&2
+                return 1
+        }
+        interface_sections=$(printf '%s\n' "$sections" | sed -n 's/^stealth-suite\.\([^.=]*\)=interface_tunable$/\1/p')
+        failed=0
+        while IFS= read -r section; do
+                [ -n "$section" ] || continue
+                uci -q set "stealth-suite.$section.enabled=0" || { failed=1; break; }
+        done <<EOF
+$interface_sections
+EOF
+        if [ "$failed" = 1 ]; then
+                uci -q revert stealth-suite >/dev/null 2>&1 || :
+                printf 'Could not disable all per-interface tunable rows; no restore was started.\n' >&2
+                return 1
+        fi
         for section in tcp_syncookies ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max conntrack_max conntrack_tcp_established conntrack_udp_timeout conntrack_udp_stream; do
-                uci -q set "stealth-suite.$section.enabled=0" || return 1
+                uci -q set "stealth-suite.$section.enabled=0" || {
+                        uci -q revert stealth-suite >/dev/null 2>&1 || :
+                        return 1
+                }
         done
-        uci -q set stealth-suite.tunables.enabled=0 >/dev/null 2>&1 || :
-        uci -q commit stealth-suite || return 1
+        uci -q set stealth-suite.tunables.enabled=0 || {
+                uci -q revert stealth-suite >/dev/null 2>&1 || :
+                return 1
+        }
+        uci -q commit stealth-suite || {
+                uci -q revert stealth-suite >/dev/null 2>&1 || :
+                return 1
+        }
         ss_tunables_apply manual
 }

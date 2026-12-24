@@ -20,6 +20,16 @@ case "$2" in
       printf 'stealth-suite.%s=interface_tunable\n' "$section"
     done
     ;;
+  changes)
+    [ "$3" = stealth-suite ] || exit 2
+    [ "${SS_TEST_STAGED_CHANGES:-0}" = 1 ] && printf '%s\n' 'stealth-suite.user_edit=1'
+    ;;
+  set)
+    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$2" >> "$SS_TEST_UCI_WRITE_LOG"
+    ;;
+  commit|revert)
+    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$2" >> "$SS_TEST_UCI_WRITE_LOG"
+    ;;
   get)
     case "$3" in
       stealth-suite.tunables.enabled) echo "${SS_TEST_MODULE_ENABLED:-1}" ;;
@@ -109,6 +119,46 @@ run_cli tunables apply > "$TMP/interface-returned.log"
 [ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 1 ]
 [ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
 
+# The explicit restore command must disable per-interface rows as well as the
+# global module, and restore only values still owned by Stealth Suite.
+printf '2\n' > "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter"
+printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/eth0.2/arp_announce"
+printf '1\n' > "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra"
+SS_TEST_INTERFACE_SECTIONS="lan_rp vlan_arp lan_ra"
+export SS_TEST_INTERFACE_SECTIONS
+run_cli tunables apply > "$TMP/before-restore.log"
+SS_TEST_UCI_WRITE_LOG="$TMP/uci-writes"
+: > "$SS_TEST_UCI_WRITE_LOG"
+export SS_TEST_UCI_WRITE_LOG
+
+# Do not let the restore command sweep up another editor's staged UCI changes.
+SS_TEST_STAGED_CHANGES=1
+export SS_TEST_STAGED_CHANGES
+if run_cli tunables restore > "$TMP/staged-restore.log" 2>&1; then
+  echo 'tunables restore unexpectedly accepted staged UCI changes' >&2
+  exit 1
+fi
+unset SS_TEST_STAGED_CHANGES
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 1 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/eth0.2/arp_announce")" = 2 ]
+[ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 2 ]
+[ ! -s "$SS_TEST_UCI_WRITE_LOG" ]
+
+# Restore disables the individual rows so a later module re-enable cannot
+# silently reactivate their old values.
+SS_TEST_MODULE_ENABLED=0
+export SS_TEST_MODULE_ENABLED
+run_cli tunables restore > "$TMP/restore.log"
+unset SS_TEST_MODULE_ENABLED
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 2 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/eth0.2/arp_announce")" = 0 ]
+[ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 1 ]
+[ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
+grep -Fx 'stealth-suite.lan_rp.enabled=0' "$SS_TEST_UCI_WRITE_LOG" >/dev/null
+grep -Fx 'stealth-suite.vlan_arp.enabled=0' "$SS_TEST_UCI_WRITE_LOG" >/dev/null
+grep -Fx 'stealth-suite.lan_ra.enabled=0' "$SS_TEST_UCI_WRITE_LOG" >/dev/null
+grep -Fx 'stealth-suite.tunables.enabled=0' "$SS_TEST_UCI_WRITE_LOG" >/dev/null
+
 # Arbitrary paths, unsupported knobs and out-of-range values fail closed.
 SS_TEST_INTERFACE_SECTIONS="lan_rp"
 SS_TEST_LAN_RP_IFACE="../../etc"
@@ -133,4 +183,4 @@ if run_cli tunables apply > "$TMP/bad-value.log" 2>&1; then
 fi
 [ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
 
-printf 'per-interface IPv4/IPv6 tunables, dotted VLAN keys, ownership restore, removal, missing-interface safety and validation: PASS\n'
+printf 'per-interface IPv4/IPv6 tunables, restore-state isolation, staged-UCI refusal, dotted VLAN keys, ownership restore, removal, missing-interface safety and validation: PASS\n'
