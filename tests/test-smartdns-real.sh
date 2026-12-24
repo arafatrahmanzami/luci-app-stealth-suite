@@ -142,7 +142,7 @@ expect() {
         shift 4
         _got=$(query "$@" "@127.0.0.1" -p "$port" "$_name" "$_type")
         [ "$_got" = "$_want" ] || {
-                printf 'SmartDNS %s %s over %s: expected <%s>, got <%s>\\n' "$_name" "$_type" "$_transport" "$_want" "$_got" >&2
+                printf 'SmartDNS %s %s over %s: expected <%s>, got <%s>\n' "$_name" "$_type" "$_transport" "$_want" "$_got" >&2
                 cat "$TMP/smartdns.log" >&2
                 cat "$TMP/upstream.log" >&2 2>/dev/null || :
                 exit 1
@@ -189,4 +189,4 @@ case "$status" in
                 ;;
 esac
 
-printf 'real SmartDNS live loopback A/AAAA, family-scoped block/pass-through, upstream bypass and TCP listener: PASS\\n'
+printf 'real SmartDNS live loopback A/AAAA, family-scoped block/pass-through, upstream bypass and TCP listener: PASS\n'
