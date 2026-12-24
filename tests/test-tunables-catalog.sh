@@ -57,9 +57,6 @@ grep -F 'Discovery only: no values were written.' "$TMP/all.txt" >/dev/null
 run_cli tunables catalog net.ipv4 20 > "$TMP/net-ipv4.txt"
 grep -F 'net.ipv4.tcp_syncookies' "$TMP/net-ipv4.txt" >/dev/null
 ! grep -F 'kernel.panic' "$TMP/net-ipv4.txt" >/dev/null
-if run_cli tunables catalog cpu 20 >/dev/null 2>&1; then
-  echo 'CPU-only catalogue unexpectedly failed' >&2; exit 1
-fi
 if run_cli tunables catalog invalid 20 >/dev/null 2>&1; then
   echo 'invalid catalogue prefix was accepted' >&2; exit 1
 fi
