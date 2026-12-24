@@ -125,13 +125,13 @@ printf '# legacy mwan3 shell\n' > "$SYS/lib/mwan3/mwan3.sh"
 variant=$(ss_mwan3_variant)
 printf '%s\n' "$variant" | grep -F 'legacy-or-custom' >/dev/null
 output=$(ss_isp_split_inspect)
-printf '%s\n' "$output" | grep -F 'Dependency marker: FAIL/UNKNOWN' >/dev/null
+printf '%s\n' "$output" | grep -F 'Renderer marker: FAIL/UNKNOWN' >/dev/null
 
 cat > "$SYS/lib/mwan3/mwan3.sh" <<'MWAN3'
 render_config_ipsets() { :; }
 MWAN3
 output=$(ss_isp_split_inspect)
-printf '%s\n' "$output" | grep -F 'Dependency marker: PASS' >/dev/null
+printf '%s\n' "$output" | grep -F 'Renderer marker: PASS' >/dev/null
 
 # Guard the LuCI editor's ownership filter and the independent TTL policy path.
 MWAN3_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/mwan3.lua"
