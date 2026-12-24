@@ -204,9 +204,9 @@ ss_tunable_interface_key() {
         [ "${#iface}" -le 15 ] || return 1
         case "$family:$parameter" in
                 ipv4:rp_filter|ipv4:accept_redirects|ipv4:send_redirects|ipv4:log_martians|ipv4:arp_filter|ipv4:arp_announce|ipv4:arp_ignore)
-                        printf 'net/ipv4/conf/%s/%s\\n' "$iface" "$parameter" ;;
+                        printf 'net/ipv4/conf/%s/%s\n' "$iface" "$parameter" ;;
                 ipv6:accept_ra|ipv6:accept_redirects)
-                        printf 'net/ipv6/conf/%s/%s\\n' "$iface" "$parameter" ;;
+                        printf 'net/ipv6/conf/%s/%s\n' "$iface" "$parameter" ;;
                 *) return 1 ;;
         esac
 }
@@ -247,7 +247,7 @@ ss_tunable_write_value() {
                         [ -d "$SS_TUNABLE_SYS_ROOT/class/net/$iface" ] || return 1
                         path="$SS_TUNABLE_PROC_ROOT/sys/$name"
                         [ ! -L "$path" ] && [ -f "$path" ] && [ -w "$path" ] || return 1
-                        printf '%s\\n' "$value" > "$path"
+                        printf '%s\n' "$value" > "$path"
                         ;;
                 *) "$SS_SYSCTL_BIN" -w "$name=$value" >/dev/null 2>&1 ;;
         esac
@@ -363,7 +363,7 @@ ss_tunables_apply() {
                 [ "$old" != "$old_applied" ] || old=
                 current=$(ss_tunable_current_value "$name") || {
                         if [ "$enabled" != 1 ] && [ -z "$old" ]; then continue; fi
-                        printf 'Unsupported tunable: %s\\n' "$name" >&2; failed=1; break
+                        printf 'Unsupported tunable: %s\n' "$name" >&2; failed=1; break
                 }
 
                 if [ "$enabled" = 1 ]; then
@@ -398,10 +398,10 @@ ss_tunables_apply() {
         interface_processed="$work.interface-processed"
         : > "$interface_processed"
         if ! uci -q show stealth-suite > "$work.uci-show" 2>/dev/null; then
-                printf 'Could not enumerate interface tunable UCI sections.\\n' >&2
+                printf 'Could not enumerate interface tunable UCI sections.\n' >&2
                 failed=1
         else
-                sed -n 's/^stealth-suite\\.\\([^.=]*\\)=interface_tunable$/\\1/p' "$work.uci-show" > "$interface_sections"
+                sed -n 's/^stealth-suite\.\([^.=]*\)=interface_tunable$/\1/p' "$work.uci-show" > "$interface_sections"
         fi
         if [ "$failed" != 1 ]; then
                 while IFS= read -r section; do
@@ -410,16 +410,16 @@ ss_tunables_apply() {
                         family=$(ss_uci_get "stealth-suite.$section.family" '')
                         parameter=$(ss_uci_get "stealth-suite.$section.parameter" '')
                         name=$(ss_tunable_interface_key "$iface" "$family" "$parameter") || {
-                                printf 'Invalid interface tunable selector in section %s.\\n' "$section" >&2
+                                printf 'Invalid interface tunable selector in section %s.\n' "$section" >&2
                                 failed=1
                                 break
                         }
                         if grep -Fqx "$name" "$interface_processed"; then
-                                printf 'Duplicate interface tunable selector: %s.\\n' "$name" >&2
+                                printf 'Duplicate interface tunable selector: %s.\n' "$name" >&2
                                 failed=1
                                 break
                         fi
-                        printf '%s\\n' "$name" >> "$interface_processed"
+                        printf '%s\n' "$name" >> "$interface_processed"
                         enabled=$(ss_uci_get "stealth-suite.$section.enabled" 0)
                         value=$(ss_uci_get "stealth-suite.$section.value" '')
                         [ "$module_enabled" = 1 ] || enabled=0
@@ -429,18 +429,18 @@ ss_tunables_apply() {
                         [ "$old" != "$old_applied" ] || old=
                         if [ "$enabled" = 1 ]; then
                                 ss_tunable_validate "$name" "$value" || {
-                                        printf 'Invalid value for interface tunable %s: %s\\n' "$name" "$value" >&2
+                                        printf 'Invalid value for interface tunable %s: %s\n' "$name" "$value" >&2
                                         failed=1
                                         break
                                 }
                                 current=$(ss_tunable_current_value "$name") || {
-                                        printf 'Interface or kernel tunable is unavailable: %s\\n' "$name" >&2
+                                        printf 'Interface or kernel tunable is unavailable: %s\n' "$name" >&2
                                         failed=1
                                         break
                                 }
                                 if [ -n "$old" ]; then
                                         if [ "$current" != "$old_applied" ] && { [ "$mode" = manual ] || [ "$current" != "$old_original" ]; }; then
-                                                printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\\n' "$name" "$current" "$old_original" "$old_applied" >&2
+                                                printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\n' "$name" "$current" "$old_original" "$old_applied" >&2
                                                 failed=1
                                                 break
                                         fi
@@ -448,23 +448,23 @@ ss_tunables_apply() {
                                 else
                                         original=$current
                                 fi
-                                printf '%s|%s|%s\\n' "$name" "$original" "$value" >> "$new_state"
-                                printf '%s = %s\\n' "$name" "$value" >> "$new_conf"
+                                printf '%s|%s|%s\n' "$name" "$original" "$value" >> "$new_state"
+                                printf '%s = %s\n' "$name" "$value" >> "$new_conf"
                                 if [ "$current" != "$value" ]; then
-                                        printf '%s|%s|%s\\n' "$name" "$current" "$value" >> "$changes"
+                                        printf '%s|%s|%s\n' "$name" "$current" "$value" >> "$changes"
                                 fi
                         elif [ -n "$old" ]; then
                                 current=$(ss_tunable_current_value "$name") || {
-                                        printf 'Cannot restore %s while its interface is unavailable; existing ownership state is preserved.\\n' "$name" >&2
+                                        printf 'Cannot restore %s while its interface is unavailable; existing ownership state is preserved.\n' "$name" >&2
                                         failed=1
                                         break
                                 }
                                 if [ "$current" = "$old_applied" ]; then
                                         if [ "$current" != "$old_original" ]; then
-                                                printf '%s|%s|%s\\n' "$name" "$current" "$old_original" >> "$changes"
+                                                printf '%s|%s|%s\n' "$name" "$current" "$old_original" >> "$changes"
                                         fi
                                 else
-                                        printf 'Preserving administrator change for %s (runtime=%s, Stealth Suite last applied=%s).\\n' "$name" "$current" "$old_applied" >&2
+                                        printf 'Preserving administrator change for %s (runtime=%s, Stealth Suite last applied=%s).\n' "$name" "$current" "$old_applied" >&2
                                 fi
                         fi
                 done < "$interface_sections"
@@ -477,21 +477,21 @@ ss_tunables_apply() {
                         grep -Fqx "$old_name" "$interface_processed" && continue
                         ss_tunable_validate "$old_name" "$old_original" &&
                                 ss_tunable_validate "$old_name" "$old_applied" || {
-                                printf 'Invalid saved interface tunable state for %s.\\n' "$old_name" >&2
+                                printf 'Invalid saved interface tunable state for %s.\n' "$old_name" >&2
                                 failed=1
                                 break
                         }
                         current=$(ss_tunable_current_value "$old_name") || {
-                                printf 'Cannot retire removed interface tunable %s until its interface returns; ownership state is preserved.\\n' "$old_name" >&2
+                                printf 'Cannot retire removed interface tunable %s until its interface returns; ownership state is preserved.\n' "$old_name" >&2
                                 failed=1
                                 break
                         }
                         if [ "$current" = "$old_applied" ]; then
                                 if [ "$current" != "$old_original" ]; then
-                                        printf '%s|%s|%s\\n' "$old_name" "$current" "$old_original" >> "$changes"
+                                        printf '%s|%s|%s\n' "$old_name" "$current" "$old_original" >> "$changes"
                                 fi
                         else
-                                printf 'Preserving administrator change for removed interface tunable %s (runtime=%s, Suite last applied=%s).\\n' "$old_name" "$current" "$old_applied" >&2
+                                printf 'Preserving administrator change for removed interface tunable %s (runtime=%s, Suite last applied=%s).\n' "$old_name" "$current" "$old_applied" >&2
                         fi
                 done < "$SS_TUNABLE_STATE"
         fi
