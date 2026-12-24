@@ -1,9 +1,21 @@
 #!/bin/sh
-set -eu
+set -eux
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+cleanup() {
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "per-interface tunables test failed; retained log files follow" >&2
+    for logfile in "$TMP"/*.log; do
+      [ -f "$logfile" ] || continue
+      echo "===== $logfile =====" >&2
+      cat "$logfile" >&2
+    done
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/state" "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/eth0.2" \
   "$TMP/proc/sys/net/ipv4/conf/br-lan" "$TMP/proc/sys/net/ipv4/conf/eth0.2" \
   "$TMP/proc/sys/net/ipv6/conf/br-lan" "$TMP/sysctl.d" "$TMP/tmp"
