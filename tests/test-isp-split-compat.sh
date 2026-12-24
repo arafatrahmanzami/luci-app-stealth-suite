@@ -21,7 +21,7 @@ ss_package_installed() { case "$1" in pbr|mwan3-nft|isp-split) return 0 ;; *) re
 ss_package_version() {
         case "$1" in
                 pbr) printf '1.2.0\n' ;;
-                mwan3-nft) if [ -n "$SS_TEST_MWAN3_VERSION" ]; then printf 'mwan3-nft-%s\n' "$SS_TEST_MWAN3_VERSION"; else printf 'mwan3-nft-3.6.12-r1\n'; fi ;;
+                mwan3-nft) _test_version=${SS_TEST_MWAN3_VERSION:-3.6.12-r1}; printf 'mwan3-nft-%s\n' "$_test_version" ;;
                 isp-split) printf '0.5.0\n' ;;
                 *) printf 'unknown\n' ;;
         esac

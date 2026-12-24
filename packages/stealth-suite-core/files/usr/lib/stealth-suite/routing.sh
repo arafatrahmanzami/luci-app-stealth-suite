@@ -15,7 +15,7 @@ ss_mwan3_variant() {
         # iptables package also ships mwan3.sh, so inspect its actual marker.
         _mwan3_shell=$(ss_system_path /lib/mwan3/mwan3.sh)
         if [ -r "$_mwan3_shell" ] && grep -q 'render_config_ipsets' "$_mwan3_shell" 2>/dev/null; then
-                printf 'mwan3 nft shell renderer (render_config_ipsets marker; ISP-Split version checked separately)\n'
+                printf 'mwan3-nft shell backend (render_config_ipsets marker; version checked separately)\n'
         elif ss_path_file /usr/share/ucode/mwan3/common.uc &&
              ss_path_file /lib/mwan3/mwan3-skeleton.nft; then
                 printf 'community-nft (ucode + nftables markers found; ISP-Split shell-marker check required)\n'
