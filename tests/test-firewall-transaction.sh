@@ -716,6 +716,13 @@ grep -F 'iifname @ss_if_lan_devices meta l4proto tcp tcp dport 7891 counter acce
 portal_line=$(grep -nF 'tcp dport 7891 counter accept' "$TMP/portal-input.nft" | cut -d: -f1)
 wan_guard_line=$(grep -nF 'iifname @ss_if_wan_devices ct state established,related counter accept' "$TMP/portal-input.nft" | cut -d: -f1)
 [ -n "$portal_line" ] && [ -n "$wan_guard_line" ] && [ "$portal_line" -lt "$wan_guard_line" ]
+# Explicit Suite input drops retain precedence over this WAN-guard exception.
+SS_TEST_PORTAL_ENABLED=1 SS_TEST_FILTER_CHAIN=input run_cli firewall render > "$TMP/portal-input-filter-order.nft"
+filter_drop_line=$(grep -nF 'tcp dport 22 ct state established,related counter drop' "$TMP/portal-input-filter-order.nft" | cut -d: -f1)
+portal_line=$(grep -nF 'tcp dport 7891 counter accept' "$TMP/portal-input-filter-order.nft" | cut -d: -f1)
+wan_guard_line=$(grep -nF 'iifname @ss_if_wan_devices ct state established,related counter accept' "$TMP/portal-input-filter-order.nft" | cut -d: -f1)
+[ -n "$filter_drop_line" ] && [ -n "$portal_line" ] && [ -n "$wan_guard_line" ]
+[ "$filter_drop_line" -lt "$portal_line" ] && [ "$portal_line" -lt "$wan_guard_line" ]
 SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_PROTOCOL=tcp_udp SS_TEST_PORTAL_DPORT=8000-8010 run_cli firewall render > "$TMP/portal-dual.nft"
 grep -F 'iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 8000-8010 counter accept' "$TMP/portal-dual.nft" >/dev/null
 SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_FAMILY=ipv4 run_cli firewall render > "$TMP/portal-v4.nft"

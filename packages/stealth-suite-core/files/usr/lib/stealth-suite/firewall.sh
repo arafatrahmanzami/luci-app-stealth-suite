@@ -1035,8 +1035,8 @@ ss_fw_render_file() {
                 ss_fw_render_rules_for_chain prerouting || return 1
                 printf ' }\n'
                 printf ' chain input { type filter hook input priority -5; policy accept;\n'
-                ss_fw_render_portal_input_exceptions || return 1
                 ss_fw_render_rules_for_chain input || return 1
+                ss_fw_render_portal_input_exceptions || return 1
                 ss_fw_render_wan_input_policies || return 1
                 printf ' }\n'
                 printf ' chain forward { type filter hook forward priority -5; policy accept;\n'
