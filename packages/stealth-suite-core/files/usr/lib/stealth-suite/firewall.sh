@@ -1235,10 +1235,51 @@ ss_fw_cleanup_pending() {
         return 0
 }
 
+ss_fw_auto_reconcile_guard() {
+        [ "$(ss_fw_get firewall auto_reconcile 0)" = 1 ] || {
+                printf 'Automatic interface refresh is no longer enabled.\n' >&2
+                return 1
+        }
+        [ "$(ss_fw_get firewall enabled 0)" = 1 ] || {
+                printf 'Firewall module is no longer enabled.\n' >&2
+                return 1
+        }
+        _hotplug_changes=$("$SS_UCI_BIN" -q changes stealth-suite 2>/dev/null) || {
+                printf 'Could not inspect staged Stealth Suite UCI changes; refusing automatic refresh.\n' >&2
+                return 1
+        }
+        [ -z "$_hotplug_changes" ] || {
+                printf 'Automatic interface refresh skipped because Stealth Suite has uncommitted UCI changes.\n' >&2
+                return 2
+        }
+        return 0
+}
+
+ss_fw_hotplug_candidate_checksum() {
+        _hotplug_input=$1
+        _hotplug_output=$2
+        sed '/^delete table inet stealth_suite$/d' "$_hotplug_input" > "$_hotplug_output" || return 1
+        ss_fw_checksum "$_hotplug_output"
+}
+
 ss_fw_apply() {
+        _apply_mode=${1:-manual}
+        _expected_hotplug_checksum=${2:-}
+        case "$_apply_mode" in
+                manual) ;;
+                hotplug)
+                        case "$_expected_hotplug_checksum" in
+                                ''|*[!0-9:]*|*:*:*) printf 'Invalid automatic-refresh candidate checksum.\n' >&2; return 1 ;;
+                        esac
+                        ;;
+                *) printf 'Unknown firewall apply mode.\n' >&2; return 2 ;;
+        esac
         ss_fw_prepare_dirs || return 1
         ss_fw_lock || return 1
         _rc=1
+        if [ "$_apply_mode" = hotplug ]; then
+                ss_fw_auto_reconcile_guard || { printf 'Automatic firewall refresh guard failed.\n' >&2; ss_fw_unlock; return 1; }
+        fi
         if [ -e "$SS_FW_PENDING" ]; then
                 printf 'A firewall change is already awaiting confirmation or rollback.\n' >&2
                 ss_fw_unlock
@@ -1249,6 +1290,15 @@ ss_fw_apply() {
         case "$_timeout" in ''|*[!0-9]*) printf 'Invalid confirmation timeout.\n' >&2; ss_fw_unlock; return 1 ;; esac
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'Confirmation timeout must be 30-600 seconds.\n' >&2; ss_fw_unlock; return 1; }
         if ! ss_fw_render_file "$SS_FW_TMP/apply.nft"; then ss_fw_unlock; return 1; fi
+        if [ "$_apply_mode" = hotplug ]; then
+                ss_fw_auto_reconcile_guard || { printf 'Automatic firewall refresh was cancelled by a configuration change.\n' >&2; ss_fw_unlock; return 1; }
+                _candidate_checksum=$(ss_fw_hotplug_candidate_checksum "$SS_FW_TMP/apply.nft" "$SS_FW_TMP/apply-candidate.nft") || { ss_fw_unlock; return 1; }
+                [ "$_candidate_checksum" = "$_expected_hotplug_checksum" ] || {
+                        printf 'Automatic firewall refresh candidate changed after preflight; leaving the active policy untouched.\n' >&2
+                        ss_fw_unlock
+                        return 1
+                }
+        fi
         if [ "$SS_FW_CURRENT_STATE" = managed ]; then
                 ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
         fi
@@ -1256,6 +1306,20 @@ ss_fw_apply() {
                 printf 'nftables validation failed; no firewall changes were made.\n' >&2
                 ss_fw_unlock
                 return 1
+        fi
+        if [ "$_apply_mode" = hotplug ]; then
+                ss_fw_auto_reconcile_guard || { printf 'Automatic firewall refresh was cancelled before apply.\n' >&2; ss_fw_unlock; return 1; }
+                ss_fw_require_managed_or_absent || { ss_fw_unlock; return 1; }
+                [ "$SS_FW_CURRENT_STATE" = managed ] || { printf 'Owned firewall table disappeared before automatic refresh.\n' >&2; ss_fw_unlock; return 1; }
+                ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+                if ! ss_fw_render_file "$SS_FW_TMP/hotplug-recheck.nft"; then ss_fw_unlock; return 1; fi
+                ss_fw_auto_reconcile_guard || { printf 'Automatic firewall refresh was cancelled during final validation.\n' >&2; ss_fw_unlock; return 1; }
+                _recheck_checksum=$(ss_fw_hotplug_candidate_checksum "$SS_FW_TMP/hotplug-recheck.nft" "$SS_FW_TMP/hotplug-recheck-candidate.nft") || { ss_fw_unlock; return 1; }
+                [ "$_recheck_checksum" = "$_expected_hotplug_checksum" ] || {
+                        printf 'Automatic firewall refresh candidate changed during validation; no policy was applied.\n' >&2
+                        ss_fw_unlock
+                        return 1
+                }
         fi
         _token=$(ss_fw_token)
         _applied_at=$(ss_fw_monotonic_seconds)
@@ -1557,6 +1621,82 @@ ss_fw_disable() {
         ss_fw_unlock
 }
 
+ss_fw_hotplug_matches_network() {
+        _wanted_network=$1
+        for _hotplug_group in $(ss_fw_sections interface_group); do
+                [ "$(ss_fw_get "$_hotplug_group" enabled 0)" = 1 ] || continue
+                _hotplug_networks=$(ss_fw_group_networks "$_hotplug_group") || return 2
+                for _candidate_network in $_hotplug_networks; do
+                        [ "$_candidate_network" = "$_wanted_network" ] && return 0
+                done
+        done
+        return 1
+}
+
+ss_fw_hotplug_reconcile() {
+        _hotplug_event_network=${1:-}
+        case "$_hotplug_event_network" in ''|*[!A-Za-z0-9_-]*) printf 'Invalid logical network name for interface refresh.\n' >&2; return 2 ;; esac
+        [ "${#_hotplug_event_network}" -le 64 ] || { printf 'Logical network name is too long.\n' >&2; return 2; }
+        [ "$(ss_fw_get firewall auto_reconcile 0)" = 1 ] || {
+                printf 'Automatic interface refresh is disabled; no firewall changes were made.\n'
+                return 0
+        }
+        [ "$(ss_fw_get firewall enabled 0)" = 1 ] || {
+                printf 'Firewall module is disabled; no automatic refresh was attempted.\n'
+                return 0
+        }
+        [ -r "$SS_FW_STATE_DIR/active.nft" ] || {
+                printf 'No confirmed firewall policy exists; automatic refresh was skipped.\n'
+                return 0
+        }
+        _match_rc=0
+        ss_fw_hotplug_matches_network "$_hotplug_event_network" || _match_rc=$?
+        case "$_match_rc" in
+                0) ;;
+                1) printf 'No enabled logical interface group references %s; no refresh was needed.\n' "$_hotplug_event_network"; return 0 ;;
+                *) printf 'Could not validate configured logical interface groups; automatic refresh was refused.\n' >&2; return 1 ;;
+        esac
+        ss_fw_prepare_dirs || return 1
+        ss_fw_lock || return 1
+        if [ -e "$SS_FW_PENDING" ]; then
+                printf 'A firewall transaction is pending; interface refresh was skipped.\n'
+                ss_fw_unlock
+                return 0
+        fi
+        if ! ss_fw_require_managed_or_absent; then ss_fw_unlock; return 1; fi
+        if [ "$SS_FW_CURRENT_STATE" = absent ]; then
+                printf 'The confirmed policy is not currently loaded; automatic refresh was skipped.\n'
+                ss_fw_unlock
+                return 0
+        fi
+        ss_fw_verify_confirmed_table "$SS_FW_TMP/current.nft" || { ss_fw_unlock; return 1; }
+        _guard_rc=0
+        ss_fw_auto_reconcile_guard || _guard_rc=$?
+        if [ "$_guard_rc" -ne 0 ]; then
+                ss_fw_unlock
+                [ "$_guard_rc" -eq 2 ] && { printf 'Interface refresh skipped; review and commit the staged UCI edits first.\n'; return 0; }
+                return 1
+        fi
+        if ! ss_fw_render_file "$SS_FW_TMP/hotplug.nft"; then ss_fw_unlock; return 1; fi
+        _candidate_checksum=$(ss_fw_hotplug_candidate_checksum "$SS_FW_TMP/hotplug.nft" "$SS_FW_TMP/hotplug-candidate.nft") || { ss_fw_unlock; return 1; }
+        sed '/^# STEALTH-SUITE-CONFIRMED-CHECKSUM=/d' "$SS_FW_STATE_DIR/active.nft" > "$SS_FW_TMP/active-rules.nft" || { ss_fw_unlock; return 1; }
+        _active_checksum=$(ss_fw_checksum "$SS_FW_TMP/active-rules.nft") || { ss_fw_unlock; return 1; }
+        if [ "$_candidate_checksum" = "$_active_checksum" ]; then
+                printf 'Logical interface %s changed, but the resolved firewall policy is unchanged.\n' "$_hotplug_event_network"
+                ss_fw_unlock
+                return 0
+        fi
+        ss_fw_unlock
+        ss_fw_apply hotplug "$_candidate_checksum" || return 1
+        if ss_fw_confirm; then
+                printf 'Confirmed firewall interface-group membership refreshed after %s event.\n' "$_hotplug_event_network"
+                return 0
+        fi
+        printf 'Automatic firewall refresh could not be confirmed; attempting timed rollback.\n' >&2
+        ss_fw_rollback || :
+        return 1
+}
+
 ss_fw_group_status() {
         for _group in $(ss_fw_sections interface_group); do
                 _enabled=$(ss_fw_get "$_group" enabled 0)
@@ -1593,6 +1733,11 @@ ss_fw_status() {
         else
                 printf 'Pending confirmation: no\n'
         fi
+        if [ "$(ss_fw_get firewall auto_reconcile 0)" = 1 ]; then
+                printf 'Logical-interface hotplug refresh: enabled (ifup/ifdown/ifupdate)\n'
+        else
+                printf 'Logical-interface hotplug refresh: disabled\n'
+        fi
         printf 'Configured interface groups (Linux device names):\n'
         ss_fw_group_status
 }
@@ -1611,7 +1756,8 @@ ss_fw_dispatch() {
                 confirm) ss_fw_confirm ;;
                 rollback) ss_fw_rollback "${1:-}" ;;
                 boot) ss_fw_boot_apply ;;
+                hotplug) ss_fw_hotplug_reconcile "${1:-}" ;;
                 disable) ss_fw_disable ;;
-                *) printf 'firewall requires status, render, validate, apply, confirm, rollback, disable or boot\n' >&2; return 2 ;;
+                *) printf 'firewall requires status, render, validate, apply, confirm, rollback, disable, boot or hotplug\n' >&2; return 2 ;;
         esac
 }

@@ -26,7 +26,7 @@ Usage:
   stealth-suite interfaces
   stealth-suite wan discover
   stealth-suite devices
-  stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot
+  stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect

@@ -12,6 +12,11 @@ cat > "$TMP/bin/uci" <<'STUB'
 [ "${1:-}" = -q ] || exit 2
 shift
 case "${1:-}" in
+  changes)
+    [ "${2:-}" = stealth-suite ] || exit 2
+    [ "${SS_TEST_UCI_CHANGES_FAIL:-0}" != 1 ] || exit 1
+    [ -z "${SS_TEST_UCI_CHANGES:-}" ] || printf '%s\n' "$SS_TEST_UCI_CHANGES"
+    ;;
   show)
     [ "${2:-}" = stealth-suite ] || exit 2
     cat <<'CONFIG'
@@ -91,6 +96,7 @@ CONFIG
         if [ -r "$SS_TEST_UCI_ENABLED_FILE" ]; then cat "$SS_TEST_UCI_ENABLED_FILE"; else echo "${SS_TEST_FIREWALL_ENABLED:-1}"; fi
         ;;
       stealth-suite.firewall.confirm_timeout) echo 90 ;;
+      stealth-suite.firewall.auto_reconcile) echo "${SS_TEST_AUTO_RECONCILE:-0}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
@@ -1303,6 +1309,72 @@ grep -F -- "-c -f $TMP/run/confirm-manifest.nft" "$SS_TEST_NFT_LOG" >/dev/null
 grep -F 'transaction confirmed' "$TMP/confirm.log" >/dev/null
 run_cli firewall boot > "$TMP/boot.log"
 grep -F 'policy loaded' "$TMP/boot.log" >/dev/null
+
+# Logical network groups are refreshed only when explicitly enabled. The
+# event is scoped by logical interface name, not the transient DEVICE value.
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-disabled-before.nft"
+SS_TEST_LTE_DOWN=1
+export SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-disabled.log"
+cmp -s "$TMP/hotplug-disabled-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'disabled' "$TMP/hotplug-disabled.log" >/dev/null
+unset SS_TEST_LTE_DOWN
+
+SS_TEST_AUTO_RECONCILE=1
+SS_TEST_LTE_DOWN=1
+export SS_TEST_AUTO_RECONCILE SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-down.log"
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$SS_TEST_NFT_STATE" >/dev/null
+! grep -F 'wwan0' "$SS_TEST_NFT_STATE" >/dev/null
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_LTE_DOWN
+
+# An unrelated logical interface must not trigger table replacement.
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-unrelated-before.nft"
+run_cli firewall hotplug lan > "$TMP/hotplug-unrelated.log"
+cmp -s "$TMP/hotplug-unrelated-before.nft" "$SS_TEST_NFT_STATE"
+
+# ifup restores the current layer-3 device. The immediately repeated event
+# is idempotent and does not start an unnecessary transaction.
+run_cli firewall hotplug lte > "$TMP/hotplug-up.log"
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$SS_TEST_NFT_STATE" >/dev/null
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-idempotent-before.nft"
+run_cli firewall hotplug lte > "$TMP/hotplug-idempotent.log"
+cmp -s "$TMP/hotplug-idempotent-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'policy is unchanged' "$TMP/hotplug-idempotent.log" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+# Staged or unreadable UCI deltas must never be incorporated by an event.
+SS_TEST_LTE_DOWN=1
+SS_TEST_UCI_CHANGES='stealth-suite.example.enabled=1'
+export SS_TEST_LTE_DOWN SS_TEST_UCI_CHANGES
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-staged-before.nft"
+run_cli firewall hotplug lte > "$TMP/hotplug-staged.log"
+cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'uncommitted UCI changes' "$TMP/hotplug-staged.log" >/dev/null
+unset SS_TEST_UCI_CHANGES
+SS_TEST_UCI_CHANGES_FAIL=1
+export SS_TEST_UCI_CHANGES_FAIL
+if run_cli firewall hotplug lte > "$TMP/hotplug-uci-error.log" 2>&1; then
+  echo 'automatic refresh ignored an inability to inspect staged UCI edits' >&2
+  exit 1
+fi
+cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
+unset SS_TEST_UCI_CHANGES_FAIL SS_TEST_LTE_DOWN
+
+# A pending transaction blocks an automatic refresh without retiring its
+# watchdog/token; normal rollback remains the only operation that may clear it.
+run_cli firewall apply > "$TMP/hotplug-pending-apply.log"
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-pending-before.nft"
+SS_TEST_LTE_DOWN=1
+export SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-pending.log"
+cmp -s "$TMP/hotplug-pending-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'transaction is pending' "$TMP/hotplug-pending.log" >/dev/null
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+run_cli firewall rollback > "$TMP/hotplug-pending-rollback.log"
+unset SS_TEST_LTE_DOWN
 
 # Packet counters are volatile runtime state and must not be mistaken for an
 # administrator changing the policy while a rollback window is open.

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Re-resolve logical firewall interface groups on netifd state events.
+# The CLI performs the opt-in, ownership, pending-transaction and UCI-drift
+# checks; this hook never edits fw4 or starts/stops external WAN managers.
+
+case "${ACTION:-}" in
+        ifup|ifdown|ifupdate) ;;
+        *) exit 0 ;;
+esac
+
+_network=${INTERFACE:-}
+case "$_network" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+[ "${#_network}" -le 64 ] || exit 0
+
+(
+        _output=$(/usr/sbin/stealth-suite firewall hotplug "$_network" 2>&1)
+        _rc=$?
+        if [ "$_rc" -ne 0 ] && [ -n "$_output" ] && command -v logger >/dev/null 2>&1; then
+                logger -t stealth-suite-firewall "$_output"
+        fi
+) </dev/null >/dev/null 2>&1 &
+exit 0

@@ -8,6 +8,7 @@ config core 'main'
 # explicitly enabled by an administrator. Capability detection is read-only.
 config module 'firewall'
         option enabled '0'
+        option auto_reconcile '0'
         option confirm_timeout '90'
 
 # fw4 zone edits are separate, opt-in UCI transactions. Only DROP/REJECT are supported.
