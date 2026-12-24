@@ -346,7 +346,7 @@ ss_tunables_apply() {
                 if ! "$SS_SYSCTL_BIN" -w "$name=$after" >/dev/null 2>&1; then
                         printf 'sysctl rejected %s=%s; rolling back this tunables transaction.\n' "$name" "$after" >&2
                         while IFS='|' read -r rname rbefore rafter; do
-                                [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                                [ -n "$rname" ] && ss_tunable_write_value "$rname" "$rbefore" || :
                         done < "$applied"
                         return 1
                 fi
@@ -358,7 +358,7 @@ ss_tunables_apply() {
         cp "$new_conf" "$conf_tmp" || failed=1
         if [ "$failed" = 1 ] || ! mv -f "$conf_tmp" "$SS_TUNABLE_CONF"; then
                 while IFS='|' read -r rname rbefore rafter; do
-                        [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                        [ -n "$rname" ] && ss_tunable_write_value "$rname" "$rbefore" || :
                 done < "$applied"
                 printf 'Could not stage the tunables configuration; runtime values were rolled back where possible.\n' >&2
                 return 1
@@ -370,7 +370,7 @@ ss_tunables_apply() {
                         rm -f "$SS_TUNABLE_CONF"
                 fi
                 while IFS='|' read -r rname rbefore rafter; do
-                        [ -n "$rname" ] && "$SS_SYSCTL_BIN" -w "$rname=$rbefore" >/dev/null 2>&1 || :
+                        [ -n "$rname" ] && ss_tunable_write_value "$rname" "$rbefore" || :
                 done < "$applied"
                 printf 'Could not persist tunables ownership state; configuration and runtime changes were rolled back where possible.\n' >&2
                 return 1

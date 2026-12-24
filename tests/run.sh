@@ -17,6 +17,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-wan-zone-watchdog.sh"
 "$ROOT/tests/test-firewall-watchdog.sh"
 "$ROOT/tests/test-tunables-transaction.sh"
+"$ROOT/tests/test-tunables-interface.sh"
 "$ROOT/tests/test-tunables-catalog.sh"
 "$ROOT/tests/test-lua-syntax.sh"
 "$ROOT/tests/test-pbr-validation.sh"
