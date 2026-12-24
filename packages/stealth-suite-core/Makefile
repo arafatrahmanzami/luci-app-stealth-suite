@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=38
+PKG_RELEASE:=39
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -47,6 +47,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_BIN) ./files/usr/sbin/stealth-suite $(1)/usr/sbin/stealth-suite
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/95-stealth-suite-firewall $(1)/etc/hotplug.d/iface/95-stealth-suite-firewall
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/96-stealth-suite-tunables $(1)/etc/hotplug.d/iface/96-stealth-suite-tunables
 	$(INSTALL_DIR) $(1)/usr/lib/stealth-suite
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/lib.sh $(1)/usr/lib/stealth-suite/lib.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/capabilities.sh $(1)/usr/lib/stealth-suite/capabilities.sh

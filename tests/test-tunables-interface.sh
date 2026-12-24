@@ -111,15 +111,16 @@ run_cli tunables apply > "$TMP/removed-row.log"
 rm -rf "$TMP/sys/class/net/br-lan"
 SS_TEST_INTERFACE_SECTIONS=""
 export SS_TEST_INTERFACE_SECTIONS
-if run_cli tunables apply > "$TMP/missing-interface.log" 2>&1; then
-  echo 'removed interface state was unexpectedly discarded' >&2
-  exit 1
-fi
+run_cli tunables apply > "$TMP/missing-interface.log" 2>&1
+# Missing interfaces do not block other settings or erase the ownership journal.
 grep -F 'net/ipv6/conf/br-lan/accept_ra|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+grep -F 'net/ipv4/conf/br-lan/rp_filter|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
 [ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 2 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 1 ]
 mkdir -p "$TMP/sys/class/net/br-lan"
 run_cli tunables apply > "$TMP/interface-returned.log"
 [ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 1 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 0 ]
 [ ! -s "$STEALTH_SUITE_TUNABLE_STATE" ]
 
 # The explicit restore command must disable per-interface rows as well as the

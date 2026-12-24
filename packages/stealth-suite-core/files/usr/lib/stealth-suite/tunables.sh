@@ -431,15 +431,24 @@ ss_tunables_apply() {
                                 failed=1
                                 break
                         }
-                        current=$(ss_tunable_current_value "$name") || {
-                                printf 'Interface or kernel tunable is unavailable: %s\n' "$name" >&2
-                                failed=1
-                                break
-                        }
                         old=$(ss_tunable_old_state "$name" 2>/dev/null) || old=
                         old_original=${old%%|*}
                         old_applied=${old#*|}
                         [ "$old" != "$old_applied" ] || old=
+                        # A hotplugged interface may not exist yet. Do not
+                        # block other tunables or lose a previously owned value;
+                        # the ifup/ifupdate hook will retry when it returns.
+                        if [ ! -d "$SS_TUNABLE_SYS_ROOT/class/net/$iface" ]; then
+                                if [ -n "$old" ]; then
+                                        printf '%s|%s|%s\n' "$name" "$old_original" "$old_applied" >> "$new_state"
+                                fi
+                                continue
+                        fi
+                        current=$(ss_tunable_current_value "$name") || {
+                                printf 'Kernel tunable is unavailable on interface %s: %s\n' "$iface" "$name" >&2
+                                failed=1
+                                break
+                        }
                         if [ -n "$old" ]; then
                                 if [ "$current" != "$old_applied" ] && { [ "$mode" = manual ] || [ "$current" != "$old_original" ]; }; then
                                         printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\n' "$name" "$current" "$old_original" "$old_applied" >&2
@@ -470,7 +479,17 @@ ss_tunables_apply() {
                                 break
                         }
                         current=$(ss_tunable_current_value "$old_name") || {
-                                printf 'Cannot retire removed interface tunable %s until its interface returns; ownership state is preserved.\n' "$old_name" >&2
+                                case "$old_name" in
+                                        net/ipv4/conf/*/*) rest=${old_name#net/ipv4/conf/} ;;
+                                        net/ipv6/conf/*/*) rest=${old_name#net/ipv6/conf/} ;;
+                                        *) rest= ;;
+                                esac
+                                old_iface=${rest%%/*}
+                                if [ -n "$old_iface" ] && [ ! -d "$SS_TUNABLE_SYS_ROOT/class/net/$old_iface" ]; then
+                                        printf '%s|%s|%s\n' "$old_name" "$old_original" "$old_applied" >> "$new_state"
+                                        continue
+                                fi
+                                printf 'Kernel tunable is unavailable while retiring %s.\n' "$old_name" >&2
                                 failed=1
                                 break
                         }

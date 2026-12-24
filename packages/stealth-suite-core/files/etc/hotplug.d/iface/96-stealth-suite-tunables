@@ -1,0 +1,32 @@
+#!/bin/sh
+# Event-driven reconciliation for explicitly enabled per-interface sysctls.
+# No daemon or polling loop is installed; netifd events run a bounded apply.
+
+case "${ACTION:-}" in
+        ifup|ifupdate) ;;
+        *) exit 0 ;;
+esac
+
+[ "$(uci -q get stealth-suite.tunables.enabled 2>/dev/null)" = 1 ] || exit 0
+_sections=$(uci -q show stealth-suite 2>/dev/null | sed -n 's/^stealth-suite\.\([^.=]*\)=interface_tunable$/\1/p')
+[ -n "$_sections" ] || exit 0
+
+_active=0
+for _section in $_sections; do
+        case "$_section" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+        [ "$(uci -q get "stealth-suite.$_section.enabled" 2>/dev/null)" = 1 ] && {
+                _active=1
+                break
+        }
+done
+[ "$_active" = 1 ] || exit 0
+
+_cli=${STEALTH_SUITE_TUNABLE_HOTPLUG_CLI:-/usr/sbin/stealth-suite}
+(
+        _output=$("$_cli" tunables apply-runtime 2>&1)
+        _rc=$?
+        if [ "$_rc" -ne 0 ] && [ -n "$_output" ] && command -v logger >/dev/null 2>&1; then
+                logger -t stealth-suite-tunables "$_output"
+        fi
+) </dev/null >/dev/null 2>&1 &
+exit 0
