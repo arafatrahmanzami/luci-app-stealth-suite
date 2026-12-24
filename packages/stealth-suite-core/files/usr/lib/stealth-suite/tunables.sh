@@ -27,15 +27,15 @@ ss_tunables_list() {
         printf '\n'
         printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
         printf 'The original handoff values and optional conntrack values are proposed defaults, not universal recommendations.\n'
-        printf "%s\n" "Ten allowlisted parameters may be applied only after explicit opt-in; use 'tunables catalog' for bounded read-only discovery of additional kernel and device parameters."
+        printf "%s\n" "The global ten-key allowlist and the per-interface IPv4/IPv6 allowlist require explicit opt-in; additional kernel and device parameters remain read-only."
 }
 
 SS_TUNABLE_PROC_ROOT=${STEALTH_SUITE_PROC_ROOT:-/proc}
 SS_TUNABLE_SYS_ROOT=${STEALTH_SUITE_SYS_ROOT:-/sys}
 
-# Dynamic discovery is informational only. The write path below remains a
-# strict ten-key allowlist; discovered module/NIC/boot settings are never
-# automatically promoted to editable controls.
+# Dynamic discovery is informational only. The write path below uses a global ten-key allowlist and a separate
+# per-interface IPv4/IPv6 allowlist; discovered module/NIC/boot settings are
+# never automatically promoted to editable controls.
 ss_tunables_catalog() {
         prefix=${1:-all}
         limit=${2:-500}
@@ -406,6 +406,11 @@ ss_tunables_apply() {
         if [ "$failed" != 1 ]; then
                 while IFS= read -r section; do
                         [ -n "$section" ] || continue
+                        enabled=$(ss_uci_get "stealth-suite.$section.enabled" 0)
+                        [ "$module_enabled" = 1 ] || enabled=0
+                        # Empty or disabled rows are inert. Any previously applied
+                        # key is restored by the saved-state retirement pass below.
+                        [ "$enabled" = 1 ] || continue
                         iface=$(ss_uci_get "stealth-suite.$section.interface" '')
                         family=$(ss_uci_get "stealth-suite.$section.family" '')
                         parameter=$(ss_uci_get "stealth-suite.$section.parameter" '')
@@ -420,52 +425,35 @@ ss_tunables_apply() {
                                 break
                         fi
                         printf '%s\n' "$name" >> "$interface_processed"
-                        enabled=$(ss_uci_get "stealth-suite.$section.enabled" 0)
                         value=$(ss_uci_get "stealth-suite.$section.value" '')
-                        [ "$module_enabled" = 1 ] || enabled=0
+                        ss_tunable_validate "$name" "$value" || {
+                                printf 'Invalid value for interface tunable %s: %s\n' "$name" "$value" >&2
+                                failed=1
+                                break
+                        }
+                        current=$(ss_tunable_current_value "$name") || {
+                                printf 'Interface or kernel tunable is unavailable: %s\n' "$name" >&2
+                                failed=1
+                                break
+                        }
                         old=$(ss_tunable_old_state "$name" 2>/dev/null) || old=
                         old_original=${old%%|*}
                         old_applied=${old#*|}
                         [ "$old" != "$old_applied" ] || old=
-                        if [ "$enabled" = 1 ]; then
-                                ss_tunable_validate "$name" "$value" || {
-                                        printf 'Invalid value for interface tunable %s: %s\n' "$name" "$value" >&2
+                        if [ -n "$old" ]; then
+                                if [ "$current" != "$old_applied" ] && { [ "$mode" = manual ] || [ "$current" != "$old_original" ]; }; then
+                                        printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\n' "$name" "$current" "$old_original" "$old_applied" >&2
                                         failed=1
                                         break
-                                }
-                                current=$(ss_tunable_current_value "$name") || {
-                                        printf 'Interface or kernel tunable is unavailable: %s\n' "$name" >&2
-                                        failed=1
-                                        break
-                                }
-                                if [ -n "$old" ]; then
-                                        if [ "$current" != "$old_applied" ] && { [ "$mode" = manual ] || [ "$current" != "$old_original" ]; }; then
-                                                printf 'Ownership conflict for %s: runtime=%s, original=%s, last Stealth Suite value=%s; refusing to overwrite.\n' "$name" "$current" "$old_original" "$old_applied" >&2
-                                                failed=1
-                                                break
-                                        fi
-                                        original=$old_original
-                                else
-                                        original=$current
                                 fi
-                                printf '%s|%s|%s\n' "$name" "$original" "$value" >> "$new_state"
-                                printf '%s = %s\n' "$name" "$value" >> "$new_conf"
-                                if [ "$current" != "$value" ]; then
-                                        printf '%s|%s|%s\n' "$name" "$current" "$value" >> "$changes"
-                                fi
-                        elif [ -n "$old" ]; then
-                                current=$(ss_tunable_current_value "$name") || {
-                                        printf 'Cannot restore %s while its interface is unavailable; existing ownership state is preserved.\n' "$name" >&2
-                                        failed=1
-                                        break
-                                }
-                                if [ "$current" = "$old_applied" ]; then
-                                        if [ "$current" != "$old_original" ]; then
-                                                printf '%s|%s|%s\n' "$name" "$current" "$old_original" >> "$changes"
-                                        fi
-                                else
-                                        printf 'Preserving administrator change for %s (runtime=%s, Stealth Suite last applied=%s).\n' "$name" "$current" "$old_applied" >&2
-                                fi
+                                original=$old_original
+                        else
+                                original=$current
+                        fi
+                        printf '%s|%s|%s\n' "$name" "$original" "$value" >> "$new_state"
+                        printf '%s = %s\n' "$name" "$value" >> "$new_conf"
+                        if [ "$current" != "$value" ]; then
+                                printf '%s|%s|%s\n' "$name" "$current" "$value" >> "$changes"
                         fi
                 done < "$interface_sections"
         fi

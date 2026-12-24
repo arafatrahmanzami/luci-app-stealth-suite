@@ -64,17 +64,21 @@ it.description = translate("These settings apply to currently present Linux inte
 local iface = it:option(ListValue, "interface", translate("Linux interface"))
 iface.rmempty = false
 local iface_iter = fs.dir("/sys/class/net")
+local first_iface
 if iface_iter then
         for ifname in iface_iter do
                 if #ifname <= 15 and ifname:match("^[%w_.-]+$") then
                         iface:value(ifname, ifname)
+                        first_iface = first_iface or ifname
                 end
         end
 end
+iface.default = first_iface
 
 local family = it:option(ListValue, "family", translate("Address family"))
 family:value("ipv4", "IPv4")
 family:value("ipv6", "IPv6")
+family.default = "ipv4"
 family.rmempty = false
 
 local parameter = it:option(ListValue, "parameter", translate("Kernel parameter"))
@@ -86,6 +90,7 @@ parameter:value("arp_filter", "ARP interface filtering (IPv4, 0–1)")
 parameter:value("arp_announce", "ARP announce mode (IPv4, 0–2)")
 parameter:value("arp_ignore", "ARP reply mode (IPv4, 0–8)")
 parameter:value("accept_ra", "Accept router advertisements (IPv6, 0–2)")
+parameter.default = "rp_filter"
 parameter.rmempty = false
 function parameter.validate(self, v, section)
         local fam = family:formvalue(section)
