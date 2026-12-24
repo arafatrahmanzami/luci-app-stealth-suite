@@ -13,14 +13,14 @@ All four package Makefiles explicitly mark the packages architecture-independent
 
 The package payloads are shell, Lua, UCI, ACL, init-script and data files. They do not contain a Go binary or another application executable compiled for one router CPU. The same package architecture can therefore be used on supported OpenWrt architecture repositories, provided the package is rebuilt for the target firmware release/package format and its dependencies are available.
 
-**Architecture-independent does not mean firmware-independent.** OpenWrt 24.10 uses OPKG/IPK; OpenWrt 25.12 uses APK. The LuCI, ucode, rpcd, UCI, resolver, libc and package-manager versions still need to match the target firmware. X-WRT is a separate build system and must be validated from its own matching source/SDK.
+**Architecture-independent does not mean firmware-independent.** OpenWrt 24.10 uses OPKG/IPK; OpenWrt 25.12 uses APK. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; the 24.10.8 build is retained as a backward-compatibility matrix only. OpenWrt 25.12.7 is the current recommended stable release. The LuCI, ucode, rpcd, UCI, resolver, libc and package-manager versions still need to match the target firmware. X-WRT is a separate build system and must be validated from its own matching source/SDK. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
 ## Current verification matrix
 
 | Firmware / target | Format | Evidence | Status |
 |---|---|---|---|
-| OpenWrt 25.12.7 ramips/mt7620 | APK | DNS `r4`, core `r36`, LuCI `r38`, meta `r12`; four-package build and checksum verification passed on `1a917c0`; SDK run [51605840984](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51605840984), artifact `17776761662` | Verified build; not a live-router certification |
-| OpenWrt 24.10.8 ramips/mt7620 | IPK | DNS `r4`, core `r36`, LuCI `r38`, meta `r12`; four-package build, `Architecture: all` metadata checks and checksum verification passed on `1a917c0`; SDK run [51605840984](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51605840984), artifact `17777016783` | Verified build; not a live-router certification |
+| OpenWrt 25.12.7 ramips/mt7620 | APK | DNS `r4`, core `r39`, LuCI `r38`, meta `r12`; four-package build/checksum verification passed on `2cfd10e`; SDK run [51626058694](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694), artifact `17784658774` | Verified build; not a live-router certification |
+| OpenWrt 24.10.8 ramips/mt7620 | IPK | DNS `r4`, core `r39`, LuCI `r38`, meta `r12`; four-package build, `Architecture: all` metadata and checksum verification passed on `2cfd10e`; SDK run [51626058694](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694), artifact `17784881749` | Verified compatibility build only; 24.10 reached EOL in September 2026 and no longer receives security fixes |
 | Other OpenWrt 24.10 releases/targets | IPK | No per-release/per-target SDK matrix | Not individually certified |
 | X-WRT | APK or IPK depending on exact release | No matching X-WRT SDK build/ABI check in this repository | Not certified |
 | Other OpenWrt targets | APK or IPK according to release | Package metadata is `all`; no SDK matrix or device matrix for every target | Not individually certified |
@@ -51,7 +51,7 @@ A resolver is supported only when the exact integration layout is detected and i
 |---|---|---|
 | dnsmasq | Standard `address` and `server` directives in a uniquely owned `confdir` fragment | Target firmware lifecycle and client DNS tests |
 | OpenWrt UCI-managed Unbound | `unbound_ext.conf` include, `unbound-checkconf`, and `respip`/RPZ QNAME policies with exact `rpz-passthru` exceptions | Host CI live-query tests verify blocked CNAME chains return NXDOMAIN and allowed chains survive. Target-firmware DNSSEC signed/bogus, service lifecycle and client-DNS delivery tests remain outstanding |
-| OpenWrt SmartDNS | Constrained `custom.conf` include adapter; narrow generated-rule grammar validation | Real parser, query-response, DHCP/RA handoff and resource tests |
+| OpenWrt SmartDNS | Constrained `custom.conf` include adapter; real parser/startup check passes in CI | Live IPv4/IPv6 query-response, DHCP/RA handoff and resource tests |
 
 Only one client-facing resolver adapter is selected at a time. SmartDNS + Unbound chaining, arbitrary custom resolver layouts and resolver-independent CNAME inspection are not implemented. CNAME-target filtering is currently available only through the constrained Unbound RPZ adapter; dnsmasq and SmartDNS still do not inspect recursively followed targets.
 
