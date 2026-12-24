@@ -224,6 +224,104 @@ ss_backend_ownership_mask_overlap() {
         fi
 }
 
+# Compare one administrator declaration with point-in-time runtime evidence.
+# All operations below are queries; "not observed" never means "free".
+ss_backend_ownership_runtime_evidence() {
+        _ss_bo_runtime_resource=$1
+        _ss_bo_runtime_value=$2
+        case "$_ss_bo_runtime_resource" in
+                routing_table)
+                        case "$_ss_bo_runtime_value" in ''|*[!0-9]*) printf 'invalid-table-id'; return 0 ;; esac
+                        if ! ss_has ip; then printf 'iproute2-unavailable'; return 0; fi
+                        _ss_bo_runtime_summary=
+                        for _ss_bo_family in 4 6; do
+                                _ss_bo_route_output=$(ip "-$_ss_bo_family" route show table "$_ss_bo_runtime_value" 2>/dev/null) || _ss_bo_route_output=__query_unavailable__
+                                _ss_bo_rules_output=$(ip "-$_ss_bo_family" rule show 2>/dev/null) || _ss_bo_rules_output=__query_unavailable__
+                                if [ "$_ss_bo_route_output" = __query_unavailable__ ]; then
+                                        _ss_bo_route_state=unknown
+                                elif [ -n "$_ss_bo_route_output" ]; then
+                                        _ss_bo_route_state=present
+                                else
+                                        _ss_bo_route_state=not-observed
+                                fi
+                                if [ "$_ss_bo_rules_output" = __query_unavailable__ ]; then
+                                        _ss_bo_rule_state=unknown
+                                else
+                                        _ss_bo_rule_state=$(printf '%s\n' "$_ss_bo_rules_output" | awk -v wanted="$_ss_bo_runtime_value" '
+                                                {
+                                                        for (i = 1; i < NF; i++)
+                                                                if (($i == "lookup" || $i == "table") && $(i + 1) == wanted) {
+                                                                        found = 1
+                                                                        break
+                                                                }
+                                                }
+                                                END { print found ? "referenced" : "not-observed" }
+                                        ')
+                                fi
+                                if [ -n "$_ss_bo_runtime_summary" ]; then _ss_bo_runtime_summary="$_ss_bo_runtime_summary; "; fi
+                                _ss_bo_runtime_summary="${_ss_bo_runtime_summary}IPv$_ss_bo_family routes=$_ss_bo_route_state rules=$_ss_bo_rule_state"
+                        done
+                        printf '%s (not a reservation or exclusivity proof)' "$_ss_bo_runtime_summary"
+                        ;;
+                rule_priority)
+                        case "$_ss_bo_runtime_value" in ''|*[!0-9]*) printf 'invalid-priority'; return 0 ;; esac
+                        if ! ss_has ip; then printf 'iproute2-unavailable'; return 0; fi
+                        _ss_bo_runtime_summary=
+                        for _ss_bo_family in 4 6; do
+                                _ss_bo_rules_output=$(ip "-$_ss_bo_family" rule show 2>/dev/null) || _ss_bo_rules_output=__query_unavailable__
+                                if [ "$_ss_bo_rules_output" = __query_unavailable__ ]; then
+                                        _ss_bo_rule_state=unknown
+                                else
+                                        _ss_bo_rule_state=$(printf '%s\n' "$_ss_bo_rules_output" | awk -v wanted="$_ss_bo_runtime_value" '
+                                                {
+                                                        priority = $1
+                                                        sub(/:$/, "", priority)
+                                                        if (priority == wanted && priority ~ /^[0-9]+$/) found = 1
+                                                }
+                                                END { print found ? "present" : "not-observed" }
+                                        ')
+                                fi
+                                if [ -n "$_ss_bo_runtime_summary" ]; then _ss_bo_runtime_summary="$_ss_bo_runtime_summary; "; fi
+                                _ss_bo_runtime_summary="${_ss_bo_runtime_summary}IPv$_ss_bo_family=$_ss_bo_rule_state"
+                        done
+                        printf '%s (priority may be shared by multiple rules; not a reservation)' "$_ss_bo_runtime_summary"
+                        ;;
+                interface)
+                        _ss_bo_sys_class=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+                        if [ ! -d "$_ss_bo_sys_class" ]; then
+                                printf 'sysfs-interface-inventory-unavailable'
+                        elif [ -d "$_ss_bo_sys_class/$_ss_bo_runtime_value" ]; then
+                                printf 'interface-present (link state and owner not verified)'
+                        else
+                                printf 'interface-not-observed (not proof the name is available)'
+                        fi
+                        ;;
+                qdisc)
+                        if ! ss_has tc; then
+                                printf 'tc-unavailable'
+                                return 0
+                        fi
+                        _ss_bo_tc_output=$(tc -s qdisc show 2>/dev/null) || {
+                                printf 'tc-query-unavailable'
+                                return 0
+                        }
+                        _ss_bo_tc_state=$(printf '%s\n' "$_ss_bo_tc_output" | awk -v wanted="$_ss_bo_runtime_value" '
+                                $1 == "qdisc" && $2 == wanted { count++ }
+                                END {
+                                        if (count > 0)
+                                                printf "kind-observed-on-%d-qdisc-entry/entries (interface and owner not verified)", count
+                                        else
+                                                print "kind-not-observed (not proof the qdisc kind is available)"
+                                }
+                        ')
+                        printf '%s' "$_ss_bo_tc_state"
+                        ;;
+                *)
+                        printf 'resource-check-not-supported'
+                        ;;
+        esac
+}
+
 # Explicit administrator-declared ownership records. These records document
 # external use; they do not reserve marks/tables/priorities or prove runtime use.
 ss_backend_ownership_report() {
@@ -277,9 +375,8 @@ ss_backend_ownership_report() {
                                 printf '    overlap with mwan4 mask: %s\n' "$(ss_backend_ownership_mask_overlap mwan4 "$_ss_bo_backend" "$_ss_bo_value" "$_ss_bo_mwan4" "$_ss_bo_mwan4_mask")"
                         fi
                 else
-                        printf '    runtime resource check: not performed; verify the recorded resource on the target system'
-                        [ -n "$_ss_bo_notes" ] && printf ' (notes: %s)' "$_ss_bo_notes"
-                        printf '\n'
+                        printf '    runtime evidence: %s\n' "$(ss_backend_ownership_runtime_evidence "$_ss_bo_resource" "$_ss_bo_value")"
+                        [ -n "$_ss_bo_notes" ] && printf '    notes: %s\n' "$_ss_bo_notes"
                 fi
         done
         printf '  Active declared records: %s\n' "$_ss_bo_count"

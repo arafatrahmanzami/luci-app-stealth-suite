@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4" "$TMP/system/etc/config" "$TMP/system/etc/iproute2/rt_tables.d"
+mkdir -p "$TMP/bin" "$TMP/proc/sys/net/netfilter" "$TMP/proc/net" "$TMP/sys/module/nf_conntrack/parameters" "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/eth0.2" "$TMP/system/usr/share/ucode/mwan3" "$TMP/system/lib/mwan3" "$TMP/system/lib/mwan4" "$TMP/system/usr/sbin" "$TMP/system/var/run/mwan4" "$TMP/system/etc/config" "$TMP/system/etc/iproute2/rt_tables.d"
 printf "1\\n" > "$TMP/sys/class/net/eth0/ifindex"
 printf "1\\n" > "$TMP/sys/class/net/eth0/iflink"
 printf "1\\n" > "$TMP/sys/class/net/eth0/type"
@@ -26,6 +26,8 @@ cat > "$TMP/bin/ip" <<'STUB'
 case "$*" in
   '-4 rule show') echo '0: from all lookup local'; echo '1000: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
   '-6 rule show') echo '0: from all lookup local'; echo '1100: from all fwmark 0x00010000/0x00ff0000 lookup 100' ;;
+  '-4 route show table 100') echo 'default via 198.51.100.1 dev eth1' ;;
+  '-6 route show table 100') echo 'default via 2001:db8:1::1 dev eth1' ;;
   '-4 route show table all') echo 'default via 192.0.2.1 dev eth0'; echo 'default via 198.51.100.1 dev eth1 table 100' ;;
   '-6 route show table all') echo 'default via 2001:db8::1 dev eth0'; echo 'default via 2001:db8:1::1 dev eth1 table 100' ;;
   '-o link show') echo '2: eth0: <UP>' ;;
@@ -103,7 +105,7 @@ case "$2" in
         printf '%s\n' 'mwan4.globals=globals' 'mwan4.wan=interface' 'mwan4.wan_default=route' 'mwan4.balanced=strategy' 'mwan4.https=rule'
         ;;
       stealth-suite)
-        printf '%s\n' 'stealth-suite.custom_vpn_mark=backend_ownership' 'stealth-suite.custom_vpn_table=backend_ownership' 'stealth-suite.pbr_declared_mark=backend_ownership'
+        printf '%s\n' 'stealth-suite.custom_vpn_mark=backend_ownership' 'stealth-suite.custom_vpn_table=backend_ownership' 'stealth-suite.custom_vpn_priority=backend_ownership' 'stealth-suite.custom_wan_interface=backend_ownership' 'stealth-suite.custom_wan_qdisc=backend_ownership' 'stealth-suite.pbr_declared_mark=backend_ownership'
         ;;
       sqm)
         printf '%s\n' 'sqm.upload=queue'
@@ -131,6 +133,27 @@ case "$2" in
       stealth-suite.custom_vpn_table.object_id) echo vpn_route_table ;;
       stealth-suite.custom_vpn_table.value) echo 100 ;;
       stealth-suite.custom_vpn_table.notes) echo VPN route table ;;
+      stealth-suite.custom_vpn_priority.enabled) echo 1 ;;
+      stealth-suite.custom_vpn_priority.backend) echo custom ;;
+      stealth-suite.custom_vpn_priority.owner) echo vpn_policy ;;
+      stealth-suite.custom_vpn_priority.resource) echo rule_priority ;;
+      stealth-suite.custom_vpn_priority.object_id) echo vpn_rule_priority ;;
+      stealth-suite.custom_vpn_priority.value) echo 1000 ;;
+      stealth-suite.custom_vpn_priority.notes) echo VPN policy rule priority ;;
+      stealth-suite.custom_wan_interface.enabled) echo 1 ;;
+      stealth-suite.custom_wan_interface.backend) echo netifd ;;
+      stealth-suite.custom_wan_interface.owner) echo netifd ;;
+      stealth-suite.custom_wan_interface.resource) echo interface ;;
+      stealth-suite.custom_wan_interface.object_id) echo wan_device ;;
+      stealth-suite.custom_wan_interface.value) echo eth0.2 ;;
+      stealth-suite.custom_wan_interface.notes) echo Logical WAN device ;;
+      stealth-suite.custom_wan_qdisc.enabled) echo 1 ;;
+      stealth-suite.custom_wan_qdisc.backend) echo sqm ;;
+      stealth-suite.custom_wan_qdisc.owner) echo sqm-scripts ;;
+      stealth-suite.custom_wan_qdisc.resource) echo qdisc ;;
+      stealth-suite.custom_wan_qdisc.object_id) echo wan_upload ;;
+      stealth-suite.custom_wan_qdisc.value) echo cake ;;
+      stealth-suite.custom_wan_qdisc.notes) echo SQM upload qdisc ;;
       stealth-suite.pbr_declared_mark.enabled) echo 1 ;;
       stealth-suite.pbr_declared_mark.backend) echo pbr ;;
       stealth-suite.pbr_declared_mark.owner) echo custom_pbr_extension ;;
@@ -263,7 +286,13 @@ grep -F 'custom_vpn_mark: backend=custom owner=wireguard_policy resource=fwmark_
 grep -F 'overlap with PBR mask: no' "$TMP/multiwan" >/dev/null
 grep -F 'overlap with mwan3 mask: yes' "$TMP/multiwan" >/dev/null
 grep -F 'custom_vpn_table: backend=netifd owner=custom_static_route resource=routing_table object=vpn_route_table value=100 state=declared-only' "$TMP/multiwan" >/dev/null
-grep -F 'runtime resource check: not performed' "$TMP/multiwan" >/dev/null
+grep -F 'runtime evidence: IPv4 routes=present rules=referenced; IPv6 routes=present rules=referenced (not a reservation or exclusivity proof)' "$TMP/multiwan" >/dev/null
+grep -F 'custom_vpn_priority: backend=custom owner=vpn_policy resource=rule_priority object=vpn_rule_priority value=1000 state=declared-only' "$TMP/multiwan" >/dev/null
+grep -F 'runtime evidence: IPv4=present; IPv6=not-observed (priority may be shared by multiple rules; not a reservation)' "$TMP/multiwan" >/dev/null
+grep -F 'custom_wan_interface: backend=netifd owner=netifd resource=interface object=wan_device value=eth0.2 state=declared-only' "$TMP/multiwan" >/dev/null
+grep -F 'runtime evidence: interface-present (link state and owner not verified)' "$TMP/multiwan" >/dev/null
+grep -F 'custom_wan_qdisc: backend=sqm owner=sqm-scripts resource=qdisc object=wan_upload value=cake state=declared-only' "$TMP/multiwan" >/dev/null
+grep -F 'runtime evidence: kind-observed-on-1-qdisc-entry/entries (interface and owner not verified)' "$TMP/multiwan" >/dev/null
 # A backend-class match does not claim that the record owner is the detected runtime owner.
 SS_TEST_PBR_MASK=00001000 SS_TEST_PBR_UPLINK_MARK=00000010 run_cli multiwan inspect > "$TMP/multiwan-same-backend-class"
 grep -F 'overlap with PBR mask: same-backend-class; mask-overlap=yes (owner identity not verified)' "$TMP/multiwan-same-backend-class" >/dev/null
