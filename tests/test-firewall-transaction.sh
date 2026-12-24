@@ -1317,7 +1317,9 @@ grep -F 'deadline has expired' "$TMP/confirm-expired.log" >/dev/null
 run_cli firewall apply > "$TMP/apply-confirm.log"
 run_cli firewall confirm > "$TMP/confirm.log"
 [ -r "$STEALTH_SUITE_FW_STATE_DIR/active.nft" ]
-grep -E '^# STEALTH-SUITE-CONFIRMED-CONFIG-CHECKSUM=[0-9]+:[0-9]+
+grep -E '^# STEALTH-SUITE-CONFIRMED-CONFIG-CHECKSUM=[0-9]+:[0-9]+$' "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
+grep -F -- "-c -f $TMP/run/confirm-manifest.nft" "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 grep -F 'transaction confirmed' "$TMP/confirm.log" >/dev/null
 run_cli firewall boot > "$TMP/boot.log"
@@ -1576,112 +1578,6 @@ unset SS_TEST_NFT_FAIL_APPLY
 
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
-
-printf 'dual-stack Raw/Filter hooks, WAN input guard, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
- "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
-[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
-grep -F -- "-c -f $TMP/run/confirm-manifest.nft" "$SS_TEST_NFT_LOG" >/dev/null
-[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
-grep -F 'transaction confirmed' "$TMP/confirm.log" >/dev/null
-run_cli firewall boot > "$TMP/boot.log"
-grep -F 'policy loaded' "$TMP/boot.log" >/dev/null
-
-# Logical network groups are refreshed only when explicitly enabled. The
-# event is scoped by logical interface name, not the transient DEVICE value.
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-disabled-before.nft"
-SS_TEST_LTE_DOWN=1
-export SS_TEST_LTE_DOWN
-run_cli firewall hotplug lte > "$TMP/hotplug-disabled.log"
-cmp -s "$TMP/hotplug-disabled-before.nft" "$SS_TEST_NFT_STATE"
-grep -F 'disabled' "$TMP/hotplug-disabled.log" >/dev/null
-unset SS_TEST_LTE_DOWN
-
-SS_TEST_AUTO_RECONCILE=1
-SS_TEST_LTE_DOWN=1
-export SS_TEST_AUTO_RECONCILE SS_TEST_LTE_DOWN
-run_cli firewall hotplug lte > "$TMP/hotplug-down.log"
-grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$SS_TEST_NFT_STATE" >/dev/null
-! grep -F 'wwan0' "$SS_TEST_NFT_STATE" >/dev/null
-grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
-[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
-unset SS_TEST_LTE_DOWN
-
-# An unrelated logical interface must not trigger table replacement.
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-unrelated-before.nft"
-run_cli firewall hotplug lan > "$TMP/hotplug-unrelated.log"
-cmp -s "$TMP/hotplug-unrelated-before.nft" "$SS_TEST_NFT_STATE"
-
-# ifup restores the current layer-3 device. The immediately repeated event
-# is idempotent and does not start an unnecessary transaction.
-run_cli firewall hotplug lte > "$TMP/hotplug-up.log"
-grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$SS_TEST_NFT_STATE" >/dev/null
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-idempotent-before.nft"
-run_cli firewall hotplug lte > "$TMP/hotplug-idempotent.log"
-cmp -s "$TMP/hotplug-idempotent-before.nft" "$SS_TEST_NFT_STATE"
-grep -F 'policy is unchanged' "$TMP/hotplug-idempotent.log" >/dev/null
-[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
-
-# Committed but unapplied policy edits are blocked even after UCI commit.
-SS_TEST_UCI_EXPORT_TAG=committed-but-unapplied
-SS_TEST_LTE_DOWN=1
-export SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-committed-before.nft"
-if run_cli firewall hotplug lte > "$TMP/hotplug-committed.log" 2>&1; then
-  echo 'hotplug refresh applied a committed but unconfirmed UCI change' >&2
-  exit 1
-fi
-cmp -s "$TMP/hotplug-committed-before.nft" "$SS_TEST_NFT_STATE"
-grep -F 'differs from the last confirmed firewall policy' "$TMP/hotplug-committed.log" >/dev/null
-unset SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
-
-# Staged or unreadable UCI deltas must never be incorporated by an event.
-SS_TEST_LTE_DOWN=1
-SS_TEST_UCI_CHANGES='stealth-suite.example.enabled=1'
-export SS_TEST_LTE_DOWN SS_TEST_UCI_CHANGES
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-staged-before.nft"
-run_cli firewall hotplug lte > "$TMP/hotplug-staged.log" 2>&1
-cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
-grep -F 'uncommitted UCI changes' "$TMP/hotplug-staged.log" >/dev/null
-unset SS_TEST_UCI_CHANGES
-SS_TEST_UCI_CHANGES_FAIL=1
-export SS_TEST_UCI_CHANGES_FAIL
-if run_cli firewall hotplug lte > "$TMP/hotplug-uci-error.log" 2>&1; then
-  echo 'automatic refresh ignored an inability to inspect staged UCI edits' >&2
-  exit 1
-fi
-cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
-unset SS_TEST_UCI_CHANGES_FAIL SS_TEST_LTE_DOWN
-
-# A pending transaction blocks an automatic refresh without retiring its
-# watchdog/token; normal rollback remains the only operation that may clear it.
-run_cli firewall apply > "$TMP/hotplug-pending-apply.log"
-cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-pending-before.nft"
-SS_TEST_LTE_DOWN=1
-export SS_TEST_LTE_DOWN
-run_cli firewall hotplug lte > "$TMP/hotplug-pending.log"
-cmp -s "$TMP/hotplug-pending-before.nft" "$SS_TEST_NFT_STATE"
-grep -F 'transaction is pending' "$TMP/hotplug-pending.log" >/dev/null
-[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
-run_cli firewall rollback > "$TMP/hotplug-pending-rollback.log"
-unset SS_TEST_LTE_DOWN
-
-# A UCI change between apply and confirm is refused; the pending rollback
-# remains available and removes the checksum sidecar when restored.
-SS_TEST_UCI_EXPORT_TAG=stable-at-apply
-export SS_TEST_UCI_EXPORT_TAG
-run_cli firewall apply > "$TMP/apply-config-race.log"
-SS_TEST_UCI_EXPORT_TAG=changed-before-confirm
-export SS_TEST_UCI_EXPORT_TAG
-if run_cli firewall confirm > "$TMP/confirm-config-race.log" 2>&1; then
-  echo 'firewall confirmation accepted a configuration change made after apply' >&2
-  exit 1
-fi
-grep -F 'configuration changed after apply' "$TMP/confirm-config-race.log" >/dev/null
-[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
-[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
-run_cli firewall rollback > "$TMP/rollback-config-race.log"
-[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
-unset SS_TEST_UCI_EXPORT_TAG
 
 # Packet counters are volatile runtime state and must not be mistaken for an
 # administrator changing the policy while a rollback window is open.
