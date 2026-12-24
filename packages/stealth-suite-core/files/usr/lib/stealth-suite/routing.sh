@@ -719,22 +719,29 @@ ss_isp_split_inspect() {
                 esac
         fi
 
-        # Match ISP-Split's current doctor behavior: some compatibility builds
-        # expose the nft-backed manager table as ip/ip6 rather than inet.
-        # Report the family explicitly; this is table-presence evidence only.
-        _mwan3_table_family=
+        # The linked kiddin9/openwrt-isp-split v0.2.1 CLI and router-preflight
+        # both require "nft list table inet mwan3". Same-named ip/ip6 tables
+        # are useful inventory evidence, but they do not satisfy that contract.
+        _mwan3_inet_present=0
+        _mwan3_other_family=
         if ss_has nft; then
-                for _family in inet ip ip6; do
-                        if nft list table "$_family" mwan3 >/dev/null 2>&1; then
-                                _mwan3_table_family=$_family
-                                break
-                        fi
-                done
+                if nft list table inet mwan3 >/dev/null 2>&1; then
+                        _mwan3_inet_present=1
+                else
+                        for _family in ip ip6; do
+                                if nft list table "$_family" mwan3 >/dev/null 2>&1; then
+                                        _mwan3_other_family=$_family
+                                        break
+                                fi
+                        done
+                fi
         fi
-        if [ -n "$_mwan3_table_family" ]; then
-                printf '  Runtime table: %s mwan3 present\n' "$_mwan3_table_family"
+        if [ "$_mwan3_inet_present" = 1 ]; then
+                printf '  Runtime table: PASS (inet mwan3 present; required by kiddin9/openwrt-isp-split)\n'
+        elif [ -n "$_mwan3_other_family" ]; then
+                printf '  Runtime table: FAIL (found %s mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)\n' "$_mwan3_other_family"
         else
-                printf '  Runtime table: absent/unavailable (checked inet, ip and ip6; package files do not prove the service has applied rules)\n'
+                printf '  Runtime table: FAIL/UNKNOWN (inet mwan3 absent/unavailable; current kiddin9/openwrt-isp-split preflight/CLI require it)\n'
         fi
 
         if ss_has uci; then

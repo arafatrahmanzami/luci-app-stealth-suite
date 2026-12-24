@@ -86,18 +86,19 @@ printf '%s\n' "$output" | grep -F 'mwan3 implementation: mwan3-nft shell backend
 printf '%s\n' "$output" | grep -F 'ISP-Split: detected' >/dev/null
 printf '%s\n' "$output" | grep -F 'Renderer marker: PASS' >/dev/null
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
-printf '%s\n' "$output" | grep -F 'Runtime table: inet mwan3 present' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime table: PASS (inet mwan3 present; required by kiddin9/openwrt-isp-split)' >/dev/null
 
-# Current ISP-Split doctor recognizes compatibility-family table remnants too.
+# The linked kiddin9 fork's need_nft() and router-preflight both require
+# inet mwan3. A same-named table in ip/ip6 is inventory only and must fail.
 SS_TEST_MWAN3_TABLE_FAMILY=ip
 output=$(ss_isp_split_inspect)
-printf '%s\n' "$output" | grep -F 'Runtime table: ip mwan3 present' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime table: FAIL (found ip mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)' >/dev/null
 SS_TEST_MWAN3_TABLE_FAMILY=ip6
 output=$(ss_isp_split_inspect)
-printf '%s\n' "$output" | grep -F 'Runtime table: ip6 mwan3 present' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime table: FAIL (found ip6 mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)' >/dev/null
 SS_TEST_MWAN3_TABLE_FAMILY=none
 output=$(ss_isp_split_inspect)
-printf '%s\n' "$output" | grep -F 'Runtime table: absent/unavailable (checked inet, ip and ip6' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime table: FAIL/UNKNOWN (inet mwan3 absent/unavailable; current kiddin9/openwrt-isp-split preflight/CLI require it)' >/dev/null
 unset SS_TEST_MWAN3_TABLE_FAMILY
 printf '%s\n' "$output" | grep -F 'ISP-Split-owned mwan3 rule sections (isp_split=1): 1' >/dev/null
 printf '%s\n' "$output" | grep -F 'PBR fw_mask overlap with mwan3/ISP-Split: disjoint' >/dev/null
