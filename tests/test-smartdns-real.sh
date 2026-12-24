@@ -78,4 +78,4 @@ case "$status" in
                 ;;
 esac
 
-printf 'real SmartDNS parser/startup: full-family, IPv4-only, IPv6-only and pass-through address rules: PASS\\n'
+printf 'real SmartDNS parser/startup: full-family, IPv4-only, IPv6-only and pass-through address rules: PASS\n'

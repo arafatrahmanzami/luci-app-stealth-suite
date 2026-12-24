@@ -164,7 +164,7 @@ ss_tunables_catalog() {
         done
         printf '\nDiscovery only: no values were written. Writable is a filesystem hint, not proof that the kernel accepts a change.\n'
         printf 'CPUFreq policies, governors and driver values are observation-only; no CPU frequency or governor setting is written.\n'
-        printf 'Only the ten explicit sysctl keys shown by "tunables list" are eligible for the managed apply/restore path.\n'
+        printf 'The global ten-key allowlist and per-interface IPv4/IPv6 allowlist require explicit opt-in; additional discovered parameters remain read-only.\n'
 }
 
 SS_TUNABLE_STATE=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}
