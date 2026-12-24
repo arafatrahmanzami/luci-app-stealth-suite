@@ -10,6 +10,9 @@ cat > "$TMP/bin/uci" <<'STUB'
 #!/bin/sh
 [ "$1" = '-q' ] || exit 2
 case "$2" in
+  show)
+    [ "$3" = stealth-suite ] || exit 2
+    exit 0 ;;
   get)
     case "$3" in
       stealth-suite.tunables.enabled) printf '%s\n' "${SS_TEST_MODULE:-1}" ;;
