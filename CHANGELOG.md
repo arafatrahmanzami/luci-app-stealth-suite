@@ -12,7 +12,7 @@
 
 - Added bounded any/all member expressions (32 groups/64 members each), Wi-Fi-only or general observed confidence, bounded grace, local-time schedules, manual overrides and a 128-transition volatile history.
 - Added on-demand `presence evaluate` and `presence history` commands plus LuCI configuration; no background daemon, device authentication or firewall enforcement is introduced.
-- Advanced `stealth-suite-core` to `0.3.0-r31` and `luci-app-stealth-suite` to `0.1.0-r35`; CI verification pending.
+- Advanced `stealth-suite-core` to `0.3.0-r31` and `luci-app-stealth-suite` to `0.1.0-r35`; Host run `51402007752` and SDK run `51402007755` passed on `1776fc1` for both MT7620 SDK matrices.
 
 ## 0.3.0 guarded fw4 WAN-zone input policy — 2026-12-23 (CI verified on `1776fc1`)
 
