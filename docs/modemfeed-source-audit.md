@@ -24,12 +24,12 @@ The upstream utility supports IPv4 TTL and IPv6 Hop Limit changes and also has a
 
 ## ISP-Split and mwan3-nft coexistence
 
-The linked ISP-Split README says the integration is designed for the nftables `mwan3-nft` shell backend, not the conventional iptables mwan3 package, and explicitly requires version **3.6.0 or newer**. Its documented preflight marker is `render_config_ipsets` in `/lib/mwan3/mwan3.sh`; the runtime expects the `inet mwan3` nftables table. The Suite now reports the renderer marker and installed manager's parsed major/minor/patch version separately; missing or unparseable versions are UNKNOWN, and versions below 3.6.0 are FAIL. Its generated rules are tagged in UCI with `option isp_split '1'`, and the package uses those records to maintain first-match policy order. It separately owns its ISP address sets and its `isp-split` configuration/files.
+The linked ISP-Split README says the integration is designed for the nftables mwan3 backend, not the conventional iptables mwan3 package, and explicitly requires version **3.6.0 or newer**. Kwrt names the package `mwan3-nft`; the separate `dl12345/mwan3` OpenWrt 25.12 feed declares `PKG_NAME:=mwan3` and version `3.6.12`. The Suite therefore checks both package names, verifies the `render_config_ipsets` shell-renderer marker, and parses the installed manager's major/minor/patch version separately; missing or unparseable versions are UNKNOWN, and versions below 3.6.0 are FAIL. The documented preflight expects that marker in `/lib/mwan3/mwan3.sh`; the runtime expects the `inet mwan3` nftables table. Its generated rules are tagged in UCI with `option isp_split '1'`, and the package uses those records to maintain first-match policy order. It separately owns its ISP address sets and its `isp-split` configuration/files.
 
 The Suite's adapter currently:
 
 - detects ISP-Split package/config/init/CLI presence;
-- checks the `render_config_ipsets` implementation marker, enforces the ISP-Split minimum manager version of 3.6.0 for a compatibility pass, and reports the `inet mwan3` table presence separately;
+- checks the `render_config_ipsets` implementation marker, detects either Kwrt's `mwan3-nft` package name or `dl12345/mwan3`'s `mwan3` package name, enforces the minimum manager version of 3.6.0, and reports the `inet mwan3` table presence separately;
 - counts mwan3 rule sections tagged `isp_split=1`;
 - reports configured PBR/`mmx_mask` overlap rather than allocating or reserving bits;
 - excludes `isp_split=1` rule sections from the Suite's generic mwan3 editor; and
@@ -48,7 +48,7 @@ The Suite does **not** install, replace, reload or manage `mwan3-nft` or ISP-Spl
 
 ## Acceptance boundary
 
-The host regression test verifies marker detection, package-version parsing (including APK/opkg release suffixes), the inclusive 3.6.0 minimum, fail/unknown version states, the runtime-table diagnostic, tag counting, mark-overlap reporting and fail-closed behavior when the renderer marker is missing. That is **host-tested diagnostic/editor compatibility**, not end-to-end ISP-Split certification.
+The host regression test verifies marker detection, both package-name variants (`mwan3-nft` and `mwan3`), APK/opkg version parsing, the inclusive 3.6.0 minimum, fail/unknown version states, the runtime-table diagnostic, tag counting, mark-overlap reporting and fail-closed behavior when the renderer marker is missing. That is **host-tested diagnostic/editor compatibility**, not end-to-end ISP-Split certification.
 
 Full acceptance still requires a target firmware with the matching `mwan3-nft` release, ISP-Split's own preflight/install checks, real dual-WAN routes, ISP set refresh, policy-order verification, link failure/recovery, DNS path behavior, return-path/NAT tests, and RAM/CPU measurements. None of those tests should be simulated by claiming that the Suite's host fixtures modified or validated a live router.
 
