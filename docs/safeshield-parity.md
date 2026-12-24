@@ -33,7 +33,7 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Per-device statistics | Not implemented | Requires reliable resolver client attribution |
 | LuCI dashboard | Initial interface implemented | Status/source/local-rule pages, engine actions, async refresh output, resource/schedule controls and Backup / Restore page; full analytics remain planned |
 | Configuration backup/restore | Implemented (version 1) | Includes feed settings, normalized caches and local rules; SHA-256 and archive validation; preserves live resolver enable/pause/selection state and active resolver fragment; unknown future formats rejected; LuCI transfer still needs target validation |
-| Network topology diagnostics | Implemented (read-only) | Lists network, DHCP/RA and dnsmasq handoff; it does not enforce per-network profiles |
+| Network topology diagnostics | Implemented (read-only) | Lists network, DHCP/RA and dnsmasq handoff; it does not enforce per-network profiles |\n| Encrypted DNS controls | Partial: optional standard-port guard | Routed clients on one selected interface group can be blocked from TCP/853 and/or UDP/853; HTTPS-based DoH, alternate ports, VPN tunnels, bridged traffic and router-originated requests are not covered |
 | Hub/device credential dependency | Removed | No cloud registration |
 | Hub artifact API | Removed | User-managed UCI feeds |
 | Custom dnsmasq extension | Removed | Standard directives only |

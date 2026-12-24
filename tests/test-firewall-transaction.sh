@@ -26,6 +26,11 @@ config module 'firewall'
         option enabled '$_enabled'
         option auto_reconcile '${SS_TEST_AUTO_RECONCILE:-0}'
         option confirm_timeout '90'
+        option encrypted_dns_enabled '${SS_TEST_ENCRYPTED_DNS_ENABLED:-0}'
+        option encrypted_dns_group '${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}'
+        option encrypted_dns_block_dot '${SS_TEST_ENCRYPTED_DNS_DOT:-0}'
+        option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
+        option encrypted_dns_action '${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}'
 config module 'fixture'
         option tag '${SS_TEST_UCI_EXPORT_TAG:-stable}'
 CONFIG
@@ -110,6 +115,11 @@ CONFIG
         ;;
       stealth-suite.firewall.confirm_timeout) echo 90 ;;
       stealth-suite.firewall.auto_reconcile) echo "${SS_TEST_AUTO_RECONCILE:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_enabled) echo "${SS_TEST_ENCRYPTED_DNS_ENABLED:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_group) echo "${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}" ;;
+      stealth-suite.firewall.encrypted_dns_block_dot) echo "${SS_TEST_ENCRYPTED_DNS_DOT:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_action) echo "${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
@@ -1574,6 +1584,56 @@ fi
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 [ ! -e "$SS_TEST_NFT_STATE" ]
 unset SS_TEST_NFT_FAIL_APPLY
+
+# Exercise opt-in encrypted-DNS standard-port guard and fail-closed validation.
+# The generated rules apply only to forwarded traffic entering this client group.
+SS_TEST_ENCRYPTED_DNS_ENABLED=1
+SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_DOQ=1
+SS_TEST_ENCRYPTED_DNS_ACTION=reject
+export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
+run_cli firewall apply > "$TMP/encrypted-dns-apply.log"
+grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+awk '
+  index($0, "chain forward {") { in_forward=1; next }
+  in_forward && /tcp dport 853 counter reject/ { guard=NR }
+  in_forward && /tcp dport 22/ { ordinary=NR }
+  in_forward && /^ *}/ { in_forward=0 }
+  END { exit !(guard && ordinary && guard < ordinary) }
+' "$TMP/run/apply.nft"
+run_cli firewall rollback > "$TMP/encrypted-dns-rollback.log"
+[ ! -e "$SS_TEST_NFT_STATE" ]
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+# Invalid transport selection and an unknown client group fail before nft checks/writes.
+SS_TEST_ENCRYPTED_DNS_DOT=0
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-no-transport.log" 2>&1; then
+  echo 'encrypted-DNS guard accepted with no transport selected' >&2
+  exit 1
+fi
+grep -F 'must enable TCP/853 and/or UDP/853' "$TMP/encrypted-dns-no-transport.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_GROUP=unknown_group
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-bad-group.log" 2>&1; then
+  echo 'encrypted-DNS guard accepted an unknown interface group' >&2
+  exit 1
+fi
+grep -F 'requires an enabled, non-empty client interface group' "$TMP/encrypted-dns-bad-group.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
+unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
 
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null

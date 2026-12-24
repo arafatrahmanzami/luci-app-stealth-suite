@@ -12,3 +12,11 @@ grep -q 'DROP/REJECT can interrupt remote administration' "$PAGE"
 grep -q 'wan_zone_operation("apply"' "$PAGE"
 grep -q 'stealth-suite wan-zone status' "$PAGE"
 printf 'fw4 WAN-zone LuCI editor wiring: PASS\\n'
+
+grep -F 'module:option(Flag, "encrypted_dns_enabled"' "$PAGE" >/dev/null
+grep -F 'add_group_selector(module, "encrypted_dns_group"' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
+grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
+printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'

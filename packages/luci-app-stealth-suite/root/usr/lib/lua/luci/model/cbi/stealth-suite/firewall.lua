@@ -69,6 +69,28 @@ local function add_rule_order(section)
         return option
 end
 
+local encrypted_dns_enabled = module:option(Flag, "encrypted_dns_enabled", translate("Enable standard encrypted-DNS port guard"))
+encrypted_dns_enabled.default = "0"
+encrypted_dns_enabled.rmempty = false
+encrypted_dns_enabled.description = translate("Disabled by default. When enabled, blocks only the selected TCP/853 and/or UDP/853 destination ports for routed clients entering the selected interface group. This is a protocol/port match, not DNS payload inspection; other applications using port 853 are also matched. It does not block HTTPS-based DoH, alternate ports, VPN tunnels or traffic bridged without routing. Apply through the normal timed-confirmation transaction.")
+
+local encrypted_dns_group = add_group_selector(module, "encrypted_dns_group", translate("Encrypted-DNS client ingress interface group"))
+encrypted_dns_group.description = translate("Choose a reusable group containing the client-facing Linux devices or logical networks. This guard affects forwarded packets entering these devices; it does not affect router-originated DNS traffic.")
+
+local encrypted_dns_dot = module:option(Flag, "encrypted_dns_block_dot", translate("Block TCP destination port 853 (DoT default port)"))
+encrypted_dns_dot.default = "0"
+encrypted_dns_dot.rmempty = false
+
+local encrypted_dns_doq = module:option(Flag, "encrypted_dns_block_doq", translate("Block UDP destination port 853 (DoQ default port)"))
+encrypted_dns_doq.default = "0"
+encrypted_dns_doq.rmempty = false
+
+local encrypted_dns_action = module:option(ListValue, "encrypted_dns_action", translate("Encrypted-DNS port guard action"))
+encrypted_dns_action:value("reject", translate("Reject"))
+encrypted_dns_action:value("drop", translate("Drop"))
+encrypted_dns_action.default = "reject"
+encrypted_dns_action.rmempty = false
+
 local groups = m:section(TypedSection, "interface_group", translate("Reusable interface groups"))
 groups.anonymous = false
 groups.addremove = true

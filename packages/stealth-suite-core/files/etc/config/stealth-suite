@@ -10,6 +10,11 @@ config module 'firewall'
         option enabled '0'
         option auto_reconcile '0'
         option confirm_timeout '90'
+        option encrypted_dns_enabled '0'
+        option encrypted_dns_group ''
+        option encrypted_dns_block_dot '0'
+        option encrypted_dns_block_doq '0'
+        option encrypted_dns_action 'reject'
 
 # fw4 zone edits are separate, opt-in UCI transactions. Only DROP/REJECT are supported.
 config module 'wan_zone'
