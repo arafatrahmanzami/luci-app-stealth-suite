@@ -21,7 +21,7 @@ ss_package_installed() { case "$1" in pbr|mwan3-nft|isp-split) return 0 ;; *) re
 ss_package_version() {
         case "$1" in
                 pbr) printf '1.2.0\n' ;;
-                mwan3-nft) printf '3.6.12\n' ;;
+                mwan3-nft) if [ -n "$SS_TEST_MWAN3_VERSION" ]; then printf 'mwan3-nft-%s\n' "$SS_TEST_MWAN3_VERSION"; else printf 'mwan3-nft-3.6.12-r1\n'; fi ;;
                 isp-split) printf '0.5.0\n' ;;
                 *) printf 'unknown\n' ;;
         esac
@@ -68,17 +68,33 @@ ip() { return 0; }
 
 variant=$(ss_mwan3_variant)
 printf '%s\n' "$variant" | grep -F 'mwan3-nft shell backend' >/dev/null
-printf '%s\n' "$variant" | grep -F 'ISP-Split compatible' >/dev/null
+printf '%s\n' "$variant" | grep -F 'version checked separately' >/dev/null
 
 output=$(ss_multiwan_inspect)
 printf '%s\n' "$output" | grep -F 'mwan3 package: mwan3-nft' >/dev/null
 printf '%s\n' "$output" | grep -F 'mwan3 implementation: mwan3-nft shell backend' >/dev/null
 printf '%s\n' "$output" | grep -F 'ISP-Split: detected' >/dev/null
-printf '%s\n' "$output" | grep -F 'Dependency marker: PASS' >/dev/null
+printf '%s\n' "$output" | grep -F 'Renderer marker: PASS' >/dev/null
+printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
 printf '%s\n' "$output" | grep -F 'Runtime table: inet mwan3 present' >/dev/null
 printf '%s\n' "$output" | grep -F 'ISP-Split-owned mwan3 rule sections (isp_split=1): 1' >/dev/null
 printf '%s\n' "$output" | grep -F 'PBR fw_mask overlap with mwan3/ISP-Split: disjoint' >/dev/null
 printf '%s\n' "$output" | grep -F 'does not edit mwan3, inet mwan3, marks or ISP-Split files' >/dev/null
+
+# The documented lower bound is inclusive: 3.6.0 passes; older or
+# unparseable versions do not receive a compatibility pass.
+SS_TEST_MWAN3_VERSION=3.6.0-r1
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.0 >= 3.6.0)' >/dev/null
+
+SS_TEST_MWAN3_VERSION=3.5.9-r2
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: FAIL (3.5.9 < 3.6.0)' >/dev/null
+
+SS_TEST_MWAN3_VERSION=unknown
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: UNKNOWN' >/dev/null
+unset SS_TEST_MWAN3_VERSION
 
 # An overlapping PBR mask is reported, and no Suite resource is claimed.
 uci() {

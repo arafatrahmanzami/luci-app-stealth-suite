@@ -15,7 +15,7 @@ ss_mwan3_variant() {
         # iptables package also ships mwan3.sh, so inspect its actual marker.
         _mwan3_shell=$(ss_system_path /lib/mwan3/mwan3.sh)
         if [ -r "$_mwan3_shell" ] && grep -q 'render_config_ipsets' "$_mwan3_shell" 2>/dev/null; then
-                printf 'mwan3-nft shell backend (render_config_ipsets marker; ISP-Split compatible)\n'
+                printf 'mwan3 nft shell renderer (render_config_ipsets marker; ISP-Split version checked separately)\n'
         elif ss_path_file /usr/share/ucode/mwan3/common.uc &&
              ss_path_file /lib/mwan3/mwan3-skeleton.nft; then
                 printf 'community-nft (ucode + nftables markers found; ISP-Split shell-marker check required)\n'
@@ -25,6 +25,34 @@ ss_mwan3_variant() {
         else
                 printf 'unknown/custom (package name exists; implementation markers inconclusive)\n'
         fi
+}
+
+ss_mwan3_version_triplet() {
+        # apk info may return "mwan3-nft-3.6.12-r1"; opkg status returns
+        # "3.6.12-1". Extract only the numeric major.minor.patch tuple.
+        SS_MWAN3_VERSION_TRIPLET=$(printf '%s\n' "$1" |
+                sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+        case "$SS_MWAN3_VERSION_TRIPLET" in
+                ''|*[!0-9.]*) return 1 ;;
+        esac
+        printf '%s\n' "$SS_MWAN3_VERSION_TRIPLET"
+}
+
+ss_mwan3_version_at_least() {
+        SS_MWAN3_VERSION_HAVE=$(ss_mwan3_version_triplet "$1") || return 2
+        SS_MWAN3_VERSION_NEED=$(ss_mwan3_version_triplet "$2") || return 2
+        awk -v have="$SS_MWAN3_VERSION_HAVE" -v need="$SS_MWAN3_VERSION_NEED" '
+                BEGIN {
+                        nh = split(have, h, ".")
+                        nn = split(need, n, ".")
+                        if (nh != 3 || nn != 3) exit 2
+                        for (i = 1; i <= 3; i++) {
+                                if ((h[i] + 0) > (n[i] + 0)) exit 0
+                                if ((h[i] + 0) < (n[i] + 0)) exit 1
+                        }
+                        exit 0
+                }
+        '
 }
 
 ss_uci_section_types() {
@@ -664,9 +692,31 @@ ss_isp_split_inspect() {
 
         _mwan3_shell=$(ss_system_path /lib/mwan3/mwan3.sh)
         if [ -r "$_mwan3_shell" ] && grep -q 'render_config_ipsets' "$_mwan3_shell" 2>/dev/null; then
-                printf '  Dependency marker: PASS (mwan3 render_config_ipsets; ISP-Split documented nft backend)\n'
+                printf '  Renderer marker: PASS (mwan3 render_config_ipsets)\n'
         else
-                printf '  Dependency marker: FAIL/UNKNOWN (render_config_ipsets absent); do not assume ISP-Split is compatible with the installed mwan3 implementation\n'
+                printf '  Renderer marker: FAIL/UNKNOWN (render_config_ipsets absent); ISP-Split requires the nftables shell backend\n'
+        fi
+
+        _mwan3_pkg=
+        if ss_package_installed mwan3-nft; then
+                _mwan3_pkg=mwan3-nft
+        elif ss_package_installed mwan3; then
+                _mwan3_pkg=mwan3
+        fi
+        _mwan3_version=unknown
+        if [ -n "$_mwan3_pkg" ]; then
+                _mwan3_version=$(ss_package_version "$_mwan3_pkg" 2>/dev/null) || _mwan3_version=unknown
+        fi
+        if ss_mwan3_version_at_least "$_mwan3_version" 3.6.0; then
+                _mwan3_triplet=$(ss_mwan3_version_triplet "$_mwan3_version")
+                printf '  ISP-Split minimum mwan3 version: PASS (%s >= 3.6.0)\n' "$_mwan3_triplet"
+        else
+                _mwan3_version_rc=$?
+                _mwan3_triplet=$(ss_mwan3_version_triplet "$_mwan3_version" 2>/dev/null) || _mwan3_triplet=unrecognized
+                case "$_mwan3_version_rc" in
+                        1) printf '  ISP-Split minimum mwan3 version: FAIL (%s < 3.6.0)\n' "$_mwan3_triplet" ;;
+                        *) printf '  ISP-Split minimum mwan3 version: UNKNOWN (reported version %s; require 3.6.0+)\n' "$_mwan3_version" ;;
+                esac
         fi
 
         if ss_has nft && nft list table inet mwan3 >/dev/null 2>&1; then
