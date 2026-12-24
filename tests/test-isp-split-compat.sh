@@ -117,4 +117,18 @@ MWAN3
 output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'Dependency marker: PASS' >/dev/null
 
-echo "mwan3-nft / ISP-Split compatibility inventory and fail-closed detection: PASS"
+# Guard the LuCI editor's ownership filter and the independent TTL policy path.
+MWAN3_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/mwan3.lua"
+FIREWALL_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/firewall.lua"
+FIREWALL_ENGINE="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh"
+
+grep -F 'if (m.uci:get("mwan3", section, "isp_split") or "0") == "1" then' "$MWAN3_UI" >/dev/null
+grep -F 'if (m.uci:get("mwan3", section, "isp_split") or "0") ~= "1" then' "$MWAN3_UI" >/dev/null
+grep -F 'local ttl_rules = m:section(TypedSection, "ttl_rule"' "$FIREWALL_UI" >/dev/null
+grep -F 'table inet stealth_suite' "$FIREWALL_ENGINE" >/dev/null
+if grep -Eq 'nft[[:space:]]+delete[[:space:]]+table[[:space:]]+(ip|ip6)[[:space:]]+(mangle|nat)' "$FIREWALL_ENGINE"; then
+        echo "Stealth Suite firewall must not delete shared ip/ip6 mangle or nat tables" >&2
+        exit 1
+fi
+
+echo "mwan3-nft / ISP-Split detection, tagged-rule preservation and isolated TTL path: PASS"

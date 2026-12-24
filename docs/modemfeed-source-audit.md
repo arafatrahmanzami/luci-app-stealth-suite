@@ -1,38 +1,52 @@
-# modemfeed source review and safe reuse decisions
+# modemfeed and ISP-Split source review
 
-Reviewed repositories:
-- User-linked fork: https://github.com/kiddin9/modemfeed
-- Newer upstream tree: https://github.com/koshev-msk/modemfeed
-- TTL application: https://github.com/koshev-msk/modemfeed/tree/master/luci/applications/luci-app-ttl
-- CPU performance submodule: https://github.com/koshev-msk/luci-app-cpu-perf
-- mwan3 nftables submodule: https://github.com/koshev-msk/mwan3-nft/tree/my-25.12
+**Reviewed:** 2026-12-24. This is a source-level compatibility review, not a live-router certification.
 
-## Repository relationship
+## Repositories inspected
 
-kiddin9/modemfeed is a fork with an older snapshot than koshev-msk/modemfeed. The newer tree contains additional submodules for luci-app-cpu-perf, mwan3-nft and luci-app-mwan3-nft that are not declared by the inspected fork's .gitmodules. In particular, the CPU performance app and dedicated mwan3-nft feed are present in the newer upstream tree, not in the user's older fork snapshot; the TTL app is present in both. The repositories are third-party feeds, not part of Stealth Suite's package dependency chain.
+- User-linked modem feed fork: [kiddin9/modemfeed](https://github.com/kiddin9/modemfeed), branch `master`, inspected fork commit `54b10841bb2024c80b8875700c8729030d577788`.
+- TTL package Makefile: [luci-app-ttl/Makefile](https://github.com/kiddin9/modemfeed/blob/master/luci/applications/luci-app-ttl/Makefile).
+- TTL LuCI view: [ttl.js](https://github.com/kiddin9/modemfeed/blob/master/luci/applications/luci-app-ttl/htdocs/luci-static/resources/view/firewall/ttl.js).
+- TTL nftables and iptables helpers: [ttlnft.sh](https://github.com/kiddin9/modemfeed/blob/master/luci/applications/luci-app-ttl/root/usr/share/ttlnft.sh) and [ttlipt.sh](https://github.com/kiddin9/modemfeed/blob/master/luci/applications/luci-app-ttl/root/usr/share/ttlipt.sh).
+- User-linked ISP split fork: [kiddin9/openwrt-isp-split](https://github.com/kiddin9/openwrt-isp-split), branch `main`, inspected fork commit `568327481617d3a700e8623a79b2d0f64616eb68`.
 
-## TTL utility review
+The modemfeed fork is a fork of [koshev-msk/modemfeed](https://github.com/koshev-msk/modemfeed). The inspected fork's `.gitmodules` declares only its gpoint submodule; CPU-perf and mwan3-nft components discussed in newer modemfeed trees are not declared by this fork. The TTL app itself is present in the user's fork.
 
-The luci-app-ttl package supports both iptables and nftables. Its feature scope overlaps the existing Suite ttl_rule family: per-interface IPv4 TTL and IPv6 Hop Limit rewriting. The Suite already implements this in its own inet stealth_suite table, with five mangle hooks, direct Linux-device or interface-group selectors, address/protocol/port constraints, strict 1–255 values, rule ordering, validation, timed apply/confirmation and rollback.
+## TTL utility and luci-app-firewall relationship
 
-The inspected nftables helper ttlnft.sh deletes the shared ip mangle, ip6 mangle, ip nat and ip6 nat tables during initialization before rebuilding its own chains. Those family tables are shared kernel namespaces; deleting them can remove rules installed by unrelated packages. It is not safe to vendor or run that initializer on a router where other firewall components own those tables. The separate iptables backend also creates and flushes shared user chains and hooks them into built-in chains. The Suite does not need this dependency and must not run it alongside its own policy engine.
+The TTL package Makefile names the LuCI view as an anti-tethering extension for `luci-app-firewall`. Its `LUCI_DEPENDS:= +luci-app-firewall` line is commented out, so it is not an active package dependency in the inspected Makefile. The LuCI view is installed under the firewall view namespace. This should not be mistaken for a requirement to make Stealth Suite depend on or modify the separate LuCI firewall application.
 
-**Decision:** retain the Suite's typed TTL/Hop Limit implementation; do not install, vendor or invoke luci-app-ttl. Keep TTL 0 invalid because the Suite applies positive, usable TTL/Hop Limit values and explicitly validates before kernel mutation. No change to the Suite's nftables ownership boundary is needed.
+The upstream utility supports IPv4 TTL and IPv6 Hop Limit changes and also has a transparent-proxy DNAT mode. Its feature overlaps the Suite's existing `ttl_rule` interface, but the Suite's typed policy is broader in several ways: five inet hooks (`prerouting`, `input`, `forward`, `output`, `postrouting`), direct Linux-device or named interface-group selection, optional address/protocol/port constraints, deterministic rule ordering, strict values from 1 to 255, pre-apply nftables validation and timed confirmation/rollback.
 
-## CPU performance / CPUFreq review
+**Do not vendor or run the modemfeed TTL helper as-is.** Its nftables initializer deletes the shared `ip mangle`, `ip6 mangle`, `ip nat` and `ip6 nat` tables before recreating its own chains. Its iptables helper creates and flushes shared chains and attaches them to built-in hooks. These actions can remove rules installed by fw4 or other packages. The Suite must continue to own only its separate `inet stealth_suite` table and must never delete or take ownership of `inet fw4`.
 
-The CPU-perf application has a useful read-only inspection path for per-CPU scaling frequency, min/max bounds, available frequencies/governors and ondemand / conservative parameters. Its init service also writes scaling min/max/governor values and governor-specific settings at startup, and its stop path resets frequency bounds and selects a hard-coded governor fallback. That lifecycle is not suitable for blind adoption: it may override another administrator or package's runtime choice, and many embedded router kernels expose no CPUFreq driver or writable policy.
+**Decision:** keep TTL/Hop Limit in the Suite's own Firewall & NAT page and its owned nftables transaction. Do not add a `luci-app-firewall` dependency merely to reproduce the extension's menu placement. Do not import the transparent-proxy DNAT mode as a side effect of TTL controls; it needs its own separately scoped feature, validation and rollback design. TTL value zero remains rejected by the current positive-value policy.
 
-**Decision:** reuse only the observation model. The Suite tunables catalogue now discovers existing CPUFreq policy files and governor parameters on demand, marks them as read-only observations, and does not write them. CPU governor/frequency controls are not added to the ten-key sysctl apply/restore allowlist. If /sys/devices/system/cpu/.../cpufreq is absent, the catalogue simply has no CPUFreq rows; this is an unsupported/not-exposed kernel capability, not an error.
+## ISP-Split and mwan3-nft coexistence
 
-## Optional modem and traffic-shaping components
+The linked ISP-Split README says the integration is designed for the nftables `mwan3-nft` shell backend, not the conventional iptables mwan3 package. Its documented preflight marker is `render_config_ipsets` in `/lib/mwan3/mwan3.sh`; the runtime expects the `inet mwan3` nftables table. Its generated rules are tagged in UCI with `option isp_split '1'`, and the package uses those records to maintain first-match policy order. It separately owns its ISP address sets and its `isp-split` configuration/files.
 
-- luci-app-modeminfo is a useful optional status dashboard when a supported USB/serial/QMI/MBIM modem is actually attached and its matching backend package is installed. It is not a generic system tunables engine, and modem models require different drivers/protocol handlers.
-- luci-app-mmconfig configures cellular bands through ModemManager (mmcli) and depends on ModemManager-related LuCI support. It should not be installed for a router without a supported modem/ModemManager stack.
-- luci-app-ifb-shaper / IFB shaping can be useful for ingress traffic shaping, but it creates another tc/qdisc owner. Stealth Suite already inventories qdiscs and provides a guarded SQM UCI editor; importing another shaper without explicit qdisc ownership and conflict handling could replace or stack with SQM/Cake unexpectedly.
-- The upstream mwan3-nft submodule is important to ISP-Split, but it is a separate replacement WAN manager package, not a library to embed inside Stealth Suite. Its package declares a conflict with the conventional mwan3 package and depends on the OpenWrt 25.12 nftables/ucode stack.
-- The newer `luci-app-mwan3-nft` companion UI contains useful read-only diagnostics: a live comparison of mwan3 interface state with expected iif/fwmark rules and routing-table default routes, plus routing, troubleshooting and diagnostic views. It depends on the separate `mwan3` service and should remain an optional companion UI; Stealth Suite already inventories rules, masks, tables and qdiscs and must not issue a competing service reload or own the same runtime.
+The Suite's adapter currently:
 
-## Compatibility boundary
+- detects ISP-Split package/config/init/CLI presence;
+- checks the `render_config_ipsets` implementation marker and reports the `inet mwan3` table presence separately;
+- counts mwan3 rule sections tagged `isp_split=1`;
+- reports configured PBR/`mmx_mask` overlap rather than allocating or reserving bits;
+- excludes `isp_split=1` rule sections from the Suite's generic mwan3 editor; and
+- does not edit ISP-Split files, ISP-Split-owned UCI rule sections, `inet mwan3`, manager marks, routes or services.
 
-Stealth Suite does not modify kiddin9/openwrt-isp-split, kiddin9/modemfeed, the upstream modemfeed repositories, or any running modem/WAN service. Its ISP-Split adapter is diagnostic and preserves ISP-Split-tagged rule sections. Full ISP-Split acceptance still requires the matching mwan3-nft build, real ISP-Split install/preflight, real WAN routes, failover, return paths and memory/performance tests on the intended firmware and router.
+The Suite does **not** install, replace, reload or manage `mwan3-nft` or ISP-Split. It must not label a package-presence check as proof of working route selection. The conventional iptables mwan3 package is not an acceptable substitute for the required nftables renderer.
+
+## Other potentially useful modemfeed components
+
+- CPUFreq policy/governor observation is useful, but writable governor services can override settings owned by the kernel, firmware or another package. The Suite uses read-only CPUFreq discovery only; it does not add governor writes to its managed sysctl allowlist.
+- Modem status and band-control apps are useful only when the matching modem, driver and protocol stack is installed. They are optional components, not generic router controls.
+- IFB shaping adds another qdisc owner. The Suite already inventories qdiscs and has a guarded SQM configuration editor; importing a second traffic shaper without ownership arbitration could conflict with SQM/Cake.
+
+## Acceptance boundary
+
+The host regression test verifies marker detection, the runtime-table diagnostic, tag counting, mark-overlap reporting and fail-closed behavior when the renderer marker is missing. That is **host-tested diagnostic/editor compatibility**, not end-to-end ISP-Split certification.
+
+Full acceptance still requires a target firmware with the matching `mwan3-nft` release, ISP-Split's own preflight/install checks, real dual-WAN routes, ISP set refresh, policy-order verification, link failure/recovery, DNS path behavior, return-path/NAT tests, and RAM/CPU measurements. None of those tests should be simulated by claiming that the Suite's host fixtures modified or validated a live router.
+
+The reference projects remain independent. Stealth Suite does not modify either upstream repository or the live router as part of this integration.

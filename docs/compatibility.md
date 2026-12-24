@@ -19,8 +19,8 @@ The package payloads are shell, Lua, UCI, ACL, init-script and data files. They 
 
 | Firmware / target | Format | Evidence | Status |
 |---|---|---|---|
-| OpenWrt 25.12.7 ramips/mt7620 | APK | Four-package build and checksum verification passed on `91cc17b`; SDK run `51238194991`, artifact `17623531641`, ZIP SHA-256 `d6b25566bbef122d76e4b4a5098b6b0d7a1726367ae58d8cb4fbb411cc8ad91a` | Verified build; not a live-router certification |
-| OpenWrt 24.10.8 ramips/mt7620 | IPK | Four-package build, `Architecture: all` metadata checks and checksum verification passed on `91cc17b`; SDK run `51238194991`, artifact `17622897427`, ZIP SHA-256 `c786f33b8973dddfee232510693d5bf63ec555d2746a5fe1789a3ee4093ee386` | Verified build; not a live-router certification |
+| OpenWrt 25.12.7 ramips/mt7620 | APK | DNS `r4`, core `r34`, LuCI `r37`, meta `r12`; four-package build and checksum verification passed on `7832595`; SDK run [51523105273](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51523105273), artifact `17742132867` | Verified build; not a live-router certification |
+| OpenWrt 24.10.8 ramips/mt7620 | IPK | DNS `r4`, core `r34`, LuCI `r37`, meta `r12`; four-package build, `Architecture: all` metadata checks and checksum verification passed on `7832595`; SDK run [51523105273](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51523105273), artifact `17742900870` | Verified build; not a live-router certification |
 | Other OpenWrt 24.10 releases/targets | IPK | No per-release/per-target SDK matrix | Not individually certified |
 | X-WRT | APK or IPK depending on exact release | No matching X-WRT SDK build/ABI check in this repository | Not certified |
 | Other OpenWrt targets | APK or IPK according to release | Package metadata is `all`; no SDK matrix or device matrix for every target | Not individually certified |
