@@ -32,6 +32,7 @@ case "$*" in
   '-6 route show table all') echo 'default via 2001:db8::1 dev eth0'; echo 'default via 2001:db8:1::1 dev eth1 table 100' ;;
   '-o link show') echo '2: eth0: <UP>' ;;
   '-d -o link show dev eth0') echo '1: eth0: <BROADCAST,UP> mtu 1500 qdisc noop state UP mode DEFAULT group default qlen 1000' ;;
+  '-d -o link show dev eth0.2') echo '3: eth0.2@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc cake state UP mode DEFAULT group default qlen 1000' ;;
   '-4 route show default'|'-6 route show default'|'-4 route show table all default'|'-6 route show table all default'|'-4 rule show'|'-6 rule show') : ;;
   '-o -4 addr show') echo '2: eth0 inet 192.0.2.2/24' ;;
   '-o -6 addr show') echo '2: eth0 inet6 2001:db8::2/64' ;;
