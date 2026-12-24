@@ -43,7 +43,7 @@ The adapter's marker and tagged-section checks are compatible with the inspected
 
 For mark coexistence, the inspected mwan3-nft defaults use mmx_mask=0x3f00; PBR commonly defaults to fw_mask=00ff0000. Those masks are disjoint, but local overrides must be checked on the router. ISP-Split inherits mwan3's mark mask and does not get a separate Suite-owned allocation. The Suite never fills or reuses any bits based on a presumed free mask.
 
-The upstream ISP-Split project says its 25.12 x86_64 target has full validation and only describes ARM/MIPS support as theoretical. The MIR3's 128 MiB memory matches its stated minimum recommendation, but does not establish that the exact MIPS build, kernel nftables features, memory use or multi-WAN forwarding works. The inspected modemfeed mwan3-nft submodule is also built for OpenWrt 25.12; use a build/feed matching the actual firmware rather than installing a 25.12 package onto another ABI.
+The upstream ISP-Split project says its 25.12 x86_64 target has full validation and only describes ARM/MIPS support as theoretical. The MIR3's 128 MiB memory matches its stated minimum recommendation, but does not establish that the exact MIPS build, kernel nftables features, memory use or multi-WAN forwarding works. The inspected `kiddin9/modemfeed` tree declares only `luci-app-gpoint` as a Git submodule; it does not contain an `mwan3-nft` submodule. The separate `dl12345/mwan3` `openwrt-25.12` branch was inspected independently and declares mwan3 3.6.12. Use a build/feed matching the actual firmware rather than installing a 25.12 package onto another ABI.
 
 ## Ownership and safety
 
