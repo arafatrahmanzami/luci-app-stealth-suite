@@ -124,14 +124,13 @@ rm -rf "$TMP/sys/class/net/br-lan"
 SS_TEST_INTERFACE_SECTIONS=""
 export SS_TEST_INTERFACE_SECTIONS
 run_cli tunables apply > "$TMP/missing-interface.log" 2>&1
-# Missing interfaces do not block other settings or erase the ownership journal.
-# IPv6 accept_ra still has Suite-owned state and must be retained for restore.
-# IPv4 rp_filter was changed by the administrator before the interface vanished;
-# it must remain at 0 and must not receive a fabricated Suite ownership record.
+# After the administrator's earlier override, this row was enabled again.
+# The Suite adopts the then-current value (0) as its new baseline and applies 1.
+# When the interface disappears, that owned value must remain journaled.
 grep -F 'net/ipv6/conf/br-lan/accept_ra|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
-! grep -F 'net/ipv4/conf/br-lan/rp_filter|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+grep -F 'net/ipv4/conf/br-lan/rp_filter|0|1' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
 [ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 2 ]
-[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 0 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter")" = 1 ]
 mkdir -p "$TMP/sys/class/net/br-lan"
 run_cli tunables apply > "$TMP/interface-returned.log"
 [ "$(cat "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra")" = 1 ]
