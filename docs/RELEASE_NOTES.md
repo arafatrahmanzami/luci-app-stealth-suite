@@ -19,17 +19,17 @@ All four packages are architecture-independent (`all`). The package contents sti
 - Suite-owned `inet stealth_suite` firewall policy with dual-stack Raw/Filter, IPv4/IPv6 NAT, address/interface groups, TTL/Hop Limit rewriting, DSCP and TCP MSS ceiling rules, WAN-input guard and timed apply/confirm/rollback.
 - Ten bounded global tunables and nine explicit per-interface IPv4/IPv6 tunables. Interface rows default disabled, share ownership-aware restore, preserve administrator changes, and retry on netifd `ifup`/`ifupdate` events without a polling daemon.
 - Read-only network/device/WAN discovery, PBR/mwan3/mwan4 UCI editors, SQM configuration editor, routing-resource diagnostics and administrator-declared ownership ledger.
-- ISP-Split/mwan3 safeguards that detect both supported nftables mwan3 package names, require the renderer marker and manager version 3.6.0+, report table/tag/mask state and protect `isp_split=1` rules from the generic Suite editor. The adapter does not configure or manage ISP-Split or the external mwan3 runtime.
+- ISP-Split/mwan3 safeguards detect both supported nftables mwan3 package names, require the renderer marker and manager version 3.6.0+, and enforce the linked `kiddin9/openwrt-isp-split` v0.2.1 runtime contract: `inet mwan3` must exist. Same-named `ip`/`ip6` tables are inventory-only and fail that fork's compatibility gate. Tagged rules and PBR/mwan mask overlap are reported; `isp_split=1` rules remain protected from generic Suite edits. The adapter does not configure or manage ISP-Split or the external mwan3 runtime.
 - TTL/Hop Limit remains implemented in the Suite-owned nftables table. The legacy modemfeed TTL helper is intentionally not imported because it deletes shared legacy mangle/NAT tables.
 - Host regression coverage for POSIX shell, Lua, native nftables check, real dnsmasq/Unbound parsers, real SmartDNS parser/startup, BusyBox ash/awk, firewall ownership/rollback, routing compatibility and offline Git bundle verification.
 
 ## Build evidence
 
-The recovery-branch source checkpoint `97df4ac36bf5c2d256995ebb79970821ab01860a` passed host run [51628840822](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840822) and dual-SDK run [51628840789](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789).
+The recovery-branch source checkpoint `728b94f289b498920ee86d247b77cdee757d1805` passed host run [51636965114](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114) and dual-SDK run [51636965041](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041).
 
-- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17786380444](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789), SHA-256 `83a2001be2115241c33d74e1ade23fa72aac5e78b0b781cbe08b417a443ee26d`.
-- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17785723005](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789), SHA-256 `185bd2cecbf013c2fecdc57037922e70f2c70dd2874725bde40d8f7688051069`.
-- Offline source bundle artifact: [17786610430](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840822), SHA-256 `c2858b0f9ad249c8817ec2a596f4beee47d1d0fba9dfb53e62cf26a32799ae36`.
+- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17788123644](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `d09b7e10b2eab544084e1f24cc88a4b1dafbefd3ba40479ad578d180cb627210`.
+- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17789891097](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `e800bca5d81d7a8eab7bbcf2e31de6b187ec3c3a5129b4dc1fb15bea65eb4f1d`.
+- Offline source bundle artifact: [17788678513](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114), ZIP SHA-256 `e1a946b40d0d968ae85c26421409f3db54090d8106a3a62475c991072b891a89`; inner Git bundle SHA-256 `f1f4a0f9aee1031035fe73c19f182f3db4236302e9b36ba4663a6fc6b38919fe`.
 
 These artifact IDs and checksums refer to one source checkpoint. No tag-triggered release or router installation was performed.
 

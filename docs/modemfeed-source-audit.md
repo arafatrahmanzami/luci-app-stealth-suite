@@ -56,7 +56,7 @@ The active parent repository's submodule list was checked at koshev-msk/modemfee
 
 ## Acceptance boundary
 
-The host regression test verifies marker detection, both package-name variants (`mwan3-nft` and `mwan3`), APK/opkg version parsing, the inclusive 3.6.0 minimum, fail/unknown version states, runtime-table diagnostics across `inet`, `ip` and `ip6`, tag counting, mark-overlap reporting and fail-closed behavior when the renderer marker is missing. The adapter mirrors the current ISP-Split doctor table-family inventory; a reported table is not a forwarding or route-selection test. That is **host-tested diagnostic/editor compatibility**, not end-to-end ISP-Split certification.
+The host regression test verifies marker detection, both package-name variants (`mwan3-nft` and `mwan3`), APK/opkg version parsing, the inclusive 3.6.0 minimum, fail/unknown version states, tag counting, mark-overlap reporting and fail-closed behavior when the renderer marker is missing. For the linked `kiddin9/openwrt-isp-split` v0.2.1 fork, it requires `nft list table inet mwan3`; same-named `ip`/`ip6` tables are explicit inventory-only failure cases. A present `inet mwan3` table is not a forwarding or route-selection test. That is **host-tested diagnostic/editor compatibility**, not end-to-end ISP-Split certification.
 
 Full acceptance still requires a target firmware with the matching `mwan3-nft` release, ISP-Split's own preflight/install checks, real dual-WAN routes, ISP set refresh, policy-order verification, link failure/recovery, DNS path behavior, return-path/NAT tests, and RAM/CPU measurements. None of those tests should be simulated by claiming that the Suite's host fixtures modified or validated a live router.
 

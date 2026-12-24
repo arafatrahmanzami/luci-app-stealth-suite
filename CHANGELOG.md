@@ -6,9 +6,9 @@
 - Added event-driven netifd `ifup`/`ifupdate` retry without a polling daemon. Deferred restore records for missing interfaces are retired when the interface returns, even after the module has been disabled.
 - Hardened tunables restore to refuse staged UCI edits and disable every per-interface row before restoring values. Added regressions for staged-edit refusal, administrator overrides, explicit re-enable, interface removal/return and restore-state isolation.
 - Added a real SmartDNS parser/startup host check; live query, DHCP/RA handoff and resource acceptance remain required.
-- Updated ISP-Split table diagnostics to report the nftables `mwan3` table in `inet`, `ip` or `ip6`, matching the current ISP-Split doctor inventory; added family-specific and absent-table regressions without changing external tables or marks.
-- Verified source checkpoint `97df4ac36bf5c2d256995ebb79970821ab01860a` with host run [51628840822](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840822) and dual-SDK run [51628840789](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789). Package set: DNS `0.1.0-r4`, core `0.3.0-r39`, LuCI `0.1.0-r38`, meta `0.3.0-r12`.
-- Artifacts: source bundle `17786610430`, 24.10.8 IPK `17785723005`, 25.12.7 APK `17786380444`. No release tag or router installation was performed.
+- Tightened ISP-Split compatibility diagnostics to require the exact `inet mwan3` table used by the linked `kiddin9/openwrt-isp-split` v0.2.1 CLI/preflight. Same-named `ip`/`ip6` tables now produce explicit incompatibility outcomes; added regression coverage without changing external tables or marks.
+- Verified source checkpoint `728b94f289b498920ee86d247b77cdee757d1805` with host run [51636965114](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114) and dual-SDK run [51636965041](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041). Package set: DNS `0.1.0-r4`, core `0.3.0-r39`, LuCI `0.1.0-r38`, meta `0.3.0-r12`.
+- Artifacts: source bundle `17788678513`, 24.10.8 IPK `17789891097`, 25.12.7 APK `17788123644`. No release tag or router installation was performed.
 - OpenWrt 24.10 is EOL; the 24.10.8 IPK build remains a backward-compatibility check. OpenWrt 25.12.7 is the current recommended stable release.
 
 ## 0.3.0 keyed runtime evidence for resource ownership ledger — 2026-12-24 (CI verified on `68fb184`)
