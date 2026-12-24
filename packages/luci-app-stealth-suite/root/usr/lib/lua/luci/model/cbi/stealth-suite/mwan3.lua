@@ -237,7 +237,15 @@ local rules = m:section(TypedSection, "rule", translate("Traffic steering rules"
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules choose an existing policy. A rule with no family set is evaluated by mwan3 for both address families.")
+rules.description = translate("Rules choose an existing policy. A rule with no family set is evaluated by mwan3 for both address families. ISP-Split-owned rules tagged isp_split=1 are hidden here; manage those only with isp-split so first-match ordering and tagged ownership are preserved.")
+-- ISP-Split owns its explicitly tagged rule sections. Keep them out of this
+-- editor's add/remove controls and validation/write pass.
+rules.filter = function(self, section)
+        if (m.uci:get("mwan3", section, "isp_split") or "0") == "1" then
+                return nil
+        end
+        return section
+end
 
 local rule_family = rules:option(ListValue, "family", translate("Address family"))
 rule_family:value("", translate("Any"))
@@ -281,12 +289,14 @@ function rules.parse(self, ...)
         local policies_now = collect_names("mwan3", "policy")
         local networks_now = network_interfaces()
         for _, section in ipairs(self:cfgsections()) do
-                local values = values_for(section, {
-                        "family", "proto", "src_ip", "src_iface", "src_port",
-                        "dest_ip", "dest_port", "ipset", "use_policy", "sticky", "timeout", "logging"
-                })
-                local ok, err = validation.rule(section, values, policies_now, networks_now)
-                if not ok then use_policy:add_error(section, "invalid", translate(err)) end
+                if (m.uci:get("mwan3", section, "isp_split") or "0") ~= "1" then
+                        local values = values_for(section, {
+                                "family", "proto", "src_ip", "src_iface", "src_port",
+                                "dest_ip", "dest_port", "ipset", "use_policy", "sticky", "timeout", "logging"
+                        })
+                        local ok, err = validation.rule(section, values, policies_now, networks_now)
+                        if not ok then use_policy:add_error(section, "invalid", translate(err)) end
+                end
         end
 end
 

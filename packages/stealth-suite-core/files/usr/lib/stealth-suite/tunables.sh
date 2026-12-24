@@ -40,8 +40,8 @@ ss_tunables_catalog() {
         prefix=${1:-all}
         limit=${2:-500}
         case "$prefix" in
-                all|kernel|vm|fs|net|kernel.*|vm.*|fs.*|net.*) ;;
-                *) printf 'Invalid catalogue prefix. Use all, kernel, vm, fs or net (optionally followed by a dotted subcategory).\n' >&2; return 2 ;;
+                all|kernel|vm|fs|net|cpu|kernel.*|vm.*|fs.*|net.*|cpu.*) ;;
+                *) printf 'Invalid catalogue prefix. Use all, kernel, vm, fs, net or cpu (optionally followed by a dotted subcategory).\n' >&2; return 2 ;;
         esac
         case "$limit" in ''|*[!0-9]*) printf 'Catalogue limit must be an integer from 20 to 2000.\n' >&2; return 2 ;; esac
         [ "${#limit}" -le 4 ] && [ "$limit" -ge 20 ] && [ "$limit" -le 2000 ] || {
@@ -59,6 +59,7 @@ ss_tunables_catalog() {
         sys_root="$SS_TUNABLE_PROC_ROOT/sys"
         module_root="$SS_TUNABLE_SYS_ROOT/module"
         net_root="$SS_TUNABLE_SYS_ROOT/class/net"
+        cpu_root="$SS_TUNABLE_SYS_ROOT/devices/system/cpu"
 
         if [ -d "$sys_root" ]; then
                 find "$sys_root" -type f -print 2>/dev/null | while IFS= read -r path; do
@@ -75,6 +76,24 @@ ss_tunables_catalog() {
                         printf 'queue|%s\n' "$path"
                 done >> "$tmp"
         fi
+        case "$prefix" in
+                all|cpu|cpu.*)
+                        if [ -d "$cpu_root" ]; then
+                                find "$cpu_root" -type f -path '*/cpufreq/*' \( \
+                                        -name scaling_cur_freq -o -name cpuinfo_cur_freq -o \
+                                        -name scaling_min_freq -o -name scaling_max_freq -o \
+                                        -name cpuinfo_min_freq -o -name cpuinfo_max_freq -o \
+                                        -name scaling_available_frequencies -o -name scaling_available_governors -o \
+                                        -name scaling_governor -o -name up_threshold -o \
+                                        -name down_threshold -o -name ignore_nice_load -o \
+                                        -name sampling_down_factor -o -name freq_step \
+                                \) -print 2>/dev/null | while IFS= read -r path; do
+                                        printf 'cpu|%s\n' "$path"
+                                done >> "$tmp"
+                        fi
+                        ;;
+        esac
+
         if [ "$prefix" = all ] && [ -r "$SS_TUNABLE_PROC_ROOT/cmdline" ]; then
                 printf 'boot|%s\n' "$SS_TUNABLE_PROC_ROOT/cmdline" >> "$tmp"
         fi
@@ -122,6 +141,14 @@ ss_tunables_catalog() {
                                 category=network-queue
                                 scope=interface-queue
                                 ;;
+                        cpu)
+                                name="cpu.\${path#"$cpu_root"/}"
+                                name=$(printf '%s' "$name" | tr '/' '.')
+                                case "$name" in
+                                        cpu.cpufreq.*) category=cpu-governor ; scope=governor-policy ;;
+                                        *) category=cpu-frequency ; scope=cpu-policy ;;
+                                esac
+                                ;;
                         boot)
                                 name=kernel.command_line
                                 category=boot
@@ -136,6 +163,7 @@ ss_tunables_catalog() {
                 count=$((count + 1))
         done
         printf '\nDiscovery only: no values were written. Writable is a filesystem hint, not proof that the kernel accepts a change.\n'
+        printf 'CPUFreq policies, governors and driver values are observation-only; no CPU frequency or governor setting is written.\n'
         printf 'Only the ten explicit sysctl keys shown by "tunables list" are eligible for the managed apply/restore path.\n'
 }
 

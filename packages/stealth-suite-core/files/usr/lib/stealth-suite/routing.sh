@@ -11,12 +11,14 @@ ss_path_file() { [ -f "$(ss_system_path "$1")" ]; }
 ss_path_dir() { [ -d "$(ss_system_path "$1")" ]; }
 
 ss_mwan3_variant() {
-        # The community nftables mwan3 line installs both markers below.
-        # Package name/version alone is insufficient to distinguish it from
-        # the official iptables-based mwan3 package.
-        if ss_path_file /usr/share/ucode/mwan3/common.uc &&
-           ss_path_file /lib/mwan3/mwan3-skeleton.nft; then
-                printf 'community-nft (ucode + nftables markers found)\n'
+        # ISP-Split requires the nftables mwan3 shell renderer. The official
+        # iptables package also ships mwan3.sh, so inspect its actual marker.
+        _mwan3_shell=$(ss_system_path /lib/mwan3/mwan3.sh)
+        if [ -r "$_mwan3_shell" ] && grep -q 'render_config_ipsets' "$_mwan3_shell" 2>/dev/null; then
+                printf 'mwan3-nft shell backend (render_config_ipsets marker; ISP-Split compatible)\n'
+        elif ss_path_file /usr/share/ucode/mwan3/common.uc &&
+             ss_path_file /lib/mwan3/mwan3-skeleton.nft; then
+                printf 'community-nft (ucode + nftables markers found; ISP-Split shell-marker check required)\n'
         elif ss_path_file /lib/mwan3/mwan3.sh &&
              ss_path_file /etc/init.d/mwan3; then
                 printf 'legacy-or-custom (iptables/ipset compatibility must be checked)\n'
@@ -545,11 +547,85 @@ ss_runtime_resource_inventory() {
         printf 'Coverage boundary: parsed live ip rules/routes, nft mark expressions, legacy mark options, rt_tables names and tc qdiscs only. Unknown expressions and manually managed resources may remain undiscovered; no free resource is inferred.\n'
 }
 
+ss_isp_split_inspect() {
+        _isp_present=0
+        ss_package_installed isp-split && _isp_present=1
+        for _isp_path in /etc/isp-split.conf /etc/init.d/isp-split /usr/sbin/isp-split; do
+                ss_path_file "$_isp_path" && _isp_present=1
+        done
+        if [ "$_isp_present" != 1 ]; then
+                printf 'ISP-Split: not detected (no package files/config found)\n'
+                return 0
+        fi
+
+        printf 'ISP-Split: detected'
+        if ss_package_installed isp-split; then
+                printf ' (package version %s)\n' "$(ss_package_version isp-split)"
+        else
+                printf ' (files detected; package manager record unavailable)\n'
+        fi
+
+        _mwan3_shell=$(ss_system_path /lib/mwan3/mwan3.sh)
+        if [ -r "$_mwan3_shell" ] && grep -q 'render_config_ipsets' "$_mwan3_shell" 2>/dev/null; then
+                printf '  Dependency marker: PASS (mwan3 render_config_ipsets; ISP-Split documented nft backend)\n'
+        else
+                printf '  Dependency marker: FAIL/UNKNOWN (render_config_ipsets absent); do not assume ISP-Split is compatible with the installed mwan3 implementation\n'
+        fi
+
+        if ss_has nft && nft list table inet mwan3 >/dev/null 2>&1; then
+                printf '  Runtime table: inet mwan3 present\n'
+        else
+                printf '  Runtime table: inet mwan3 absent/unavailable (package files do not prove the service has applied rules)\n'
+        fi
+
+        if ss_has uci; then
+                _isp_rule_sections=$(uci -q show mwan3 2>/dev/null |
+                        sed -n 's/^mwan3\.\([^.=]*\)=rule$/\1/p') || _isp_rule_sections=
+                _managed_count=0
+                for _isp_section in $_isp_rule_sections; do
+                        [ "$(uci -q get "mwan3.$_isp_section.isp_split" 2>/dev/null)" = 1 ] &&
+                                _managed_count=$((_managed_count + 1))
+                done
+                printf '  ISP-Split-owned mwan3 rule sections (isp_split=1): %s\n' "$_managed_count"
+                _isp_mask=$(ss_mark_read_setting mwan3.globals.mmx_mask 0x3F00 2>/dev/null) || _isp_mask=
+                if ss_mark_hex_mask_valid "$_isp_mask" >/dev/null 2>&1; then
+                        printf '  Effective mwan3 mark mask: %s\n' "$_isp_mask"
+                else
+                        printf '  Effective mwan3 mark mask: invalid/unavailable\n'
+                fi
+                if ss_package_installed pbr; then
+                        _isp_pbr_mask=$(ss_mark_read_setting pbr.config.fw_mask 00ff0000 2>/dev/null) || _isp_pbr_mask=
+                        if ss_mark_hex_mask_valid "$_isp_mask" >/dev/null 2>&1 &&
+                           ss_mark_hex_mask_valid "$_isp_pbr_mask" >/dev/null 2>&1; then
+                                _isp_overlap_raw=$(ss_mark_masks_overlap "$_isp_mask" "$_isp_pbr_mask" 2>/dev/null) || _isp_overlap_raw=unknown
+                                case "$_isp_overlap_raw" in
+                                        yes) _isp_overlap=OVERLAP ;;
+                                        no) _isp_overlap=disjoint ;;
+                                        *) _isp_overlap=unknown ;;
+                                esac
+                                printf '  PBR fw_mask overlap with mwan3/ISP-Split: %s\n' "$_isp_overlap"
+                        else
+                                printf '  PBR fw_mask overlap with mwan3/ISP-Split: unknown (invalid/unavailable mask)\n'
+                        fi
+                fi
+        else
+                printf '  ISP-Split-owned UCI sections: unavailable (uci missing)\n'
+        fi
+
+        printf '  Ownership boundary: ISP-Split owns its tagged UCI sections and inet mwan3 sets/rules; Stealth Suite only inventories them and does not edit mwan3, inet mwan3, marks or ISP-Split files.\n'
+}
+
 ss_multiwan_inspect() {
-        pbr=0; pbr_luci=0; mwan3=0; mwan4=0; sqm=0; sqm_config=0
+        pbr=0; pbr_luci=0; mwan3=0; mwan3_pkg=; mwan4=0; sqm=0; sqm_config=0
         ss_package_installed pbr && pbr=1
         ss_package_installed luci-app-pbr && pbr_luci=1
-        ss_package_installed mwan3 && mwan3=1
+        if ss_package_installed mwan3-nft; then
+                mwan3=1
+                mwan3_pkg=mwan3-nft
+        elif ss_package_installed mwan3; then
+                mwan3=1
+                mwan3_pkg=mwan3
+        fi
         ss_package_installed mwan4 && mwan4=1
         ss_package_installed sqm-scripts && sqm=1
         ss_path_file /etc/config/sqm && sqm_config=1
@@ -562,8 +638,8 @@ ss_multiwan_inspect() {
         [ "$pbr_luci" = 1 ] && printf ' (version %s)' "$(ss_package_version luci-app-pbr)"
         printf '\n'
 
-        printf 'mwan3 package: %s' "$([ "$mwan3" = 1 ] && printf 'installed' || printf 'not installed')"
-        [ "$mwan3" = 1 ] && printf ' (version %s)' "$(ss_package_version mwan3)"
+        printf 'mwan3 package: %s' "$([ "$mwan3" = 1 ] && printf '%s' "$mwan3_pkg" || printf 'not installed')"
+        [ "$mwan3" = 1 ] && printf ' (version %s)' "$(ss_package_version "$mwan3_pkg")"
         printf '\n'
         if [ "$mwan3" = 1 ]; then
                 printf 'mwan3 implementation: %s' "$(ss_mwan3_variant)"
@@ -573,6 +649,9 @@ ss_multiwan_inspect() {
                 if ss_has ipset; then printf 'ipset command: present\n'; else printf 'ipset command: absent\n'; fi
         fi
 
+        printf '\n'
+        ss_isp_split_inspect
+        printf '\n'
         printf 'mwan4 package: %s' "$([ "$mwan4" = 1 ] && printf 'installed' || printf 'not installed')"
         [ "$mwan4" = 1 ] && printf ' (version %s)' "$(ss_package_version mwan4)"
         printf '\n'

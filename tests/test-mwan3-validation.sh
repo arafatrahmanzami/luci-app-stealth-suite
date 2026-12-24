@@ -32,3 +32,10 @@ if grep -Eq 'sys.exec|/etc/init.d/mwan3 (start|stop|restart|reload)|mwan3 (start
         exit 1
 fi
 printf 'mwan3 LuCI integration: PASS\n'
+
+grep -q 'rules.filter = function(self, section)' "$PAGE"
+grep -q 'm.uci:get("mwan3", section, "isp_split")' "$PAGE"
+grep -q 'return nil' "$PAGE"
+grep -q 'return section' "$PAGE"
+grep -q 'manage those only with isp-split' "$PAGE"
+printf 'mwan3 editor preserves ISP-Split-owned first-match rules: PASS\\n'

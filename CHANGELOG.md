@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 ISP-Split/mwan3-nft coexistence and CPUFreq diagnostics — 2026-12-24
+
+- Added explicit detection for the mwan3-nft package and the render_config_ipsets implementation marker required by openwrt-isp-split; diagnostics now report inet mwan3, ISP-Split-tagged rule sections, effective mwan3 mask and PBR overlap without changing any external state.
+- Excluded UCI rule sections tagged isp_split=1 from the generic Suite mwan3 editor and validation loop to preserve ISP-Split first-match ordering and ownership.
+- Extended the bounded tunables catalogue to discover exposed CPUFreq policies, current/min/max scaling frequencies, available governors/frequencies and ondemand/conservative values. CPUFreq remains observation-only; no governor, clock or driver setting is written.
+- Reviewed modemfeed's TTL, CPU performance, modeminfo, ModemManager and IFB shaping components. No TTL or CPU performance package is imported: the existing typed Suite TTL engine is safer, while the third-party TTL nft initializer deletes shared family tables and the CPU-perf init service applies/reset settings outside the Suite's ownership transaction.
+- Advanced stealth-suite-core to 0.3.0-r32 and luci-app-stealth-suite to 0.1.0-r36. CI verification pending.
+
 ## 0.3.0 on-demand presence anchor evaluation — 2026-12-23 (CI verified on `1776fc1`)
 
 - Added bounded any/all member expressions (32 groups/64 members each), Wi-Fi-only or general observed confidence, bounded grace, local-time schedules, manual overrides and a 128-transition volatile history.

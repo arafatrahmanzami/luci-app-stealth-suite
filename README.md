@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r31` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r35` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r32` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r36` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -33,7 +33,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 The latest validated source/package checkpoint is `1776fc13d50d7593e510e1f37d1ce0d18f72d9b8` (`1776fc1`) on `recovered/stealth-suite-20261221`. Host run [51402007752](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007752) passed native nftables capability checks, full POSIX/Lua/feed tests, real Unbound parser/RPZ, BusyBox ash/awk, presence-anchor and fw4 transaction regressions, coordinated recovery success/failure/rollback tests and offline Git-bundle verification. SDK run [51402007755](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact [`17692886945`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007752) passes the host workflow's `git bundle verify` and fresh-clone check; IPK artifact [`17691013365`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755); APK artifact [`17691971847`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51402007755). Verified versions are DNS `r4`, core `r31`, LuCI `r35`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**Verified source/package set:** DNS `r4`, core `r31`, LuCI `r35`, and meta `r12` are included in the verified IPK/APK artifacts above. The install commands below use these tested versions.
+**Previously CI-verified source/package set:** DNS `r4`, core `r31`, LuCI `r35`, and meta `r12` are included in the artifacts above. The pending compatibility increment advances core to `r32` and LuCI to `r36`; do not install those new versions until their CI build is green.
 
 ## Implemented functionality
 
@@ -65,6 +65,8 @@ The latest validated source/package checkpoint is `1776fc13d50d7593e510e1f37d1ce
 - On-demand presence anchors with `any`/`all`, Wi-Fi/observed confidence, grace, local-time windows, manual overrides and 128-event volatile history, bounded to 32 groups and 64 members/group; informational only, without background polling or firewall enforcement.
 - Ten explicit ownership-managed sysctl controls, including four optional conntrack limits/timeouts; all writable settings are opt-in and bounded. Other discovered tunables remain read-only.
 - Conditional native PBR, mwan3 and mwan4 UCI editors. The editors write only their respective external UCI files; each external service owns runtime marks, routes, queues and service lifecycle. A separate SQM editor writes only `/etc/config/sqm` and validates installed scripts/devices without invoking the SQM service.
+- ISP-Split coexistence safeguards for the nftables `mwan3-nft` backend: exact renderer-marker and runtime-table diagnostics, PBR/mwan3 mask overlap reporting, and protection of `isp_split=1` tagged first-match rules from the generic Suite mwan3 editor. The adapter does not manage ISP-Split or `inet mwan3`.
+- The tunables catalogue also discovers CPUFreq policy/governor data on demand when the kernel exposes it. CPU frequencies/governors remain read-only observations, not writable Suite controls.
 - Administrator-declared resource ownership ledger for PBR, mwan3/mwan4, SQM, firewall, netifd and custom backends. It records fwmark masks, routing-table IDs, ip-rule priorities, Linux interfaces and qdiscs; declared mark masks are compared with detected manager masks. Declarations are inventory only, never kernel reservations or runtime ownership proof.
 
 ## Important limitations
@@ -86,7 +88,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - Coordinated DNS/core configuration recovery: validates both component archives before writes, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, and supports rollback after a partial failure. It restores configuration only; the currently active firewall table, tunables runtime, resolver fragments and external package configuration are deliberately preserved rather than imported.
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
 
-See [Current status](docs/current-status.md), [Requirements traceability](docs/requirements-traceability.md) and [SafeShield parity](docs/safeshield-parity.md) for the detailed status and acceptance gates.
+See [Current status](docs/current-status.md), [Requirements traceability](docs/requirements-traceability.md), [SafeShield parity](docs/safeshield-parity.md), [native mwan3 / ISP-Split compatibility](docs/mwan3-integration.md), and the [modemfeed source review](docs/modemfeed-source-audit.md) for detailed status and acceptance gates.
 
 ## Installation
 
