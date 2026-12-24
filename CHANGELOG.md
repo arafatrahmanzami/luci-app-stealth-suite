@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 keyed runtime evidence for resource ownership ledger — 2026-12-24 (CI verified on `68fb184`)
+
+- Extended the Routing & Multi-WAN ownership ledger with point-in-time read-only checks for declared IPv4/IPv6 route-table contents and policy-rule references, exact rule-priority presence, sysfs interface presence, and qdisc-kind observations from `tc -s qdisc show`.
+- Kept evidence non-authoritative: unavailable queries are unknown, empty results are not observed rather than free, interface link state/qdisc owner are not inferred, and no mark/table/priority allocator or reservation mechanism was added.
+- Added the logical WAN interface to the read-only test fixture used by the broader inventory. Core is now `0.3.0-r34`; LuCI remains `0.1.0-r37`. Host run [51521459228](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51521459228) and SDK run [51521459170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51521459170) passed; source bundle `17741707151`, IPK `17742217982`, APK `17740868779`.
+
 ## 0.3.0 opt-in logical-interface hotplug reconciliation — 2026-12-24 (CI verified on `a9a7e8c`)
 
 - Added an optional iface hotplug hook for netifd `ifup`, `ifdown` and `ifupdate` events. When `firewall.auto_reconcile=1`, it re-resolves administrator-declared logical network members in enabled firewall interface groups and refreshes only the confirmed `inet stealth_suite` table.
