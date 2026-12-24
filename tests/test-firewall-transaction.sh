@@ -599,7 +599,7 @@ case "$*" in
     file=${2}
     [ -r "$file" ] || exit 1
     [ "${SS_TEST_NFT_FAIL_APPLY:-0}" != 1 ] || exit 1
-    awk '$0 != "delete table inet stealth_suite" && $0 !~ /^# STEALTH-SUITE-CONFIRMED-CHECKSUM=/ { print }' "$file" > "$SS_TEST_NFT_STATE.tmp"
+    awk '$0 != "delete table inet stealth_suite" && $0 !~ /^# STEALTH-SUITE-CONFIRMED-.*CHECKSUM=/ { print }' "$file" > "$SS_TEST_NFT_STATE.tmp"
     if grep -q '^table inet stealth_suite' "$SS_TEST_NFT_STATE.tmp"; then
       mv "$SS_TEST_NFT_STATE.tmp" "$SS_TEST_NFT_STATE"
     elif [ -s "$SS_TEST_NFT_STATE.tmp" ]; then
@@ -1317,6 +1317,269 @@ grep -F 'deadline has expired' "$TMP/confirm-expired.log" >/dev/null
 run_cli firewall apply > "$TMP/apply-confirm.log"
 run_cli firewall confirm > "$TMP/confirm.log"
 [ -r "$STEALTH_SUITE_FW_STATE_DIR/active.nft" ]
+grep -E '^# STEALTH-SUITE-CONFIRMED-CONFIG-CHECKSUM=[0-9]+:[0-9]+
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+grep -F 'transaction confirmed' "$TMP/confirm.log" >/dev/null
+run_cli firewall boot > "$TMP/boot.log"
+grep -F 'policy loaded' "$TMP/boot.log" >/dev/null
+
+# Logical network groups are refreshed only when explicitly enabled. The
+# event is scoped by logical interface name, not the transient DEVICE value.
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-disabled-before.nft"
+SS_TEST_LTE_DOWN=1
+export SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-disabled.log"
+cmp -s "$TMP/hotplug-disabled-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'disabled' "$TMP/hotplug-disabled.log" >/dev/null
+unset SS_TEST_LTE_DOWN
+
+SS_TEST_AUTO_RECONCILE=1
+SS_TEST_LTE_DOWN=1
+export SS_TEST_AUTO_RECONCILE SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-down.log"
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$SS_TEST_NFT_STATE" >/dev/null
+! grep -F 'wwan0' "$SS_TEST_NFT_STATE" >/dev/null
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan" }; }' "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_LTE_DOWN
+
+# An unrelated logical interface must not trigger table replacement.
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-unrelated-before.nft"
+run_cli firewall hotplug lan > "$TMP/hotplug-unrelated.log"
+cmp -s "$TMP/hotplug-unrelated-before.nft" "$SS_TEST_NFT_STATE"
+
+# ifup restores the current layer-3 device. The immediately repeated event
+# is idempotent and does not start an unnecessary transaction.
+run_cli firewall hotplug lte > "$TMP/hotplug-up.log"
+grep -F 'set ss_if_wan_logical { type ifname; elements = { "pppoe-wan", "wwan0" }; }' "$SS_TEST_NFT_STATE" >/dev/null
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-idempotent-before.nft"
+run_cli firewall hotplug lte > "$TMP/hotplug-idempotent.log"
+cmp -s "$TMP/hotplug-idempotent-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'policy is unchanged' "$TMP/hotplug-idempotent.log" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+# Committed but unapplied policy edits are blocked even after UCI commit.
+SS_TEST_UCI_EXPORT_TAG=committed-but-unapplied
+SS_TEST_LTE_DOWN=1
+export SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-committed-before.nft"
+if run_cli firewall hotplug lte > "$TMP/hotplug-committed.log" 2>&1; then
+  echo 'hotplug refresh applied a committed but unconfirmed UCI change' >&2
+  exit 1
+fi
+cmp -s "$TMP/hotplug-committed-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'differs from the last confirmed firewall policy' "$TMP/hotplug-committed.log" >/dev/null
+unset SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
+
+# Staged or unreadable UCI deltas must never be incorporated by an event.
+SS_TEST_LTE_DOWN=1
+SS_TEST_UCI_CHANGES='stealth-suite.example.enabled=1'
+export SS_TEST_LTE_DOWN SS_TEST_UCI_CHANGES
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-staged-before.nft"
+run_cli firewall hotplug lte > "$TMP/hotplug-staged.log" 2>&1
+cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'uncommitted UCI changes' "$TMP/hotplug-staged.log" >/dev/null
+unset SS_TEST_UCI_CHANGES
+SS_TEST_UCI_CHANGES_FAIL=1
+export SS_TEST_UCI_CHANGES_FAIL
+if run_cli firewall hotplug lte > "$TMP/hotplug-uci-error.log" 2>&1; then
+  echo 'automatic refresh ignored an inability to inspect staged UCI edits' >&2
+  exit 1
+fi
+cmp -s "$TMP/hotplug-staged-before.nft" "$SS_TEST_NFT_STATE"
+unset SS_TEST_UCI_CHANGES_FAIL SS_TEST_LTE_DOWN
+
+# A pending transaction blocks an automatic refresh without retiring its
+# watchdog/token; normal rollback remains the only operation that may clear it.
+run_cli firewall apply > "$TMP/hotplug-pending-apply.log"
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-pending-before.nft"
+SS_TEST_LTE_DOWN=1
+export SS_TEST_LTE_DOWN
+run_cli firewall hotplug lte > "$TMP/hotplug-pending.log"
+cmp -s "$TMP/hotplug-pending-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'transaction is pending' "$TMP/hotplug-pending.log" >/dev/null
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+run_cli firewall rollback > "$TMP/hotplug-pending-rollback.log"
+unset SS_TEST_LTE_DOWN
+
+# A UCI change between apply and confirm is refused; the pending rollback
+# remains available and removes the checksum sidecar when restored.
+SS_TEST_UCI_EXPORT_TAG=stable-at-apply
+export SS_TEST_UCI_EXPORT_TAG
+run_cli firewall apply > "$TMP/apply-config-race.log"
+SS_TEST_UCI_EXPORT_TAG=changed-before-confirm
+export SS_TEST_UCI_EXPORT_TAG
+if run_cli firewall confirm > "$TMP/confirm-config-race.log" 2>&1; then
+  echo 'firewall confirmation accepted a configuration change made after apply' >&2
+  exit 1
+fi
+grep -F 'configuration changed after apply' "$TMP/confirm-config-race.log" >/dev/null
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
+run_cli firewall rollback > "$TMP/rollback-config-race.log"
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
+unset SS_TEST_UCI_EXPORT_TAG
+
+# Packet counters are volatile runtime state and must not be mistaken for an
+# administrator changing the policy while a rollback window is open.
+cp "$SS_TEST_NFT_STATE" "$TMP/counter-snapshot.nft"
+run_cli firewall apply > "$TMP/apply-counter-change.log"
+sed 's/ counter / counter packets 999 bytes 123456 /g' "$SS_TEST_NFT_STATE" > "$TMP/counter-state.nft"
+mv "$TMP/counter-state.nft" "$SS_TEST_NFT_STATE"
+run_cli firewall rollback > "$TMP/rollback-counter-change.log"
+cmp -s "$TMP/counter-snapshot.nft" "$SS_TEST_NFT_STATE"
+
+# Edits to an already-confirmed owned table are preserved and block a later
+# suite apply rather than being silently overwritten.
+cp "$SS_TEST_NFT_STATE" "$TMP/confirmed-table.nft"
+printf '\n# later administrator edit\n' >> "$SS_TEST_NFT_STATE"
+cp "$SS_TEST_NFT_STATE" "$TMP/confirmed-admin-edit.nft"
+if run_cli firewall apply > "$TMP/apply-after-confirmed-edit.log" 2>&1; then
+  echo 'apply overwrote a later edit to the confirmed table' >&2
+  exit 1
+fi
+cmp -s "$TMP/confirmed-admin-edit.nft" "$SS_TEST_NFT_STATE"
+cp "$TMP/confirmed-table.nft" "$SS_TEST_NFT_STATE"
+
+# Disable removes only the suite-owned table and keeps the confirmed policy.
+run_cli firewall disable > "$TMP/disable.log"
+[ ! -e "$SS_TEST_NFT_STATE" ]
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/active.nft" ]
+grep -F 'only inet stealth_suite was removed' "$TMP/disable.log" >/dev/null
+[ "$(cat "$SS_TEST_UCI_ENABLED_FILE")" = 0 ]
+run_cli firewall boot > "$TMP/boot-disabled.log"
+[ ! -e "$SS_TEST_NFT_STATE" ]
+grep -F 'module is disabled' "$TMP/boot-disabled.log" >/dev/null
+# An enabled module restores its saved policy on explicit apply/confirmation.
+uci -q set stealth-suite.firewall.enabled=1
+uci -q commit stealth-suite
+run_cli firewall apply > "$TMP/re-enable-apply.log"
+run_cli firewall confirm > "$TMP/re-enable-confirm.log"
+[ -s "$SS_TEST_NFT_STATE" ]
+
+# Replacing an existing owned table is reversible to its exact previous state.
+cp "$SS_TEST_NFT_STATE" "$TMP/previous-table.nft"
+SS_TEST_DPORT=2222
+export SS_TEST_DPORT
+run_cli firewall apply > "$TMP/reapply.log"
+run_cli firewall rollback > "$TMP/rollback-previous.log"
+cmp -s "$TMP/previous-table.nft" "$SS_TEST_NFT_STATE"
+grep -F 'exact previous owned-table state' "$TMP/rollback-previous.log" >/dev/null
+unset SS_TEST_DPORT
+
+# If the post-apply pending-record update fails, use the observed applied
+# checksum for a safe rollback instead of treating the live table as unknown.
+cp "$SS_TEST_NFT_STATE" "$TMP/pre-write-failure-table.nft"
+SS_TEST_DPORT=2224
+export SS_TEST_DPORT
+SS_TEST_UCI_PENDING_TARGET="$STEALTH_SUITE_FW_STATE_DIR/pending"
+SS_TEST_FAIL_PENDING_UPDATE=1
+export SS_TEST_UCI_PENDING_TARGET SS_TEST_FAIL_PENDING_UPDATE
+if run_cli firewall apply > "$TMP/pending-write-failure.log" 2>&1; then
+  echo 'pending record write failure was unexpectedly ignored' >&2
+  exit 1
+fi
+cmp -s "$TMP/pre-write-failure-table.nft" "$SS_TEST_NFT_STATE"
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_FAIL_PENDING_UPDATE SS_TEST_UCI_PENDING_TARGET SS_TEST_DPORT
+
+# If pending-token retirement fails during confirmation, the previous active
+# manifest is restored and the still-armed transaction can be rolled back.
+cp "$SS_TEST_NFT_STATE" "$TMP/pre-retire-failure-table.nft"
+cp "$STEALTH_SUITE_FW_STATE_DIR/active.nft" "$TMP/pre-retire-failure-active.nft"
+run_cli firewall apply > "$TMP/apply-retire-failure.log"
+SS_TEST_FAIL_RETIRE=1
+export SS_TEST_FAIL_RETIRE
+if run_cli firewall confirm > "$TMP/confirm-retire-failure.log" 2>&1; then
+  echo 'confirmation succeeded without retiring the watchdog token' >&2
+  exit 1
+fi
+cmp -s "$TMP/pre-retire-failure-active.nft" "$STEALTH_SUITE_FW_STATE_DIR/active.nft"
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_FAIL_RETIRE
+run_cli firewall rollback > "$TMP/rollback-retire-failure.log"
+cmp -s "$TMP/pre-retire-failure-table.nft" "$SS_TEST_NFT_STATE"
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+# A later administrator edit is not overwritten by a pending rollback.
+SS_TEST_DPORT=2223
+export SS_TEST_DPORT
+run_cli firewall apply > "$TMP/apply-admin-edit.log"
+printf '\n# later administrator edit\n' >> "$SS_TEST_NFT_STATE"
+cp "$SS_TEST_NFT_STATE" "$TMP/admin-edited-table.nft"
+if run_cli firewall rollback > "$TMP/rollback-admin-edit.log" 2>&1; then
+  echo 'rollback overwrote a later administrator edit' >&2
+  exit 1
+fi
+cmp -s "$TMP/admin-edited-table.nft" "$SS_TEST_NFT_STATE"
+rm -f "$STEALTH_SUITE_FW_STATE_DIR/pending" "$STEALTH_SUITE_FW_STATE_DIR"/snapshot-*.nft "$STEALTH_SUITE_FW_STATE_DIR"/applied-*.nft
+unset SS_TEST_DPORT
+# Restore the last confirmed fixture after proving that a later unconfirmed
+# administrator edit is preserved on rollback.
+cp "$TMP/previous-table.nft" "$SS_TEST_NFT_STATE"
+
+# The production apply path launches the detached watchdog with the exact
+# transaction token. Use a sleeping stub here and terminate it after verify.
+cat > "$TMP/bin/watchdog" <<'WATCHDOG'
+#!/bin/sh
+printf '%s|%s\n' "$1" "$2" > "$SS_TEST_WATCHDOG_ARGS"
+[ -z "${3:-}" ] || printf '%s\n' "$1" > "$3"
+echo "$$" > "$SS_TEST_WATCHDOG_PID"
+exec sleep 30
+WATCHDOG
+chmod +x "$TMP/bin/watchdog"
+export SS_TEST_WATCHDOG_ARGS="$TMP/watchdog.args"
+export SS_TEST_WATCHDOG_PID="$TMP/watchdog.pid"
+export STEALTH_SUITE_FW_WATCHDOG="$TMP/bin/watchdog"
+STEALTH_SUITE_FW_DISABLE_WATCHDOG=0
+export STEALTH_SUITE_FW_DISABLE_WATCHDOG
+run_cli firewall apply > "$TMP/apply-watchdog.log"
+[ -s "$SS_TEST_WATCHDOG_ARGS" ]
+grep -E '^[a-f0-9]+\|90$' "$SS_TEST_WATCHDOG_ARGS" >/dev/null
+run_cli firewall rollback > "$TMP/rollback-watchdog.log"
+kill "$(cat "$SS_TEST_WATCHDOG_PID")" 2>/dev/null || :
+unset STEALTH_SUITE_FW_DISABLE_WATCHDOG STEALTH_SUITE_FW_WATCHDOG
+
+# A foreign table with the reserved name is never replaced.
+printf 'table inet stealth_suite {\n comment "administrator-owned"\n}\n' > "$SS_TEST_NFT_STATE"
+cp "$SS_TEST_NFT_STATE" "$TMP/foreign-table.nft"
+if run_cli firewall apply > "$TMP/foreign.log" 2>&1; then
+  echo 'foreign table was unexpectedly accepted' >&2
+  exit 1
+fi
+cmp -s "$TMP/foreign-table.nft" "$SS_TEST_NFT_STATE"
+! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# Unsafe values are rejected before nft validation or mutation.
+rm -f "$SS_TEST_NFT_STATE"
+SS_TEST_DPORT='22; delete table inet fw4'
+export SS_TEST_DPORT
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/invalid.log" 2>&1; then
+  echo 'invalid port was unexpectedly accepted' >&2
+  exit 1
+fi
+! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+! grep -F 'delete table inet fw4' "$TMP/run/apply.nft" >/dev/null 2>&1
+unset SS_TEST_DPORT
+
+# A rejected atomic nft batch leaves the current ruleset unchanged and clears pending state.
+SS_TEST_NFT_FAIL_APPLY=1
+export SS_TEST_NFT_FAIL_APPLY
+if run_cli firewall apply > "$TMP/fail-apply.log" 2>&1; then
+  echo 'injected nft apply failure unexpectedly succeeded' >&2
+  exit 1
+fi
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+[ ! -e "$SS_TEST_NFT_STATE" ]
+unset SS_TEST_NFT_FAIL_APPLY
+
+# The only table touched by the generated transaction is the dedicated table.
+! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
+
+printf 'dual-stack Raw/Filter hooks, WAN input guard, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
+ "$STEALTH_SUITE_FW_STATE_DIR/active.nft" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
 grep -F -- "-c -f $TMP/run/confirm-manifest.nft" "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 grep -F 'transaction confirmed' "$TMP/confirm.log" >/dev/null

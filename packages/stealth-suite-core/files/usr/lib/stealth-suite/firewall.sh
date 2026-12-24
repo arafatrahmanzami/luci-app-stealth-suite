@@ -1218,8 +1218,26 @@ ss_fw_verify_confirmed_table() {
 
 ss_fw_config_checksum() {
         _config_output=$1
-        "$SS_UCI_BIN" -q export stealth-suite > "$_config_output.raw" || return 1
-        sed '/^[[:space:]]*option auto_reconcile[[:space:]]/d' "$_config_output.raw" > "$_config_output" || return 1
+        "$SS_UCI_BIN" -q export stealth-suite > "$_config_output.raw" || {
+                rm -f "$_config_output.raw" "$_config_output"
+                return 1
+        }
+        chmod 600 "$_config_output.raw" || {
+                rm -f "$_config_output.raw" "$_config_output"
+                return 1
+        }
+        sed '/^[[:space:]]*option auto_reconcile[[:space:]]/d' "$_config_output.raw" > "$_config_output" || {
+                rm -f "$_config_output.raw" "$_config_output"
+                return 1
+        }
+        chmod 600 "$_config_output" || {
+                rm -f "$_config_output.raw" "$_config_output"
+                return 1
+        }
+        rm -f "$_config_output.raw" || {
+                rm -f "$_config_output"
+                return 1
+        }
         cksum "$_config_output" | awk '{ print $1 ":" $2 }'
 }
 
@@ -1343,13 +1361,6 @@ ss_fw_apply() {
                 }
         fi
         _token=$(ss_fw_token)
-        _config_checksum=$(ss_fw_config_checksum "$SS_FW_TMP/apply-config.normalized") || {
-                printf 'Could not snapshot the Stealth Suite configuration for this firewall transaction.\n' >&2
-                ss_fw_unlock
-                return 1
-        }
-        printf '%s\n' "$_config_checksum" > "$SS_FW_PENDING_CONFIG.tmp" || { ss_fw_unlock; return 1; }
-        chmod 600 "$SS_FW_PENDING_CONFIG.tmp"
         _applied_at=$(ss_fw_monotonic_seconds)
         case "$_applied_at" in ''|*[!0-9]*) printf 'Could not read a monotonic transaction start time.\n' >&2; ss_fw_unlock; return 1 ;; esac
         _had=0
@@ -1360,11 +1371,40 @@ ss_fw_apply() {
                 chmod 600 "$SS_FW_STATE_DIR/snapshot-$_token.nft"
                 _old_checksum=$(ss_fw_checksum "$SS_FW_STATE_DIR/snapshot-$_token.nft") || { ss_fw_unlock; return 1; }
         fi
-        printf '%s|%s|%s|applying|%s|%s\n' "$_token" "$_had" "$_old_checksum" "$_timeout" "$_applied_at" > "$SS_FW_PENDING.tmp" || { ss_fw_unlock; return 1; }
-        chmod 600 "$SS_FW_PENDING.tmp"
-        mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING" || { rm -f "$SS_FW_PENDING_CONFIG.tmp"; ss_fw_unlock; return 1; }
+        _config_checksum=$(ss_fw_config_checksum "$SS_FW_TMP/apply-config.normalized") || {
+                printf 'Could not snapshot the Stealth Suite configuration for this firewall transaction.\n' >&2
+                rm -f "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
+        printf '%s\n' "$_config_checksum" > "$SS_FW_PENDING_CONFIG.tmp" || {
+                rm -f "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
+        chmod 600 "$SS_FW_PENDING_CONFIG.tmp" || {
+                rm -f "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
+        printf '%s|%s|%s|applying|%s|%s\n' "$_token" "$_had" "$_old_checksum" "$_timeout" "$_applied_at" > "$SS_FW_PENDING.tmp" || {
+                rm -f "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
+        chmod 600 "$SS_FW_PENDING.tmp" || {
+                rm -f "$SS_FW_PENDING.tmp" "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
+        mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING" || {
+                rm -f "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_STATE_DIR/snapshot-$_token.nft"
+                ss_fw_unlock
+                return 1
+        }
         if ! mv "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_PENDING_CONFIG"; then
                 rm -f "$SS_FW_PENDING" "$SS_FW_PENDING_CONFIG.tmp"
+                rm -f "$SS_FW_STATE_DIR/snapshot-$_token.nft"
                 printf 'Could not persist the pending configuration checksum; firewall rules were not changed.\n' >&2
                 ss_fw_unlock
                 return 1
