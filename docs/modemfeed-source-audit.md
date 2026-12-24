@@ -14,7 +14,7 @@ The modemfeed fork is a fork of [koshev-msk/modemfeed](https://github.com/koshev
 
 ## TTL utility and luci-app-firewall relationship
 
-The TTL package Makefile names the LuCI view as an anti-tethering extension for `luci-app-firewall`. Its `LUCI_DEPENDS:= +luci-app-firewall` line is commented out, so it is not an active package dependency in the inspected Makefile. The LuCI view is installed under the firewall view namespace. This should not be mistaken for a requirement to make Stealth Suite depend on or modify the separate LuCI firewall application.
+The TTL package Makefile names the LuCI view as an anti-tethering extension for `luci-app-firewall`. Its `LUCI_DEPENDS:= +luci-app-firewall` line is commented out, so it is not an active package dependency in the inspected Makefile. However, its menu definition requires the `luci-app-firewall` ACL, the `/sbin/fw3` executable, and the `firewall` UCI package before showing the firewall menu entry. Its TTL page is registered at `admin/network/firewall/ttl`. This means the extension is coupled to an fw3-era menu condition and may not appear on a fw4-only installation even though the Makefile does not pull `luci-app-firewall` as a dependency. The inspected modemfeed tree does not contain or replace the `luci-app-firewall` implementation itself.
 
 The upstream utility supports IPv4 TTL and IPv6 Hop Limit changes and also has a transparent-proxy DNAT mode. Its feature overlaps the Suite's existing `ttl_rule` interface, but the Suite's typed policy is broader in several ways: five inet hooks (`prerouting`, `input`, `forward`, `output`, `postrouting`), direct Linux-device or named interface-group selection, optional address/protocol/port constraints, deterministic rule ordering, strict values from 1 to 255, pre-apply nftables validation and timed confirmation/rollback.
 
@@ -39,9 +39,12 @@ The Suite does **not** install, replace, reload or manage `mwan3-nft` or ISP-Spl
 
 ## Other potentially useful modemfeed components
 
-- CPUFreq policy/governor observation is useful, but writable governor services can override settings owned by the kernel, firmware or another package. The Suite uses read-only CPUFreq discovery only; it does not add governor writes to its managed sysctl allowlist.
-- Modem status and band-control apps are useful only when the matching modem, driver and protocol stack is installed. They are optional components, not generic router controls.
-- IFB shaping adds another qdisc owner. The Suite already inventories qdiscs and has a guarded SQM configuration editor; importing a second traffic shaper without ownership arbitration could conflict with SQM/Cake.
+- `luci-app-modeminfo` plus the `modeminfo` backend provides signal, network and hardware information for a long list of supported USB/serial LTE modems. The backend is model-script driven and its base package depends on `comgt`; optional plugins add QMI, serial-driver and modem-specific support. This can be a useful optional hardware adapter, but it is not a generic router inventory source and should only be enabled when the exact modem, transport and driver are present.
+- `luci-app-mmconfig` provides network-mode and band selection through `luci-proto-modemmanager`; it also depends on `luci-app-modeminfo`. It is therefore specific to a ModemManager-managed modem and should not be merged into the core network-policy editor.
+- `luci-app-atinout` exposes a user-entered AT command and selected modem serial port through a privileged `fs.exec` call to the `luci-app-atinout` helper. It is useful for manual modem diagnostics, but its direct modem-control surface should not be exposed through the Suite's bounded Telegram administration or generic remote actions.
+- `ndpi-netfilter` is not a ready-made native nftables DPI integration: the package declares `iptables`, `iptables-mod-conntrack-extra`, an `ipt_ndpi` kernel module and `libpcap`, and builds an xtables match module. It introduces a kernel-version-specific module and legacy iptables dependencies. Do not add it to the fw4/nftables dataplane or claim that it provides a working native nftables application classifier.
+- `mwan3-ledhelper` is a small optional LED indicator. Its package depends on the generically named `mwan3` package, and its interface hotplug script writes directly to `/sys/class/leds/*/brightness`. It does not verify the required `mwan3-nft` implementation/version and assumes the configured LED names exist. Treat it as an optional hardware-specific addon, not a dependency of the routing engine.
+- The inspected `kiddin9/modemfeed` master tree contains no standalone CPUFreq/governor package and no IFB/SQM shaper package. The Suite's read-only CPUFreq inventory and guarded SQM editor are independent implementations, not features copied from this feed.
 
 ## Acceptance boundary
 
