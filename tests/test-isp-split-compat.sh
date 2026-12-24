@@ -102,6 +102,15 @@ output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
 unset SS_TEST_MWAN3_PACKAGE SS_TEST_MWAN3_VERSION
 
+# The top-level routing inventory must report the package's actual feed name
+# and preserve the nftables implementation classification as well.
+SS_TEST_MWAN3_PACKAGE=mwan3
+SS_TEST_MWAN3_VERSION=opkg-3.6.12-1
+output=$(ss_multiwan_inspect)
+printf '%s\n' "$output" | grep -F 'mwan3 package: mwan3 (version 3.6.12-1)' >/dev/null
+printf '%s\n' "$output" | grep -F 'mwan3 implementation: mwan3-nft shell backend' >/dev/null
+unset SS_TEST_MWAN3_PACKAGE SS_TEST_MWAN3_VERSION
+
 SS_TEST_MWAN3_VERSION=3.6.0-r1
 output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.0 >= 3.6.0)' >/dev/null
