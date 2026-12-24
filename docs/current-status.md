@@ -17,7 +17,7 @@ The modemfeed audit confirms that `luci-app-ttl` is an fw3-era firewall-menu ext
 
 ## Implemented and host-tested
 
-## Per-interface IPv4/IPv6 tunables and hotplug retry (CI verified on 2cfd10e)
+### Per-interface IPv4/IPv6 tunables and hotplug retry (CI verified on 2cfd10e)
 
 The core now exposes nine explicit per-interface settings: seven IPv4 selectors (`rp_filter`, `accept_redirects`, `send_redirects`, `log_martians`, `arp_filter`, `arp_announce`, `arp_ignore`) and two IPv6 selectors (`accept_ra`, `accept_redirects`). This supplements the existing ten global controls; it does not widen the read-only kernel/device catalogue. All rows default disabled, validate the interface and parameter/family pairing, check the netdev and sysctl file before writing, record original/applied values, and restore only while the runtime value still matches the Suite-owned value.
 

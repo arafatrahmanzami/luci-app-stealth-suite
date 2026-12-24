@@ -1,3 +1,5 @@
+# Changelog
+
 ## Recovery-branch follow-up — 2026-12-24
 
 - Added nine validated per-interface IPv4/IPv6 sysctl controls alongside the ten global tunables, with ownership-aware original/applied state, administrator-change preservation and strict interface/parameter/range validation.
@@ -7,8 +9,6 @@
 - Verified source checkpoint `2cfd10ea3196b7b9e64f83d0dddb3f633f1b924a` with host run [51626058664](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058664) and dual-SDK run [51626058694](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694). Package set: DNS `0.1.0-r4`, core `0.3.0-r39`, LuCI `0.1.0-r38`, meta `0.3.0-r12`.
 - Artifacts: source bundle `17784564819`, 24.10.8 IPK `17784881749`, 25.12.7 APK `17784658774`. No release tag or router installation was performed.
 - OpenWrt 24.10 is EOL; the 24.10.8 IPK build remains a backward-compatibility check. OpenWrt 25.12.7 is the current recommended stable release.
-
-# Changelog
 
 ## 0.3.0 keyed runtime evidence for resource ownership ledger — 2026-12-24 (CI verified on `68fb184`)
 
