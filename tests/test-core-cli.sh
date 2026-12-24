@@ -318,7 +318,7 @@ grep -F 'net.ipv4.tcp_syncookies' "$TMP/tunables" >/dev/null
 run_cli presence inspect > "$TMP/presence"
 grep -F 'not identity proof' "$TMP/presence" >/dev/null
 run_cli status > "$TMP/status"
-grep -F '10-key owned subset; catalogue read-only' "$TMP/status" >/dev/null
+grep -F 'global + interface allowlists' "$TMP/status" >/dev/null
 grep -F 'conditional UCI editors; external runtime' "$TMP/status" >/dev/null
 grep -F 'Conntrack diagnostics' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }

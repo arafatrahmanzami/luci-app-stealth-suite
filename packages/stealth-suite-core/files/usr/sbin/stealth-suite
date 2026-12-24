@@ -39,7 +39,8 @@ Usage:
 
 Inventory commands are read-only. Firewall apply is an explicit nftables transaction
 owned only by inet stealth_suite and requires timed confirmation; boot restores only
-the last confirmed policy. Tunable writes remain limited to the validated sysctl subset.
+the last confirmed policy. Tunable writes are limited to validated global and
+per-interface IPv4/IPv6 allowlists; the broader kernel/device catalogue is read-only.
 USAGE
 }
 
@@ -51,7 +52,7 @@ status() {
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
-        printf '%-27s %-18s\n' 'System tunables manager' '10-key owned subset; catalogue read-only'
+        printf '%-27s %-18s\n' 'System tunables manager' 'global + interface allowlists'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
         printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'conditional UCI editors; external runtime'
@@ -102,7 +103,7 @@ main() {
                                 apply) ss_tunables_apply manual ;;
                                 apply-runtime) ss_tunables_apply boot ;;
                                 restore) ss_tunables_restore ;;
-                                *) printf 'tunables requires list, catalog, apply or restore\n' >&2; return 2 ;;
+                                *) printf 'tunables requires list, catalog, apply, apply-runtime or restore\n' >&2; return 2 ;;
                         esac
                         ;;
                 presence)
