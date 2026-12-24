@@ -144,11 +144,11 @@ The renderer creates an owned nftables `ifname` set and matches it using `iifnam
 
 ## Captive-portal router-service exceptions
 
-An enabled \`portal_input_exception\` is a small, explicit exception for a service listening on the router itself (for example, a captive-portal landing page or FAS endpoint). Each entry requires one enabled client-facing \`interface_group\`, an address family (\`any\`, \`ipv4\` or \`ipv6\`), a transport (\`tcp\`, \`udp\` or \`tcp_udp\`) and one destination port or inclusive port range. Separate entries are used for separate listener ports. The default is disabled; the renderer emits only a scoped \`accept\` in the Suite-owned input chain, ahead of the Suite WAN input guard.
+An enabled `portal_input_exception` is a small, explicit exception for a service listening on the router itself (for example, a captive-portal landing page or FAS endpoint). Each entry requires one enabled client-facing `interface_group`, an address family (`any`, `ipv4` or `ipv6`), a transport (`tcp`, `udp` or `tcp_udp`) and one destination port or inclusive port range. Separate entries are used for separate listener ports. The default is disabled; the renderer emits only a scoped `accept` in the Suite-owned input chain, ahead of the Suite WAN input guard.
 
 Example:
 
-\`\`\`text
+```text
 config portal_input_exception 'voucher_fas'
         option name 'Voucher portal FAS'
         option enabled '1'
@@ -156,9 +156,9 @@ config portal_input_exception 'voucher_fas'
         option family 'any'
         option protocol 'tcp'
         option dport '7891'
-\`\`\`
+```
 
-This does not start or configure OpenNDS, alter OpenLink, forward clients through the portal, bypass a captive-portal firewall, or modify \`/etc/config/firewall\`. An accept in \`inet stealth_suite\` only ends evaluation in this table; later fw4 base chains can still drop the packet, so the corresponding fw4 input allowance must also exist when required. Use only ports actually bound by the router-local portal service. The exception is not a per-network DNS profile and does not change DNS/DoH policy.
+This does not start or configure OpenNDS, alter OpenLink, forward clients through the portal, bypass a captive-portal firewall, or modify `/etc/config/firewall`. An accept in `inet stealth_suite` only ends evaluation in this table; later fw4 base chains can still drop the packet, so the corresponding fw4 input allowance must also exist when required. Use only ports actually bound by the router-local portal service. The exception is not a per-network DNS profile and does not change DNS/DoH policy.
 
 ## WAN router-input guard
 
