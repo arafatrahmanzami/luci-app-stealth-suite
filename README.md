@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r35` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r36` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r38` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -107,7 +107,7 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r35.apk \
+  /tmp/stealth-suite-core-0.3.0-r36.apk \
   /tmp/luci-app-stealth-suite-0.1.0-r38.apk
 ```
 
@@ -129,7 +129,7 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r35_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r36_all.ipk \
   /tmp/luci-app-stealth-suite_0.1.0-r38_all.ipk
 ```
 
