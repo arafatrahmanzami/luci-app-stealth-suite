@@ -43,8 +43,8 @@ ss_mwan3_version_at_least() {
         SS_MWAN3_VERSION_NEED=$(ss_mwan3_version_triplet "$2") || return 2
         awk -v have="$SS_MWAN3_VERSION_HAVE" -v need="$SS_MWAN3_VERSION_NEED" '
                 BEGIN {
-                        nh = split(have, h, ".")
-                        nn = split(need, n, ".")
+                        nh = split(have, h, /\./)
+                        nn = split(need, n, /\./)
                         if (nh != 3 || nn != 3) exit 2
                         for (i = 1; i <= 3; i++) {
                                 if ((h[i] + 0) > (n[i] + 0)) exit 0
