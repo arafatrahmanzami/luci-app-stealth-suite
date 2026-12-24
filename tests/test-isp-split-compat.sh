@@ -21,7 +21,7 @@ ss_package_installed() { case "$1" in pbr|mwan3-nft|isp-split) return 0 ;; *) re
 ss_package_version() {
         case "$1" in
                 pbr) printf '1.2.0\n' ;;
-                mwan3-nft) _test_version=${SS_TEST_MWAN3_VERSION:-3.6.12-r1}; printf 'mwan3-nft-%s\n' "$_test_version" ;;
+                mwan3-nft) _test_version=${SS_TEST_MWAN3_VERSION:-apk-3.6.12-r1}; case "$_test_version" in opkg-*) printf '%s\n' "${_test_version#opkg-}" ;; *) _test_version=${_test_version#apk-}; printf 'mwan3-nft-%s\n' "$_test_version" ;; esac ;;
                 isp-split) printf '0.5.0\n' ;;
                 *) printf 'unknown\n' ;;
         esac
@@ -83,6 +83,10 @@ printf '%s\n' "$output" | grep -F 'does not edit mwan3, inet mwan3, marks or ISP
 
 # The documented lower bound is inclusive: 3.6.0 passes; older or
 # unparseable versions do not receive a compatibility pass.
+SS_TEST_MWAN3_VERSION=opkg-3.6.12-1
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
+
 SS_TEST_MWAN3_VERSION=3.6.0-r1
 output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.0 >= 3.6.0)' >/dev/null
