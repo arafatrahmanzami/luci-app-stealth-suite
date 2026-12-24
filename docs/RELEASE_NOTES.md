@@ -25,11 +25,13 @@ All four packages are architecture-independent (`all`). The package contents sti
 
 ## Build evidence
 
-The recovery-branch source checkpoint `2cfd10ea3196b7b9e64f83d0dddb3f633f1b924a` passed host run [51626058664](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058664) and dual-SDK run [51626058694](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
+The recovery-branch source checkpoint `97df4ac36bf5c2d256995ebb79970821ab01860a` passed host run [51628840822](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840822) and dual-SDK run [51628840789](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789).
 
-- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17784658774](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
-- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17784881749](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
-- Offline source bundle artifact: [17784564819](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058664).
+- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17786380444](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789), SHA-256 `83a2001be2115241c33d74e1ade23fa72aac5e78b0b781cbe08b417a443ee26d`.
+- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17785723005](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840789), SHA-256 `185bd2cecbf013c2fecdc57037922e70f2c70dd2874725bde40d8f7688051069`.
+- Offline source bundle artifact: [17786610430](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51628840822), SHA-256 `c2858b0f9ad249c8817ec2a596f4beee47d1d0fba9dfb53e62cf26a32799ae36`.
+
+These artifact IDs and checksums refer to one source checkpoint. No tag-triggered release or router installation was performed.
 
 OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
