@@ -20,3 +20,10 @@ grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
 grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
 printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'
+
+grep -F 'TypedSection, "portal_input_exception"' "$PAGE" >/dev/null
+grep -F 'Captive-portal router-service exceptions' "$PAGE" >/dev/null
+grep -F 'later fw4 rules may still reject them' "$PAGE" >/dev/null
+grep -F 'portal_protocol:value("tcp_udp"' "$PAGE" >/dev/null
+grep -F 'portal_port.validate' "$PAGE" >/dev/null
+printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'

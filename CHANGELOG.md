@@ -1,5 +1,11 @@
 # Changelog
 
+## Recovery-branch captive-portal exceptions — 2026-12-25
+
+- Added disabled-by-default, client-interface-group-scoped router-local captive-portal input exceptions in the isolated `inet stealth_suite` table.
+- Added address-family, TCP/UDP/TCP+UDP, listener port/range validation, POSIX/BusyBox regression cases and LuCI configuration support.
+- Kept OpenNDS, OpenLink, fw4, forwarding, resolver and external service lifecycle ownership unchanged; later fw4 input policy can still deny a request.
+
 ## Recovery-branch follow-up — 2026-12-24
 
 - Added nine validated per-interface IPv4/IPv6 sysctl controls alongside the ten global tunables, with ownership-aware original/applied state, administrator-change preservation and strict interface/parameter/range validation.

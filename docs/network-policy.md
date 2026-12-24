@@ -10,7 +10,7 @@
 - odhcpd RA, RA DNS and DHCPv6 modes, plus whether a custom DNS list is configured; and
 - dnsmasq instance count, DNS port and interface binding flag.
 
-The command reports that per-network enforcement and encrypted-DNS enforcement are not implemented. It makes read-only `uci show` and `uci get` calls, writes no UCI changes, and does not touch firewall/nftables, DHCP, router advertisements, resolver configuration or active DNS policy. Its temporary inventory files are removed after inspection. This output is diagnostic evidence, not proof that every downstream client actually received or uses the advertised resolver.
+The command reports that per-network enforcement and encrypted-DNS enforcement are not implemented. It makes read-only `uci show` and `uci get` calls, writes no UCI changes, and does not touch firewall/nftables, DHCP, router advertisements, resolver configuration or active DNS policy. Its temporary inventory files are removed after inspection. This output is diagnostic evidence, not proof that every downstream client actually received or uses the advertised resolver. The Firewall & NAT engine separately supports opt-in, interface-group-scoped router-local captive-portal input exceptions; these are not per-network DNS profiles and do not modify OpenNDS or fw4. See [captive-portal router-service exceptions](firewall-policy.md#captive-portal-router-service-exceptions).
 
 ## Design required before per-network profiles
 

@@ -72,6 +72,7 @@ stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
 stealth-suite.wan_input=wan_input_policy
 stealth-suite.wan_input_overlap=wan_input_policy
+stealth-suite.portal_fas=portal_input_exception
 stealth-suite.trusted_devices=mac_group
 CONFIG
     if [ "${SS_TEST_COLLIDE_GROUP:-0}" = 1 ]; then
@@ -150,6 +151,11 @@ CONFIG
       stealth-suite.wan_input_overlap.log) echo 0 ;;
       stealth-suite.wan_input_overlap.log_rate) echo 5 ;;
       stealth-suite.wan_input_overlap.log_burst) echo 10 ;;
+      stealth-suite.portal_fas.enabled) echo "${SS_TEST_PORTAL_ENABLED:-0}" ;;
+      stealth-suite.portal_fas.iif_group) echo "${SS_TEST_PORTAL_GROUP:-lan_devices}" ;;
+      stealth-suite.portal_fas.family) echo "${SS_TEST_PORTAL_FAMILY:-any}" ;;
+      stealth-suite.portal_fas.protocol) echo "${SS_TEST_PORTAL_PROTOCOL:-tcp}" ;;
+      stealth-suite.portal_fas.dport) echo "${SS_TEST_PORTAL_DPORT:-7891}" ;;
       stealth-suite.drop_guest_ssh.enabled) echo 1 ;;
       stealth-suite.drop_guest_ssh.chain) echo "${SS_TEST_FILTER_CHAIN:-forward}" ;;
       stealth-suite.drop_guest_ssh.family) echo ipv4 ;;
@@ -702,6 +708,32 @@ grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport
 grep -F 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" >/dev/null
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 grep -F 'meta l4proto { tcp, udp } th dport 53' "$TMP/render.nft" >/dev/null
+# Optional captive-portal exceptions are scoped to a declared client group
+# and router-local input listener, with no effect while disabled.
+! grep -F 'tcp dport 7891 counter accept' "$TMP/render.nft" >/dev/null
+SS_TEST_PORTAL_ENABLED=1 run_cli firewall render > "$TMP/portal-input.nft"
+grep -F 'iifname @ss_if_lan_devices meta l4proto tcp tcp dport 7891 counter accept' "$TMP/portal-input.nft" >/dev/null
+portal_line=$(grep -nF 'tcp dport 7891 counter accept' "$TMP/portal-input.nft" | cut -d: -f1)
+wan_guard_line=$(grep -nF 'iifname @ss_if_wan_devices ct state established,related counter accept' "$TMP/portal-input.nft" | cut -d: -f1)
+[ -n "$portal_line" ] && [ -n "$wan_guard_line" ] && [ "$portal_line" -lt "$wan_guard_line" ]
+SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_PROTOCOL=tcp_udp SS_TEST_PORTAL_DPORT=8000-8010 run_cli firewall render > "$TMP/portal-dual.nft"
+grep -F 'iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 8000-8010 counter accept' "$TMP/portal-dual.nft" >/dev/null
+SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_FAMILY=ipv4 run_cli firewall render > "$TMP/portal-v4.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto tcp tcp dport 7891 counter accept' "$TMP/portal-v4.nft" >/dev/null
+SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_FAMILY=ipv6 run_cli firewall render > "$TMP/portal-v6.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices meta l4proto tcp tcp dport 7891 counter accept' "$TMP/portal-v6.nft" >/dev/null
+if SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_GROUP=missing_group run_cli firewall render > "$TMP/portal-invalid-group.log" 2>&1; then
+  echo 'portal exception accepted a missing interface group' >&2; exit 1
+fi
+if SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_DPORT=0 run_cli firewall render > "$TMP/portal-invalid-port.log" 2>&1; then
+  echo 'portal exception accepted an invalid listener port' >&2; exit 1
+fi
+if SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_PROTOCOL=all run_cli firewall render > "$TMP/portal-invalid-protocol.log" 2>&1; then
+  echo 'portal exception accepted an invalid transport' >&2; exit 1
+fi
+if SS_TEST_PORTAL_ENABLED=1 SS_TEST_PORTAL_FAMILY=inet run_cli firewall render > "$TMP/portal-invalid-family.log" 2>&1; then
+  echo 'portal exception accepted an invalid address family' >&2; exit 1
+fi
 ! grep -F 'iifname @ss_if_lan_devices meta l4proto udp udp dport 53 counter redirect to :1053' "$TMP/render.nft" >/dev/null
 if SS_TEST_REDIRECT_PROTOCOL=all run_cli firewall render > "$TMP/redirect-invalid-protocol.log" 2>&1; then
   echo 'DNS redirect accepted a protocol without TCP/UDP ports' >&2; exit 1

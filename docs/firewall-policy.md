@@ -142,6 +142,24 @@ config filter_rule 'block_group_ssh'
 
 The renderer creates an owned nftables `ifname` set and matches it using `iifname` or `oifname`. Group IDs are validated, members are restricted to safe Linux interface-name characters and 15 characters, duplicate/empty/invalid groups fail before nftables is invoked, and a group cannot be combined with a direct device selector for the same direction. Enabled groups must be non-empty. Logical members are mapped using `ubus call network.interface.<name> status` and `jsonfilter -e '@.l3_device'`. WAN-input overlap validation uses resolved members too. The opt-in iface hotplug hook refreshes the suite-owned table for matching logical groups after netifd state events; it refuses staged or unapplied UCI changes, pending transactions, and ownership/drift mismatches. It does not edit `/etc/config/firewall`, reload fw4, or run a background polling process. `stealth-suite firewall status` reports each configured member as present or not currently present (pending) using `/sys/class/net`; absent members are not silently replaced with another device. Validate group membership against the router's intended device names before applying.
 
+## Captive-portal router-service exceptions
+
+An enabled \`portal_input_exception\` is a small, explicit exception for a service listening on the router itself (for example, a captive-portal landing page or FAS endpoint). Each entry requires one enabled client-facing \`interface_group\`, an address family (\`any\`, \`ipv4\` or \`ipv6\`), a transport (\`tcp\`, \`udp\` or \`tcp_udp\`) and one destination port or inclusive port range. Separate entries are used for separate listener ports. The default is disabled; the renderer emits only a scoped \`accept\` in the Suite-owned input chain, ahead of the Suite WAN input guard.
+
+Example:
+
+\`\`\`text
+config portal_input_exception 'voucher_fas'
+        option name 'Voucher portal FAS'
+        option enabled '1'
+        option iif_group 'voucher_clients'
+        option family 'any'
+        option protocol 'tcp'
+        option dport '7891'
+\`\`\`
+
+This does not start or configure OpenNDS, alter OpenLink, forward clients through the portal, bypass a captive-portal firewall, or modify \`/etc/config/firewall\`. An accept in \`inet stealth_suite\` only ends evaluation in this table; later fw4 base chains can still drop the packet, so the corresponding fw4 input allowance must also exist when required. Use only ports actually bound by the router-local portal service. The exception is not a per-network DNS profile and does not change DNS/DoH policy.
+
 ## WAN router-input guard
 
 Create an enabled `interface_group` containing the actual Linux device names used by each WAN link, then add an enabled `wan_input_policy` referencing that group. Active WAN policies may not overlap in their member devices. The guard is appended after the ordinary suite `filter_rule` input entries, so explicit per-service input accept rules can exempt traffic from this suite guard. An `accept` verdict in the suite's `inet stealth_suite` base chain does not bypass later base chains such as fw4; a matching fw4 zone/rule allowance can still be required. The guard always permits established/related traffic, IPv4 ICMP errors (types 3, 11 and 12), IPv6 ICMP errors, Router/Neighbor Discovery and MLD (types 1-4, 130-136 and 143), and configurable DHCP client replies. Inbound echo requests are opt-in. Unmatched WAN-local input is dropped by default, or rejected when selected; optional logging is rate-limited.

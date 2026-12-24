@@ -838,6 +838,61 @@ ss_fw_validate_wan_input_policies() {
         rm -f "$_seen_file"
 }
 
+# Narrow router-local service exception for captive-portal listeners. This
+# emits only input-chain accepts for an explicitly selected client interface
+# group and transport port; it does not alter fw4, forwarding or OpenNDS.
+ss_fw_validate_portal_input_exceptions() {
+        for _exception in $(ss_fw_sections portal_input_exception); do
+                [ "$(ss_fw_get "$_exception" enabled 0)" = 1 ] || continue
+                ss_fw_valid_id "$_exception" || {
+                        printf 'Invalid captive-portal exception identifier: %s\n' "$_exception" >&2
+                        return 1
+                }
+                _group=$(ss_fw_get "$_exception" iif_group '')
+                [ -n "$_group" ] && ss_fw_find_interface_group "$_group" || {
+                        printf 'Captive-portal exception %s requires an enabled, non-empty interface group.\n' "$_exception" >&2
+                        return 1
+                }
+                _family=$(ss_fw_get "$_exception" family any)
+                case "$_family" in any|ipv4|ipv6) ;; *)
+                        printf 'Invalid address family in captive-portal exception %s.\n' "$_exception" >&2
+                        return 1 ;;
+                esac
+                _protocol=$(ss_fw_get "$_exception" protocol tcp)
+                case "$_protocol" in tcp|udp|tcp_udp) ;; *)
+                        printf 'Captive-portal exception %s requires TCP, UDP or TCP+UDP.\n' "$_exception" >&2
+                        return 1 ;;
+                esac
+                _port=$(ss_fw_get "$_exception" dport '')
+                ss_fw_valid_port "$_port" || {
+                        printf 'Captive-portal exception %s requires a valid destination port or range.\n' "$_exception" >&2
+                        return 1
+                }
+        done
+}
+
+ss_fw_render_portal_input_exceptions() {
+        ss_fw_validate_portal_input_exceptions || return 1
+        for _exception in $(ss_fw_sections portal_input_exception); do
+                [ "$(ss_fw_get "$_exception" enabled 0)" = 1 ] || continue
+                _group=$(ss_fw_get "$_exception" iif_group '')
+                _family=$(ss_fw_get "$_exception" family any)
+                _protocol=$(ss_fw_get "$_exception" protocol tcp)
+                _port=$(ss_fw_get "$_exception" dport '')
+                _match="iifname @ss_if_$_group"
+                case "$_family" in
+                        ipv4) _match="meta nfproto ipv4 $_match" ;;
+                        ipv6) _match="meta nfproto ipv6 $_match" ;;
+                esac
+                case "$_protocol" in
+                        tcp) _match="$_match meta l4proto tcp tcp dport $_port" ;;
+                        udp) _match="$_match meta l4proto udp udp dport $_port" ;;
+                        tcp_udp) _match="$_match meta l4proto { tcp, udp } th dport $_port" ;;
+                esac
+                printf '  %s counter accept\n' "$_match"
+        done
+}
+
 ss_fw_render_wan_input_policies() {
         ss_fw_validate_wan_input_policies || return 1
         for _policy in $(ss_fw_sections wan_input_policy); do
@@ -980,6 +1035,7 @@ ss_fw_render_file() {
                 ss_fw_render_rules_for_chain prerouting || return 1
                 printf ' }\n'
                 printf ' chain input { type filter hook input priority -5; policy accept;\n'
+                ss_fw_render_portal_input_exceptions || return 1
                 ss_fw_render_rules_for_chain input || return 1
                 ss_fw_render_wan_input_policies || return 1
                 printf ' }\n'

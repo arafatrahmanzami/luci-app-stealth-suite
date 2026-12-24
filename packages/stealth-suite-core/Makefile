@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=39
+PKG_RELEASE:=40
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -22,7 +22,8 @@ endef
 
 define Package/stealth-suite-core/description
  Shared low-resource capability inventory, typed nftables firewall policy
- engine with timed rollback, network/routing diagnostics, administrator-declared
+ engine with timed rollback and scoped captive-portal service exceptions,
+ network/routing diagnostics, administrator-declared
  external resource ownership inventory, validated tunables and isolated core
  configuration backup/restore for Stealth Suite.
 endef

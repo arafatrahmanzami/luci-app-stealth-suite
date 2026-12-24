@@ -440,6 +440,49 @@ function mangle_value.validate(self, value, section)
         return value
 end
 
+local portal_exceptions = m:section(TypedSection, "portal_input_exception", translate("Captive-portal router-service exceptions"))
+portal_exceptions.anonymous = false
+portal_exceptions.addremove = true
+portal_exceptions.template = "cbi/tblsection"
+portal_exceptions.description = translate("Optional, disabled-by-default input accepts for a router-local captive-portal service. Each entry is restricted to one enabled client interface group, an address family, a transport and a destination port/range. Add separate entries for separate listeners. This only exempts matching packets from the Stealth Suite input guard; later fw4 rules may still reject them, and this does not change OpenNDS, DNS, forwarding or internet-access policy.")
+local portal_name = portal_exceptions:option(Value, "name", translate("Service name"))
+portal_name.rmempty = false
+local portal_enabled = portal_exceptions:option(Flag, "enabled", translate("Enabled"))
+portal_enabled.default = "0"
+portal_enabled.rmempty = false
+add_group_selector(portal_exceptions, "iif_group", translate("Client ingress interface-group ID"))
+local portal_family = portal_exceptions:option(ListValue, "family", translate("Address family"))
+portal_family:value("any", translate("IPv4 + IPv6"))
+portal_family:value("ipv4", "IPv4")
+portal_family:value("ipv6", "IPv6")
+portal_family.default = "any"
+portal_family.rmempty = false
+local portal_protocol = portal_exceptions:option(ListValue, "protocol", translate("Transport"))
+portal_protocol:value("tcp", "TCP")
+portal_protocol:value("udp", "UDP")
+portal_protocol:value("tcp_udp", translate("TCP + UDP"))
+portal_protocol.default = "tcp"
+portal_protocol.rmempty = false
+local portal_port = portal_exceptions:option(Value, "dport", translate("Listener destination port / range"))
+portal_port.rmempty = false
+portal_port.description = translate("Use the port on which the router-local portal service actually listens; this does not create or start a service.")
+function portal_port.validate(self, value)
+        if type(value) ~= "string" or not value:match("^%d+%-?%d*$") then
+                return nil, translate("Enter one port or an inclusive range, for example 7891 or 8000-8010.")
+        end
+        local first, last = value:match("^(%d+)%-(%d+)$")
+        local port = tonumber(value)
+        if first then
+                first, last = tonumber(first), tonumber(last)
+                if first < 1 or last > 65535 or first > last then
+                        return nil, translate("Port ranges must be ordered and stay within 1-65535.")
+                end
+        elseif not port or port < 1 or port > 65535 then
+                return nil, translate("Ports must be between 1 and 65535.")
+        end
+        return value
+end
+
 local rules = m:section(TypedSection, "filter_rule", translate("Filter rules"))
 rules.anonymous = false
 rules.addremove = true
