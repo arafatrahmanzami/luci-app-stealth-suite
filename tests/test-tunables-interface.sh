@@ -40,10 +40,10 @@ case "$2" in
     exit 0
     ;;
   set)
-    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$2" >> "$SS_TEST_UCI_WRITE_LOG"
+    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$3" >> "$SS_TEST_UCI_WRITE_LOG"
     ;;
   commit|revert)
-    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$2" >> "$SS_TEST_UCI_WRITE_LOG"
+    [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$3" >> "$SS_TEST_UCI_WRITE_LOG"
     ;;
   get)
     case "$3" in
