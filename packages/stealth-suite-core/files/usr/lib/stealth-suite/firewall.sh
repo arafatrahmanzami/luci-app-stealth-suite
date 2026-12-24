@@ -9,6 +9,7 @@ SS_FW_STATE_DIR=${STEALTH_SUITE_FW_STATE_DIR:-/etc/stealth-suite/firewall}
 SS_FW_TMP=${STEALTH_SUITE_FW_TMP:-/tmp/stealth-suite-firewall}
 SS_FW_LOCK=${STEALTH_SUITE_FW_LOCK:-/var/lock/stealth-suite-firewall.lock}
 SS_FW_PENDING=${STEALTH_SUITE_FW_PENDING:-$SS_FW_STATE_DIR/pending}
+SS_FW_PENDING_CONFIG=${STEALTH_SUITE_FW_PENDING_CONFIG:-$SS_FW_STATE_DIR/pending.config}
 SS_FW_TABLE_FAMILY=inet
 SS_FW_TABLE_NAME=stealth_suite
 SS_FW_OWNER_MARK='comment "stealth-suite-owned"'
@@ -1215,6 +1216,13 @@ ss_fw_verify_confirmed_table() {
         }
 }
 
+ss_fw_config_checksum() {
+        _config_output=$1
+        "$SS_UCI_BIN" -q export stealth-suite > "$_config_output.raw" || return 1
+        sed '/^[[:space:]]*option auto_reconcile[[:space:]]/d' "$_config_output.raw" > "$_config_output" || return 1
+        cksum "$_config_output" | awk '{ print $1 ":" $2 }'
+}
+
 ss_fw_cleanup_pending() {
         _cleanup_token=$1
         # Retire the pending record atomically before removing its snapshots.
@@ -1231,7 +1239,7 @@ ss_fw_cleanup_pending() {
                 mv "$SS_FW_PENDING" "$_cleanup_done" || return 1
                 rm -f "$_cleanup_done" 2>/dev/null || :
         fi
-        rm -f "$SS_FW_PENDING.tmp" "$SS_FW_STATE_DIR/snapshot-$_cleanup_token.nft" "$SS_FW_STATE_DIR/applied-$_cleanup_token.nft" 2>/dev/null || :
+        rm -f "$SS_FW_PENDING.tmp" "$SS_FW_PENDING_CONFIG" "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_STATE_DIR/snapshot-$_cleanup_token.nft" "$SS_FW_STATE_DIR/applied-$_cleanup_token.nft" 2>/dev/null || :
         return 0
 }
 
@@ -1251,6 +1259,19 @@ ss_fw_auto_reconcile_guard() {
         [ -z "$_hotplug_changes" ] || {
                 printf 'Automatic interface refresh skipped because Stealth Suite has uncommitted UCI changes.\n' >&2
                 return 2
+        }
+        _expected_config_checksum=$(sed -n 's/^# STEALTH-SUITE-CONFIRMED-CONFIG-CHECKSUM=//p' "$SS_FW_STATE_DIR/active.nft" 2>/dev/null | sed -n '1p')
+        [ -n "$_expected_config_checksum" ] || {
+                printf 'No confirmed UCI configuration baseline exists; perform a normal firewall apply and confirm before enabling automatic refresh.\n' >&2
+                return 1
+        }
+        _current_config_checksum=$(ss_fw_config_checksum "$SS_FW_TMP/auto-config.normalized") || {
+                printf 'Could not export the current Stealth Suite configuration; refusing automatic refresh.\n' >&2
+                return 1
+        }
+        [ "$_current_config_checksum" = "$_expected_config_checksum" ] || {
+                printf 'Committed Stealth Suite configuration differs from the last confirmed firewall policy; apply and confirm it manually before automatic refresh.\n' >&2
+                return 1
         }
         return 0
 }
@@ -1322,6 +1343,13 @@ ss_fw_apply() {
                 }
         fi
         _token=$(ss_fw_token)
+        _config_checksum=$(ss_fw_config_checksum "$SS_FW_TMP/apply-config.normalized") || {
+                printf 'Could not snapshot the Stealth Suite configuration for this firewall transaction.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
+        printf '%s\n' "$_config_checksum" > "$SS_FW_PENDING_CONFIG.tmp" || { ss_fw_unlock; return 1; }
+        chmod 600 "$SS_FW_PENDING_CONFIG.tmp"
         _applied_at=$(ss_fw_monotonic_seconds)
         case "$_applied_at" in ''|*[!0-9]*) printf 'Could not read a monotonic transaction start time.\n' >&2; ss_fw_unlock; return 1 ;; esac
         _had=0
@@ -1334,7 +1362,13 @@ ss_fw_apply() {
         fi
         printf '%s|%s|%s|applying|%s|%s\n' "$_token" "$_had" "$_old_checksum" "$_timeout" "$_applied_at" > "$SS_FW_PENDING.tmp" || { ss_fw_unlock; return 1; }
         chmod 600 "$SS_FW_PENDING.tmp"
-        mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING" || { ss_fw_unlock; return 1; }
+        mv "$SS_FW_PENDING.tmp" "$SS_FW_PENDING" || { rm -f "$SS_FW_PENDING_CONFIG.tmp"; ss_fw_unlock; return 1; }
+        if ! mv "$SS_FW_PENDING_CONFIG.tmp" "$SS_FW_PENDING_CONFIG"; then
+                rm -f "$SS_FW_PENDING" "$SS_FW_PENDING_CONFIG.tmp"
+                printf 'Could not persist the pending configuration checksum; firewall rules were not changed.\n' >&2
+                ss_fw_unlock
+                return 1
+        fi
         if ! "$SS_NFT_BIN" -f "$SS_FW_TMP/apply.nft"; then
                 # nft netlink batches are atomic: a rejected batch leaves the old table intact.
                 ss_fw_cleanup_pending "$_token"
@@ -1500,6 +1534,23 @@ ss_fw_confirm() {
                 ss_fw_unlock
                 return 1
         }
+        [ -r "$SS_FW_PENDING_CONFIG" ] || {
+                printf 'Pending transaction has no configuration checksum; refusing confirmation. Roll back and apply again.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
+        _applied_config_checksum=$(cat "$SS_FW_PENDING_CONFIG") || { ss_fw_unlock; return 1; }
+        case "$_applied_config_checksum" in ''|*[!0-9:]*) printf 'Pending configuration checksum is invalid.\n' >&2; ss_fw_unlock; return 1 ;; esac
+        _current_config_checksum=$(ss_fw_config_checksum "$SS_FW_TMP/confirm-config.normalized") || {
+                printf 'Could not export the current Stealth Suite configuration; refusing confirmation.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
+        [ "$_current_config_checksum" = "$_applied_config_checksum" ] || {
+                printf 'Stealth Suite UCI configuration changed after apply; refusing to confirm. Revert the change or roll back, then apply again.\n' >&2
+                ss_fw_unlock
+                return 1
+        }
         sed '/^delete table inet stealth_suite$/d' "$SS_FW_TMP/apply.nft" > "$SS_FW_STATE_DIR/active.nft.tmp" || { ss_fw_unlock; return 1; }
         # Check the manifest in the same table-replacement context used by
         # boot.  Checking a bare `table add` while the live table exists would
@@ -1512,6 +1563,7 @@ ss_fw_confirm() {
         rm -f "$SS_FW_TMP/confirm-manifest.nft"
         _confirmed_checksum=$(ss_fw_checksum "$SS_FW_TMP/confirm.nft") || { ss_fw_unlock; return 1; }
         printf '# STEALTH-SUITE-CONFIRMED-CHECKSUM=%s\n' "$_confirmed_checksum" >> "$SS_FW_STATE_DIR/active.nft.tmp" || { ss_fw_unlock; return 1; }
+        printf '# STEALTH-SUITE-CONFIRMED-CONFIG-CHECKSUM=%s\n' "$_applied_config_checksum" >> "$SS_FW_STATE_DIR/active.nft.tmp" || { ss_fw_unlock; return 1; }
         chmod 600 "$SS_FW_STATE_DIR/active.nft.tmp"
         _active_backup="$SS_FW_TMP/active-before-confirm-$_token.nft"
         _had_active=0
@@ -1679,7 +1731,7 @@ ss_fw_hotplug_reconcile() {
         fi
         if ! ss_fw_render_file "$SS_FW_TMP/hotplug.nft"; then ss_fw_unlock; return 1; fi
         _candidate_checksum=$(ss_fw_hotplug_candidate_checksum "$SS_FW_TMP/hotplug.nft" "$SS_FW_TMP/hotplug-candidate.nft") || { ss_fw_unlock; return 1; }
-        sed '/^# STEALTH-SUITE-CONFIRMED-CHECKSUM=/d' "$SS_FW_STATE_DIR/active.nft" > "$SS_FW_TMP/active-rules.nft" || { ss_fw_unlock; return 1; }
+        sed '/^# STEALTH-SUITE-CONFIRMED-.*CHECKSUM=/d' "$SS_FW_STATE_DIR/active.nft" > "$SS_FW_TMP/active-rules.nft" || { ss_fw_unlock; return 1; }
         _active_checksum=$(ss_fw_checksum "$SS_FW_TMP/active-rules.nft") || { ss_fw_unlock; return 1; }
         if [ "$_candidate_checksum" = "$_active_checksum" ]; then
                 printf 'Logical interface %s changed, but the resolved firewall policy is unchanged.\n' "$_hotplug_event_network"

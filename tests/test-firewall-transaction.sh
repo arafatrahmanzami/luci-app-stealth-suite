@@ -17,6 +17,19 @@ case "${1:-}" in
     [ "${SS_TEST_UCI_CHANGES_FAIL:-0}" != 1 ] || exit 1
     [ -z "${SS_TEST_UCI_CHANGES:-}" ] || printf '%s\n' "$SS_TEST_UCI_CHANGES"
     ;;
+  export)
+    [ "${2:-}" = stealth-suite ] || exit 2
+    _enabled=1
+    [ ! -r "$SS_TEST_UCI_ENABLED_FILE" ] || _enabled=$(cat "$SS_TEST_UCI_ENABLED_FILE")
+    cat <<CONFIG
+config module 'firewall'
+        option enabled '$_enabled'
+        option auto_reconcile '${SS_TEST_AUTO_RECONCILE:-0}'
+        option confirm_timeout '90'
+config module 'fixture'
+        option tag '${SS_TEST_UCI_EXPORT_TAG:-stable}'
+CONFIG
+    ;;
   show)
     [ "${2:-}" = stealth-suite ] || exit 2
     cat <<'CONFIG'
@@ -1345,6 +1358,19 @@ cmp -s "$TMP/hotplug-idempotent-before.nft" "$SS_TEST_NFT_STATE"
 grep -F 'policy is unchanged' "$TMP/hotplug-idempotent.log" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 
+# Committed but unapplied policy edits are blocked even after UCI commit.
+SS_TEST_UCI_EXPORT_TAG=committed-but-unapplied
+SS_TEST_LTE_DOWN=1
+export SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
+cp "$SS_TEST_NFT_STATE" "$TMP/hotplug-committed-before.nft"
+if run_cli firewall hotplug lte > "$TMP/hotplug-committed.log" 2>&1; then
+  echo 'hotplug refresh applied a committed but unconfirmed UCI change' >&2
+  exit 1
+fi
+cmp -s "$TMP/hotplug-committed-before.nft" "$SS_TEST_NFT_STATE"
+grep -F 'differs from the last confirmed firewall policy' "$TMP/hotplug-committed.log" >/dev/null
+unset SS_TEST_UCI_EXPORT_TAG SS_TEST_LTE_DOWN
+
 # Staged or unreadable UCI deltas must never be incorporated by an event.
 SS_TEST_LTE_DOWN=1
 SS_TEST_UCI_CHANGES='stealth-suite.example.enabled=1'
@@ -1375,6 +1401,24 @@ grep -F 'transaction is pending' "$TMP/hotplug-pending.log" >/dev/null
 [ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 run_cli firewall rollback > "$TMP/hotplug-pending-rollback.log"
 unset SS_TEST_LTE_DOWN
+
+# A UCI change between apply and confirm is refused; the pending rollback
+# remains available and removes the checksum sidecar when restored.
+SS_TEST_UCI_EXPORT_TAG=stable-at-apply
+export SS_TEST_UCI_EXPORT_TAG
+run_cli firewall apply > "$TMP/apply-config-race.log"
+SS_TEST_UCI_EXPORT_TAG=changed-before-confirm
+export SS_TEST_UCI_EXPORT_TAG
+if run_cli firewall confirm > "$TMP/confirm-config-race.log" 2>&1; then
+  echo 'firewall confirmation accepted a configuration change made after apply' >&2
+  exit 1
+fi
+grep -F 'configuration changed after apply' "$TMP/confirm-config-race.log" >/dev/null
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+[ -r "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
+run_cli firewall rollback > "$TMP/rollback-config-race.log"
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending.config" ]
+unset SS_TEST_UCI_EXPORT_TAG
 
 # Packet counters are volatile runtime state and must not be mistaken for an
 # administrator changing the policy while a rollback window is open.

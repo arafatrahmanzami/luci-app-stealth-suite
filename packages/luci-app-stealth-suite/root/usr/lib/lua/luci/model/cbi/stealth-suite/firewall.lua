@@ -15,7 +15,7 @@ enabled.description = translate("Disabled by default. Enabling this flag does no
 local auto_reconcile = module:option(Flag, "auto_reconcile", translate("Refresh logical interface groups on network events"))
 auto_reconcile.default = "0"
 auto_reconcile.rmempty = false
-auto_reconcile.description = translate("Off by default. When enabled, matching netifd ifup/ifdown/ifupdate events re-resolve logical network members and refresh only the confirmed inet stealth_suite table. The refresh skips pending transactions, drift and staged UCI edits; it does not reload fw4 or external WAN managers.")
+auto_reconcile.description = translate("Off by default. When enabled, matching netifd ifup/ifdown/ifupdate events re-resolve logical network members and refresh only the confirmed inet stealth_suite table. The refresh skips pending transactions, drift, staged edits and any committed UCI configuration that differs from the last confirmed firewall policy; it does not reload fw4 or external WAN managers. After upgrading an existing policy, perform one normal Apply and Confirm to establish the configuration baseline. A configuration edit made during a confirmation window blocks confirmation until reverted or rolled back.")
 
 local fw4_zone = m:section(NamedSection, "wan_zone", "module", translate("fw4 WAN-zone input policy"))
 fw4_zone.addremove = false
