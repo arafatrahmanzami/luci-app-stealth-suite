@@ -9,7 +9,7 @@ Reviewed repositories:
 
 ## Repository relationship
 
-kiddin9/modemfeed is a fork with an older snapshot than koshev-msk/modemfeed. The newer tree contains additional submodules for luci-app-cpu-perf, mwan3-nft and luci-app-mwan3-nft that are not declared by the inspected fork's .gitmodules. The repositories are third-party feeds, not part of Stealth Suite's package dependency chain.
+kiddin9/modemfeed is a fork with an older snapshot than koshev-msk/modemfeed. The newer tree contains additional submodules for luci-app-cpu-perf, mwan3-nft and luci-app-mwan3-nft that are not declared by the inspected fork's .gitmodules. In particular, the CPU performance app and dedicated mwan3-nft feed are present in the newer upstream tree, not in the user's older fork snapshot; the TTL app is present in both. The repositories are third-party feeds, not part of Stealth Suite's package dependency chain.
 
 ## TTL utility review
 
@@ -31,6 +31,7 @@ The CPU-perf application has a useful read-only inspection path for per-CPU scal
 - luci-app-mmconfig configures cellular bands through ModemManager (mmcli) and depends on ModemManager-related LuCI support. It should not be installed for a router without a supported modem/ModemManager stack.
 - luci-app-ifb-shaper / IFB shaping can be useful for ingress traffic shaping, but it creates another tc/qdisc owner. Stealth Suite already inventories qdiscs and provides a guarded SQM UCI editor; importing another shaper without explicit qdisc ownership and conflict handling could replace or stack with SQM/Cake unexpectedly.
 - The upstream mwan3-nft submodule is important to ISP-Split, but it is a separate replacement WAN manager package, not a library to embed inside Stealth Suite. Its package declares a conflict with the conventional mwan3 package and depends on the OpenWrt 25.12 nftables/ucode stack.
+- The newer `luci-app-mwan3-nft` companion UI contains useful read-only diagnostics: a live comparison of mwan3 interface state with expected iif/fwmark rules and routing-table default routes, plus routing, troubleshooting and diagnostic views. It depends on the separate `mwan3` service and should remain an optional companion UI; Stealth Suite already inventories rules, masks, tables and qdiscs and must not issue a competing service reload or own the same runtime.
 
 ## Compatibility boundary
 
