@@ -70,7 +70,10 @@ UCI
                 *) return 1 ;;
         esac
 }
-nft() { case "$*" in "list table inet mwan3") return 0 ;; *) return 1 ;; esac; }
+nft() {
+        [ "$1" = list ] && [ "$2" = table ] && [ "$4" = mwan3 ] || return 1
+        [ "$3" = "${SS_TEST_MWAN3_TABLE_FAMILY:-inet}" ]
+}
 ip() { return 0; }
 
 variant=$(ss_mwan3_variant)
@@ -84,9 +87,21 @@ printf '%s\n' "$output" | grep -F 'ISP-Split: detected' >/dev/null
 printf '%s\n' "$output" | grep -F 'Renderer marker: PASS' >/dev/null
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
 printf '%s\n' "$output" | grep -F 'Runtime table: inet mwan3 present' >/dev/null
+
+# Current ISP-Split doctor recognizes compatibility-family table remnants too.
+SS_TEST_MWAN3_TABLE_FAMILY=ip
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'Runtime table: ip mwan3 present' >/dev/null
+SS_TEST_MWAN3_TABLE_FAMILY=ip6
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'Runtime table: ip6 mwan3 present' >/dev/null
+SS_TEST_MWAN3_TABLE_FAMILY=none
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'Runtime table: absent/unavailable (checked inet, ip and ip6' >/dev/null
+unset SS_TEST_MWAN3_TABLE_FAMILY
 printf '%s\n' "$output" | grep -F 'ISP-Split-owned mwan3 rule sections (isp_split=1): 1' >/dev/null
 printf '%s\n' "$output" | grep -F 'PBR fw_mask overlap with mwan3/ISP-Split: disjoint' >/dev/null
-printf '%s\n' "$output" | grep -F 'does not edit mwan3, inet mwan3, marks or ISP-Split files' >/dev/null
+printf '%s\n' "$output" | grep -F 'does not edit mwan3, its table, marks or ISP-Split files' >/dev/null
 
 # The documented lower bound is inclusive: 3.6.0 passes; older or
 # unparseable versions do not receive a compatibility pass.

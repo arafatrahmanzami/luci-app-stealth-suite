@@ -719,10 +719,22 @@ ss_isp_split_inspect() {
                 esac
         fi
 
-        if ss_has nft && nft list table inet mwan3 >/dev/null 2>&1; then
-                printf '  Runtime table: inet mwan3 present\n'
+        # Match ISP-Split's current doctor behavior: some compatibility builds
+        # expose the nft-backed manager table as ip/ip6 rather than inet.
+        # Report the family explicitly; this is table-presence evidence only.
+        _mwan3_table_family=
+        if ss_has nft; then
+                for _family in inet ip ip6; do
+                        if nft list table "$_family" mwan3 >/dev/null 2>&1; then
+                                _mwan3_table_family=$_family
+                                break
+                        fi
+                done
+        fi
+        if [ -n "$_mwan3_table_family" ]; then
+                printf '  Runtime table: %s mwan3 present\n' "$_mwan3_table_family"
         else
-                printf '  Runtime table: inet mwan3 absent/unavailable (package files do not prove the service has applied rules)\n'
+                printf '  Runtime table: absent/unavailable (checked inet, ip and ip6; package files do not prove the service has applied rules)\n'
         fi
 
         if ss_has uci; then
@@ -759,7 +771,7 @@ ss_isp_split_inspect() {
                 printf '  ISP-Split-owned UCI sections: unavailable (uci missing)\n'
         fi
 
-        printf '  Ownership boundary: ISP-Split owns its tagged UCI sections and inet mwan3 sets/rules; Stealth Suite only inventories them and does not edit mwan3, inet mwan3, marks or ISP-Split files.\n'
+        printf '  Ownership boundary: ISP-Split owns its tagged UCI sections and mwan3 nftables table sets/rules; Stealth Suite only inventories them and does not edit mwan3, its table, marks or ISP-Split files.\n'
 }
 
 ss_multiwan_inspect() {
