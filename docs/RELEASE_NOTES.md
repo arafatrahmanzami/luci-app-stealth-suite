@@ -26,14 +26,13 @@ All four packages are architecture-independent (`all`). The package contents sti
 
 ## Build evidence
 
-The recovery-branch source checkpoint `728b94f289b498920ee86d247b77cdee757d1805` passed host run [51636965114](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114) and dual-SDK run [51636965041](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041).
+The recovery-branch code checkpoint `a1464c89e694414d9c196270dc1b5467c4bb3367` (`a1464c8`) passed host run [51643901338](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901338) and dual-SDK run [51643901323](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323).
 
-- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17788123644](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `d09b7e10b2eab544084e1f24cc88a4b1dafbefd3ba40479ad578d180cb627210`.
-- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17789891097](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `e800bca5d81d7a8eab7bbcf2e31de6b187ec3c3a5129b4dc1fb15bea65eb4f1d`.
-- Offline source bundle artifact: [17788678513](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114), ZIP SHA-256 `e1a946b40d0d968ae85c26421409f3db54090d8106a3a62475c991072b891a89`; inner Git bundle SHA-256 `f1f4a0f9aee1031035fe73c19f182f3db4236302e9b36ba4663a6fc6b38919fe`.
+- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17792485591](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `de67e29d51fff3884fe834aeab2638224311bf5f0431996360b03d8e1b585375`.
+- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17791348507](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `01fcbaba31e67c9057f75e4e52f26419e78d2a94f14a2fe3a51475e1cf40f8b5`.
+- Offline source bundle artifact: [17792297878](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901338), ZIP SHA-256 `9b0b41db913358502395436f3b60bc938fbf84c8da3fd138dea85d10f9a3c725`; inner Git bundle SHA-256 `f7a8ed252880ff1078364f0126830635032d2e16dee282c72b06fefe8023b03f`.
 
-These artifact IDs and checksums refer to one source checkpoint. No tag-triggered release or router installation was performed.
-
+These artifact IDs and checksums refer to the `a1464c8` code checkpoint and include core `0.3.0-r40` and LuCI `0.1.0-r39`. All IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
 OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
 ## Known limitations and acceptance gates

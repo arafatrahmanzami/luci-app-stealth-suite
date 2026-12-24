@@ -4,7 +4,8 @@
 
 - Added disabled-by-default, client-interface-group-scoped router-local captive-portal input exceptions in the isolated `inet stealth_suite` table.
 - Added address-family, TCP/UDP/TCP+UDP, listener port/range validation, POSIX/BusyBox regression cases and LuCI configuration support.
-- Kept OpenNDS, OpenLink, fw4, forwarding, resolver and external service lifecycle ownership unchanged; later fw4 input policy can still deny a request.
+- Kept OpenNDS, OpenLink, fw4, forwarding, resolver and external service lifecycle ownership unchanged; explicit Suite input drops precede the exception and later fw4 input policy can still deny a request.
+- Verified code checkpoint `a1464c8` on host CI and both MT7620 SDK builds; source, IPK and APK artifacts are checksum-verified.
 
 ## Recovery-branch follow-up — 2026-12-24
 

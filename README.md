@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r39` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r38` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r40` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r39` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -25,15 +25,15 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `728b94f`; Actions artifact [`17788123644`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `d09b7e10b2eab544084e1f24cc88a4b1dafbefd3ba40479ad578d180cb627210` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, each control record verified as `Architecture: all`, and checksums verified on `728b94f`; Actions artifact [`17789891097`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `e800bca5d81d7a8eab7bbcf2e31de6b187ec3c3a5129b4dc1fb15bea65eb4f1d` |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `a1464c8`; Actions artifact [`17792485591`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `de67e29d51fff3884fe834aeab2638224311bf5f0431996360b03d8e1b585375` |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, all control records verified as `Architecture: all`, and checksums verified on `a1464c8`; Actions artifact [`17791348507`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `01fcbaba31e67c9057f75e4e52f26419e78d2a94f14a2fe3a51475e1cf40f8b5` |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest fully CI-verified source/package checkpoint is `728b94f289b498920ee86d247b77cdee757d1805` (`728b94f`) on `recovered/stealth-suite-20261221`. Host run [51636965114](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114) passed native nftables syntax/capability checks, POSIX shell/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification. SDK run [51636965041](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact [`17788678513`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114), uploaded ZIP SHA-256 `e1a946b40d0d968ae85c26421409f3db54090d8106a3a62475c991072b891a89` (inner Git bundle SHA-256 `f1f4a0f9aee1031035fe73c19f182f3db4236302e9b36ba4663a6fc6b38919fe`); IPK artifact [`17789891097`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `e800bca5d81d7a8eab7bbcf2e31de6b187ec3c3a5129b4dc1fb15bea65eb4f1d`; APK artifact [`17788123644`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041), ZIP SHA-256 `d09b7e10b2eab544084e1f24cc88a4b1dafbefd3ba40479ad578d180cb627210`. Verified versions are DNS `r4`, core `r39`, LuCI `r38`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The latest fully CI-verified code checkpoint is `a1464c89e694414d9c196270dc1b5467c4bb3367` (`a1464c8`) on `recovered/stealth-suite-20261221`. Host run [51643901338](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901338) passed native nftables syntax/capability checks, POSIX shell/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk compatibility and offline Git-bundle verification. SDK run [51643901323](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323) built and checksum-verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Source bundle artifact [`17792297878`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901338), ZIP SHA-256 `9b0b41db913358502395436f3b60bc938fbf84c8da3fd138dea85d10f9a3c725` (inner Git bundle SHA-256 `f7a8ed252880ff1078364f0126830635032d2e16dee282c72b06fefe8023b03f`); IPK artifact [`17791348507`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `01fcbaba31e67c9057f75e4e52f26419e78d2a94f14a2fe3a51475e1cf40f8b5`; APK artifact [`17792485591`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51643901323), ZIP SHA-256 `de67e29d51fff3884fe834aeab2638224311bf5f0431996360b03d8e1b585375`. Verified versions are DNS `r4`, core `r40`, LuCI `r39`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**CI-verified source/package set:** DNS `r4`, core `r39`, LuCI `r38`, and meta `r12` are included in the artifacts above. The installation commands below use these verified versions.
+**CI-verified source/package set:** DNS `r4`, core `r40`, LuCI `r39`, and meta `r12` are included in the artifacts above. The installation commands below use these verified versions.
 
 ## Implemented functionality
 
@@ -56,6 +56,7 @@ The latest fully CI-verified source/package checkpoint is `728b94f289b498920ee86
 - Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
 - The read-only DNS handoff audit reports configured Stealth Suite port-53 redirects, family, TCP/UDP coverage, input scope and target port. This is configuration evidence only; the audit explicitly does not infer nftables runtime or resolver-listener state.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
+- Optional captive-portal router-service input exceptions: disabled by default, limited to a chosen client interface group, address family, transport and listener port/range. Explicit Suite input filters run first; the exception follows; the Suite WAN-input guard runs afterward. Later fw4 base chains may still reject traffic.
 - Dual-stack Raw and stateful Filter rules across the five standard inet hooks, reusable IPv4/IPv6 address lists, ICMPv4/ICMPv6 numeric type/code selectors and static named Linux-device interface groups.
 - Optional netifd interface-group hotplug refresh on `ifup`/`ifdown`/`ifupdate` (default off): re-resolves logical network members against current `l3_device`, checks the last-confirmed UCI policy checksum and suite-table ownership, and uses timed apply/confirm/rollback without reloading fw4 or external WAN managers.
 - IPv4/IPv6 masquerade, static SNAT, DNAT and TCP, UDP or combined TCP+UDP redirect, subject to the target kernel's nftables NAT support. The combined match supports both UDP/53 and TCP/53 in one scoped DNS redirect. Encrypted DNS transports are not intercepted. IPv6 NAT is optional and is not needed for ordinary routed IPv6.
@@ -101,15 +102,15 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
-2. Download the APK release bundle from the GitHub Release assets (or the matching Actions artifact while this is still a release candidate). Verify the included `SHA256SUMS` before copying the packages.
+2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
 3. Copy the four APK files to the router, for example with `scp`.
 4. Install the packages from the local files:
 
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r39.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r38.apk
+  /tmp/stealth-suite-core-0.3.0-r40.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r39.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -122,7 +123,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
 
-These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
+These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for commit `a1464c8` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `17791348507`. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
@@ -130,8 +131,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r39_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r38_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r40_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r39_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:
