@@ -22,7 +22,10 @@ case "$2" in
     ;;
   changes)
     [ "$3" = stealth-suite ] || exit 2
-    [ "${SS_TEST_STAGED_CHANGES:-0}" = 1 ] && printf '%s\n' 'stealth-suite.user_edit=1'
+    if [ "${SS_TEST_STAGED_CHANGES:-0}" = 1 ]; then
+      printf '%s\n' 'stealth-suite.user_edit=1'
+    fi
+    exit 0
     ;;
   set)
     [ -n "${SS_TEST_UCI_WRITE_LOG:-}" ] && printf '%s\n' "$2" >> "$SS_TEST_UCI_WRITE_LOG"
