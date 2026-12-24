@@ -8,24 +8,79 @@ SMARTDNS_BIN=${STEALTH_ADBLOCK_REAL_SMARTDNS_BIN:-}
 }
 TMP=$(mktemp -d)
 pid=
+upstream_pid=
 cleanup() {
         if [ -n "$pid" ]; then
                 kill -TERM "$pid" >/dev/null 2>&1 || :
                 wait "$pid" >/dev/null 2>&1 || :
         fi
+        if [ -n "$upstream_pid" ]; then
+                kill -TERM "$upstream_pid" >/dev/null 2>&1 || :
+                wait "$upstream_pid" >/dev/null 2>&1 || :
+        fi
         rm -rf "$TMP"
 }
 trap cleanup EXIT HUP INT TERM
 
-port=$(python3 - <<'PY'
+pick_port() {
+        python3 - <<'PY'
 import socket
 s = socket.socket()
 s.bind(("127.0.0.1", 0))
 print(s.getsockname()[1])
 s.close()
 PY
-)
-case "$port" in ''|*[!0-9]*) echo "Could not allocate a localhost test port." >&2; exit 1;; esac
+}
+port=$(pick_port)
+upstream_port=$(pick_port)
+case "$port:$upstream_port" in *[!0-9:]*) echo "Could not allocate localhost test ports." >&2; exit 1;; esac
+[ "$port" != "$upstream_port" ] || { echo "Local test ports collided." >&2; exit 1; }
+
+# A deterministic local upstream makes pass-through behavior observable while
+# ensuring the test never sends DNS traffic to the public Internet.
+cat > "$TMP/upstream.py" <<'PY'
+import ipaddress
+import socket
+import struct
+import sys
+
+port = int(sys.argv[1])
+log_path = sys.argv[2]
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind(("127.0.0.1", port))
+while True:
+    packet, peer = sock.recvfrom(4096)
+    if len(packet) < 17:
+        continue
+    offset = 12
+    labels = []
+    try:
+        while True:
+            size = packet[offset]
+            offset += 1
+            if size == 0:
+                break
+            if size & 0xC0:
+                raise ValueError("compressed question name")
+            labels.append(packet[offset:offset + size].decode("ascii"))
+            offset += size
+        qtype, qclass = struct.unpack("!HH", packet[offset:offset + 4])
+        question = packet[12:offset + 4]
+    except (IndexError, UnicodeDecodeError, ValueError, struct.error):
+        continue
+    name = ".".join(labels).lower()
+    with open(log_path, "a", encoding="ascii") as log:
+        log.write(name + " " + str(qtype) + "\n")
+    answer = b""
+    if qclass == 1 and qtype in (1, 28):
+        address = "192.0.2.123" if qtype == 1 else "2001:db8::123"
+        rdata = ipaddress.ip_address(address).packed
+        answer = b"\xc0\x0c" + struct.pack("!HHIH", qtype, 1, 60, len(rdata)) + rdata
+    header = struct.pack("!HHHHHH", struct.unpack("!H", packet[:2])[0], 0x8180, 1, 1 if answer else 0, 0, 0)
+    sock.sendto(header + question + answer, peer)
+PY
+python3 "$TMP/upstream.py" "$upstream_port" "$TMP/upstream.log" &
+upstream_pid=$!
 
 # These are the exact SmartDNS address-rule forms emitted by the adapter:
 # full-family block, IPv4-only/IPv6-only blocks, and allow/pass-through.
@@ -42,6 +97,7 @@ cat > "$TMP/smartdns.conf" <<CONF
 server-name stealth-suite-parser-test
 bind 127.0.0.1:$port
 bind-tcp 127.0.0.1:$port
+server 127.0.0.1:$upstream_port
 cache-size 0
 speed-check-mode none
 conf-file $TMP/custom.conf
@@ -61,8 +117,63 @@ if ! kill -0 "$pid" 2>/dev/null; then
         exit 1
 fi
 
-# Confirm the process accepted the included rules and remained active. The
-# test intentionally sends no external DNS queries and contacts no upstream.
+# Wait for the real resolver to answer, not merely for its process to exist.
+ready=
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        answer=$(dig @127.0.0.1 -p "$port" ads.smartdns.test A +short +time=1 +tries=1 2>/dev/null || :)
+        if [ "$answer" = "0.0.0.0" ]; then
+                ready=1
+                break
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+done
+[ "$ready" = 1 ] || {
+        cat "$TMP/smartdns.log" >&2
+        echo "SmartDNS did not answer the local A query with the configured block address." >&2
+        exit 1
+}
+
+query() {
+        dig "$@" +short +time=2 +tries=1
+}
+expect() {
+        _name=$1 _type=$2 _transport=$3 _want=$4
+        shift 4
+        _got=$(query "$@" "@127.0.0.1" -p "$port" "$_name" "$_type")
+        [ "$_got" = "$_want" ] || {
+                printf 'SmartDNS %s %s over %s: expected <%s>, got <%s>\\n' "$_name" "$_type" "$_transport" "$_want" "$_got" >&2
+                cat "$TMP/smartdns.log" >&2
+                cat "$TMP/upstream.log" >&2 2>/dev/null || :
+                exit 1
+        }
+}
+
+# Full-family block rules synthesize the appropriate A and AAAA sink address.
+expect ads.smartdns.test A UDP 0.0.0.0
+expect ads.smartdns.test AAAA UDP ::
+# Family-specific blocks suppress only the selected record family.
+expect ads4.smartdns.test A UDP 0.0.0.0
+expect ads4.smartdns.test AAAA UDP 2001:db8::123
+expect ads6.smartdns.test AAAA UDP ::
+expect ads6.smartdns.test A UDP 192.0.2.123
+# A local allow/pass-through rule must reach the deterministic upstream.
+expect allowed.smartdns.test A UDP 192.0.2.123
+expect allowed.smartdns.test AAAA UDP 2001:db8::123
+# SmartDNS TCP listener must return the same local block answer.
+tcp_answer=$(dig +tcp @127.0.0.1 -p "$port" ads.smartdns.test A +short +time=2 +tries=1)
+[ "$tcp_answer" = "0.0.0.0" ] || {
+        echo "SmartDNS TCP listener returned an unexpected A response: $tcp_answer" >&2
+        exit 1
+}
+
+# Blocked names must never reach the upstream; family-specific pass-through
+# and explicit allow rules must do so.
+! grep -F 'ads.smartdns.test ' "$TMP/upstream.log" >/dev/null 2>&1
+grep -F 'ads4.smartdns.test ' "$TMP/upstream.log" >/dev/null
+grep -F 'ads6.smartdns.test ' "$TMP/upstream.log" >/dev/null
+grep -F 'allowed.smartdns.test ' "$TMP/upstream.log" >/dev/null
+
 kill -TERM "$pid" >/dev/null 2>&1 || :
 set +e
 wait "$pid"
@@ -78,4 +189,4 @@ case "$status" in
                 ;;
 esac
 
-printf 'real SmartDNS parser/startup: full-family, IPv4-only, IPv6-only and pass-through address rules: PASS\n'
+printf 'real SmartDNS live loopback A/AAAA, family-scoped block/pass-through, upstream bypass and TCP listener: PASS\\n'
