@@ -2,38 +2,48 @@
 
 Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This is a **release candidate**, not a production certification or a claim of full SafeShield/RouterOS/pfSense parity.
 
-## Package set
+## Verified package set
 
-- `stealth-adblock` — `0.1.0-r1`
-- `stealth-suite-core` — `0.3.0-r19`
-- `luci-app-stealth-suite` — `0.1.0-r23`
-- `stealth-suite` — `0.3.0-r9` (optional meta-package)
+- `stealth-adblock` — `0.1.0-r4`
+- `stealth-suite-core` — `0.3.0-r39`
+- `luci-app-stealth-suite` — `0.1.0-r38`
+- `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
-All four packages are declared architecture-independent (`all`). The published build artifacts still need to match the firmware's package-manager generation and supported dependency APIs.
+All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
 
 ## Included
 
-- Feed-based DNS domain filtering with dnsmasq, constrained Unbound and constrained SmartDNS adapters; Unbound uses `respip`/RPZ QNAME policy to block recursively followed CNAME targets and supports exact `rpz-passthru` allow exceptions.
-- Separate DNS and core configuration backup/restore.
-- Joined device inventory with static forward-only MAC group selectors; IPv4/IPv6 Raw/Filter and family-aware NAT, TTL/Hop Limit, DSCP and TCP MSS ceiling policies in the suite-owned table.
-- Timed firewall confirmation and rollback, ownership checks and foreign-table protection; opt-in WAN-local-input guards with stateful replies, essential ICMPv4/v6 and NDP, optional DHCP/ping, per-device-group scoping and drop/reject; ten bounded ownership-managed sysctl controls, including optional conntrack timeouts/table maximum.
-- Guarded PBR, mwan3 and mwan4 UCI editors plus an SQM configuration editor; bounded runtime mark-expression diagnostics are read-only, external routing and SQM services retain runtime ownership.
-- POSIX, Lua, Unbound, native nftables parser and BusyBox regression coverage.
+- Feed-based DNS filtering with local allow/block rules, temporary exceptions, source attribution, bounded downloads, atomic activation and rollback.
+- dnsmasq integration, constrained UCI-managed Unbound integration with RPZ QNAME/CNAME-target blocking and exact passthrough exceptions, and constrained SmartDNS `custom.conf` integration. Host CI checks real dnsmasq/Unbound parser behavior and a real SmartDNS parser/startup path; SmartDNS live client queries and DHCP/RA delivery remain target acceptance gates.
+- Separate DNS and core configuration backup/restore with checksums, no-write validation, a durable pre-restore checkpoint and a recovery journal. Active firewall/tunables runtime and external manager configuration are deliberately excluded from the cross-device restore bundle.
+- Suite-owned `inet stealth_suite` firewall policy with dual-stack Raw/Filter, IPv4/IPv6 NAT, address/interface groups, TTL/Hop Limit rewriting, DSCP and TCP MSS ceiling rules, WAN-input guard and timed apply/confirm/rollback.
+- Ten bounded global tunables and nine explicit per-interface IPv4/IPv6 tunables. Interface rows default disabled, share ownership-aware restore, preserve administrator changes, and retry on netifd `ifup`/`ifupdate` events without a polling daemon.
+- Read-only network/device/WAN discovery, PBR/mwan3/mwan4 UCI editors, SQM configuration editor, routing-resource diagnostics and administrator-declared ownership ledger.
+- ISP-Split/mwan3 safeguards that detect both supported nftables mwan3 package names, require the renderer marker and manager version 3.6.0+, report table/tag/mask state and protect `isp_split=1` rules from the generic Suite editor. The adapter does not configure or manage ISP-Split or the external mwan3 runtime.
+- TTL/Hop Limit remains implemented in the Suite-owned nftables table. The legacy modemfeed TTL helper is intentionally not imported because it deletes shared legacy mangle/NAT tables.
+- Host regression coverage for POSIX shell, Lua, native nftables check, real dnsmasq/Unbound parsers, real SmartDNS parser/startup, BusyBox ash/awk, firewall ownership/rollback, routing compatibility and offline Git bundle verification.
 
-## Installation formats
+## Build evidence
 
-- OpenWrt 25.12+ uses APK. The four-package 25.12.7 `ramips/mt7620` set passed the SDK build and artifact checks. Unsigned local APK assets require `apk add --allow-untrusted` over SSH after verifying `SHA256SUMS`.
-- OpenWrt 24.10 and earlier use OPKG/IPK. The dedicated 24.10.8 `ramips/mt7620` four-package IPK set also passed compilation, control metadata and checksum verification.
-- X-WRT is not covered by the official OpenWrt SDK build. Use a matching X-WRT source/SDK and test independently.
+The recovery-branch source checkpoint `2cfd10ea3196b7b9e64f83d0dddb3f633f1b924a` passed host run [51626058664](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058664) and dual-SDK run [51626058694](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
 
-See [Installation and upgrade](INSTALLATION.md) for the complete package-manager-specific procedure.
+- OpenWrt 25.12.7 `ramips/mt7620` APK artifact: [17784658774](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
+- OpenWrt 24.10.8 `ramips/mt7620` IPK artifact: [17784881749](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058694).
+- Offline source bundle artifact: [17784564819](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51626058664).
 
-## Known limitations
+OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
-The release does not implement Stealth Suite mark allocation, runtime collision-safe mark reservation, PCC, weighted multi-WAN, health tracking/failover, integrated queue/classifier QoS or live SQM runtime control, bridge/VLAN management, full presence schedules/anchor groups, fw4 WAN-zone mutation/restore, per-network DNS profiles, DoH/DoT/DoQ enforcement, dnsmasq/SmartDNS CNAME-target inspection, URL/cosmetic filtering, per-device DNS counters or CrowdSec bouncer integration. Unbound RPZ CNAME-target blocking is implemented and host-tested only for the constrained UCI-managed Unbound adapter. Basic IPv6 NAT, limited global conntrack sysctl controls, static forward-only MAC group matching, mwan3 UCI editing and SQM configuration editing are included but remain subject to target-runtime testing.
+## Known limitations and acceptance gates
 
-Host tests and a representative SDK build do not prove target kernel packet behavior. Live resolver, firewall, resource, flash-write, upgrade and rollback tests on the Xiaomi Mi Router 3/X-WRT remain outstanding. Do not install this candidate on the MIR3 based only on the OpenWrt SDK artifact.
+- There is no Stealth Suite-owned mark allocator or standalone PCC/weighted-balancing dataplane. PBR, mwan3 and mwan4 retain ownership of marks, routing tables, probes, queues and service lifecycle. Configuration editors and read-only inventories are not proof of runtime coexistence or traffic distribution.
+- General fw4 zone/forwarding/NAT CRUD, bridge-family filtering, STP/IGMP/MLD management, advanced NAT pools/hairpin automation, integrated QoS classifiers, rate policing and a full conntrack flow manager are not implemented.
+- Presence anchors are advisory observations; they do not authenticate devices or enforce access policy. Same-bridge/VLAN isolation and stable device identity remain outstanding.
+- The encrypted-DNS guard is a standard-port rule for selected forwarded clients, not payload inspection: HTTPS-based DoH, alternate ports, VPN tunnels, bridged traffic and router-originated DNS remain outside its scope.
+- dnsmasq and SmartDNS do not inspect recursively followed CNAME targets; current CNAME-target filtering is available only through the constrained UCI-managed Unbound RPZ adapter.
+- Per-device DNS attribution, dedicated blocked-query counters, browser URL/cosmetic filtering, HTTPS interception and CrowdSec firewall-bouncer integration are not implemented.
+- Additional per-interface sysctl keys outside the explicit allowlist, arbitrary driver/module parameters and boot-parameter management remain read-only.
+- X-WRT-specific package ABI and all physical-router acceptance remain open. No live MIR3/X-WRT install, performance benchmark, flash-write test or hardware rollback test has been performed. Do not install these OpenWrt SDK artifacts on the MIR3 as if they were X-WRT packages.
 
-## Verification
+See [Installation and upgrade](INSTALLATION.md), [Current status](current-status.md), [Requirements traceability](requirements-traceability.md), [SafeShield parity](safeshield-parity.md), [native mwan3 / ISP-Split compatibility](mwan3-integration.md), and the [modemfeed source audit](modemfeed-source-audit.md).
 
-The verified current recovery-branch checkpoint is `${newHead}`. Host run [${runHost}](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/${runHost}) passed the complete host suite, native nftables WAN-guard parsing, Unbound RPZ/CNAME integration, BusyBox and offline Git bundle validation. SDK run [${runSdk}](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/${runSdk}) built and checksum-verified both four-package sets. Artifacts: source bundle `${sourceId}`, 24.10.8 IPK `${ipkId}`, 25.12.7 APK `${apkId}`. The release workflow is tag-triggered; no tag-triggered GitHub Release has been created yet.
+No Git tag or GitHub Release has been created; this remains a development/release-candidate branch.
