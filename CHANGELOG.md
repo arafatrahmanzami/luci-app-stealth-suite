@@ -1,5 +1,12 @@
 # Changelog
 
+## CrowdSec bouncer coexistence validation — 2026-12-25 (candidate; CI pending)
+
+- Extended `stealth-suite crowdsec inspect` to read only non-secret YAML values from the firewall-bouncer base config and `.local` override: backend mode, IPv4/IPv6 enabled flags, managed/set-only modes, table, chain and blacklist-set names.
+- Added read-only nftables checks for configured tables, chains, sets and chain-to-set references, supporting custom names rather than assuming `crowdsec`/`crowdsec6` defaults.
+- The adapter never selects/emits API keys or TLS secrets, never edits external configuration and never writes decisions, sets or firewall tables. Decision streaming remains owned by the CrowdSec bouncer.
+- Added fixtures for managed IPv4 and set-only IPv6, `.local` overrides and credential-output exclusion. Host/SDK verification pending.
+
 ## dnsmasq requester-IP query observations — 2026-12-25 (candidate; CI pending)
 
 - Added an opt-in read-only stats adapter for OpenWrt dnsmasq when `logqueries=1` is already enabled by the administrator (`--log-queries=extra`).
