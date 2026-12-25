@@ -99,38 +99,55 @@ ss_crowdsec_yaml_value() {
                 {
                         line=$0
                         if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) next
-                        indent=match(line,/[^ ]/) - 1
-                        body=substr(line,indent+1)
-                        if (indent == 0) {
-                                in_nft=0; family=""
-                                if (body == "nftables:") { in_nft=1; next }
-                                if (body ~ /^mode:[[:space:]]*/) {
-                                        if (want == "mode") { sub(/^mode:[[:space:]]*/, "", body); print clean(body) }
-                                        next
+                        if (line ~ /^mode:[[:space:]]*/) {
+                                if (want == "mode") {
+                                        value=line
+                                        sub(/^mode:[[:space:]]*/, "", value)
+                                        print clean(value)
                                 }
-                                if (body ~ /^blacklists_ipv4:[[:space:]]*/) {
-                                        if (want == "blacklists_ipv4") { sub(/^blacklists_ipv4:[[:space:]]*/, "", body); print clean(body) }
-                                        next
-                                }
-                                if (body ~ /^blacklists_ipv6:[[:space:]]*/) {
-                                        if (want == "blacklists_ipv6") { sub(/^blacklists_ipv6:[[:space:]]*/, "", body); print clean(body) }
-                                        next
-                                }
-                        }
-                        if (in_nft && indent == 2) {
-                                family=""
-                                if (body == "ipv4:") family="ipv4"
-                                else if (body == "ipv6:") family="ipv6"
                                 next
                         }
-                        if (in_nft && indent == 4 && family != "") {
-                                key=body
-                                sub(/:.*/, "", key)
-                                if (key == "enabled" || key == "set-only" || key == "table" || key == "chain") {
-                                        value=body
-                                        sub(/^[^:]+:[[:space:]]*/, "", value)
-                                        if (want == family "." key) print clean(value)
+                        if (line ~ /^blacklists_ipv4:[[:space:]]*/) {
+                                if (want == "blacklists_ipv4") {
+                                        value=line
+                                        sub(/^blacklists_ipv4:[[:space:]]*/, "", value)
+                                        print clean(value)
                                 }
+                                next
+                        }
+                        if (line ~ /^blacklists_ipv6:[[:space:]]*/) {
+                                if (want == "blacklists_ipv6") {
+                                        value=line
+                                        sub(/^blacklists_ipv6:[[:space:]]*/, "", value)
+                                        print clean(value)
+                                }
+                                next
+                        }
+                        if (line ~ /^nftables:[[:space:]]*$/) {
+                                in_nft=1
+                                family=""
+                                next
+                        }
+                        if (!in_nft) next
+                        if (line ~ /^  ipv4:[[:space:]]*$/) {
+                                family="ipv4"
+                                next
+                        }
+                        if (line ~ /^  ipv6:[[:space:]]*$/) {
+                                family="ipv6"
+                                next
+                        }
+                        if (line ~ /^  [A-Za-z0-9_-]+:[[:space:]]*$/) {
+                                family=""
+                                next
+                        }
+                        if (family != "" && line ~ /^    (enabled|set-only|table|chain):[[:space:]]*/) {
+                                key=line
+                                sub(/^    /, "", key)
+                                sub(/:.*/, "", key)
+                                value=line
+                                sub(/^    [^:]+:[[:space:]]*/, "", value)
+                                if (want == family "." key) print clean(value)
                         }
                 }
         ' "$_file" 2>/dev/null | tail -n 1
