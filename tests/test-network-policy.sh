@@ -14,6 +14,11 @@ export TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci"
 cat > "$TEST_STEALTH_SUITE_UCI" <<'STEALTH'
 stealth-suite.firewall=module
 stealth-suite.firewall.enabled='1'
+stealth-suite.firewall.encrypted_dns_enabled='1'
+stealth-suite.firewall.encrypted_dns_group='lan_devices'
+stealth-suite.firewall.encrypted_dns_block_dot='1'
+stealth-suite.firewall.encrypted_dns_block_doq='1'
+stealth-suite.firewall.encrypted_dns_action='reject'
 stealth-suite.redirect_dns=nat_rule
 stealth-suite.redirect_dns.enabled='1'
 stealth-suite.redirect_dns.action='redirect'
@@ -46,6 +51,11 @@ OUT
     ;;
   '-q show stealth-suite') cat "$TEST_STEALTH_SUITE_UCI";;
   '-q get stealth-suite.firewall.enabled') echo "${TEST_STEALTH_FIREWALL_ENABLED:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_enabled') echo "${TEST_STEALTH_ENCRYPTED_DNS_ENABLED:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_group') echo "${TEST_STEALTH_ENCRYPTED_DNS_GROUP:-lan_devices}";;
+  '-q get stealth-suite.firewall.encrypted_dns_block_dot') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOT:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_block_doq') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_action') echo "${TEST_STEALTH_ENCRYPTED_DNS_ACTION:-reject}";;
   '-q get stealth-suite.redirect_dns.enabled') echo 1;;
   '-q get stealth-suite.redirect_dns.action') echo redirect;;
   '-q get stealth-suite.redirect_dns.dport') echo 53;;
@@ -119,7 +129,18 @@ grep -Fx 'dhcp_lan_ra_dns_mode=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dhcp_guest_ipv4_dns_option6=not_explicit' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dnsmasq_cfg001_port=53' "$tmp/audit.txt" >/dev/null
 grep -Fx 'per_network_enforcement=not_implemented' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_enforcement=not_implemented' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_configured=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_client_group=lan_devices' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_tcp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_udp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_action=reject' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=standard_ports_only_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_doh_https_443=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridged_traffic=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_originated_traffic=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dhcp_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'ra_modified=0' "$tmp/audit.txt" >/dev/null
@@ -145,8 +166,17 @@ TEST_STEALTH_FIREWALL_ENABLED=0
 export TEST_STEALTH_FIREWALL_ENABLED
 "$CLI" network-policy inspect > "$tmp/firewall-disabled-audit.txt"
 grep -Fx 'firewall_module_enabled=0' "$tmp/firewall-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=disabled' "$tmp/firewall-disabled-audit.txt" >/dev/null
 grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/firewall-disabled-audit.txt" >/dev/null
 unset TEST_STEALTH_FIREWALL_ENABLED
+
+# A guard configured off is not reported as enforcement even with the module on.
+TEST_STEALTH_ENCRYPTED_DNS_ENABLED=0
+export TEST_STEALTH_ENCRYPTED_DNS_ENABLED
+"$CLI" network-policy inspect > "$tmp/guard-disabled-audit.txt"
+grep -Fx 'encrypted_dns_guard_configured=0' "$tmp/guard-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=disabled' "$tmp/guard-disabled-audit.txt" >/dev/null
+unset TEST_STEALTH_ENCRYPTED_DNS_ENABLED
 
 # UCI was queried but no mutating UCI operation was attempted.
 if grep -E '(^| )(set|add|delete|rename|commit|revert|import|export)( |$)' "$TEST_UCI_LOG" >/dev/null; then
