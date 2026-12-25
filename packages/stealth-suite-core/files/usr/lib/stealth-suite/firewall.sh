@@ -760,6 +760,9 @@ ss_fw_render_nat_rules_for_chain() {
                                                         [ "$(printf '%s' "$_to_addr" | tr 'A-F' 'a-f')" != "$(printf '%s' "$_to_addr_end" | tr 'A-F' 'a-f')" ] || {
                                                                 printf 'SNAT IPv6 pool start and end must differ in %s.\n' "$_rule" >&2; return 1
                                                         }
+                                                        [ -z "$_to_port" ] && [ -z "$_to_port_end" ] || {
+                                                                printf 'IPv6 address pools with target-port mapping are not supported by this rule; use an address-only pool in %s.\n' "$_rule" >&2; return 1
+                                                        }
                                                 fi
                                                 ;;
                                 esac
@@ -789,6 +792,7 @@ ss_fw_render_nat_rules_for_chain() {
                                 printf '  %s counter snat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
                                 ;;
                         redirect)
+                                [ -z "$_to_addr_end" ] && [ -z "$_to_port_end" ] || { printf 'Redirect rule %s does not accept SNAT pool options.\n' "$_rule" >&2; return 1; }
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'Redirect rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 [ -z "$_to_addr" ] || { printf 'Redirect rule %s must not specify a target address.\n' "$_rule" >&2; return 1; }
                                 case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'Redirect rule %s requires TCP, UDP or TCP+UDP.\n' "$_rule" >&2; return 1 ;; esac
