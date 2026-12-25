@@ -98,6 +98,10 @@ sa_cmd_network_policy_inspect() {
         _snpf_enc_dot=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_dot)
         _snpf_enc_doq=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq)
         _snpf_enc_action=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_action)
+        # Read module state before using it in the DNS summary; the detailed
+        # redirect audit below reports the same setting independently.
+        _snpf_module=$(sa_network_policy_get stealth-suite.firewall.enabled)
+        case "$_snpf_module" in 0|1) ;; *) _snpf_module=unknown ;; esac
         _snpf_router_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_enabled)
         _snpf_router_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_group)")
         case "$_snpf_enc_enabled" in 0|1) ;; *) _snpf_enc_enabled=unknown ;; esac
