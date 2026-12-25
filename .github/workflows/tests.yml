@@ -3,6 +3,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+
+# Cancel obsolete builds on this ref; host and SDK workflows have separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
