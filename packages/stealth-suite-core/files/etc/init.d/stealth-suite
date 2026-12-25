@@ -20,7 +20,7 @@ start() {
                         logger -t stealth-suite "pending fw4 WAN-zone rollback failed; inspect rollback log"
         fi
         if [ -r /etc/stealth-suite/bridge-firewall/pending ]; then
-                /usr/sbin/stealth-suite bridge rollback >/tmp/stealth-suite-bridge-rollback.log 2>&1 || logger -t stealth-suite "pending bridge firewall rollback failed; inspect rollback log"
+                /usr/sbin/stealth-suite bridge boot >/tmp/stealth-suite-bridge-rollback.log 2>&1 || logger -t stealth-suite "pending bridge firewall rollback failed; inspect rollback log"
         fi
         if [ -r /etc/stealth-suite/bridge-firewall/active ]; then
                 /usr/sbin/stealth-suite bridge boot >/tmp/stealth-suite-bridge-boot.log 2>&1 || logger -t stealth-suite "confirmed bridge policy could not be restored; inspect boot log"
