@@ -91,7 +91,37 @@ sa_cmd_network_policy_inspect() {
         printf 'dhcp_sections=%s\n' "${dhcp_count:-0}"
         printf 'dnsmasq_instances=%s\n' "${dnsmasq_count:-0}"
         printf 'per_network_enforcement=not_implemented\n'
-        printf 'encrypted_dns_enforcement=not_implemented\n'
+        # Report the actual configured encrypted-DNS guard, but do not treat
+        # UCI as evidence that the suite table is loaded or packets are blocked.
+        _snpf_enc_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_enabled)
+        _snpf_enc_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_group)")
+        _snpf_enc_dot=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_dot)
+        _snpf_enc_doq=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq)
+        _snpf_enc_action=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_action)
+        case "$_snpf_enc_enabled" in 0|1) ;; *) _snpf_enc_enabled=unknown ;; esac
+        case "$_snpf_enc_dot" in 0|1) ;; *) _snpf_enc_dot=unknown ;; esac
+        case "$_snpf_enc_doq" in 0|1) ;; *) _snpf_enc_doq=unknown ;; esac
+        case "$_snpf_enc_action" in reject|drop) ;; *) _snpf_enc_action=unknown ;; esac
+        [ -n "$_snpf_enc_group" ] || _snpf_enc_group=unset
+        printf 'encrypted_dns_guard_configured=%s\n' "$_snpf_enc_enabled"
+        printf 'encrypted_dns_guard_client_group=%s\n' "$_snpf_enc_group"
+        printf 'encrypted_dns_guard_tcp_853=%s\n' "$_snpf_enc_dot"
+        printf 'encrypted_dns_guard_udp_853=%s\n' "$_snpf_enc_doq"
+        printf 'encrypted_dns_guard_action=%s\n' "$_snpf_enc_action"
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] &&
+           { [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ]; }; then
+                printf 'encrypted_dns_enforcement=standard_ports_only_configured\n'
+        elif [ "$_snpf_module" = 0 ] || [ "$_snpf_enc_enabled" = 0 ]; then
+                printf 'encrypted_dns_enforcement=disabled\n'
+        else
+                printf 'encrypted_dns_enforcement=not_configured_or_unknown\n'
+        fi
+        printf 'encrypted_dns_runtime_state=not_verified\n'
+        printf 'encrypted_dns_doh_https_443=not_covered\n'
+        printf 'encrypted_dns_alternate_ports=not_covered\n'
+        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+        printf 'encrypted_dns_bridged_traffic=not_covered\n'
+        printf 'encrypted_dns_router_originated_traffic=not_covered\n'
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
         sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ -z "$network_sections" ]; then
