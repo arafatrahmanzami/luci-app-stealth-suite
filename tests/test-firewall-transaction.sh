@@ -28,6 +28,8 @@ config module 'firewall'
         option confirm_timeout '90'
         option encrypted_dns_enabled '${SS_TEST_ENCRYPTED_DNS_ENABLED:-0}'
         option encrypted_dns_group '${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}'
+        option encrypted_dns_router_output_enabled '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}'
+        option encrypted_dns_router_output_group '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}'
         option encrypted_dns_block_dot '${SS_TEST_ENCRYPTED_DNS_DOT:-0}'
         option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
         option encrypted_dns_action '${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}'
@@ -118,6 +120,8 @@ CONFIG
       stealth-suite.firewall.auto_reconcile) echo "${SS_TEST_AUTO_RECONCILE:-0}" ;;
       stealth-suite.firewall.encrypted_dns_enabled) echo "${SS_TEST_ENCRYPTED_DNS_ENABLED:-0}" ;;
       stealth-suite.firewall.encrypted_dns_group) echo "${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}" ;;
+      stealth-suite.firewall.encrypted_dns_router_output_enabled) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_router_output_group) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}" ;;
       stealth-suite.firewall.encrypted_dns_block_dot) echo "${SS_TEST_ENCRYPTED_DNS_DOT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
       stealth-suite.firewall.encrypted_dns_action) echo "${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}" ;;
@@ -1636,11 +1640,22 @@ SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices
 SS_TEST_ENCRYPTED_DNS_DOT=1
 SS_TEST_ENCRYPTED_DNS_DOQ=1
 SS_TEST_ENCRYPTED_DNS_ACTION=reject
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=1
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP=wan_devices
 export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
 export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
+export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
 run_cli firewall apply > "$TMP/encrypted-dns-apply.log"
 grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+awk '
+  index($0, "chain output {") { in_output=1; next }
+  in_output && /tcp dport 853 counter reject/ { guard=NR }
+  in_output && /^ *}/ { in_output=0 }
+  END { exit !guard }
+' "$TMP/run/apply.nft"
 awk '
   index($0, "chain forward {") { in_forward=1; next }
   in_forward && /tcp dport 853 counter reject/ { guard=NR }
@@ -1691,8 +1706,33 @@ fi
 grep -F 'enabled flag must be 0 or 1' "$TMP/encrypted-dns-invalid-enabled.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+# Router-output-only policy remains usable even when the forwarded-client guard is off.
+SS_TEST_ENCRYPTED_DNS_ENABLED=0
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=1
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP=wan_devices
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
+export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
+run_cli firewall render > "$TMP/encrypted-dns-router-only.nft"
+grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/encrypted-dns-router-only.nft" >/dev/null
+! grep -F 'iifname @ss_if_lan_devices tcp dport 853' "$TMP/encrypted-dns-router-only.nft" >/dev/null
+
+# An enabled router-output guard must reject an unknown egress group before nft.
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP=missing_uplink
+export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-router-bad-group.log" 2>&1; then
+  echo 'router-output encrypted-DNS guard accepted an unknown egress group' >&2
+  exit 1
+fi
+grep -F 'requires an enabled, non-empty egress interface group' "$TMP/encrypted-dns-router-bad-group.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
 unset SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
 unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
+unset SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
 unset STEALTH_SUITE_FW_DISABLE_WATCHDOG
 
 # The only table touched by the generated transaction is the dedicated table.

@@ -77,6 +77,13 @@ encrypted_dns_enabled.description = translate("Disabled by default. When enabled
 local encrypted_dns_group = add_group_selector(module, "encrypted_dns_group", translate("Encrypted-DNS client ingress interface group"))
 encrypted_dns_group.description = translate("Choose a reusable group containing the client-facing Linux devices or logical networks. This guard affects forwarded packets entering these devices; it does not affect router-originated DNS traffic.")
 
+local encrypted_dns_router_output = module:option(Flag, "encrypted_dns_router_output_enabled", translate("Also guard router-originated DoT/DoQ"))
+encrypted_dns_router_output.default = "0"
+encrypted_dns_router_output.rmempty = false
+encrypted_dns_router_output.description = translate("Independent opt-in rule in the router output hook. Blocks only the selected TCP/853 and/or UDP/853 transports when the router sends traffic through the selected egress group. It does not identify HTTPS DoH, arbitrary alternate ports or VPN tunnels.")
+local encrypted_dns_router_group = add_group_selector(module, "encrypted_dns_router_output_group", translate("Router encrypted-DNS egress interface group"))
+encrypted_dns_router_group.description = translate("Required when the router-output guard is enabled. Select the logical or physical uplink group used by router-originated requests.")
+
 local encrypted_dns_dot = module:option(Flag, "encrypted_dns_block_dot", translate("Block TCP destination port 853 (DoT default port)"))
 encrypted_dns_dot.default = "0"
 encrypted_dns_dot.rmempty = false
@@ -84,6 +91,7 @@ encrypted_dns_dot.rmempty = false
 local encrypted_dns_doq = module:option(Flag, "encrypted_dns_block_doq", translate("Block UDP destination port 853 (DoQ default port)"))
 encrypted_dns_doq.default = "0"
 encrypted_dns_doq.rmempty = false
+encrypted_dns_doq.description = translate("This transport selection is shared by the client-ingress and optional router-output standard-port guards.")
 
 local encrypted_dns_action = module:option(ListValue, "encrypted_dns_action", translate("Encrypted-DNS port guard action"))
 encrypted_dns_action:value("reject", translate("Reject"))

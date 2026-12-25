@@ -19,6 +19,9 @@ grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
 grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_router_output_enabled' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_router_output_group' "$PAGE" >/dev/null
+grep -F 'Independent opt-in rule in the router output hook' "$PAGE" >/dev/null
 printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'
 
 grep -F 'TypedSection, "portal_input_exception"' "$PAGE" >/dev/null

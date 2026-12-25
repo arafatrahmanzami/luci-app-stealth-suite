@@ -98,7 +98,10 @@ sa_cmd_network_policy_inspect() {
         _snpf_enc_dot=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_dot)
         _snpf_enc_doq=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq)
         _snpf_enc_action=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_action)
+        _snpf_router_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_enabled)
+        _snpf_router_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_group)")
         case "$_snpf_enc_enabled" in 0|1) ;; *) _snpf_enc_enabled=unknown ;; esac
+        case "$_snpf_router_enabled" in 0|1) ;; *) _snpf_router_enabled=unknown ;; esac
         case "$_snpf_enc_dot" in 0|1) ;; *) _snpf_enc_dot=unknown ;; esac
         case "$_snpf_enc_doq" in 0|1) ;; *) _snpf_enc_doq=unknown ;; esac
         case "$_snpf_enc_action" in reject|drop) ;; *) _snpf_enc_action=unknown ;; esac
@@ -108,6 +111,18 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_guard_tcp_853=%s\n' "$_snpf_enc_dot"
         printf 'encrypted_dns_guard_udp_853=%s\n' "$_snpf_enc_doq"
         printf 'encrypted_dns_guard_action=%s\n' "$_snpf_enc_action"
+        [ -n "$_snpf_router_group" ] || _snpf_router_group=unset
+        printf 'encrypted_dns_router_output_configured=%s\n' "$_snpf_router_enabled"
+        printf 'encrypted_dns_router_output_group=%s\n' "$_snpf_router_group"
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_router_enabled" = 1 ] &&
+           { [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ]; }; then
+                printf 'encrypted_dns_router_originated_traffic=standard_ports_only_configured\n'
+        elif [ "$_snpf_module" = 0 ] || [ "$_snpf_router_enabled" = 0 ]; then
+                printf 'encrypted_dns_router_originated_traffic=disabled\n'
+        else
+                printf 'encrypted_dns_router_originated_traffic=not_configured_or_unknown\n'
+        fi
+        printf 'encrypted_dns_router_output_runtime_state=not_verified\n'
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] &&
            { [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ]; }; then
                 printf 'encrypted_dns_enforcement=standard_ports_only_configured\n'
@@ -121,7 +136,7 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_alternate_ports=not_covered\n'
         printf 'encrypted_dns_vpn_tunnels=not_covered\n'
         printf 'encrypted_dns_bridged_traffic=not_covered\n'
-        printf 'encrypted_dns_router_originated_traffic=not_covered\n'
+        printf 'encrypted_dns_router_originated_doh_https_443=not_covered\n'
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
         sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ -z "$network_sections" ]; then
