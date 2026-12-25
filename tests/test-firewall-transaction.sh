@@ -601,7 +601,11 @@ case "$*" in
     ;;
   'list table inet stealth_suite')
     [ -s "$SS_TEST_NFT_STATE" ] || exit 1
-    cat "$SS_TEST_NFT_STATE"
+    if [ "${SS_TEST_NFT_STATS:-0}" = 1 ] && [ -r "${SS_TEST_NFT_STATS_FILE:-}" ]; then
+      cat "$SS_TEST_NFT_STATS_FILE"
+    else
+      cat "$SS_TEST_NFT_STATE"
+    fi
     ;;
   '-c -f '* )
     file=${3}
@@ -1646,6 +1650,36 @@ export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
 export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
 export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
 run_cli firewall apply > "$TMP/encrypted-dns-apply.log"
+# Read the current owned table's inline counters without changing firewall state.
+cat > "$TMP/counters.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+ chain forward {
+  iifname @ss_if_lan_devices tcp dport 22 counter packets 12 bytes 1200 drop
+  iifname @ss_if_lan_devices udp dport 53 counter packets 8 bytes 640 reject
+  oifname @ss_if_wan_devices tcp dport 443 counter packets 20 bytes 3000 accept
+ }
+}
+NFT
+SS_TEST_NFT_STATS=1
+SS_TEST_NFT_STATS_FILE="$TMP/counters.nft"
+export SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
+run_cli firewall stats > "$TMP/firewall-stats"
+grep -Fx 'firewall_stats=read_only' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'owned_table_state=managed' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'counter_rules=3' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'drop_packets=12' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'drop_bytes=1200' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_packets=8' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_bytes=640' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_packets=20' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_bytes=1840' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'accept_packets=20' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'accept_bytes=3000' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'per_device_attribution=not_available' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'dns_query_counts=not_available' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'counter_reset_performed=0' "$TMP/firewall-stats" >/dev/null
+unset SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
 grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
