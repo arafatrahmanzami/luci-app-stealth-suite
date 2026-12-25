@@ -32,7 +32,8 @@ local directory = fs.dir("/sys/class/net")
 if directory then
         for name in directory do
                 if name ~= "." and name ~= ".." and name ~= "lo"
-                        and #name <= 15 and name:match("^[A-Za-z0-9_.:%-]+$") then
+                        and #name <= 15 and name:match("^[A-Za-z0-9_.:%-]+$")
+                        and fs.access("/sys/class/net/" .. name .. "/master/bridge") then
                         ports[name] = true
                 end
         end
