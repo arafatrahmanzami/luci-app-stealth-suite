@@ -362,19 +362,75 @@ ss_br_restore() {
         _rc=$?; ss_br_unlock; return "$_rc"
 }
 
+ss_br_boot_pending() {
+        ss_br_prepare && ss_br_lock || return 1
+        ss_br_read_record "$SS_BR_PENDING" || {
+                printf 'Pending bridge transaction record is invalid; refusing boot recovery.\\n' >&2
+                ss_br_unlock
+                return 1
+        }
+        _state=$(ss_br_table_state "$SS_BR_TMP/boot-pending.nft") || _state=error
+        case "$_state" in
+                foreign|error)
+                        printf 'Refusing foreign or unreadable bridge table during pending boot recovery.\\n' >&2
+                        ss_br_unlock
+                        return 1
+                        ;;
+                managed)
+                        ss_br_restore_record "$SS_BR_PENDING" "$SS_BR_TOKEN"
+                        _rc=$?
+                        ss_br_unlock
+                        return "$_rc"
+                        ;;
+                absent)
+                        # Kernel nftables tables do not survive reboot. If the
+                        # pre-apply table was Suite-owned, restore its saved
+                        # snapshot; if it was absent, rollback is already complete.
+                        if [ "$SS_BR_OLD_STATE" = managed ]; then
+                                [ -s "$SS_BR_STATE_DIR/previous.nft" ] &&
+                                grep -q "^table bridge $SS_BR_TABLE" "$SS_BR_STATE_DIR/previous.nft" &&
+                                grep -F "$SS_BR_MARK" "$SS_BR_STATE_DIR/previous.nft" >/dev/null || {
+                                        printf 'Previous owned bridge table snapshot is missing or invalid; journal retained.\\n' >&2
+                                        ss_br_unlock
+                                        return 1
+                                }
+                                "$SS_BR_NFT_BIN" -c -f "$SS_BR_STATE_DIR/previous.nft" &&
+                                "$SS_BR_NFT_BIN" -f "$SS_BR_STATE_DIR/previous.nft" || {
+                                        printf 'Could not restore the pre-apply bridge table after reboot; journal retained.\\n' >&2
+                                        ss_br_unlock
+                                        return 1
+                                }
+                                _restored=$(ss_br_table_state "$SS_BR_TMP/boot-previous.nft") || _restored=error
+                                [ "$_restored" = managed ] || {
+                                        printf 'Previous bridge table failed post-restore ownership verification.\\n' >&2
+                                        ss_br_unlock
+                                        return 1
+                                }
+                        fi
+                        rm -f "$SS_BR_PENDING" "$SS_BR_STATE_DIR/previous.nft" "$SS_BR_STATE_DIR/confirmed.nft"
+                        ss_br_unlock
+                        printf 'Pending bridge firewall transaction rolled back after reboot.\\n'
+                        return 0
+                        ;;
+        esac
+}
+
 ss_br_boot() {
         ss_br_prepare || return 1
-        if [ -e "$SS_BR_PENDING" ]; then ss_br_rollback ""; return $?; fi
-        [ -e "$SS_BR_ACTIVE" ] || { printf 'No confirmed bridge policy to restore.\n'; return 0; }
-        ss_br_read_record "$SS_BR_ACTIVE" || { printf 'Confirmed bridge record is invalid.\n' >&2; return 1; }
-        [ -r "$SS_BR_STATE_DIR/confirmed.nft" ] || { printf 'Confirmed bridge snapshot is missing.\n' >&2; return 1; }
+        if [ -e "$SS_BR_PENDING" ]; then
+                ss_br_boot_pending
+                return $?
+        fi
+        [ -e "$SS_BR_ACTIVE" ] || { printf 'No confirmed bridge policy to restore.\\n'; return 0; }
+        ss_br_read_record "$SS_BR_ACTIVE" || { printf 'Confirmed bridge record is invalid.\\n' >&2; return 1; }
+        [ -r "$SS_BR_STATE_DIR/confirmed.nft" ] || { printf 'Confirmed bridge snapshot is missing.\\n' >&2; return 1; }
         _state=$(ss_br_table_state "$SS_BR_TMP/boot-current.nft") || _state=error
         case "$_state" in
-                foreign|error) printf 'Refusing foreign/unreadable bridge table on boot.\n' >&2; return 1 ;;
+                foreign|error) printf 'Refusing foreign/unreadable bridge table on boot.\\n' >&2; return 1 ;;
                 managed)
                         _checksum=$(ss_br_checksum "$SS_BR_TMP/boot-current.nft")
-                        [ "$_checksum" = "$SS_BR_APPLIED_CHECKSUM" ] || { printf 'Bridge table drift detected on boot; refusing reconciliation.\n' >&2; return 1; }
-                        printf 'Confirmed bridge table is already present and unchanged.\n'
+                        [ "$_checksum" = "$SS_BR_APPLIED_CHECKSUM" ] || { printf 'Bridge table drift detected on boot; refusing reconciliation.\\n' >&2; return 1; }
+                        printf 'Confirmed bridge table is already present and unchanged.\\n'
                         return 0
                         ;;
                 absent) ;;
@@ -382,10 +438,10 @@ ss_br_boot() {
         "$SS_BR_NFT_BIN" -c -f "$SS_BR_STATE_DIR/confirmed.nft" || return 1
         "$SS_BR_NFT_BIN" -f "$SS_BR_STATE_DIR/confirmed.nft" || return 1
         _state=$(ss_br_table_state "$SS_BR_TMP/boot-applied.nft") || _state=error
-        [ "$_state" = managed ] || { printf 'Confirmed bridge table could not be restored on boot.\n' >&2; return 1; }
+        [ "$_state" = managed ] || { printf 'Confirmed bridge table could not be restored on boot.\\n' >&2; return 1; }
         _checksum=$(ss_br_checksum "$SS_BR_TMP/boot-applied.nft")
-        [ "$_checksum" = "$SS_BR_APPLIED_CHECKSUM" ] || { printf 'Restored bridge table checksum differs from its confirmed snapshot.\n' >&2; return 1; }
-        printf 'Confirmed bridge firewall policy restored on boot.\n'
+        [ "$_checksum" = "$SS_BR_APPLIED_CHECKSUM" ] || { printf 'Restored bridge table checksum differs from its confirmed snapshot.\\n' >&2; return 1; }
+        printf 'Confirmed bridge firewall policy restored on boot.\\n'
 }
 
 ss_br_disable() {
