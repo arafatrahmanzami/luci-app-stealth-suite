@@ -716,24 +716,6 @@ ss_fw_render_nat_rules_for_chain() {
                                         _target=$_to_addr
                                 fi
                                 printf '  %s counter dnat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
-                                ;;
-                        snat)
-                                { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
-                                case "$_family" in
-                                        ipv4) case "$_to_addr" in */*) printf 'SNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                              ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; } ;;
-                                        ipv6) case "$_to_addr" in */*) printf 'SNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                              ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
-                                esac
-                                if [ -n "$_to_port" ]; then
-                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'SNAT target ports require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                        ss_fw_valid_single_port "$_to_port" || { printf 'Invalid SNAT target port in %s.\n' "$_rule" >&2; return 1; }
-                                        if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
-                                else
-                                        _target=$_to_addr
-                                fi
-                                printf '  %s counter snat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
-                                ;;
                         snat)
                                 { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
                                 case "$_family" in
