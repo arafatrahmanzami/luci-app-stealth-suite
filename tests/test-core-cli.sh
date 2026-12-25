@@ -206,6 +206,11 @@ export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+export STEALTH_SUITE_BRIDGE_STATE_DIR="$TMP/bridge-state"
+export STEALTH_SUITE_BRIDGE_TMP="$TMP/bridge-run"
+export STEALTH_SUITE_BRIDGE_LOCK="$TMP/bridge-lock"
+export STEALTH_SUITE_BRIDGE_PENDING="$TMP/bridge-state/pending"
+export STEALTH_SUITE_BRIDGE_ACTIVE="$TMP/bridge-state/active"
 printf '100 pbr_wan\n' > "$TMP/system/etc/iproute2/rt_tables"
 printf '200 vpn_route\n' > "$TMP/system/etc/iproute2/rt_tables.d/custom.conf"
 : "${SS_TEST_PBR_MASK:=00ff0000}"
@@ -225,6 +230,9 @@ run_cli() {
 }
 
 run_cli --help | grep -F 'stealth-suite multiwan inspect' >/dev/null
+run_cli --help | grep -F 'stealth-suite bridge status' >/dev/null
+run_cli bridge status > "$TMP/bridge-status"
+grep -F 'Bridge-family table: absent' "$TMP/bridge-status" >/dev/null
 run_cli --help | grep -F 'stealth-suite devices' >/dev/null
 run_cli --help | grep -F 'stealth-suite backup create' >/dev/null
 run_cli capabilities --json > "$TMP/capabilities.json"
@@ -351,11 +359,13 @@ grep -F 'CrowdSec bouncer' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
-for module in lib capabilities inventory routing tunables conntrack firewall backup; do
+for module in lib capabilities inventory routing tunables conntrack firewall bridge backup; do
   [ -r "$CORE/usr/lib/stealth-suite/$module.sh" ]
   grep -F "files/usr/lib/stealth-suite/$module.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 done
 [ -x "$CORE/usr/lib/stealth-suite/firewall-watchdog.sh" ]
+[ -x "$CORE/usr/lib/stealth-suite/bridge-watchdog.sh" ]
+grep -F 'files/usr/lib/stealth-suite/bridge-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 grep -F 'files/usr/lib/stealth-suite/firewall-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 [ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/core-backup.lua" ]
 [ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/view/stealth-suite/core-backup-output.htm" ]
