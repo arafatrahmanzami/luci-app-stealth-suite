@@ -971,6 +971,51 @@ ss_fw_render_encrypted_dns_guard() {
         fi
 }
 
+# Independently scoped standard-port guard for DNS traffic originated by the
+# router itself. It uses the selected output interface group; it does not
+# inspect TLS/QUIC payloads or attempt to identify arbitrary HTTPS DoH.
+ss_fw_validate_encrypted_dns_router_output() {
+        _enabled=$(ss_fw_get firewall encrypted_dns_router_output_enabled 0)
+        case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'Router-output encrypted-DNS guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        _dot=$(ss_fw_get firewall encrypted_dns_block_dot 0)
+        _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        case "$_dot" in 0|1) ;; *) printf 'Router-output encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        case "$_doq" in 0|1) ;; *) printf 'Router-output encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || {
+                printf 'Router-output encrypted-DNS guard must enable TCP/853 and/or UDP/853.\n' >&2
+                return 1
+        }
+        _group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
+        [ -n "$_group" ] && ss_fw_find_interface_group "$_group" || {
+                printf 'Router-output encrypted-DNS guard requires an enabled, non-empty egress interface group.\n' >&2
+                return 1
+        }
+        _members=$(ss_fw_resolved_group_members "$_group") || {
+                printf 'Could not resolve router-output encrypted-DNS egress group %s.\n' "$_group" >&2
+                return 1
+        }
+        [ -n "$_members" ] || {
+                printf 'Router-output encrypted-DNS egress group %s currently has no resolved devices.\n' "$_group" >&2
+                return 1
+        }
+        _action=$(ss_fw_get firewall encrypted_dns_action reject)
+        case "$_action" in drop|reject) ;; *) printf 'Encrypted-DNS guard action must be drop or reject.\n' >&2; return 1 ;; esac
+}
+
+ss_fw_render_encrypted_dns_router_output() {
+        ss_fw_validate_encrypted_dns_router_output || return 1
+        [ "$(ss_fw_get firewall encrypted_dns_router_output_enabled 0)" = 1 ] || return 0
+        _group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
+        _prefix="oifname @ss_if_$_group"
+        _action=$(ss_fw_get firewall encrypted_dns_action reject)
+        if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
+                printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
+        fi
+        if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
+                printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
+        fi
+}
+
 ss_fw_render_file() {
         _output=$1
         ss_fw_prepare_dirs || return 1
@@ -1046,6 +1091,9 @@ ss_fw_render_file() {
                 ss_fw_render_rules_for_chain forward || return 1
                 printf ' }\n'
                 printf ' chain output { type filter hook output priority -5; policy accept;\n'
+                # Router-originated encrypted-DNS port guard precedes generic
+                # output accepts so a broad allow cannot bypass this opt-in rule.
+                ss_fw_render_encrypted_dns_router_output || return 1
                 ss_fw_render_rules_for_chain output || return 1
                 printf ' }\n'
                 printf ' chain filter_postrouting { type filter hook postrouting priority -5; policy accept;\n'
