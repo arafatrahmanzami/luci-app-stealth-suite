@@ -656,11 +656,11 @@ nsrc.rmempty = true
 local nset = nat:option(Value, "src_list", translate("Source address-list ID"))
 nset.rmempty = true
 
-local nat_rules = m:section(TypedSection, "nat_rule", translate("IPv4 destination NAT, static source NAT and redirect"))
+local nat_rules = m:section(TypedSection, "nat_rule", translate("IPv4/IPv6 destination NAT, static SNAT and optional source-address/port pools plus redirect"))
 nat_rules.anonymous = false
 nat_rules.addremove = true
 nat_rules.template = "cbi/tblsection"
-nat_rules.description = translate("IPv4/IPv6 DNAT and redirect are input-device/group scoped in prerouting; static SNAT is output-device/group scoped in postrouting. IPv6 target literals require compatible kernel nftables NAT support.")
+nat_rules.description = translate("IPv4/IPv6 DNAT and redirect are input-device/group scoped in prerouting; SNAT is output-device/group scoped in postrouting; optional address and port pools are typed ranges. IPv6 target literals require compatible kernel nftables NAT support.")
 local nat_name = nat_rules:option(Value, "name", translate("Name"))
 nat_name.rmempty = false
 local nat_enabled = nat_rules:option(Flag, "enabled", translate("Enabled"))
@@ -703,11 +703,19 @@ local nat_sport = nat_rules:option(Value, "sport", translate("Source port / rang
 nat_sport.rmempty = true
 local nat_dport = nat_rules:option(Value, "dport", translate("Destination port / range"))
 nat_dport.rmempty = true
-local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target IPv4 address (DNAT / SNAT)"))
+local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target address / SNAT pool start"))
 nat_to_addr.rmempty = true
-local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port (optional)"))
+nat_to_addr.description = translate("For SNAT, use one address or the first address of a pool. For DNAT, use one target address.")
+local nat_to_addr_end = nat_rules:option(Value, "to_addr_end", translate("SNAT address pool end"))
+nat_to_addr_end.rmempty = true
+nat_to_addr_end.description = translate("Optional SNAT-only end address. The address family must match the rule and the end must be greater than the start. nftables performs the final syntax/capability check.")
+local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port / SNAT pool start"))
 nat_to_port.datatype = "port"
 nat_to_port.rmempty = true
+local nat_to_port_end = nat_rules:option(Value, "to_port_end", translate("SNAT target-port pool end"))
+nat_to_port_end.datatype = "port"
+nat_to_port_end.rmempty = true
+nat_to_port_end.description = translate("Optional SNAT-only target source-port range end. Use with a starting target port and TCP, UDP or TCP+UDP.")
 
 local function operation(name, label, style)
         local b = m:section(SimpleSection)
