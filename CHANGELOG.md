@@ -1,5 +1,13 @@
 # Changelog
 
+## Explicit bridge-family filtering — 2026-12-25 (candidate; CI pending)
+
+- Added an independently owned `bridge stealth_suite_bridge` table, isolated from both `inet fw4` and `inet stealth_suite`.
+- Added typed input-to-router and inter-port forward rules matching sysfs-verified bridge ports plus source/destination MAC, EtherType or VLAN ID, with explicit accept/drop actions and deterministic order.
+- Added independent validation, ownership checks, timed confirmation/rollback, drift protection, watchdog and boot recovery. No bridge-wide default-drop policy is installed; feature remains disabled by default.
+- Added LuCI page, core CLI, UCI examples, package manifest and host regression cases. Core package candidate is `0.3.0-r44`; LuCI candidate is `0.1.0-r41`.
+- Full VLAN/port-isolation workflows, STP/IGMP/MLD control, bridge Raw ingress and flow-offload management remain outstanding. Host and dual-SDK verification pending on final work-branch HEAD.
+
 ## Isolated work-branch follow-up — 2026-12-25 (candidate; CI pending)
 
 - Added an independently opt-in router-output guard for standard DoT/DoQ ports TCP/853 and UDP/853, scoped to an explicitly selected egress interface group. It is separate from the forwarded-client ingress guard, uses the owned `inet stealth_suite` table, and uses the existing validation and timed-confirmation/rollback path.
