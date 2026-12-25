@@ -14,7 +14,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 | Package | Current version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
+| `stealth-adblock` | `0.1.0-r5` | DNS feeds, local rules and resolver adapters |
 | `stealth-suite-core` | `0.3.0-r40` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r39` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
@@ -33,7 +33,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 The latest fully CI-verified code checkpoint is `c2c73011430ab62c3ce2e704eab3ca0ad1888d41` (`c2c7301`) on `recovered/stealth-suite-20261221`. Host run [51705172631](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS build plus live UDP/TCP query matrix, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification. SDK run [51705172680](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) passed all four-package builds for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. The offline source bundle artifact [`17815549914`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) contains the complete history and all expected refs; ZIP SHA-256 `25e486f802fadccea0c6de78f530e85125923c12dc4fa436bd32f9d48c735a36` (inner Git bundle SHA-256 `f09ca805248f1602e611b13655d12106d7d23db78480597bd97fdcc29d9966db`). IPK artifact [`17816799192`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `c26fbee9cadc410dc5fa217907729cce44f4ae7817276c834a9964903b45fdb0`; APK artifact [`17817027546`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `25edb5ad2afb483b127ce267b89db2f996def7fde7db3c5f82b974efa1d5a4c9`. Verified package versions are DNS `r4`, core `r40`, LuCI `r39`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
 
-**CI-verified source/package set:** DNS `r4`, core `r40`, LuCI `r39`, and meta `r12` are included in the artifacts above. The installation commands below use these verified versions.
+**Current candidate source/package set:** DNS `r5` (audit-only increment; pending CI), core `r40`, LuCI `r39`, and meta `r12` are included in the artifacts above. The installation commands below use these verified versions.
 
 ## Implemented functionality
 
