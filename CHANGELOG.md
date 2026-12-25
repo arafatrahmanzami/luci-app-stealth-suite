@@ -5,14 +5,14 @@
 - Added disabled-by-default, client-interface-group-scoped router-local captive-portal input exceptions in the isolated `inet stealth_suite` table.
 - Added address-family, TCP/UDP/TCP+UDP, listener port/range validation, POSIX/BusyBox regression cases and LuCI configuration support.
 - Kept OpenNDS, OpenLink, fw4, forwarding, resolver and external service lifecycle ownership unchanged; explicit Suite input drops precede the exception and later fw4 input policy can still deny a request.
-- Verified code checkpoint `a1464c8` on host CI and both MT7620 SDK builds; source, IPK and APK artifacts are checksum-verified.
+- Verified code checkpoint `c2c7301` on host CI and both MT7620 SDK builds; source, IPK and APK artifacts are checksum-verified. The real SmartDNS loopback UDP/TCP query suite now passes with exact SOA response-code semantics.
 
 ## Recovery-branch follow-up — 2026-12-24
 
 - Added nine validated per-interface IPv4/IPv6 sysctl controls alongside the ten global tunables, with ownership-aware original/applied state, administrator-change preservation and strict interface/parameter/range validation.
 - Added event-driven netifd `ifup`/`ifupdate` retry without a polling daemon. Deferred restore records for missing interfaces are retired when the interface returns, even after the module has been disabled.
 - Hardened tunables restore to refuse staged UCI edits and disable every per-interface row before restoring values. Added regressions for staged-edit refusal, administrator overrides, explicit re-enable, interface removal/return and restore-state isolation.
-- Added a real SmartDNS parser/startup host check; live query, DHCP/RA handoff and resource acceptance remain required.
+- Added a real SmartDNS parser/startup host check; it was subsequently extended to live loopback UDP/TCP query, A/AAAA, family-specific block, allow and upstream-bypass assertions. Target DHCP/RA handoff and resource acceptance remain required.
 - Tightened ISP-Split compatibility diagnostics to require the exact `inet mwan3` table used by the linked `kiddin9/openwrt-isp-split` v0.2.1 CLI/preflight. Same-named `ip`/`ip6` tables now produce explicit incompatibility outcomes; added regression coverage without changing external tables or marks.
 - Verified source checkpoint `728b94f289b498920ee86d247b77cdee757d1805` with host run [51636965114](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965114) and dual-SDK run [51636965041](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51636965041). Package set: DNS `0.1.0-r4`, core `0.3.0-r39`, LuCI `0.1.0-r38`, meta `0.3.0-r12`.
 - Artifacts: source bundle `17788678513`, 24.10.8 IPK `17789891097`, 25.12.7 APK `17788123644`. No release tag or router installation was performed.

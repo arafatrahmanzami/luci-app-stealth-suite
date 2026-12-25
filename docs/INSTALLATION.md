@@ -25,7 +25,7 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17792485591` for code checkpoint `a1464c8`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
+The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17817027546` for code checkpoint `c2c7301`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
@@ -57,7 +57,7 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for code checkpoint `a1464c8` (`17791348507`) passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
+These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for code checkpoint `c2c7301` (`17816799192`) passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
