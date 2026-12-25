@@ -18,6 +18,33 @@ config module 'firewall'
         option encrypted_dns_block_doq '0'
         option encrypted_dns_action 'reject'
 
+# Bridge-family filtering owns a separate bridge stealth_suite_bridge table.
+# Disabled by default; only explicit port-scoped rules are applied.
+config module 'bridge_firewall'
+        option enabled '0'
+        option confirm_timeout '90'
+
+config bridge_rule 'example_bridge_guest'
+        option name 'Example guest-to-IoT bridge filter'
+        option enabled '0'
+        option chain 'forward'
+        option iifname 'lan2'
+        option oifname 'lan3'
+        option src_mac '02:00:00:00:00:10'
+        option vlan_id '22'
+        option action 'drop'
+        option order '100'
+
+config bridge_rule 'example_bridge_router'
+        option name 'Example bridge input IPv6 filter'
+        option enabled '0'
+        option chain 'input'
+        option iifname 'lan2'
+        option dst_mac '02:00:00:00:00:20'
+        option ethertype 'ipv6'
+        option action 'drop'
+        option order '200'
+
 # fw4 zone edits are separate, opt-in UCI transactions. Only DROP/REJECT are supported.
 config module 'wan_zone'
         option enabled '0'
