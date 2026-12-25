@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=43
+PKG_RELEASE:=44
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -21,8 +21,8 @@ define Package/stealth-suite-core
 endef
 
 define Package/stealth-suite-core/description
- Shared low-resource capability inventory, typed nftables firewall policy
- engine with timed rollback and scoped captive-portal service exceptions,
+ Shared low-resource capability inventory, typed nftables firewall and bridge-family policy engines
+ with independent ownership, timed rollback and scoped captive-portal service exceptions,
  network/routing diagnostics, administrator-declared
  external resource ownership inventory, validated tunables and isolated core
  configuration backup/restore for Stealth Suite.
@@ -58,6 +58,8 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/conntrack.sh $(1)/usr/lib/stealth-suite/conntrack.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/firewall.sh $(1)/usr/lib/stealth-suite/firewall.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/bridge.sh $(1)/usr/lib/stealth-suite/bridge.sh
+	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/bridge-watchdog.sh $(1)/usr/lib/stealth-suite/bridge-watchdog.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/wan-zone.sh $(1)/usr/lib/stealth-suite/wan-zone.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/presence.sh $(1)/usr/lib/stealth-suite/presence.sh
 	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/wan-zone-watchdog.sh $(1)/usr/lib/stealth-suite/wan-zone-watchdog.sh
