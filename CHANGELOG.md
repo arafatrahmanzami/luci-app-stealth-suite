@@ -1,5 +1,12 @@
 # Changelog
 
+## Typed SNAT address and source-port pools — 2026-12-25 (candidate; CI pending)
+
+- Extended the owned nftables NAT renderer with SNAT address start/end ranges and optional TCP/UDP target source-port ranges.
+- IPv4 address ranges are checked for ascending numeric bounds; IPv6 ranges are validated for address syntax and passed through the nftables check-only gate. Port ranges require a starting port, supported transport and ascending bounds.
+- DNAT and redirect rules reject SNAT-only pool fields. A disabled UCI sample and LuCI controls were added; core candidate advanced to `0.3.0-r45`, LuCI to `0.1.0-r42`.
+- DNAT target pools, automatic hairpin source NAT, general fw4 CRUD and advanced arbitrary NAT maps remain outstanding; host and dual-SDK verification pending.
+
 ## CrowdSec bouncer coexistence validation — 2026-12-25 (candidate; CI pending)
 
 - Extended `stealth-suite crowdsec inspect` to read only non-secret YAML values from the firewall-bouncer base config and `.local` override: backend mode, IPv4/IPv6 enabled flags, managed/set-only modes, table, chain and blacklist-set names.
