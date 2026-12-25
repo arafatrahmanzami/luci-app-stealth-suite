@@ -45,6 +45,8 @@ cat > "$TMP/bin/nft" <<'STUB'
 case "$*" in
   --version) echo 'nftables v1.1.1' ;;
   'list tables') echo 'table inet fw4' ;;
+  'list table ip crowdsec') echo 'table ip crowdsec' ;;
+  'list table ip6 crowdsec6') echo 'table ip6 crowdsec6' ;;
   '-a list ruleset')
     printf '%s\n' \
       'table inet pbr {' ' chain pbr_prerouting {' '  meta mark & 0x00ff0000 != 0 return' ' }' '}' \
@@ -52,6 +54,14 @@ case "$*" in
     ;;
   *) echo "unexpected nft mutation/probe: $*" >> "$SS_TEST_MUTATIONS"; exit 90 ;;
 esac
+STUB
+cat > "$TMP/bin/pidof" <<'STUB'
+#!/bin/sh
+case "$1" in
+  crowdsec) [ "${SS_TEST_CROWDSEC_AGENT_RUNNING:-1}" = 1 ] && { echo 1234; exit 0; };;
+  crowdsec-firewall-bouncer) [ "${SS_TEST_CROWDSEC_BOUNCER_RUNNING:-1}" = 1 ] && { echo 2345; exit 0; };;
+esac
+exit 1
 STUB
 cat > "$TMP/bin/iptables-save" <<'STUB'
 #!/bin/sh
@@ -203,7 +213,7 @@ printf '200 vpn_route\n' > "$TMP/system/etc/iproute2/rt_tables.d/custom.conf"
 : "${SS_TEST_MWAN3_MASK:=0x3F00}"
 : "${SS_TEST_MWAN4_MASK:=0x3F00}"
 export SS_TEST_PBR_MASK SS_TEST_PBR_UPLINK_MARK SS_TEST_MWAN3_MASK SS_TEST_MWAN4_MASK
-export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq sqm-scripts"
+export SS_TEST_PACKAGES="pbr luci-app-pbr mwan3 mwan4 dnsmasq sqm-scripts crowdsec crowdsec-firewall-bouncer"
 : > "$TMP/system/etc/config/sqm"
 : > "$TMP/system/usr/share/ucode/mwan3/common.uc"
 : > "$TMP/system/lib/mwan3/mwan3-skeleton.nft"
@@ -222,6 +232,22 @@ grep -F '"pbr":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan3":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"mwan4":true' "$TMP/capabilities.json" >/dev/null
 grep -F '"luci_app_pbr":true' "$TMP/capabilities.json" >/dev/null
+grep -F '"crowdsec":true' "$TMP/capabilities.json" >/dev/null
+run_cli --help | grep -F 'stealth-suite crowdsec inspect' >/dev/null
+run_cli crowdsec inspect > "$TMP/crowdsec"
+grep -Fx 'inspection=read-only' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_agent_package=installed' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_bouncer_package=installed' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_agent_process=running' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_bouncer_process=running' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_default_ipv4_table=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_default_ipv6_table=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_custom_table_names=not_inspected' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_managed_vs_set_only_mode=not_inspected' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_policy_activity=not_verified' "$TMP/crowdsec" >/dev/null
+grep -Fx 'api_credentials_read=0' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_config_modified=0' "$TMP/crowdsec" >/dev/null
+grep -Fx 'firewall_modified=0' "$TMP/crowdsec" >/dev/null
 run_cli interfaces > "$TMP/interfaces.json"
 grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
@@ -321,6 +347,7 @@ run_cli status > "$TMP/status"
 grep -F 'global + interface allowlists' "$TMP/status" >/dev/null
 grep -F 'conditional UCI editors; external runtime' "$TMP/status" >/dev/null
 grep -F 'Conntrack diagnostics' "$TMP/status" >/dev/null
+grep -F 'CrowdSec bouncer' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
