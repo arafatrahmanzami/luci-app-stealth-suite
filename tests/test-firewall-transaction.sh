@@ -250,11 +250,11 @@ CONFIG
       stealth-suite.dnat_https.ct_state) echo '' ;;
       stealth-suite.dnat_https.to_addr) echo "${SS_TEST_DNAT_TARGET:-192.0.2.10}" ;;
       stealth-suite.dnat_https.to_port) echo 8443 ;;
-      stealth-suite.dnat_https.to_addr_end) echo "\${SS_TEST_DNAT_POOL_ADDR_END:-}" ;;
-      stealth-suite.dnat_https.to_port_end) echo "\${SS_TEST_DNAT_POOL_PORT_END:-}" ;;
-      stealth-suite.dnat_https.hairpin_enabled) echo "\${SS_TEST_DNAT_HAIRPIN:-0}" ;;
-      stealth-suite.dnat_https.hairpin_iif_group) echo "\${SS_TEST_HAIRPIN_IIF_GROUP:-lan_devices}" ;;
-      stealth-suite.dnat_https.hairpin_oif_group) echo "\${SS_TEST_HAIRPIN_OIF_GROUP:-lan_devices}" ;;
+      stealth-suite.dnat_https.to_addr_end) echo "${SS_TEST_DNAT_POOL_ADDR_END:-}" ;;
+      stealth-suite.dnat_https.to_port_end) echo "${SS_TEST_DNAT_POOL_PORT_END:-}" ;;
+      stealth-suite.dnat_https.hairpin_enabled) echo "${SS_TEST_DNAT_HAIRPIN:-0}" ;;
+      stealth-suite.dnat_https.hairpin_iif_group) echo "${SS_TEST_HAIRPIN_IIF_GROUP:-lan_devices}" ;;
+      stealth-suite.dnat_https.hairpin_oif_group) echo "${SS_TEST_HAIRPIN_OIF_GROUP:-lan_devices}" ;;
       stealth-suite.snat_static.enabled) echo 1 ;;
       stealth-suite.snat_static.order) echo "${SS_TEST_SNAT_ORDER:-30}" ;;
       stealth-suite.snat_static.family) echo "${SS_TEST_SNAT_FAMILY:-ipv4}" ;;
