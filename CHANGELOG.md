@@ -1,5 +1,15 @@
 # Changelog
 
+## Isolated work-branch follow-up — 2026-12-25 (candidate; CI pending)
+
+- Added an independently opt-in router-output guard for standard DoT/DoQ ports TCP/853 and UDP/853, scoped to an explicitly selected egress interface group. It is separate from the forwarded-client ingress guard, uses the owned `inet stealth_suite` table, and uses the existing validation and timed-confirmation/rollback path.
+- Corrected the DNS network-policy audit to report the configured client-ingress and router-output guard settings, while keeping runtime state explicitly unverified and listing HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic as uncovered.
+- Added `stealth-suite crowdsec inspect`: read-only agent/bouncer package/process and default IPv4/IPv6 nftables table presence diagnostics. It does not read API credentials, inspect custom table names or bouncer mode, synchronize decisions, or change CrowdSec-owned configuration/tables.
+- Added `stealth-suite firewall stats`: read-only drop/reject and accept packet/byte totals for counters in the Suite-owned table. It refuses unowned tables and does not reset counters; these are per-rule firewall counters, not DNS-query totals or per-device attribution.
+- Increased bounded retry handling for transient upstream 503s during pinned OpenWrt 24.10 SDK recipe downloads. Pinned source revisions and blob/hash checks remain unchanged.
+- Candidate packages: DNS `0.1.0-r5`, core `0.3.0-r43`, LuCI `0.1.0-r40`, meta `0.3.0-r12`. Final host and both SDK gates must pass against the same branch HEAD before installation or release.
+- General fw4 CRUD, arbitrary DoH/VPN/bridge bypass enforcement, browser URL/cosmetic filtering, DNS query/per-device statistics, active CrowdSec decision integration, Suite-owned mark allocation/PCC and queue runtime remain open acceptance/features; this increment does not claim full SafeShield parity.
+
 ## Recovery-branch captive-portal exceptions — 2026-12-25
 
 - Added disabled-by-default, client-interface-group-scoped router-local captive-portal input exceptions in the isolated `inet stealth_suite` table.
