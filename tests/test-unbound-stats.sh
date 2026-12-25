@@ -29,6 +29,14 @@ total.num.queries=12345
 total.num.cachehits=100
 total.num.cachemiss=200
 num.answer.rcode.NXDOMAIN=55
+num.rpz.action.nxdomain=4
+num.rpz.action.nodata=2
+num.rpz.action.drop=1
+num.rpz.action.passthru=3
+num.rpz.action.tcp-only=5
+num.rpz.action.local-data=6
+num.rpz.action.disabled=0
+num.rpz.action.cname-override=0
 time.up=300.25
 COUNTERS
 MOCK_CONTROL
@@ -56,11 +64,59 @@ grep -Fx 'cache_hits=100' "$tmp/live-stats.out" >/dev/null
 grep -Fx 'cache_misses=200' "$tmp/live-stats.out" >/dev/null
 grep -Fx 'nxdomain_responses=55' "$tmp/live-stats.out" >/dev/null
 grep -Fx 'unbound_uptime_seconds=300.25' "$tmp/live-stats.out" >/dev/null
-grep -Fx 'blocked_queries=unavailable' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_counters_status=available' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_nxdomain_actions=4' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_nodata_actions=2' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_drop_actions=1' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_passthru_actions=3' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_tcp_only_actions=5' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_local_data_actions=6' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_disabled_actions=0' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'rpz_cname_override_actions=0' "$tmp/live-stats.out" >/dev/null
+grep -Fx 'blocked_queries=7' "$tmp/live-stats.out" >/dev/null
+grep -F 'Sum of authoritative Unbound RPZ' "$tmp/live-stats.out" >/dev/null
 grep -Fx 'per_device_queries=unavailable' "$tmp/live-stats.out" >/dev/null
 ! grep -E '(^|[. ])(blocked|visited|queried_domain)=[^u]' "$tmp/live-stats.out" >/dev/null
 ! grep -F 'example.' "$tmp/live-stats.out" >/dev/null
 
+# Missing any of the three blocking action counters must not fabricate a total.
+cat > "$tmp/bin/unbound-control" <<'PARTIAL_CONTROL'
+#!/bin/sh
+cat <<'COUNTERS'
+total.num.queries=12345
+num.rpz.action.nxdomain=4
+num.rpz.action.drop=1
+COUNTERS
+PARTIAL_CONTROL
+chmod +x "$tmp/bin/unbound-control"
+run_cli stats > "$tmp/partial-rpz.out"
+grep -Fx 'rpz_counters_status=available' "$tmp/partial-rpz.out" >/dev/null
+grep -Fx 'blocked_queries=unavailable' "$tmp/partial-rpz.out" >/dev/null
+grep -F 'did not expose all RPZ NXDOMAIN, NODATA and DROP' "$tmp/partial-rpz.out" >/dev/null
+cat > "$tmp/bin/unbound-control" <<'MOCK_CONTROL'
+#!/bin/sh
+[ "$1" = -c ] && [ -r "$2" ] || exit 2
+[ "${3:-}" = stats_noreset ] || exit 2
+cat <<'COUNTERS'
+thread0.num.queries=12345
+thread0.num.cachehits=100
+thread0.num.cachemiss=200
+total.num.queries=12345
+total.num.cachehits=100
+total.num.cachemiss=200
+num.answer.rcode.NXDOMAIN=55
+num.rpz.action.nxdomain=4
+num.rpz.action.nodata=2
+num.rpz.action.drop=1
+num.rpz.action.passthru=3
+num.rpz.action.tcp-only=5
+num.rpz.action.local-data=6
+num.rpz.action.disabled=0
+num.rpz.action.cname-override=0
+time.up=300.25
+COUNTERS
+MOCK_CONTROL
+chmod +x "$tmp/bin/unbound-control"
 if run_cli stats snapshot > "$tmp/disabled-snapshot.out" 2>&1; then
   echo 'stats snapshot unexpectedly ran while statistics were disabled' >&2
   exit 1
