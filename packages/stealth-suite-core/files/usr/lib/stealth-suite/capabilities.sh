@@ -70,27 +70,27 @@ ss_capabilities() {
 ss_crowdsec_process_state() {
         _scp_name=$1
         if ss_has pidof; then
-                pidof "$_scp_name" >/dev/null 2>&1 && { printf 'running\\n'; return 0; }
-                printf 'not_running\\n'
+                pidof "$_scp_name" >/dev/null 2>&1 && { printf 'running\n'; return 0; }
+                printf 'not_running\n'
                 return 0
         fi
         if ss_has pgrep; then
-                pgrep -x "$_scp_name" >/dev/null 2>&1 && { printf 'running\\n'; return 0; }
-                printf 'not_running\\n'
+                pgrep -x "$_scp_name" >/dev/null 2>&1 && { printf 'running\n'; return 0; }
+                printf 'not_running\n'
                 return 0
         fi
-        printf 'unknown\\n'
+        printf 'unknown\n'
 }
 
 ss_crowdsec_default_table_state() {
         _scd_family=$1
         _scd_table=$2
         if ! ss_has nft; then
-                printf 'unknown\\n'
+                printf 'unknown\n'
         elif nft list table "$_scd_family" "$_scd_table" >/dev/null 2>&1; then
-                printf 'present\\n'
+                printf 'present\n'
         else
-                printf 'absent\\n'
+                printf 'absent\n'
         fi
 }
 
@@ -107,18 +107,18 @@ ss_crowdsec_inspect() {
         _sci_ipv4_table=$(ss_crowdsec_default_table_state ip crowdsec)
         _sci_ipv6_table=$(ss_crowdsec_default_table_state ip6 crowdsec6)
 
-        printf 'inspection=read-only\\n'
-        printf 'crowdsec_agent_package=%s\\n' "$_sci_agent"
-        printf 'crowdsec_bouncer_package=%s\\n' "$_sci_bouncer"
-        printf 'crowdsec_agent_process=%s\\n' "$_sci_agent_process"
-        printf 'crowdsec_bouncer_process=%s\\n' "$_sci_bouncer_process"
-        printf 'crowdsec_default_ipv4_table=%s\\n' "$_sci_ipv4_table"
-        printf 'crowdsec_default_ipv6_table=%s\\n' "$_sci_ipv6_table"
-        printf 'crowdsec_custom_table_names=not_inspected\\n'
-        printf 'crowdsec_managed_vs_set_only_mode=not_inspected\\n'
-        printf 'crowdsec_policy_activity=not_verified\\n'
-        printf 'api_credentials_read=0\\n'
-        printf 'crowdsec_config_modified=0\\n'
-        printf 'firewall_modified=0\\n'
-        printf 'ownership_note=CrowdSec retains ownership of its configuration, credentials, sets and nftables tables.\\n'
+        printf 'inspection=read-only\n'
+        printf 'crowdsec_agent_package=%s\n' "$_sci_agent"
+        printf 'crowdsec_bouncer_package=%s\n' "$_sci_bouncer"
+        printf 'crowdsec_agent_process=%s\n' "$_sci_agent_process"
+        printf 'crowdsec_bouncer_process=%s\n' "$_sci_bouncer_process"
+        printf 'crowdsec_default_ipv4_table=%s\n' "$_sci_ipv4_table"
+        printf 'crowdsec_default_ipv6_table=%s\n' "$_sci_ipv6_table"
+        printf 'crowdsec_custom_table_names=not_inspected\n'
+        printf 'crowdsec_managed_vs_set_only_mode=not_inspected\n'
+        printf 'crowdsec_policy_activity=not_verified\n'
+        printf 'api_credentials_read=0\n'
+        printf 'crowdsec_config_modified=0\n'
+        printf 'firewall_modified=0\n'
+        printf 'ownership_note=CrowdSec retains ownership of its configuration, credentials, sets and nftables tables.\n'
 }
