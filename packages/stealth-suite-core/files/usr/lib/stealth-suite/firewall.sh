@@ -716,6 +716,7 @@ ss_fw_render_nat_rules_for_chain() {
                                         _target=$_to_addr
                                 fi
                                 printf '  %s counter dnat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
+                                ;;
                         snat)
                                 { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
                                 case "$_family" in
