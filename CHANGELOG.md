@@ -1,5 +1,12 @@
 # Changelog
 
+## dnsmasq requester-IP query observations — 2026-12-25 (candidate; CI pending)
+
+- Added an opt-in read-only stats adapter for OpenWrt dnsmasq when `logqueries=1` is already enabled by the administrator (`--log-queries=extra`).
+- Aggregates query records by requester IP from the current syslog ring buffer; raw domain names are neither emitted nor persisted. IPv4 and IPv6 requester addresses are supported.
+- Marks the observation window explicitly. Ring-buffer truncation and IP reassignment mean this is not a durable per-device history or a lifetime counter; dnsmasq blocked-query classification remains unimplemented.
+- Advanced `stealth-adblock` to `0.1.0-r7`; host and SDK verification remain pending on the current work-branch HEAD.
+
 ## Explicit bridge-family filtering — 2026-12-25 (candidate; CI pending)
 
 - Added an independently owned `bridge stealth_suite_bridge` table, isolated from both `inet fw4` and `inet stealth_suite`.
