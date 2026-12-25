@@ -1,0 +1,165 @@
+local fs = require "nixio.fs"
+local sys = require "luci.sys"
+
+local m = Map("stealth-suite", translate("Bridge & VLAN Filtering"),
+        translate("Separate nftables bridge-family filtering for same-bridge traffic. This uses bridge stealth_suite_bridge, never inet fw4 or inet stealth_suite."))
+
+local intro = m:section(SimpleSection)
+intro.title = translate("Bridge firewall status and safety")
+intro.description = translate("Bridge rules filter frames switched between bridge ports or sent from a bridge port to the router. They do not replace routed inet firewall rules; the physical ingress port device is the selector. Use physical bridge-port names such as lan1/lan2 for ingress and egress selectors, not just a logical network name. All policies are disabled by default and require a separate timed Apply/Confirm transaction.")
+intro.description = intro.description .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite bridge status 2>&1") or "")
+
+local module = m:section(NamedSection, "bridge_firewall", "module", translate("Bridge firewall module"))
+module.addremove = false
+local enabled = module:option(Flag, "enabled", translate("Enable bridge-family filtering"))
+enabled.default = "0"
+enabled.rmempty = false
+enabled.description = translate("Does not enable or apply rules by itself. Save the configuration, validate it, then explicitly apply and confirm through the core CLI. A timed watchdog rolls back an unconfirmed table.")
+local timeout = module:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
+timeout.datatype = "uinteger"
+timeout.default = "90"
+timeout.rmempty = false
+function timeout.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 30 or n > 600 then
+                return nil, translate("Use a whole number between 30 and 600 seconds.")
+        end
+        return value
+end
+
+local ports = {}
+local directory = fs.dir("/sys/class/net")
+if directory then
+        for name in directory do
+                if name ~= "." and name ~= ".." and name ~= "lo"
+                        and #name <= 15 and name:match("^[A-Za-z0-9_.:%-]+$") then
+                        ports[name] = true
+                end
+        end
+end
+
+local rules = m:section(TypedSection, "bridge_rule", translate("Explicit bridge rules"))
+rules.anonymous = false
+rules.addremove = true
+rules.template = "cbi/tblsection"
+rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Each enabled rule must name an ingress bridge port and at least one MAC, EtherType or VLAN selector. This conservative first version supports accept/drop and does not create a bridge-wide default-drop policy.")
+
+local rule_name = rules:option(Value, "name", translate("Display name"))
+rule_name.rmempty = true
+
+local rule_enabled = rules:option(Flag, "enabled", translate("Enabled"))
+rule_enabled.default = "0"
+rule_enabled.rmempty = false
+
+local order = rules:option(Value, "order", translate("Order (lower first)"))
+order.datatype = "uinteger"
+order.default = "1000"
+order.rmempty = false
+function order.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 0 or n > 65535 then
+                return nil, translate("Use a whole number between 0 and 65535.")
+        end
+        return value
+end
+
+local chain = rules:option(ListValue, "chain", translate("Bridge hook"))
+chain:value("input", translate("Input to router"))
+chain:value("forward", translate("Forward between bridge ports"))
+chain.default = "forward"
+chain.rmempty = false
+
+local ingress = rules:option(ListValue, "iifname", translate("Ingress bridge port"))
+ingress.rmempty = false
+ingress:value("", translate("-- select physical ingress port --"))
+for name in pairs(ports) do ingress:value(name, name) end
+function ingress.validate(self, value)
+        if type(value) ~= "string" or not ports[value] then
+                return nil, translate("Select an existing Linux bridge-port device.")
+        end
+        return value
+end
+
+local egress = rules:option(ListValue, "oifname", translate("Egress bridge port (forward only)"))
+egress.rmempty = true
+egress:value("", translate("(any egress port)"))
+for name in pairs(ports) do egress:value(name, name) end
+function egress.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not ports[value] then return nil, translate("Select an existing Linux bridge-port device.") end
+        return value
+end
+
+local function add_mac(option_name, label)
+        local option = rules:option(Value, option_name, label)
+        option.rmempty = true
+        function option.validate(self, value)
+                if value == nil or value == "" then return value end
+                if type(value) ~= "string" or not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                        return nil, translate("Enter a six-octet hexadecimal MAC address.")
+                end
+                return value:lower()
+        end
+        return option
+end
+local src_mac = add_mac("src_mac", translate("Source MAC address"))
+local dst_mac = add_mac("dst_mac", translate("Destination MAC address"))
+
+local ethertype = rules:option(ListValue, "ethertype", translate("EtherType"))
+ethertype:value("", translate("(any EtherType)"))
+ethertype:value("ipv4", "IPv4")
+ethertype:value("ipv6", "IPv6")
+ethertype:value("arp", "ARP")
+ethertype.rmempty = true
+
+local vlan = rules:option(Value, "vlan_id", translate("802.1Q VLAN ID"))
+vlan.datatype = "uinteger"
+vlan.rmempty = true
+function vlan.validate(self, value)
+        if value == nil or value == "" then return value end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 1 or n > 4094 then
+                return nil, translate("Use a VLAN ID from 1 to 4094.")
+        end
+        return value
+end
+
+local action = rules:option(ListValue, "action", translate("Action"))
+action:value("drop", translate("Drop"))
+action:value("accept", translate("Accept"))
+action.default = "drop"
+action.rmempty = false
+
+local parse_rules = rules.parse
+function rules.parse(self, ...)
+        parse_rules(self, ...)
+        for _, section in ipairs(self:cfgsections()) do
+                local is_enabled = m.uci:get("stealth-suite", section, "enabled") or "0"
+                if is_enabled == "1" then
+                        local hook = m.uci:get("stealth-suite", section, "chain") or "forward"
+                        local iif = m.uci:get("stealth-suite", section, "iifname") or ""
+                        local oif = m.uci:get("stealth-suite", section, "oifname") or ""
+                        local src = m.uci:get("stealth-suite", section, "src_mac") or ""
+                        local dst = m.uci:get("stealth-suite", section, "dst_mac") or ""
+                        local ether = m.uci:get("stealth-suite", section, "ethertype") or ""
+                        local vid = m.uci:get("stealth-suite", section, "vlan_id") or ""
+                        if hook ~= "input" and hook ~= "forward" then
+                                chain:add_error(section, "invalid", translate("Select input or forward."))
+                        end
+                        if not ports[iif] then
+                                ingress:add_error(section, "invalid", translate("An existing ingress bridge port is required."))
+                        end
+                        if hook == "input" and oif ~= "" then
+                                egress:add_error(section, "invalid", translate("Input rules cannot select an egress port."))
+                        end
+                        if src == "" and dst == "" and ether == "" and vid == "" then
+                                src_mac:add_error(section, "invalid", translate("Add at least one MAC, EtherType or VLAN match."))
+                        end
+                        if ether ~= "" and vid ~= "" then
+                                vlan:add_error(section, "invalid", translate("Choose VLAN ID or EtherType in one rule, not both."))
+                        end
+                end
+        end
+end
+
+return m
