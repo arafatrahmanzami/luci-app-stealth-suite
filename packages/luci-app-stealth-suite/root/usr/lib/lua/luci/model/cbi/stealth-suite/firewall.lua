@@ -703,19 +703,25 @@ local nat_sport = nat_rules:option(Value, "sport", translate("Source port / rang
 nat_sport.rmempty = true
 local nat_dport = nat_rules:option(Value, "dport", translate("Destination port / range"))
 nat_dport.rmempty = true
-local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target address / SNAT pool start"))
+local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target address / pool start (DNAT or SNAT)"))
 nat_to_addr.rmempty = true
-nat_to_addr.description = translate("For SNAT, use one address or the first address of a pool. For DNAT, use one target address.")
-local nat_to_addr_end = nat_rules:option(Value, "to_addr_end", translate("SNAT address pool end"))
+nat_to_addr.description = translate("For DNAT/SNAT, use one target address or the first address of an IPv4 pool. IPv6 DNAT pools are not enabled by this backend.")
+local nat_to_addr_end = nat_rules:option(Value, "to_addr_end", translate("Target address pool end (IPv4 DNAT or SNAT)"))
 nat_to_addr_end.rmempty = true
-nat_to_addr_end.description = translate("Optional SNAT-only end address. The address family must match the rule and the end must be greater than the start. nftables performs the final syntax/capability check.")
-local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port / SNAT pool start"))
+nat_to_addr_end.description = translate("Optional IPv4 address-range end for DNAT/SNAT. The end must be greater than the start; nftables performs the final syntax/capability check.")
+local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port / pool start (DNAT or SNAT)"))
 nat_to_port.datatype = "port"
 nat_to_port.rmempty = true
-local nat_to_port_end = nat_rules:option(Value, "to_port_end", translate("SNAT target-port pool end"))
+local nat_to_port_end = nat_rules:option(Value, "to_port_end", translate("Target port range end (DNAT or SNAT)"))
 nat_to_port_end.datatype = "port"
 nat_to_port_end.rmempty = true
-nat_to_port_end.description = translate("Optional SNAT-only target source-port range end. Use with a starting target port and TCP, UDP or TCP+UDP.")
+nat_to_port_end.description = translate("Optional target-port range end. Use with a starting target port and TCP, UDP or TCP+UDP.")
+local nat_hairpin = nat_rules:option(Flag, "hairpin_enabled", translate("Enable IPv4 DNAT hairpin / loopback SNAT"))
+nat_hairpin.default = "0"
+nat_hairpin.rmempty = false
+nat_hairpin.description = translate("For IPv4 DNAT only. Adds a separate postrouting masquerade rule for connections marked DNATed when they enter and leave through the selected LAN-side interface groups. This makes LAN clients using the public/forwarded address reach an internal server; the server sees the router as the client.")
+add_group_selector(nat_rules, "hairpin_iif_group", translate("Hairpin client ingress group"))
+add_group_selector(nat_rules, "hairpin_oif_group", translate("Hairpin server egress group"))
 
 local function operation(name, label, style)
         local b = m:section(SimpleSection)

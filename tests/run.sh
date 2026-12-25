@@ -3,7 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-shell-syntax.sh"
 "$ROOT/tests/test-cli-entrypoint.sh"
-sh -x "$ROOT/tests/test-core-cli.sh"
+"$ROOT/tests/test-core-cli.sh"
 "$ROOT/tests/test-device-inventory.sh"
 "$ROOT/tests/test-presence-validation.sh"
 "$ROOT/tests/test-presence-eval.sh"

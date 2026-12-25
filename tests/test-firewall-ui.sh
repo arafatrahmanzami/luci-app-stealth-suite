@@ -7,6 +7,10 @@ grep -F 'to_addr_end' "$PAGE" >/dev/null
 grep -F 'to_port_end' "$PAGE" >/dev/null
 grep -F 'SNAT address pool end' "$PAGE" >/dev/null
 grep -F 'SNAT target-port pool end' "$PAGE" >/dev/null
+grep -F 'hairpin_enabled' "$PAGE" >/dev/null
+grep -F 'hairpin_iif_group' "$PAGE" >/dev/null
+grep -F 'hairpin_oif_group' "$PAGE" >/dev/null
+grep -F 'ct status dnat' "$PAGE" >/dev/null
 grep -q 'Input device (DNAT / redirect)' "$PAGE"
 printf 'firewall NAT TCP+UDP LuCI selector: PASS\n'
 grep -q 'nat_proto.description = translate("For redirect rules choose TCP, UDP or TCP + UDP.' "$PAGE"

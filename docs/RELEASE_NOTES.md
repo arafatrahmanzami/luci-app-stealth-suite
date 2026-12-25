@@ -2,13 +2,13 @@
 
 ## Isolated work-branch candidate — 2026-12-25 (not release verified)
 
-Candidate package versions: DNS `0.1.0-r5`, core `0.3.0-r43`, LuCI `0.1.0-r40`, optional meta `0.3.0-r12`.
+Candidate package versions: DNS `0.1.0-r7`, core `0.3.0-r46`, LuCI `0.1.0-r43`, optional meta `0.3.0-r12`.
 
-The work branch adds a separately opt-in, egress-group-scoped router-output guard for standard DoT/DoQ ports, an accurate configuration-only encrypted-DNS coverage report, read-only CrowdSec coexistence diagnostics, and read-only rule-level firewall packet/byte counters. It also hardens transient upstream fetch retries without changing pinned SDK source revisions or blob checks.
+The work branch adds separately opt-in client-ingress and router-output guards for standard DoT/DoQ ports, configuration-only encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology diagnostics, Unbound RPZ counters, optional dnsmasq requester-IP observations, and an independent bridge-family filter table with rollback. The firewall editor now supports typed DNAT/SNAT address and target-port ranges plus explicitly scoped, opt-in IPv4 DNAT hairpin SNAT. It also hardens transient upstream fetch retries without changing pinned SDK source revisions or blob checks.
 
 **Verification status:** this candidate still requires host tests and both OpenWrt MT7620 SDK builds to pass on the same final branch HEAD. The “Verified package set” and artifact hashes below refer only to the earlier recovery-branch checkpoint; they do not include these candidate changes. Do not install candidate package files until the final branch checks pass.
 
-The candidate does not provide comprehensive HTTPS DoH, alternate-port, VPN or bridged DNS bypass enforcement; browser URL/cosmetic filtering; DNS-query or per-device attribution; general fw4 zone/forwarding/NAT CRUD; active CrowdSec bouncer/decision management; a Suite-owned mark/PCC allocator; or a queue/classifier dataplane. Those remain explicit follow-up requirements or live-router acceptance gates.
+The candidate does not provide comprehensive HTTPS DoH, arbitrary alternate-port, VPN or bridged DNS bypass enforcement; browser URL/cosmetic filtering; durable/stable-identity DNS attribution; general fw4 zone/forwarding/NAT CRUD; Suite-managed CrowdSec LAPI/decision streaming; a Suite-owned mark/PCC allocator; or a queue/classifier dataplane. Advanced NAT maps and IPv6 hairpin are also not implemented. Those remain explicit follow-up requirements or live-router acceptance gates.
 
 Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This is a **release candidate**, not a production certification or a claim of full SafeShield/RouterOS/pfSense parity.
 

@@ -158,12 +158,21 @@ ss_fw_ordered_sections() {
                         _order_section=${_order_header#*|}
                         _order_index=$((_order_index + 1))
                         [ "$(ss_fw_get "$_order_section" enabled 0)" = 1 ] || continue
+                        _order_render_type=$_order_section_type
                         case "$_order_section_type" in
                                 nat_rule)
                                         _order_action=$(ss_fw_get "$_order_section" action '')
                                         case "$_order_action" in
                                                 snat) ;;
-                                                dnat|redirect) continue ;;
+                                                dnat)
+                                                        _hairpin=$(ss_fw_get "$_order_section" hairpin_enabled 0)
+                                                        case "$_hairpin" in
+                                                                0|'') continue ;;
+                                                                1) _order_render_type=hairpin_rule ;;
+                                                                *) printf 'Invalid hairpin enabled flag in %s (expected 0 or 1).\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
+                                                        esac
+                                                        ;;
+                                                redirect) continue ;;
                                                 *) printf 'Unsupported NAT action in %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
                                         esac
                                         ;;
@@ -176,7 +185,7 @@ ss_fw_ordered_sections() {
                                 rm -f "$_order_file" "$_sorted_file"
                                 return 1
                         }
-                        printf '%s|%s|%s:%s\n' "$_order_value" "$_order_index" "$_order_section_type" "$_order_section" >> "$_order_file" || {
+                        printf '%s|%s|%s:%s\n' "$_order_value" "$_order_index" "$_order_render_type" "$_order_section" >> "$_order_file" || {
                                 rm -f "$_order_file" "$_sorted_file"
                                 return 1
                         }
@@ -698,22 +707,52 @@ ss_fw_render_nat_rules_for_chain() {
                 _to_port_end=$(ss_fw_get "$_rule" to_port_end '')
                 case "$_action" in
                         dnat)
-                                [ -z "$_to_addr_end" ] && [ -z "$_to_port_end" ] || {
-                                        printf 'DNAT rule %s does not accept an SNAT pool range.\\n' "$_rule" >&2; return 1
-                                }
+                                _hairpin_enabled=$(ss_fw_get "$_rule" hairpin_enabled 0)
+                                case "$_hairpin_enabled" in 0|'') ;; 1) [ "$_family" = ipv4 ] || { printf 'Hairpin SNAT is supported only for IPv4 DNAT in %s.\n' "$_rule" >&2; return 1; } ;; *) printf 'Invalid hairpin enabled flag in %s (expected 0 or 1).\n' "$_rule" >&2; return 1 ;; esac
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'DNAT rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 case "$_family" in
-                                        ipv4) case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                              ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; } ;;
-                                        ipv6) case "$_to_addr" in */*) printf 'DNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
-                                              ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; } ;;
+                                        ipv4)
+                                                case "$_to_addr" in */*) printf 'DNAT target pool start must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                                if [ -n "$_to_addr_end" ]; then
+                                                        case "$_to_addr_end" in */*) printf 'DNAT target pool end must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                        ss_fw_valid_ipv4_cidr "$_to_addr_end" || { printf 'Invalid DNAT target pool end IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                                        awk -v a="$_to_addr" -v b="$_to_addr_end" 'BEGIN {
+                                                                split(a,x,"[.]"); split(b,y,"[.]")
+                                                                ax=((x[1]*256+x[2])*256+x[3])*256+x[4]
+                                                                by=((y[1]*256+y[2])*256+y[3])*256+y[4]
+                                                                exit !(ax < by)
+                                                        }' || { printf 'DNAT IPv4 pool start must be lower than its end in %s.\n' "$_rule" >&2; return 1; }
+                                                fi
+                                                ;;
+                                        ipv6)
+                                                [ -z "$_to_addr_end" ] || { printf 'IPv6 DNAT address pools are not enabled by this backend; use one IPv6 target address in %s.\n' "$_rule" >&2; return 1; }
+                                                case "$_to_addr" in */*) printf 'DNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; }
+                                                ;;
                                 esac
-                                if [ -n "$_to_port" ]; then
+                                _target_addr=$_to_addr
+                                [ -z "$_to_addr_end" ] || _target_addr="$_to_addr-$_to_addr_end"
+                                _target_port=
+                                if [ -n "$_to_port_end" ]; then
+                                        [ -n "$_to_port" ] || { printf 'DNAT target-port range end requires a starting target port in %s.\n' "$_rule" >&2; return 1; }
+                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'DNAT target-port ranges require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        ss_fw_valid_single_port "$_to_port" && ss_fw_valid_single_port "$_to_port_end" || {
+                                                printf 'Invalid DNAT target port range in %s.\n' "$_rule" >&2; return 1
+                                        }
+                                        [ "$_to_port" -lt "$_to_port_end" ] || {
+                                                printf 'DNAT target port range start must be lower than its end in %s.\n' "$_rule" >&2; return 1
+                                        }
+                                        _target_port=":$_to_port-$_to_port_end"
+                                elif [ -n "$_to_port" ]; then
                                         case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'DNAT target ports require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid DNAT target port in %s.\n' "$_rule" >&2; return 1; }
-                                        if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
+                                        _target_port=":$_to_port"
+                                fi
+                                if [ "$_family" = ipv6 ] && [ -n "$_target_port" ]; then
+                                        _target="[$_target_addr]$_target_port"
                                 else
-                                        _target=$_to_addr
+                                        _target="$_target_addr$_target_port"
                                 fi
                                 printf '  %s counter dnat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
                                 ;;
@@ -824,6 +863,31 @@ ss_fw_render_masquerade() {
         done
 }
 
+ss_fw_render_dnat_hairpin() {
+        _rule=$1
+        ss_fw_valid_id "$_rule" || { printf 'Invalid hairpin DNAT rule identifier: %s\n' "$_rule" >&2; return 1; }
+        [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || return 0
+        [ "$(ss_fw_get "$_rule" action '')" = dnat ] || { printf 'Hairpin option is only valid on DNAT rule %s.\n' "$_rule" >&2; return 1; }
+        [ "$(ss_fw_get "$_rule" family ipv4)" = ipv4 ] || { printf 'Hairpin SNAT is supported only for IPv4 DNAT in %s.\n' "$_rule" >&2; return 1; }
+        [ "$(ss_fw_get "$_rule" hairpin_enabled 0)" = 1 ] || return 0
+        _hairpin_iif=$(ss_fw_get "$_rule" hairpin_iif_group '')
+        _hairpin_oif=$(ss_fw_get "$_rule" hairpin_oif_group '')
+        ss_fw_find_interface_group "$_hairpin_iif" || { printf 'Hairpin DNAT rule %s requires an enabled, non-empty hairpin ingress interface group.\n' "$_rule" >&2; return 1; }
+        ss_fw_find_interface_group "$_hairpin_oif" || { printf 'Hairpin DNAT rule %s requires an enabled, non-empty hairpin egress interface group.\n' "$_rule" >&2; return 1; }
+        _hairpin_target=$(ss_fw_get "$_rule" to_addr '')
+        _hairpin_target_end=$(ss_fw_get "$_rule" to_addr_end '')
+        [ -n "$_hairpin_target" ] || { printf 'Hairpin DNAT rule %s has no target address.\n' "$_rule" >&2; return 1; }
+        case "$_hairpin_target" in */*) printf 'Hairpin DNAT rule %s target must be a host address.\n' "$_rule" >&2; return 1 ;; esac
+        ss_fw_valid_ipv4_cidr "$_hairpin_target" || { printf 'Hairpin DNAT rule %s has an invalid target address.\n' "$_rule" >&2; return 1; }
+        _hairpin_target_spec=$_hairpin_target
+        if [ -n "$_hairpin_target_end" ]; then
+                case "$_hairpin_target_end" in */*) printf 'Hairpin DNAT rule %s pool end must be a host address.\n' "$_rule" >&2; return 1 ;; esac
+                ss_fw_valid_ipv4_cidr "$_hairpin_target_end" || { printf 'Hairpin DNAT rule %s has an invalid pool end.\n' "$_rule" >&2; return 1; }
+                _hairpin_target_spec="$_hairpin_target-$_hairpin_target_end"
+        fi
+        printf '  meta nfproto ipv4 iifname @ss_if_%s oifname @ss_if_%s ct status dnat ip daddr %s counter masquerade\n' "$_hairpin_iif" "$_hairpin_oif" "$_hairpin_target_spec"
+}
+
 ss_fw_render_nat_postrouting() {
         _ordered_entries=$(ss_fw_ordered_sections nat_postrouting postrouting) || return 1
         for _entry in $_ordered_entries; do
@@ -831,6 +895,7 @@ ss_fw_render_nat_postrouting() {
                 _entry_section=${_entry#*:}
                 case "$_entry_type" in
                         nat_rule) ss_fw_render_nat_rules_for_chain postrouting "$_entry_section" || return 1 ;;
+                        hairpin_rule) ss_fw_render_dnat_hairpin "$_entry_section" || return 1 ;;
                         masquerade_rule) ss_fw_render_masquerade "$_entry_section" || return 1 ;;
                         *) printf 'Invalid ordered postrouting NAT entry: %s\n' "$_entry" >&2; return 1 ;;
                 esac

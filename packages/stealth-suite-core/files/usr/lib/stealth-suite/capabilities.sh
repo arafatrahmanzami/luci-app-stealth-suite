@@ -147,7 +147,7 @@ ss_crowdsec_yaml_value() {
                                 sub(/:.*/, "", key)
                                 value=line
                                 sub(/^    [^:]+:[[:space:]]*/, "", value)
-                                if (want == family "." key) print clean(value)
+                                if (want == "nftables." family "." key) print clean(value)
                         }
                 }
         ' "$_file" 2>/dev/null | tail -n 1

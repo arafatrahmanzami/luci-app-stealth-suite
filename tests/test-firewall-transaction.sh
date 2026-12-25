@@ -250,6 +250,11 @@ CONFIG
       stealth-suite.dnat_https.ct_state) echo '' ;;
       stealth-suite.dnat_https.to_addr) echo "${SS_TEST_DNAT_TARGET:-192.0.2.10}" ;;
       stealth-suite.dnat_https.to_port) echo 8443 ;;
+      stealth-suite.dnat_https.to_addr_end) echo "\${SS_TEST_DNAT_POOL_ADDR_END:-}" ;;
+      stealth-suite.dnat_https.to_port_end) echo "\${SS_TEST_DNAT_POOL_PORT_END:-}" ;;
+      stealth-suite.dnat_https.hairpin_enabled) echo "\${SS_TEST_DNAT_HAIRPIN:-0}" ;;
+      stealth-suite.dnat_https.hairpin_iif_group) echo "\${SS_TEST_HAIRPIN_IIF_GROUP:-lan_devices}" ;;
+      stealth-suite.dnat_https.hairpin_oif_group) echo "\${SS_TEST_HAIRPIN_OIF_GROUP:-lan_devices}" ;;
       stealth-suite.snat_static.enabled) echo 1 ;;
       stealth-suite.snat_static.order) echo "${SS_TEST_SNAT_ORDER:-30}" ;;
       stealth-suite.snat_static.family) echo "${SS_TEST_SNAT_FAMILY:-ipv4}" ;;
@@ -837,6 +842,65 @@ _raw_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4
 _nat_early_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_lan_devices meta l4proto { tcp, udp } th dport 53 counter redirect to :1053' "$TMP/render.nft" | cut -d: -f1)
 _nat_later_line=$(grep -nF 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10:8443' "$TMP/render.nft" | cut -d: -f1)
 [ -n "$_nat_early_line" ] && [ -n "$_nat_later_line" ] && [ "$_nat_early_line" -lt "$_nat_later_line" ]
+
+# DNAT address/port pools use the same typed bounds as SNAT pools. The base
+# static target remains the default; pool fields are entirely opt-in.
+SS_TEST_DNAT_POOL_ADDR_END=192.0.2.20
+SS_TEST_DNAT_POOL_PORT_END=8444
+export SS_TEST_DNAT_POOL_ADDR_END SS_TEST_DNAT_POOL_PORT_END
+run_cli firewall render > "$TMP/dnat-pool.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip to 192.0.2.10-192.0.2.20:8443-8444' "$TMP/dnat-pool.nft" >/dev/null
+unset SS_TEST_DNAT_POOL_ADDR_END SS_TEST_DNAT_POOL_PORT_END
+
+SS_TEST_DNAT_POOL_ADDR_END=192.0.2.1
+export SS_TEST_DNAT_POOL_ADDR_END
+if run_cli firewall render > "$TMP/dnat-pool-bad-address.nft" 2> "$TMP/dnat-pool-bad-address.err"; then
+  echo 'DNAT accepted a descending IPv4 address pool' >&2
+  exit 1
+fi
+grep -F 'DNAT IPv4 pool start must be lower than its end' "$TMP/dnat-pool-bad-address.err" >/dev/null
+unset SS_TEST_DNAT_POOL_ADDR_END
+
+SS_TEST_DNAT_POOL_PORT_END=8442
+export SS_TEST_DNAT_POOL_PORT_END
+if run_cli firewall render > "$TMP/dnat-pool-bad-port.nft" 2> "$TMP/dnat-pool-bad-port.err"; then
+  echo 'DNAT accepted a descending target-port range' >&2
+  exit 1
+fi
+grep -F 'DNAT target port range start must be lower than its end' "$TMP/dnat-pool-bad-port.err" >/dev/null
+unset SS_TEST_DNAT_POOL_PORT_END
+
+# Hairpin SNAT is a separate postrouting rule. It matches only conntrack
+# entries that were DNATed and is restricted to the selected LAN-side groups.
+SS_TEST_DNAT_HAIRPIN=1
+SS_TEST_HAIRPIN_IIF_GROUP=lan_devices
+SS_TEST_HAIRPIN_OIF_GROUP=lan_devices
+export SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+run_cli firewall render > "$TMP/dnat-hairpin.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices oifname @ss_if_lan_devices ct status dnat ip daddr 192.0.2.10 counter masquerade' "$TMP/dnat-hairpin.nft" >/dev/null
+unset SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+
+SS_TEST_DNAT_HAIRPIN=1
+SS_TEST_HAIRPIN_IIF_GROUP=missing_group
+export SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP
+if run_cli firewall render > "$TMP/dnat-hairpin-bad-group.nft" 2> "$TMP/dnat-hairpin-bad-group.err"; then
+  echo 'hairpin SNAT accepted an unknown ingress group' >&2
+  exit 1
+fi
+grep -F 'requires an enabled, non-empty hairpin ingress interface group' "$TMP/dnat-hairpin-bad-group.err" >/dev/null
+unset SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP
+
+# IPv6 DNAT must reject the IPv4-only hairpin SNAT option before apply.
+SS_TEST_DNAT_FAMILY=ipv6
+SS_TEST_DNAT_HAIRPIN=1
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_HAIRPIN
+if run_cli firewall render > "$TMP/dnat-hairpin-v6.nft" 2> "$TMP/dnat-hairpin-v6.err"; then
+  echo 'IPv6 DNAT accepted IPv4 hairpin SNAT' >&2
+  exit 1
+fi
+grep -F 'Hairpin SNAT is supported only for IPv4 DNAT' "$TMP/dnat-hairpin-v6.err" >/dev/null
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_HAIRPIN
+
 _masq_early_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/render.nft" | cut -d: -f1)
 _masq_later_line=$(grep -nF 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifname @ss_if_lan_devices meta nfproto ipv4 oifname @ss_if_wan_devices counter masquerade' "$TMP/render.nft" | cut -d: -f1)
 [ -n "$_masq_early_line" ] && [ -n "$_masq_later_line" ] && [ "$_masq_early_line" -lt "$_masq_later_line" ]
@@ -1831,4 +1895,4 @@ unset STEALTH_SUITE_FW_DISABLE_WATCHDOG
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null
 
-printf 'dual-stack Raw/Filter hooks, WAN input guard, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, IPv4 NAT, ownership and rollback tests: PASS\n'
+printf 'dual-stack Raw/Filter hooks, WAN input guard, TTL/Hop Limit mangle rules, address sets, ICMPv4/v6 validation, interface selectors, dual-stack NAT pools, hairpin SNAT, ownership and rollback tests: PASS\n'

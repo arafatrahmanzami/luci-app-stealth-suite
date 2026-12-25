@@ -1,11 +1,11 @@
 # Changelog
 
-## Typed SNAT address and source-port pools — 2026-12-25 (candidate; CI pending)
+## Typed DNAT/SNAT pools and IPv4 hairpin SNAT — 2026-12-26 (candidate; CI pending)
 
-- Extended the owned nftables NAT renderer with SNAT address start/end ranges and optional TCP/UDP target source-port ranges.
-- IPv4 address ranges are checked for ascending numeric bounds; IPv6 ranges are validated for address syntax and passed through the nftables check-only gate. Port ranges require a starting port, supported transport and ascending bounds.
-- DNAT and redirect rules reject SNAT-only pool fields. A disabled UCI sample and LuCI controls were added; core candidate advanced to `0.3.0-r45`, LuCI to `0.1.0-r42`.
-- DNAT target pools, automatic hairpin source NAT, general fw4 CRUD and advanced arbitrary NAT maps remain outstanding; host and dual-SDK verification pending.
+- Extended typed DNAT and SNAT rules with optional address start/end ranges and TCP/UDP target-port ranges. IPv4 range bounds must be ascending; final grammar and target-kernel support remain subject to the native nftables check-only gate.
+- Added an opt-in per-DNAT IPv4 hairpin SNAT companion rule. It matches only DNAT conntrack state and the configured post-DNAT internal address, and is restricted to explicit client-ingress and server-egress interface groups. It is disabled by default; IPv6 hairpin is not enabled.
+- Preserved Suite-owned table isolation and the existing timed-apply/confirm/rollback flow. No `inet fw4`, external manager or router state is changed by this source edit.
+- Core candidate advanced to `0.3.0-r46`; LuCI candidate advanced to `0.1.0-r43`. Advanced arbitrary NAT maps, automatic port-forward discovery/lifecycle and general fw4 CRUD remain outstanding; host and dual-SDK verification are required before release.
 
 ## CrowdSec bouncer coexistence validation — 2026-12-25 (candidate; CI pending)
 
