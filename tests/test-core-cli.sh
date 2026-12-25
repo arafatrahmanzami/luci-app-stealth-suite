@@ -47,6 +47,10 @@ case "$*" in
   'list tables') echo 'table inet fw4' ;;
   'list table ip crowdsec') echo 'table ip crowdsec' ;;
   'list table ip6 crowdsec6') echo 'table ip6 crowdsec6' ;;
+  'list chain ip crowdsec crowdsec-chain') echo 'chain crowdsec-chain { ip saddr @crowdsec-blacklists drop }' ;;
+  'list chain ip6 crowdsec6 crowdsec6-chain') echo 'chain crowdsec6-chain { ip6 saddr @crowdsec6-blacklists drop }' ;;
+  'list set ip crowdsec crowdsec-blacklists') echo 'set crowdsec-blacklists { type ipv4_addr; flags timeout; }' ;;
+  'list set ip6 crowdsec6 crowdsec6-blacklists') echo 'set crowdsec6-blacklists { type ipv6_addr; flags timeout; }' ;;
   '-a list ruleset')
     printf '%s\n' \
       'table inet pbr {' ' chain pbr_prerouting {' '  meta mark & 0x00ff0000 != 0 return' ' }' '}' \
@@ -206,6 +210,30 @@ export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
 export STEALTH_SUITE_SYS_ROOT="$TMP/sys"
 export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+export STEALTH_SUITE_CROWDSEC_CONFIG="$TMP/crowdsec-firewall-bouncer.yaml"
+cat > "$TMP/crowdsec-firewall-bouncer.yaml" <<'CROWDSEC'
+mode: nftables
+api_key: TEST_SECRET_NEVER_OUTPUT
+blacklists_ipv4: crowdsec-blacklists
+blacklists_ipv6: crowdsec6-blacklists
+nftables:
+  ipv4:
+    enabled: true
+    set-only: false
+    table: crowdsec
+    chain: crowdsec-chain
+  ipv6:
+    enabled: true
+    set-only: false
+    table: crowdsec6
+    chain: crowdsec6-chain
+CROWDSEC
+# The documented .local overlay overrides only specified non-secret fields.
+cat > "$TMP/crowdsec-firewall-bouncer.yaml.local" <<'CROWDSECLOCAL'
+nftables:
+  ipv6:
+    set-only: true
+CROWDSECLOCAL
 export STEALTH_SUITE_BRIDGE_STATE_DIR="$TMP/bridge-state"
 export STEALTH_SUITE_BRIDGE_TMP="$TMP/bridge-run"
 export STEALTH_SUITE_BRIDGE_LOCK="$TMP/bridge-lock"
@@ -248,10 +276,20 @@ grep -Fx 'crowdsec_agent_package=installed' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_bouncer_package=installed' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_agent_process=running' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_bouncer_process=running' "$TMP/crowdsec" >/dev/null
-grep -Fx 'crowdsec_default_ipv4_table=present' "$TMP/crowdsec" >/dev/null
-grep -Fx 'crowdsec_default_ipv6_table=present' "$TMP/crowdsec" >/dev/null
-grep -Fx 'crowdsec_custom_table_names=not_inspected' "$TMP/crowdsec" >/dev/null
-grep -Fx 'crowdsec_managed_vs_set_only_mode=not_inspected' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_bouncer_config=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_bouncer_mode=nftables' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_enabled=enabled' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_mode=managed' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_table=crowdsec' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_chain=crowdsec-chain' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_set=crowdsec-blacklists' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_table_state=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_chain_state=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_set_state=present' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv4_chain_set_reference=references_configured_set' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv6_mode=set_only' "$TMP/crowdsec" >/dev/null
+grep -Fx 'crowdsec_ipv6_chain_set_reference=references_configured_set' "$TMP/crowdsec" >/dev/null
+! grep -F 'TEST_SECRET_NEVER_OUTPUT' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_policy_activity=not_verified' "$TMP/crowdsec" >/dev/null
 grep -Fx 'api_credentials_read=0' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_config_modified=0' "$TMP/crowdsec" >/dev/null
