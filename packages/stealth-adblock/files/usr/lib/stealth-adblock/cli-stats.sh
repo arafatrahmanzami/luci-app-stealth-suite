@@ -101,7 +101,7 @@ sa_dnsmasq_client_stats_read() {
         fi
         _values=$(logread -e dnsmasq 2>/dev/null | awk '
                 function valid_ipv4(s, a, n, i) {
-                        n=split(s,a,".")
+                        n=split(s,a,"[.]")
                         if (n != 4) return 0
                         for (i=1; i<=4; i++) {
                                 if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
