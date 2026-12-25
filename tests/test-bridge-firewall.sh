@@ -197,4 +197,26 @@ if run_cli restore > "$TMP/drift.out" 2>&1; then
 fi
 grep -F 'Bridge table changed after Suite apply' "$TMP/drift.out" >/dev/null
 [ -e "$STEALTH_SUITE_BRIDGE_ACTIVE" ]
-printf 'Bridge-family rule validation, ownership, confirmation, rollback and drift protection: PASS\n'
+# A reboot removes the kernel bridge table. An unconfirmed policy applied over a
+# previously owned table must restore the saved pre-apply ruleset, not strand a journal.
+rm -f "$SS_TEST_NFT_STATE" "$STEALTH_SUITE_BRIDGE_ACTIVE" "$STEALTH_SUITE_BRIDGE_PENDING"
+rm -f "$STEALTH_SUITE_BRIDGE_STATE_DIR/confirmed.nft" "$STEALTH_SUITE_BRIDGE_STATE_DIR/previous.nft"
+cat > "$SS_TEST_NFT_STATE" <<'OLD_OWNED'
+table bridge stealth_suite_bridge {
+ comment "stealth-suite-bridge-owned"
+ chain forward {
+  type filter hook forward priority -200; policy accept;
+ }
+}
+OLD_OWNED
+cp "$SS_TEST_NFT_STATE" "$TMP/pre-apply-bridge-table.nft"
+run_cli apply > /dev/null
+[ -s "$STEALTH_SUITE_BRIDGE_PENDING" ]
+rm -f "$SS_TEST_NFT_STATE" # simulate kernel table loss at reboot
+run_cli boot > "$TMP/pending-boot.out"
+grep -F 'Pending bridge firewall transaction rolled back after reboot' "$TMP/pending-boot.out" >/dev/null
+cmp -s "$TMP/pre-apply-bridge-table.nft" "$SS_TEST_NFT_STATE"
+[ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+[ ! -e "$SS_TEST_NFT_STATE.tmp" ]
+
+printf 'Bridge-family rule validation, ownership, confirmation, rollback, drift and reboot recovery: PASS\n'
