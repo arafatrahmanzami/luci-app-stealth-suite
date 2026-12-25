@@ -11,6 +11,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
+. "$SS_LIB_DIR/bridge.sh"
 . "$SS_LIB_DIR/wan-zone.sh"
 . "$SS_LIB_DIR/presence.sh"
 . "$SS_LIB_DIR/backup.sh"
@@ -27,6 +28,7 @@ Usage:
   stealth-suite wan discover
   stealth-suite devices
   stealth-suite firewall status|stats|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
+  stealth-suite bridge status|render|validate|apply|confirm|rollback|restore|boot|disable
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
@@ -53,6 +55,7 @@ status() {
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
+        printf '%-27s %-18s\n' 'Bridge/VLAN filtering' 'transactional opt-in'
         printf '%-27s %-18s\n' 'System tunables manager' 'global + interface allowlists'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
@@ -84,6 +87,7 @@ main() {
                         ss_wan_discover
                         ;;
                 wan-zone) ss_wz_dispatch "${1:-status}" "${2:-}" ;;
+                bridge) ss_br_dispatch "$@" ;;
                 devices) ss_devices ;;
                 firewall)
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
@@ -133,6 +137,7 @@ main() {
                         printf '\n[Interfaces]\n'; ss_net_discover || :
                         printf '\n[WAN discovery]\n'; ss_wan_discover || :
                         printf '\n[Firewall]\n'; ss_firewall_inspect
+                        printf '\n[Bridge firewall]\n'; ss_br_status
                         printf '\n[Multi-WAN]\n'; ss_multiwan_inspect
                         printf '\n[CrowdSec coexistence]\n'; ss_crowdsec_inspect
                         printf '\n[Conntrack]\n'; ss_conntrack_inspect
