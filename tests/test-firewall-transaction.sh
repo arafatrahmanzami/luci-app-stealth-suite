@@ -50,6 +50,7 @@ stealth-suite.masq_wan=masquerade_rule
 stealth-suite.masq_guest=masquerade_rule
 stealth-suite.dnat_https=nat_rule
 stealth-suite.snat_static=nat_rule
+stealth-suite.snat_pool=nat_rule
 stealth-suite.redirect_dns=nat_rule
 stealth-suite.raw_drop_telnet=raw_rule
 stealth-suite.raw_input_early=raw_rule
@@ -267,6 +268,26 @@ CONFIG
       stealth-suite.snat_static.ct_state) echo '' ;;
       stealth-suite.snat_static.to_addr) echo "${SS_TEST_SNAT_TARGET:-198.51.100.10}" ;;
       stealth-suite.snat_static.to_port) echo '' ;;
+      stealth-suite.snat_pool.enabled) echo 1 ;;
+      stealth-suite.snat_pool.order) echo 35 ;;
+      stealth-suite.snat_pool.family) echo ipv4 ;;
+      stealth-suite.snat_pool.action) echo snat ;;
+      stealth-suite.snat_pool.iifname) echo '' ;;
+      stealth-suite.snat_pool.oifname) echo '' ;;
+      stealth-suite.snat_pool.oif_group) echo wan_devices ;;
+      stealth-suite.snat_pool.iif_group) echo '' ;;
+      stealth-suite.snat_pool.src_addr) echo '192.0.2.0/24' ;;
+      stealth-suite.snat_pool.dst_addr) echo '' ;;
+      stealth-suite.snat_pool.src_list) echo '' ;;
+      stealth-suite.snat_pool.dst_list) echo '' ;;
+      stealth-suite.snat_pool.protocol) echo tcp_udp ;;
+      stealth-suite.snat_pool.sport) echo '' ;;
+      stealth-suite.snat_pool.dport) echo '' ;;
+      stealth-suite.snat_pool.ct_state) echo '' ;;
+      stealth-suite.snat_pool.to_addr) echo "${SS_TEST_SNAT_POOL_START:-198.51.100.20}" ;;
+      stealth-suite.snat_pool.to_addr_end) echo "${SS_TEST_SNAT_POOL_END:-198.51.100.30}" ;;
+      stealth-suite.snat_pool.to_port) echo "${SS_TEST_SNAT_POOL_PORT_START:-10000}" ;;
+      stealth-suite.snat_pool.to_port_end) echo "${SS_TEST_SNAT_POOL_PORT_END:-20000}" ;;
       stealth-suite.redirect_dns.enabled) echo 1 ;;
       stealth-suite.redirect_dns.order) echo 10 ;;
       stealth-suite.redirect_dns.family) echo "${SS_TEST_REDIRECT_FAMILY:-ipv4}" ;;
@@ -821,6 +842,26 @@ _masq_later_line=$(grep -nF 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifna
 [ -n "$_masq_early_line" ] && [ -n "$_masq_later_line" ] && [ "$_masq_early_line" -lt "$_masq_later_line" ]
 _snat_line=$(grep -nF 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 counter snat ip to 198.51.100.10' "$TMP/render.nft" | cut -d: -f1)
 [ -n "$_snat_line" ] && [ "$_masq_later_line" -lt "$_snat_line" ]
+_snat_pool_line=$(grep -nF 'meta nfproto ipv4 oifname @ss_if_wan_devices ip saddr 192.0.2.0/24 meta l4proto { tcp, udp } counter snat ip to 198.51.100.20-198.51.100.30:10000-20000' "$TMP/render.nft" | cut -d: -f1)
+[ -n "$_snat_pool_line" ]
+
+# Descending SNAT address and port pools are rejected by typed validation.
+SS_TEST_SNAT_POOL_START=198.51.100.30
+SS_TEST_SNAT_POOL_END=198.51.100.20
+export SS_TEST_SNAT_POOL_START SS_TEST_SNAT_POOL_END
+if run_cli firewall render > "$TMP/snat-pool-bad-address.nft" 2> "$TMP/snat-pool-bad-address.err"; then
+  echo 'SNAT accepted descending IPv4 address pool' >&2; exit 1
+fi
+grep -F "SNAT IPv4 pool start must be lower than its end" "$TMP/snat-pool-bad-address.err" >/dev/null
+unset SS_TEST_SNAT_POOL_START SS_TEST_SNAT_POOL_END
+SS_TEST_SNAT_POOL_PORT_START=20000
+SS_TEST_SNAT_POOL_PORT_END=10000
+export SS_TEST_SNAT_POOL_PORT_START SS_TEST_SNAT_POOL_PORT_END
+if run_cli firewall render > "$TMP/snat-pool-bad-port.nft" 2> "$TMP/snat-pool-bad-port.err"; then
+  echo 'SNAT accepted descending source-port pool' >&2; exit 1
+fi
+grep -F "SNAT target port range start must be lower than its end" "$TMP/snat-pool-bad-port.err" >/dev/null
+unset SS_TEST_SNAT_POOL_PORT_START SS_TEST_SNAT_POOL_PORT_END
 
 # SNAT and masquerade share the same postrouting NAT chain. Their order is
 # merged across UCI section types rather than rendering one type wholesale.
