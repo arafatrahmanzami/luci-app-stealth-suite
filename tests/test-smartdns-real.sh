@@ -103,7 +103,7 @@ speed-check-mode none
 conf-file $TMP/custom.conf
 CONF
 
-"$SMARTDNS_BIN" -f -c "$TMP/smartdns.conf" -p - > "$TMP/smartdns.log" 2>&1 &
+"$SMARTDNS_BIN" -f -x -c "$TMP/smartdns.conf" -p - > "$TMP/smartdns.log" 2>&1 &
 pid=$!
 sleep 1
 if ! kill -0 "$pid" 2>/dev/null; then
@@ -120,7 +120,8 @@ fi
 # Wait for the real resolver to answer, not merely for its process to exist.
 ready=
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        answer=$(dig @127.0.0.1 -p "$port" ads.smartdns.test A +noall +comments +answer +authority +time=1 +tries=1 2>/dev/null || :)
+        dig @127.0.0.1 -p "$port" ads.smartdns.test A +noall +comments +answer +authority +time=1 +tries=1 > "$TMP/ready.out" 2> "$TMP/ready.err" || :
+        answer=$(cat "$TMP/ready.out")
         if printf '%s\n' "$answer" | grep -F 'status: NOERROR' >/dev/null && printf '%s\n' "$answer" | grep -E '(^|[[:space:]])SOA([[:space:]]|$)' >/dev/null; then
                 ready=1
                 break
@@ -129,8 +130,15 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
         sleep 0.2
 done
 [ "$ready" = 1 ] || {
+        echo "SmartDNS local A readiness query did not return the expected NOERROR/SOA block response:" >&2
+        cat "$TMP/ready.out" "$TMP/ready.err" >&2 2>/dev/null || :
+        echo "SmartDNS process and socket diagnostics:" >&2
+        ps -o pid,stat,args -p "$pid" >&2 2>/dev/null || :
+        (ss -lunpt 2>/dev/null || netstat -lunt 2>/dev/null || :) >&2
+        echo "SmartDNS log:" >&2
         cat "$TMP/smartdns.log" >&2
-        echo "SmartDNS did not answer the local A query with the configured block address." >&2
+        echo "Deterministic upstream log:" >&2
+        cat "$TMP/upstream.log" >&2 2>/dev/null || :
         exit 1
 }
 
