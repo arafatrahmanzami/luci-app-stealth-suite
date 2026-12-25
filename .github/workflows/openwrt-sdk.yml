@@ -20,7 +20,7 @@ jobs:
           SDK_FILE: openwrt-sdk-25.12.7-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: a6f1edb9d1c02e897717ab0cec4eecdfb0e2c014ac46bacbb2b98647189f180b
         run: |
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
             "https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7620/${SDK_FILE}" \
             --output "$RUNNER_TEMP/${SDK_FILE}"
           printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
@@ -39,7 +39,7 @@ jobs:
             local relative="$1" expected="$2" destination actual
             destination="package/utils/lua/${relative}"
             mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 3 "${LUA_SOURCE_BASE}/${relative}" --output "$destination"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "${LUA_SOURCE_BASE}/${relative}" --output "$destination"
             actual="$(git hash-object "$destination")"
             if [ "$actual" != "$expected" ]; then
               echo "Unexpected OpenWrt Lua source blob: ${relative}" >&2
@@ -142,7 +142,7 @@ jobs:
             local relative="$1" source_version="$2" mirror_hash="$3" header_rule="$4"
             local destination="package/${relative}"
             mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 3 "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"
             grep -Fq "PKG_SOURCE_VERSION:=${source_version}" "$destination"
             grep -Fq "PKG_MIRROR_HASH:=${mirror_hash}" "$destination"
             grep -Fq "$header_rule" "$destination"
@@ -159,7 +159,7 @@ jobs:
           # SDK omits this core recipe too, so restore the pinned upstream recipe
           # and stage both host and target development metadata first.
           mkdir -p package/libs/libjson-c
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
             "${OPENWRT_SOURCE_BASE}/libs/libjson-c/Makefile" \
             --output package/libs/libjson-c/Makefile
           grep -Fq 'PKG_NAME:=json-c' package/libs/libjson-c/Makefile
@@ -197,7 +197,7 @@ jobs:
           # omitted from the binary SDK. Restore and stage its pinned upstream
           # release so the digest module's headers/pkg-config metadata are present.
           mkdir -p package/libs/libmd
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
             "${OPENWRT_SOURCE_BASE}/libs/libmd/Makefile" \
             --output package/libs/libmd/Makefile
           grep -Fq 'PKG_NAME:=libmd' package/libs/libmd/Makefile
@@ -264,7 +264,7 @@ jobs:
           # script directory. Restore the single tracked file from the same
           # pinned OpenWrt revision and verify its Git blob identity.
           mkdir -p package/system/uci/files/lib/config
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
             "${OPENWRT_SOURCE_BASE}/system/uci/files/lib/config/uci.sh" \
             --output package/system/uci/files/lib/config/uci.sh
           test "$(git hash-object package/system/uci/files/lib/config/uci.sh)" = "6ebfb73ae440195a61f22b0f1e861231d87bffaf"
@@ -298,7 +298,7 @@ jobs:
           grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/rpcd/Makefile
           mkdir -p package/system/rpcd/files
           for file in 50-migrate-rpcd-ubus-sock.sh rpcd.config rpcd.init; do
-            curl --fail --location --retry 3 \
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
               "${OPENWRT_SOURCE_BASE}/system/rpcd/files/${file}" \
               --output "package/system/rpcd/files/${file}"
           done
@@ -417,7 +417,7 @@ jobs:
           SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
         run: |
-          curl --fail --location --retry 3 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
           printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
           mkdir "$RUNNER_TEMP/sdk-24.10"
           tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
@@ -483,7 +483,7 @@ jobs:
             expected="$2"
             destination="package/utils/lua/$relative"
             mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 3 "$LUA_SOURCE_BASE/$relative" --output "$destination"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$LUA_SOURCE_BASE/$relative" --output "$destination"
             actual="$(git hash-object "$destination")"
             if [ "$actual" != "$expected" ]; then
               echo "Unexpected OpenWrt 24.10 Lua blob: $relative" >&2
@@ -523,7 +523,7 @@ jobs:
           # rpcd-mod-luci needs netlink/msg.h, so restore this exact release recipe
           # and stage its headers before building the LuCI dependency graph.
           mkdir -p package/libs/libnl-tiny
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
             "https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/libs/libnl-tiny/Makefile" \
             --output package/libs/libnl-tiny/Makefile
           test "$(git hash-object package/libs/libnl-tiny/Makefile)" = "d08100169361fc18e47ab5037313e606c18d60bb"
@@ -539,7 +539,7 @@ jobs:
             expected="$2"
             destination="package/$relative"
             mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 3 "$OPENWRT24_SOURCE_BASE/$relative" --output "$destination"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$OPENWRT24_SOURCE_BASE/$relative" --output "$destination"
             actual="$(git hash-object "$destination")"
             if [ "$actual" != "$expected" ]; then
               echo "Unexpected OpenWrt 24.10 recipe blob: $relative" >&2
