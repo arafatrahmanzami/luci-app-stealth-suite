@@ -79,8 +79,95 @@ sa_unbound_stats_read() {
         return 0
 }
 
+sa_dnsmasq_client_stats_read() {
+        command -v logread >/dev/null 2>&1 || {
+                SA_DNSMASQ_STATS_REASON='logread is unavailable'
+                return 1
+        }
+        _dhcp_show=$(uci -q show dhcp 2>/dev/null) || {
+                SA_DNSMASQ_STATS_REASON='cannot inspect dnsmasq UCI logging setting'
+                return 1
+        }
+        if ! printf '%s\n' "$_dhcp_show" | awk -F= '
+                $1 ~ /^dhcp\.[A-Za-z0-9_]+\.logqueries$/ {
+                        value=$2
+                        gsub(/\047/, "", value)
+                        if (value == "1") enabled=1
+                }
+                END { exit !enabled }
+        '; then
+                SA_DNSMASQ_STATS_REASON='dnsmasq logqueries=1 is not enabled; no logging setting was changed'
+                return 1
+        fi
+        _values=$(logread -e dnsmasq 2>/dev/null | awk '
+                function valid_ipv4(s, a, n, i) {
+                        n=split(s,a,".")
+                        if (n != 4) return 0
+                        for (i=1; i<=4; i++) {
+                                if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                        }
+                        return 1
+                }
+                function valid_ipv6(s) {
+                        return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ && index(s, ":") > 0
+                }
+                {
+                        for (i=1; i<=NF-2; i++) {
+                                if ($i !~ /^[0-9]+$/) continue
+                                peer=$(i+1)
+                                if (peer !~ /\/[0-9]+$/ || $(i+2) !~ /^query\[[A-Za-z0-9-]+\]$/) continue
+                                sub(/\/[0-9]+$/, "", peer)
+                                if (!valid_ipv4(peer) && !valid_ipv6(peer)) continue
+                                counts[peer]++
+                                total++
+                                break
+                        }
+                }
+                END {
+                        printf "total=%d\n", total
+                        for (ip in counts) printf "%s=%d\n", ip, counts[ip]
+                }
+        ') || {
+                SA_DNSMASQ_STATS_REASON='could not read dnsmasq query records'
+                return 1
+        }
+        SA_DNSMASQ_QUERIES=$(printf '%s\n' "$_values" | sed -n 's/^total=//p')
+        SA_DNSMASQ_CLIENT_COUNTS=$(printf '%s\n' "$_values" | sed '1d' | LC_ALL=C sort)
+        case "$SA_DNSMASQ_QUERIES" in ''|*[!0-9]*) SA_DNSMASQ_STATS_REASON='no query records with extra client-IP metadata are present in the current log buffer'; return 1 ;; esac
+        return 0
+}
+
 sa_cmd_stats() {
 	active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+	if [ "$active" = dnsmasq ]; then
+                if ! sa_dnsmasq_client_stats_read; then
+                        printf 'statistics_status=unavailable\n'
+                        printf 'statistics_adapter=dnsmasq-logread-extra\n'
+                        printf 'statistics_reason=%s\n' "$SA_DNSMASQ_STATS_REASON"
+                        printf 'dnsmasq_query_logging=not_verified_or_disabled\n'
+                        printf 'per_device_queries=unavailable\n'
+                        return 0
+                fi
+                printf 'statistics_status=available\nstatistics_adapter=dnsmasq-logread-extra\n'
+                printf 'dnsmasq_query_logging=enabled_by_administrator\n'
+                printf 'query_window=current_syslog_ring_buffer_only\n'
+                printf 'queries_observed=%s\n' "$SA_DNSMASQ_QUERIES"
+                printf 'device_identity=client_ip_only_not_authentication\n'
+                if [ -n "$SA_DNSMASQ_CLIENT_COUNTS" ]; then
+                        printf 'per_device_queries=client_ip_scoped_observations\n'
+                        printf 'client_query_counts_begin=1\n'
+                        printf '%s\n' "$SA_DNSMASQ_CLIENT_COUNTS" | while IFS='=' read -r _ip _count; do
+                                case "$_ip" in ''|*[!0-9A-Fa-f:.]*) continue ;; esac
+                                case "$_count" in ''|*[!0-9]*) continue ;; esac
+                                printf 'client[%s].queries=%s\n' "$_ip" "$_count"
+                        done
+                else
+                        printf 'per_device_queries=unavailable\n'
+                        printf 'client_query_counts_begin=0\n'
+                fi
+                printf 'domain_names_emitted=0\ndomain_names_persisted=0\n'
+                return 0
+        fi
 	if [ "$active" != unbound ]; then
 		printf 'statistics_status=unavailable\n'
 		printf 'statistics_reason=The active resolver does not currently expose privacy-preserving query counters through this adapter.\n'
