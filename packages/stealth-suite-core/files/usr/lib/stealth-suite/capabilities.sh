@@ -223,7 +223,7 @@ ss_crowdsec_inspect() {
         SS_CROWDSEC_IPV6_TABLE=$(ss_crowdsec_cfg_get nftables.ipv6.table)
         SS_CROWDSEC_IPV6_CHAIN=$(ss_crowdsec_cfg_get nftables.ipv6.chain)
         SS_CROWDSEC_IPV6_SET=$(ss_crowdsec_cfg_get blacklists_ipv6)
-        printf 'inspection=read_only\n'
+        printf 'inspection=read-only\n'
         printf 'crowdsec_agent_package=%s\n' "$_sci_agent"
         printf 'crowdsec_bouncer_package=%s\n' "$_sci_bouncer"
         printf 'crowdsec_agent_process=%s\n' "$_sci_agent_process"
