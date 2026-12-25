@@ -1700,6 +1700,24 @@ awk '
 run_cli firewall rollback > "$TMP/encrypted-dns-rollback.log"
 [ ! -e "$SS_TEST_NFT_STATE" ]
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+run_cli firewall stats > "$TMP/firewall-stats-absent"
+grep -Fx 'owned_table_state=absent' "$TMP/firewall-stats-absent" >/dev/null
+grep -Fx 'blocked_packets=unknown' "$TMP/firewall-stats-absent" >/dev/null
+# A same-named table without the Suite ownership marker must never be inspected.
+cat > "$SS_TEST_NFT_STATE" <<'NFT'
+table inet stealth_suite {
+ chain input {
+  counter packets 99 bytes 9900 drop
+ }
+}
+NFT
+if run_cli firewall stats > "$TMP/firewall-stats-foreign"; then
+  echo 'firewall stats accepted a same-named table without the Suite owner marker' >&2
+  exit 1
+fi
+grep -Fx 'owned_table_state=foreign' "$TMP/firewall-stats-foreign" >/dev/null
+grep -Fx 'counter_source=refused' "$TMP/firewall-stats-foreign" >/dev/null
+rm -f "$SS_TEST_NFT_STATE"
 
 # Invalid transport selection and an unknown client group fail before nft checks/writes.
 SS_TEST_ENCRYPTED_DNS_DOT=0
