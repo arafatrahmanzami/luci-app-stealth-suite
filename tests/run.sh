@@ -11,6 +11,8 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 "$ROOT/tests/test-core-backup-restore.sh"
 "$ROOT/tests/test-coordinated-recovery.sh"
 "$ROOT/tests/test-firewall-transaction.sh"
+"$ROOT/tests/test-bridge-firewall.sh"
+"$ROOT/tests/test-bridge-ui.sh"
 "$ROOT/tests/test-firewall-ui.sh"
 "$ROOT/tests/test-wan-input-policy.sh"
 "$ROOT/tests/test-wan-zone.sh"
