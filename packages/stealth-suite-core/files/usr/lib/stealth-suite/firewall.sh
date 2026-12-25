@@ -1986,10 +1986,84 @@ ss_fw_status() {
         ss_fw_group_status
 }
 
+ss_fw_stats() {
+        ss_fw_prepare_dirs || return 1
+        _stats_file="$SS_FW_TMP/stats.nft"
+        _state=$(ss_fw_table_state "$_stats_file") || _state=error
+        printf 'firewall_stats=read_only\\n'
+        printf 'owned_table_state=%s\\n' "$_state"
+        case "$_state" in
+                managed) ;;
+                absent)
+                        printf 'counter_source=unavailable\\n'
+                        printf 'reason=owned_table_absent\\n'
+                        printf 'blocked_packets=unknown\\nblocked_bytes=unknown\\n'
+                        printf 'per_device_attribution=not_available\\n'
+                        rm -f "$_stats_file"
+                        return 0
+                        ;;
+                foreign)
+                        printf 'counter_source=refused\\n'
+                        printf 'reason=table_owner_marker_missing\\n'
+                        rm -f "$_stats_file"
+                        return 1
+                        ;;
+                *)
+                        printf 'counter_source=unavailable\\n'
+                        printf 'reason=nftables_table_inspection_failed\\n'
+                        rm -f "$_stats_file"
+                        return 1
+                        ;;
+        esac
+        awk '
+                /counter packets [0-9][0-9]* bytes [0-9][0-9]*/ {
+                        sample = $0
+                        sub(/^.*counter packets /, "", sample)
+                        sub(/ bytes /, " ", sample)
+                        split(sample, values, /[[:space:]]+/)
+                        packets = values[1] + 0
+                        bytes = values[2] + 0
+                        rules++
+                        if ($0 ~ /(^|[[:space:]])drop([[:space:]]|$)/) {
+                                drop_rules++; drop_packets += packets; drop_bytes += bytes
+                        } else if ($0 ~ /(^|[[:space:]])reject([[:space:]]|$)/) {
+                                reject_rules++; reject_packets += packets; reject_bytes += bytes
+                        } else if ($0 ~ /(^|[[:space:]])accept([[:space:]]|$)/) {
+                                accept_rules++; accept_packets += packets; accept_bytes += bytes
+                        } else {
+                                other_rules++; other_packets += packets; other_bytes += bytes
+                        }
+                }
+                END {
+                        printf "counter_source=nftables_inline_rule_counters\\n"
+                        printf "counter_rules=%.0f\\n", rules
+                        printf "drop_rules=%.0f\\n", drop_rules
+                        printf "drop_packets=%.0f\\n", drop_packets
+                        printf "drop_bytes=%.0f\\n", drop_bytes
+                        printf "reject_rules=%.0f\\n", reject_rules
+                        printf "reject_packets=%.0f\\n", reject_packets
+                        printf "reject_bytes=%.0f\\n", reject_bytes
+                        printf "blocked_packets=%.0f\\n", drop_packets + reject_packets
+                        printf "blocked_bytes=%.0f\\n", drop_bytes + reject_bytes
+                        printf "accept_rules=%.0f\\n", accept_rules
+                        printf "accept_packets=%.0f\\n", accept_packets
+                        printf "accept_bytes=%.0f\\n", accept_bytes
+                        printf "other_counter_rules=%.0f\\n", other_rules
+                        printf "per_device_attribution=not_available\\n"
+                        printf "dns_query_counts=not_available\\n"
+                        printf "counter_reset_performed=0\\n"
+                }
+        ' "$_stats_file"
+        _status=$?
+        rm -f "$_stats_file"
+        return "$_status"
+}
+
 ss_fw_dispatch() {
         _subcommand=${1:-status}; shift 2>/dev/null || :
         case "$_subcommand" in
                 status) ss_fw_status ;;
+                stats) ss_fw_stats ;;
                 render)
                         ss_fw_prepare_dirs || return 1
                         ss_fw_render_file "$SS_FW_TMP/render.nft" || return 1
