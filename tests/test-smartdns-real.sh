@@ -122,7 +122,7 @@ ready=
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
         dig @127.0.0.1 -p "$port" ads.smartdns.test A +noall +comments +answer +authority +time=1 +tries=1 > "$TMP/ready.out" 2> "$TMP/ready.err" || :
         answer=$(cat "$TMP/ready.out")
-        if printf '%s\n' "$answer" | grep -F 'status: NOERROR' >/dev/null && printf '%s\n' "$answer" | grep -E '(^|[[:space:]])SOA([[:space:]]|$)' >/dev/null; then
+        if printf '%s\n' "$answer" | grep -F 'status: NXDOMAIN' >/dev/null && printf '%s\n' "$answer" | grep -E '(^|[[:space:]])SOA([[:space:]]|$)' >/dev/null; then
                 ready=1
                 break
         fi
@@ -130,7 +130,7 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
         sleep 0.2
 done
 [ "$ready" = 1 ] || {
-        echo "SmartDNS local A readiness query did not return the expected NOERROR/SOA block response:" >&2
+        echo "SmartDNS local A readiness query did not return the expected NXDOMAIN/SOA response for a dual-family block:" >&2
         cat "$TMP/ready.out" "$TMP/ready.err" >&2 2>/dev/null || :
         echo "SmartDNS process and socket diagnostics:" >&2
         ps -o pid,stat,args -p "$pid" >&2 2>/dev/null || :
@@ -148,11 +148,16 @@ query() {
 expect() {
         _name=$1 _type=$2 _transport=$3 _want=$4
         shift 4
-        if [ "$_want" = SOA ]; then
+        case "$_want" in
+          SOA_NXDOMAIN) _rcode=NXDOMAIN;;
+          SOA_NOERROR) _rcode=NOERROR;;
+          *) _rcode=;;
+        esac
+        if [ -n "$_rcode" ]; then
                 _got=$(dig "@127.0.0.1" -p "$port" "$_name" "$_type" +noall +comments +answer +authority +time=2 +tries=1)
-                if ! printf '%s\n' "$_got" | grep -F 'status: NOERROR' >/dev/null ||
+                if ! printf '%s\n' "$_got" | grep -F "status: $_rcode" >/dev/null ||
                    ! printf '%s\n' "$_got" | grep -E '(^|[[:space:]])SOA([[:space:]]|$)' >/dev/null; then
-                        printf 'SmartDNS %s %s over %s: expected an SOA block response, got:\n%s\n' "$_name" "$_type" "$_transport" "$_got" >&2
+                        printf 'SmartDNS %s %s over %s: expected %s/SOA block response, got:\n%s\n' "$_name" "$_type" "$_transport" "$_rcode" "$_got" >&2
                         cat "$TMP/smartdns.log" >&2
                         cat "$TMP/upstream.log" >&2 2>/dev/null || :
                         exit 1
@@ -169,21 +174,21 @@ expect() {
 }
 
 # Full-family block rules return a local SOA response for both A and AAAA.
-expect ads.smartdns.test A UDP SOA
-expect ads.smartdns.test AAAA UDP SOA
+expect ads.smartdns.test A UDP SOA_NXDOMAIN
+expect ads.smartdns.test AAAA UDP SOA_NXDOMAIN
 # Family-specific blocks suppress only the selected record family.
-expect ads4.smartdns.test A UDP SOA
+expect ads4.smartdns.test A UDP SOA_NOERROR
 expect ads4.smartdns.test AAAA UDP 2001:db8::123
-expect ads6.smartdns.test AAAA UDP SOA
+expect ads6.smartdns.test AAAA UDP SOA_NOERROR
 expect ads6.smartdns.test A UDP 192.0.2.123
 # A local allow/pass-through rule must reach the deterministic upstream.
 expect allowed.smartdns.test A UDP 192.0.2.123
 expect allowed.smartdns.test AAAA UDP 2001:db8::123
 # SmartDNS TCP listener must return the same local block answer.
 tcp_answer=$(dig +tcp @127.0.0.1 -p "$port" ads.smartdns.test A +noall +comments +answer +authority +time=2 +tries=1)
-if ! printf '%s\n' "$tcp_answer" | grep -F 'status: NOERROR' >/dev/null ||
+if ! printf '%s\n' "$tcp_answer" | grep -F 'status: NXDOMAIN' >/dev/null ||
    ! printf '%s\n' "$tcp_answer" | grep -E '(^|[[:space:]])SOA([[:space:]]|$)' >/dev/null; then
-        printf 'SmartDNS TCP listener returned an unexpected block response:\n%s\n' "$tcp_answer" >&2
+        printf 'SmartDNS TCP listener did not return the expected NXDOMAIN/SOA response:\n%s\n' "$tcp_answer" >&2
         exit 1
 fi
 
