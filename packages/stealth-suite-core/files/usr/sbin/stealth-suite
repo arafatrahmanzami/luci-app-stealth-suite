@@ -30,6 +30,7 @@ Usage:
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite multiwan inspect
+  stealth-suite crowdsec inspect
   stealth-suite routes
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
   stealth-suite presence inspect|evaluate|history
@@ -56,7 +57,7 @@ status() {
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
         printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'conditional UCI editors; external runtime'
-        printf '%-27s %-18s\n' 'CrowdSec adapter' 'not implemented'
+        printf '%-27s %-18s\n' 'CrowdSec bouncer' 'read-only coexistence'
         printf '%-27s %-18s\n' 'Browser URL/cosmetic filters' 'separate future module'
         printf '\nConfiguration: %s\n' "$SS_CONFIG"
         printf 'Core enabled: %s\n' "$(ss_uci_get stealth-suite.main.enabled 0)"
@@ -95,6 +96,10 @@ main() {
                         [ "${1:-}" = inspect ] || { printf 'multiwan requires inspect\n' >&2; return 2; }
                         ss_multiwan_inspect
                         ;;
+                crowdsec)
+                        [ "${1:-}" = inspect ] || { printf 'crowdsec requires inspect\n' >&2; return 2; }
+                        ss_crowdsec_inspect
+                        ;;
                 routes) ss_route_dump ;;
                 tunables)
                         case "${1:-}" in
@@ -129,6 +134,7 @@ main() {
                         printf '\n[WAN discovery]\n'; ss_wan_discover || :
                         printf '\n[Firewall]\n'; ss_firewall_inspect
                         printf '\n[Multi-WAN]\n'; ss_multiwan_inspect
+                        printf '\n[CrowdSec coexistence]\n'; ss_crowdsec_inspect
                         printf '\n[Conntrack]\n'; ss_conntrack_inspect
                         printf '\n[Routes]\n'; ss_route_dump || :
                         printf '\n[Tunables]\n'; ss_tunables_list
