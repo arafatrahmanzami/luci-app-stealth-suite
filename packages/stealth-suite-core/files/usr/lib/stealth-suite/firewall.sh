@@ -694,8 +694,13 @@ ss_fw_render_nat_rules_for_chain() {
                 _proto=$(ss_fw_get "$_rule" protocol all)
                 _to_addr=$(ss_fw_get "$_rule" to_addr '')
                 _to_port=$(ss_fw_get "$_rule" to_port '')
+                _to_addr_end=$(ss_fw_get "$_rule" to_addr_end '')
+                _to_port_end=$(ss_fw_get "$_rule" to_port_end '')
                 case "$_action" in
                         dnat)
+                                [ -z "$_to_addr_end" ] && [ -z "$_to_port_end" ] || {
+                                        printf 'DNAT rule %s does not accept an SNAT pool range.\\n' "$_rule" >&2; return 1
+                                }
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'DNAT rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 case "$_family" in
                                         ipv4) case "$_to_addr" in */*) printf 'DNAT target must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
@@ -726,6 +731,60 @@ ss_fw_render_nat_rules_for_chain() {
                                         if [ "$_family" = ipv6 ]; then _target="[$_to_addr]:$_to_port"; else _target="$_to_addr:$_to_port"; fi
                                 else
                                         _target=$_to_addr
+                                fi
+                                printf '  %s counter snat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
+                                ;;
+                        snat)
+                                { [ -n "$_oif" ] || [ -n "$_oif_group" ]; } || { printf 'SNAT rule %s requires an output device or group.\n' "$_rule" >&2; return 1; }
+                                case "$_family" in
+                                        ipv4)
+                                                case "$_to_addr" in */*) printf 'SNAT pool start must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                ss_fw_valid_ipv4_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                                if [ -n "$_to_addr_end" ]; then
+                                                        case "$_to_addr_end" in */*) printf 'SNAT pool end must be one IPv4 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                        ss_fw_valid_ipv4_cidr "$_to_addr_end" || { printf 'Invalid SNAT pool end IPv4 address in %s.\n' "$_rule" >&2; return 1; }
+                                                        awk -v a="$_to_addr" -v b="$_to_addr_end" 'BEGIN {
+                                                                split(a,x,"[.]"); split(b,y,"[.]")
+                                                                ax=((x[1]*256+x[2])*256+x[3])*256+x[4]
+                                                                by=((y[1]*256+y[2])*256+y[3])*256+y[4]
+                                                                exit !(ax < by)
+                                                        }' || { printf 'SNAT IPv4 pool start must be lower than its end in %s.\n' "$_rule" >&2; return 1; }
+                                                fi
+                                                ;;
+                                        ipv6)
+                                                case "$_to_addr" in */*) printf 'SNAT pool start must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid SNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; }
+                                                if [ -n "$_to_addr_end" ]; then
+                                                        case "$_to_addr_end" in */*) printf 'SNAT pool end must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                        ss_fw_valid_ipv6_cidr "$_to_addr_end" || { printf 'Invalid SNAT pool end IPv6 address in %s.\n' "$_rule" >&2; return 1; }
+                                                        [ "$(printf '%s' "$_to_addr" | tr 'A-F' 'a-f')" != "$(printf '%s' "$_to_addr_end" | tr 'A-F' 'a-f')" ] || {
+                                                                printf 'SNAT IPv6 pool start and end must differ in %s.\n' "$_rule" >&2; return 1
+                                                        }
+                                                fi
+                                                ;;
+                                esac
+                                _target_addr=$_to_addr
+                                [ -z "$_to_addr_end" ] || _target_addr="$_to_addr-$_to_addr_end"
+                                _target_port=
+                                if [ -n "$_to_port_end" ]; then
+                                        [ -n "$_to_port" ] || { printf 'SNAT port-pool end requires a starting target port in %s.\n' "$_rule" >&2; return 1; }
+                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'SNAT port pools require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        ss_fw_valid_single_port "$_to_port" && ss_fw_valid_single_port "$_to_port_end" || {
+                                                printf 'Invalid SNAT target port range in %s.\n' "$_rule" >&2; return 1
+                                        }
+                                        [ "$_to_port" -lt "$_to_port_end" ] || {
+                                                printf 'SNAT target port range start must be lower than its end in %s.\n' "$_rule" >&2; return 1
+                                        }
+                                        _target_port=":$_to_port-$_to_port_end"
+                                elif [ -n "$_to_port" ]; then
+                                        case "$_proto" in tcp|udp|tcp_udp) ;; *) printf 'SNAT target ports require TCP, UDP or TCP+UDP in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                        ss_fw_valid_single_port "$_to_port" || { printf 'Invalid SNAT target port in %s.\n' "$_rule" >&2; return 1; }
+                                        _target_port=":$_to_port"
+                                fi
+                                if [ "$_family" = ipv6 ] && [ -n "$_target_port" ]; then
+                                        _target="[$_target_addr]$_target_port"
+                                else
+                                        _target="$_target_addr$_target_port"
                                 fi
                                 printf '  %s counter snat %s to %s\n' "$SS_FW_MATCH" "$_nat_addr" "$_target"
                                 ;;
