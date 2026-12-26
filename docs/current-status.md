@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r49`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r50`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -36,7 +36,7 @@ Each operation checks for staged firewall UCI changes, snapshots `/etc/config/fi
 
 The existing `stealth-suite fw4-manager` transaction now also accepts `redirect` and `nat` object types. Redirect create/set/delete emits fw4 `config redirect` sections with `target=dnat`, an existing source zone, TCP/UDP/TCP+UDP protocol, validated external port/range, IPv4/IPv6 destination host, optional destination zone/internal port and an explicit reflection flag. SNAT create/set/delete emits fw4 `config nat` sections for source-zone-scoped `masquerade` or fixed-address `snat`, with optional family, IPv4/IPv6 source/destination prefixes, protocol and port matches. Keys outside the allowlists are rejected.
 
-These features share the existing UCI snapshot, timed confirmation, watchdog, boot recovery and drift checks. Target-specific syntax is gated by `fw4 check`, followed by `fw4 reload`. They do not directly alter `inet fw4` nftables objects. Advanced fw4 options, general `config rule` CRUD, NAT maps, pool translation, automated hairpin/loopback and a LuCI editor remain outstanding. Target acceptance is still required.
+These features share the existing UCI snapshot, timed confirmation, watchdog, boot recovery and drift checks. Target-specific syntax is gated by `fw4 check`, followed by `fw4 reload`. They do not directly alter `inet fw4` nftables objects. A typed `config rule` subset now supports ACCEPT/REJECT/DROP targets with source/destination zones, family, protocol, IP prefixes, port ranges and numeric ICMP type/code. Arbitrary `extra`, mark/DSCP/helper/notrack options, NAT maps, pool translation, automated hairpin/loopback and a LuCI editor remain outstanding. Target acceptance is still required.
 
 ## ISP-Split and modemfeed compatibility audit (exact linked-fork runtime-table gate host-tested)
 
