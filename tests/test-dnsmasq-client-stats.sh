@@ -9,6 +9,8 @@ printf 'dnsmasq\n' > "$tmp/data/active-resolver"
 cat > "$tmp/bin/uci" <<'UCI'
 #!/bin/sh
 case "$*" in
+  '-q get stealth-adblock.main.statistics_enabled') echo 1;;
+  '-q get stealth-adblock.main.statistics_retention_days') echo 7;;
   '-q show dhcp')
     cat <<EOF
 dhcp.cfg001=dnsmasq
@@ -68,5 +70,30 @@ grep -Fx 'statistics_status=unavailable' "$tmp/disabled.out" >/dev/null
 grep -Fx 'dnsmasq_query_logging=not_verified_or_disabled' "$tmp/disabled.out" >/dev/null
 grep -Fx 'per_device_queries=unavailable' "$tmp/disabled.out" >/dev/null
 ! grep -F 'client[' "$tmp/disabled.out" >/dev/null
+
+# Periodic snapshots retain only client-IP aggregates and opaque event IDs.
+unset TEST_DNSMASQ_LOGQUERIES
+"$CLI" stats snapshot > "$tmp/snapshot-one.out"
+history_file="$tmp/data/dnsmasq-client-statistics.tsv"
+[ -s "$history_file" ]
+[ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
+! grep -E 'ads[.]example|tracker[.]example|example[.]net|ipv6-client' "$history_file" >/dev/null
+"$CLI" stats snapshot > "$tmp/snapshot-repeat.out"
+[ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
+printf '%s\n' 'Dec 25 10:00:04 router dnsmasq[123]: 21 192.168.1.10/43122 query[A] new-domain.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
+"$CLI" stats snapshot > "$tmp/snapshot-two.out"
+[ "$(wc -l < "$history_file" | tr -d ' ')" = 5 ]
+! grep -F 'new-domain.example' "$history_file" >/dev/null
+"$CLI" stats > "$tmp/persistent-stats.out"
+grep -Fx 'statistics_adapter=dnsmasq-logread-extra-persistent' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'queries_observed=5' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'client[192.168.1.10].queries=3' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'client[192.168.1.11].queries=1' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'client[fd01::5].queries=1' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'blocked_query_counts=unavailable' "$tmp/persistent-stats.out" >/dev/null
+"$CLI" history stats > "$tmp/persistent-history.out"
+grep -F '192.168.1.10' "$tmp/persistent-history.out" >/dev/null
+grep -F 'domain names are not stored' "$tmp/persistent-history.out" >/dev/null
+
 
 printf 'dnsmasq extra-query per-client IP aggregation, privacy and opt-in checks: PASS\n'

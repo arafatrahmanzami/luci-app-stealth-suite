@@ -55,6 +55,19 @@ sa_mkdirs() {
         [ -f "$SA_TEMP_ALLOW" ] || : > "$SA_TEMP_ALLOW" 2>/dev/null || :
 }
 sa_cfg() { uci -q get "stealth-adblock.main.$1" 2>/dev/null; }
+
+sa_dnsmasq_query_logging_enabled() {
+        command -v uci >/dev/null 2>&1 || return 1
+        _sdql_show=$(uci -q show dhcp 2>/dev/null) || return 1
+        printf '%s\n' "$_sdql_show" | awk -F= '
+                $1 ~ /^dhcp\.[A-Za-z0-9_-]+\.logqueries$/ {
+                        value=$2
+                        gsub(/\047/, "", value)
+                        if (value == "1") enabled=1
+                }
+                END { exit !enabled }
+        '
+}
 sa_uint() {
         case "$1" in ''|*[!0-9]*) return 1;; esac
         [ "$1" -ge 0 ] 2>/dev/null
@@ -577,7 +590,14 @@ sa_schedule_update() {
 		fi
 	fi
 	stats_expr=''
-	if [ "$(sa_cfg statistics_enabled)" = 1 ] && [ "$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)" = unbound ]; then
+        _stats_resolver=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+        _stats_supported=0
+        if [ "$_stats_resolver" = unbound ]; then
+                _stats_supported=1
+        elif [ "$_stats_resolver" = dnsmasq ] && sa_dnsmasq_query_logging_enabled; then
+                _stats_supported=1
+        fi
+	if [ "$(sa_cfg statistics_enabled)" = 1 ] && [ "$_stats_supported" = 1 ]; then
 		stats_minutes=$(sa_cfg statistics_interval_minutes); sa_uint "$stats_minutes" || stats_minutes=60
 		if [ "$stats_minutes" -lt 60 ] || [ "$stats_minutes" -gt 1440 ] || [ $((stats_minutes % 60)) -ne 0 ]; then
 			sa_err 'Statistics interval must be a whole number of hours from 1 to 24'; return 1

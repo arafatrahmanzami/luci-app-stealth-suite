@@ -28,6 +28,6 @@ local metrics_history = sys.exec("/usr/sbin/stealth-adblock history stats 2>&1")
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(metrics)%></pre>
   <h3><%:Historical aggregate snapshots%></h3>
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(metrics_history)%></pre>
-  <p class="alert-message warning"><%:The Unbound adapter reports cumulative total-query, cache and NXDOMAIN counters only when an administrator has already enabled unbound-control. These counters reset when Unbound restarts. NXDOMAIN is not an ad-block count. Stock dnsmasq and current resolver adapters do not expose reliable per-device or dedicated blocked-query counters, so those values remain unavailable rather than being estimated. Historical snapshots store aggregate counters only, never queried domain names.%></p>
+  <p class="alert-message warning"><%:Unbound totals and RPZ action counters are available only when the administrator has enabled unbound-control. dnsmasq client-IP counts can be retained when logqueries=1 was already enabled and periodic statistics are turned on; snapshots deduplicate events from the current log ring and store only timestamps, client IPs and non-domain event identifiers. They are bounded by log-ring retention and IP address stability, not authenticated device identity. dnsmasq does not provide a reliable dedicated blocked-query count through this adapter, so blocked totals remain unavailable rather than estimated. No queried domain names are stored.%></p>
 </div>
 <%+footer%>

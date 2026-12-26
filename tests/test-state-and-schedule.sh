@@ -7,6 +7,7 @@ mkdir -p "$tmp/bin" "$tmp/data" "$tmp/cache" "$tmp/run" "$tmp/crontabs"
 cat > "$tmp/bin/uci" <<'EOF'
 #!/bin/sh
 case "$*" in
+  '-q show dhcp') [ "${TEST_DNSMASQ_LOGQUERIES:-0}" = 1 ] && printf '%s\n' "dhcp.lan.logqueries='1'" ;;
   *stealth-adblock.main.enabled*) echo 1 ;;
   *stealth-adblock.main.paused*) echo "${TEST_PAUSED:-0}" ;;
   *stealth-adblock.main.statistics_enabled*) echo "${TEST_STATS_ENABLED:-0}" ;;
@@ -102,12 +103,18 @@ export TEST_PAUSED
 sa_schedule_update
 ! grep -F '/usr/sbin/stealth-adblock refresh' "$SA_CRONTAB" >/dev/null
 grep -F '0 */2 * * * /usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB"
-# Stats are Unbound-only; changing the active adapter removes the stats job.
+# dnsmasq snapshots are scheduled only when query logging is already enabled.
 printf 'dnsmasq\n' > "$SA_DATA_DIR/active-resolver"
 TEST_PAUSED=0
-export TEST_PAUSED
+TEST_DNSMASQ_LOGQUERIES=1
+export TEST_PAUSED TEST_DNSMASQ_LOGQUERIES
+sa_schedule_update
+grep -F '0 */2 * * * /usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB"
+TEST_DNSMASQ_LOGQUERIES=0
+export TEST_DNSMASQ_LOGQUERIES
 sa_schedule_update
 ! grep -F '/usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB" >/dev/null
+unset TEST_DNSMASQ_LOGQUERIES
 grep -F '/usr/sbin/stealth-adblock refresh' "$SA_CRONTAB"
 printf 'unbound\n' > "$SA_DATA_DIR/active-resolver"
 TEST_STATS_ENABLED=0

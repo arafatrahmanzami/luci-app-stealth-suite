@@ -79,23 +79,139 @@ sa_unbound_stats_read() {
         return 0
 }
 
+
+sa_dnsmasq_persistent_client_counts() {
+        _sdpc_history=$1
+        _sdpc_cutoff=$2
+        [ -s "$_sdpc_history" ] || { printf 'total=0\n'; return 0; }
+        awk -F '\t' -v cutoff="$_sdpc_cutoff" '
+                function valid_ipv4(s, a, n, i) {
+                        n=split(s,a,"[.]")
+                        if (n != 4) return 0
+                        for (i=1; i<=4; i++)
+                                if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                        return 1
+                }
+                function valid_ipv6(s) {
+                        return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ && index(s, ":") > 0
+                }
+                NF == 3 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
+                (valid_ipv4($2) || valid_ipv6($2)) && $3 ~ /^[A-Za-z0-9|:./+-]+$/ {
+                        counts[$2]++
+                        total++
+                }
+                END {
+                        printf "total=%d\n", total + 0
+                        for (ip in counts) printf "%s=%d\n", ip, counts[ip]
+                }
+        ' "$_sdpc_history"
+}
+
+sa_dnsmasq_stats_snapshot() (
+        _sdss_history="$SA_DATA_DIR/dnsmasq-client-statistics.tsv"
+        _sdss_now=$(date +%s 2>/dev/null) || exit 1
+        case "$_sdss_now" in ''|*[!0-9]*) exit 1 ;; esac
+        _sdss_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+        _sdss_cutoff=$((_sdss_now - _sdss_days * 86400))
+        _sdss_tmp=$(mktemp -d "$SA_RUNTIME_DIR/dnsmasq-stats.XXXXXX") || exit 1
+        chmod 700 "$_sdss_tmp" 2>/dev/null || :
+        trap 'rm -rf "$_sdss_tmp"' 0 HUP INT TERM
+        [ ! -L "$_sdss_history" ] || {
+                sa_err 'Refusing to follow a symlinked dnsmasq statistics file'
+                exit 1
+        }
+        sa_dnsmasq_query_logging_enabled || {
+                sa_err 'dnsmasq logqueries=1 is not enabled; statistics logging was not changed'
+                exit 1
+        }
+        command -v logread >/dev/null 2>&1 || {
+                sa_err 'logread is unavailable'
+                exit 1
+        }
+        _sdss_old="$_sdss_tmp/old.tsv"
+        _sdss_new="$_sdss_tmp/new.tsv"
+        _sdss_all="$_sdss_tmp/all.tsv"
+        _sdss_capped="$_sdss_tmp/capped.tsv"
+        : > "$_sdss_old"
+        if [ -f "$_sdss_history" ]; then
+                awk -F '\t' -v cutoff="$_sdss_cutoff" '
+                        function valid_client(s, a, n, i) {
+                                if (index(s, ":")) return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/
+                                n=split(s,a,"[.]")
+                                if (n != 4) return 0
+                                for (i=1; i<=4; i++)
+                                        if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                                return 1
+                        }
+                        NF == 3 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
+                        valid_client($2) && $3 ~ /^[A-Za-z0-9|:./+-]+$/ { print }
+                ' "$_sdss_history" > "$_sdss_old" || exit 1
+        fi
+        logread -e dnsmasq 2>/dev/null | awk -v now="$_sdss_now" -v previous="$_sdss_old" '
+                function valid_ipv4(s, a, n, i) {
+                        n=split(s,a,"[.]")
+                        if (n != 4) return 0
+                        for (i=1; i<=4; i++)
+                                if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                        return 1
+                }
+                function valid_ipv6(s) {
+                        return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ && index(s, ":") > 0
+                }
+                BEGIN {
+                        while ((getline oldline < previous) > 0) {
+                                n=split(oldline, fields, "\t")
+                                if (n == 3 && fields[3] != "") seen[fields[3]]=1
+                        }
+                        close(previous)
+                }
+                {
+                        for (i=1; i<=NF; i++) {
+                                if ($i !~ /^query\[[A-Za-z0-9-]+\]$/) continue
+                                if (i < 4) break
+                                peer=$(i-1)
+                                id=$(i-2)
+                                process=$(i-3)
+                                if (id !~ /^[0-9]+$/ || peer !~ /\/[0-9]+$/) break
+                                port=peer
+                                sub(/^.*\//, "", port)
+                                ip=peer
+                                sub(/\/[0-9]+$/, "", ip)
+                                if (!valid_ipv4(ip) && !valid_ipv6(ip)) break
+                                pid=process
+                                sub(/^.*dnsmasq\[/, "", pid)
+                                sub(/\].*$/, "", pid)
+                                sub(/:$/, "", pid)
+                                if (pid !~ /^[0-9]+$/) pid="unknown"
+                                qtype=$i
+                                sub(/^query\[/, "", qtype)
+                                sub(/\]$/, "", qtype)
+                                # The key excludes the queried domain name.
+                                key=$1 "|" $2 "|" $3 "|" pid "|" id "|" ip "|" port "|" qtype
+                                if (!(key in seen)) {
+                                        printf "%s\t%s\t%s\n", now, ip, key
+                                        seen[key]=1
+                                }
+                                break
+                        }
+                }
+        ' > "$_sdss_new" || exit 1
+        cat "$_sdss_old" "$_sdss_new" > "$_sdss_all" || exit 1
+        tail -n 50000 "$_sdss_all" > "$_sdss_capped" || exit 1
+        chmod 600 "$_sdss_capped" 2>/dev/null || :
+        mv -f "$_sdss_capped" "$_sdss_history" || exit 1
+        _sdss_new_count=$(wc -l < "$_sdss_new" | tr -d ' ')
+        _sdss_total=$(wc -l < "$_sdss_history" | tr -d ' ')
+        sa_log "Stored $_sdss_new_count privacy-safe dnsmasq observations ($_sdss_total retained)"
+        sa_info "dnsmasq client statistics snapshot stored at $_sdss_now"
+)
+
 sa_dnsmasq_client_stats_read() {
         command -v logread >/dev/null 2>&1 || {
                 SA_DNSMASQ_STATS_REASON='logread is unavailable'
                 return 1
         }
-        _dhcp_show=$(uci -q show dhcp 2>/dev/null) || {
-                SA_DNSMASQ_STATS_REASON='cannot inspect dnsmasq UCI logging setting'
-                return 1
-        }
-        if ! printf '%s\n' "$_dhcp_show" | awk -F= '
-                $1 ~ /^dhcp\.[A-Za-z0-9_]+\.logqueries$/ {
-                        value=$2
-                        gsub(/\047/, "", value)
-                        if (value == "1") enabled=1
-                }
-                END { exit !enabled }
-        '; then
+        if ! sa_dnsmasq_query_logging_enabled; then
                 SA_DNSMASQ_STATS_REASON='dnsmasq logqueries=1 is not enabled; no logging setting was changed'
                 return 1
         fi
@@ -140,34 +256,58 @@ sa_dnsmasq_client_stats_read() {
 sa_cmd_stats() {
 	active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
 	if [ "$active" = dnsmasq ]; then
-                if ! sa_dnsmasq_client_stats_read; then
-                        printf 'statistics_status=unavailable\n'
-                        printf 'statistics_adapter=dnsmasq-logread-extra\n'
-                        printf 'statistics_reason=%s\n' "$SA_DNSMASQ_STATS_REASON"
-                        printf 'dnsmasq_query_logging=not_verified_or_disabled\n'
-                        printf 'per_device_queries=unavailable\n'
-                        return 0
-                fi
-                printf 'statistics_status=available\nstatistics_adapter=dnsmasq-logread-extra\n'
-                printf 'dnsmasq_query_logging=enabled_by_administrator\n'
-                printf 'query_window=current_syslog_ring_buffer_only\n'
-                printf 'queries_observed=%s\n' "$SA_DNSMASQ_QUERIES"
-                printf 'device_identity=client_ip_only_not_authentication\n'
-                if [ -n "$SA_DNSMASQ_CLIENT_COUNTS" ]; then
-                        printf 'per_device_queries=client_ip_scoped_observations\n'
-                        printf 'client_query_counts_begin=1\n'
-                        printf '%s\n' "$SA_DNSMASQ_CLIENT_COUNTS" | while IFS='=' read -r _ip _count; do
-                                case "$_ip" in ''|*[!0-9A-Fa-f:.]*) continue ;; esac
-                                case "$_count" in ''|*[!0-9]*) continue ;; esac
-                                printf 'client[%s].queries=%s\n' "$_ip" "$_count"
-                        done
-                else
-                        printf 'per_device_queries=unavailable\n'
-                        printf 'client_query_counts_begin=0\n'
-                fi
-                printf 'domain_names_emitted=0\ndomain_names_persisted=0\n'
-                return 0
-        fi
+		_sdsc_now=$(date +%s 2>/dev/null) || _sdsc_now=0
+		case "$_sdsc_now" in ''|*[!0-9]*) _sdsc_now=0 ;; esac
+		_sdsc_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+		_sdsc_cutoff=$((_sdsc_now - _sdsc_days * 86400))
+		_sdsc_history="$SA_DATA_DIR/dnsmasq-client-statistics.tsv"
+		_sdsc_persistent=$(sa_dnsmasq_persistent_client_counts "$_sdsc_history" "$_sdsc_cutoff")
+		_sdsc_persistent_total=$(printf '%s\n' "$_sdsc_persistent" | sed -n 's/^total=//p')
+		case "$_sdsc_persistent_total" in ''|*[!0-9]*) _sdsc_persistent_total=0 ;; esac
+		_sdsc_live_ok=0
+		sa_dnsmasq_client_stats_read && _sdsc_live_ok=1
+		if [ "$_sdsc_persistent_total" -gt 0 ]; then
+			printf 'statistics_status=available\nstatistics_adapter=dnsmasq-logread-extra-persistent\n'
+			if sa_dnsmasq_query_logging_enabled; then _sdsc_logging=enabled_by_administrator; else _sdsc_logging=not_verified_or_disabled; fi
+			printf 'dnsmasq_query_logging=%s\n' "$_sdsc_logging"
+			printf 'query_window=persistent_snapshots_with_%s_day_retention\n' "$_sdsc_days"
+			printf 'queries_observed=%s\n' "$_sdsc_persistent_total"
+			printf 'persistent_observations=1\n'
+			printf 'device_identity=client_ip_only_not_authentication\n'
+			printf 'per_device_queries=client_ip_scoped_observations\nclient_query_counts_begin=1\n'
+			printf '%s\n' "$_sdsc_persistent" | sed '1d' | while IFS='=' read -r _ip _count; do
+				case "$_ip" in ''|*[!0-9A-Fa-f:.]*) continue ;; esac
+				case "$_count" in ''|*[!0-9]*) continue ;; esac
+				printf 'client[%s].queries=%s\n' "$_ip" "$_count"
+			done
+		elif [ "$_sdsc_live_ok" = 1 ]; then
+			printf 'statistics_status=available\nstatistics_adapter=dnsmasq-logread-extra\n'
+			printf 'dnsmasq_query_logging=enabled_by_administrator\n'
+			printf 'query_window=current_syslog_ring_buffer_only\n'
+			printf 'queries_observed=%s\n' "$SA_DNSMASQ_QUERIES"
+			printf 'persistent_observations=0\n'
+			printf 'device_identity=client_ip_only_not_authentication\n'
+			if [ -n "$SA_DNSMASQ_CLIENT_COUNTS" ]; then
+				printf 'per_device_queries=client_ip_scoped_observations\nclient_query_counts_begin=1\n'
+				printf '%s\n' "$SA_DNSMASQ_CLIENT_COUNTS" | while IFS='=' read -r _ip _count; do
+					case "$_ip" in ''|*[!0-9A-Fa-f:.]*) continue ;; esac
+					case "$_count" in ''|*[!0-9]*) continue ;; esac
+					printf 'client[%s].queries=%s\n' "$_ip" "$_count"
+				done
+			else
+				printf 'per_device_queries=unavailable\nclient_query_counts_begin=0\n'
+			fi
+		else
+			printf 'statistics_status=unavailable\nstatistics_adapter=dnsmasq-logread-extra\n'
+			printf 'statistics_reason=%s\n' "$SA_DNSMASQ_STATS_REASON"
+			if sa_dnsmasq_query_logging_enabled; then _sdsc_logging=enabled_by_administrator; else _sdsc_logging=not_verified_or_disabled; fi
+			printf 'dnsmasq_query_logging=%s\n' "$_sdsc_logging"
+			printf 'per_device_queries=unavailable\npersistent_observations=0\n'
+		fi
+		printf 'domain_names_emitted=0\ndomain_names_persisted=0\n'
+		printf 'blocked_query_counts=unavailable\nblocked_query_reason=dnsmasq logs do not reliably identify policy-blocked responses\n'
+		return 0
+	fi
 	if [ "$active" != unbound ]; then
 		printf 'statistics_status=unavailable\n'
 		printf 'statistics_reason=The active resolver does not currently expose privacy-preserving query counters through this adapter.\n'
@@ -209,6 +349,15 @@ sa_cmd_stats_snapshot() {
 	sa_stats_lock_acquire || return 1
 	trap 'sa_stats_lock_release' 0
 	trap 'exit 1' HUP INT TERM
+	_active_snapshot_resolver=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+	if [ "$_active_snapshot_resolver" = dnsmasq ]; then
+		sa_dnsmasq_stats_snapshot
+		return $?
+	fi
+	[ "$_active_snapshot_resolver" = unbound ] || {
+		sa_err 'Statistics snapshots are supported for active Unbound or dnsmasq adapters only'
+		return 1
+	}
 	sa_unbound_stats_read || { sa_err 'Cannot read Unbound counters; enable unbound-control in the existing Unbound configuration to collect statistics'; return 1; }
 	now=$(date +%s 2>/dev/null); sa_uint "$now" || return 1
 	days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
@@ -229,9 +378,26 @@ sa_cmd_stats_snapshot() {
 }
 
 sa_cmd_stats_history() {
-	history="$SA_DATA_DIR/statistics.tsv"
-	[ -s "$history" ] || { printf 'No DNS statistics snapshots have been collected.\n'; return 0; }
-	printf 'epoch\ttotal_queries\tcache_hits\tcache_misses\tnxdomain_responses\tresolver_uptime_seconds\n'
-	awk -F '\t' 'NF == 6 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { print }' "$history"
+	_sch_unbound="$SA_DATA_DIR/statistics.tsv"
+	_sch_dnsmasq="$SA_DATA_DIR/dnsmasq-client-statistics.tsv"
+	_sch_any=0
+	if [ -s "$_sch_unbound" ]; then
+		_sch_any=1
+		printf 'epoch\ttotal_queries\tcache_hits\tcache_misses\tnxdomain_responses\tresolver_uptime_seconds\n'
+		awk -F '\t' 'NF == 6 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { print }' "$_sch_unbound"
+	fi
+	if [ -s "$_sch_dnsmasq" ]; then
+		_sch_any=1
+		_sch_now=$(date +%s 2>/dev/null) || _sch_now=0
+		case "$_sch_now" in ''|*[!0-9]*) _sch_now=0 ;; esac
+		_sch_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+		_sch_cutoff=$((_sch_now - _sch_days * 86400))
+		printf '\n# dnsmasq client-IP observations (domain names are not stored)\n'
+		printf 'client_ip\tquery_observations\n'
+		sa_dnsmasq_persistent_client_counts "$_sch_dnsmasq" "$_sch_cutoff" | sed '1d' | tr '=' '\t'
+		printf 'retention_days\t%s\n' "$_sch_days"
+		printf 'identity_scope\tclient_ip_only_not_authentication\n'
+	fi
+	[ "$_sch_any" = 1 ] || printf 'No DNS statistics snapshots have been collected.\n'
 }
 
