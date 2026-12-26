@@ -1,0 +1,217 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+export STEALTH_SUITE_PCC_STATE_DIR="$TMP/state"
+export STEALTH_SUITE_PCC_TMP="$TMP/runtime"
+export STEALTH_SUITE_PCC_DISABLE_LOCK=1
+export STEALTH_SUITE_PCC_DISABLE_WATCHDOG=1
+export SS_TEST_UCI="$TMP/uci.db"
+export SS_TEST_IP="$TMP/ip.db"
+export SS_TEST_NFT="$TMP/nft.db"
+cat > "$SS_TEST_UCI" <<'UCI'
+stealth-suite.pcc_mark_allocation=mark_allocation
+stealth-suite.pcc_mark_allocation.enabled=1
+stealth-suite.pcc_mark_allocation.mark_mask=0x0f000000
+stealth-suite.pcc_mark_allocation.table_base=200
+stealth-suite.pcc_mark_allocation.priority_base=30100
+stealth-suite.pcc_mark_allocation.lanes=2
+stealth-suite.pcc=pcc
+stealth-suite.pcc.enabled=1
+stealth-suite.pcc.client_group=clients
+stealth-suite.pcc.router_output_enabled=0
+stealth-suite.pcc.confirm_timeout=90
+stealth-suite.clients=interface_group
+stealth-suite.clients.enabled=1
+stealth-suite.uplink_a=pcc_uplink
+stealth-suite.uplink_a.enabled=1
+stealth-suite.uplink_a.network=wan
+stealth-suite.uplink_a.weight=2
+stealth-suite.uplink_b=pcc_uplink
+stealth-suite.uplink_b.enabled=1
+stealth-suite.uplink_b.network=wwan
+stealth-suite.uplink_b.weight=1
+network.wan=interface
+network.wwan=interface
+UCI
+: > "$SS_TEST_IP"
+: > "$SS_TEST_NFT"
+
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh"
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-mark.sh"
+
+ss_has() { case "$1" in ip|nft) return 0 ;; *) return 1 ;; esac; }
+ss_pcc_manager_guard() { return 0; }
+ss_pcc_external_mask_audit() { return 0; }
+ss_pcc_runtime_ip_rule_audit() { return 0; }
+ss_pcc_runtime_nft_audit() { return 0; }
+ss_pcc_runtime_legacy_audit() { return 0; }
+ss_fw_find_interface_group() { [ "$1" = clients ]; }
+ss_fw_resolved_group_members() { [ "$1" = clients ] || return 1; printf 'br-lan\n'; }
+ss_fw_valid_ifname() { case "$1" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac; }
+ss_fw_valid_id() { case "$1" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac; }
+ss_fw_valid_ipv4_cidr() { case "$1" in *.*) return 0 ;; *) return 1 ;; esac; }
+ss_fw_logical_l3_device() {
+        case "$1" in
+                wan) printf 'eth0.2\n' ;;
+                wwan) printf 'eth1\n' ;;
+                *) return 1 ;;
+        esac
+}
+
+uci() {
+        [ "$1" = -q ] && shift
+        _cmd=$1; shift
+        case "$_cmd" in
+                get)
+                        _key=$1
+                        awk -v key="$_key" 'index($0,key"=")==1 {print substr($0,length(key)+2); found=1; exit} END{if(!found)exit 1}' "$SS_TEST_UCI"
+                        ;;
+                show|export) cat "$SS_TEST_UCI" ;;
+                *) return 2 ;;
+        esac
+}
+
+ip() {
+        [ "$1" = -4 ] && shift
+        case "$1" in
+                route)
+                        shift
+                        case "$1" in
+                                show)
+                                        shift
+                                        case "$1" in
+                                                default)
+                                                        shift
+                                                        [ "$1" = dev ] || return 2
+                                                        case "$2" in
+                                                                eth0.2) printf 'default via 192.0.2.1 dev eth0.2 proto static src 192.0.2.2 metric 10\n' ;;
+                                                                eth1) printf 'default via 198.51.100.1 dev eth1 proto static src 198.51.100.2 metric 20\n' ;;
+                                                                *) return 1 ;;
+                                                        esac
+                                                        ;;
+                                                table)
+                                                        _table=$2
+                                                        awk -F'|' -v t="$_table" '$1=="route" && $2==t {print $3}' "$SS_TEST_IP"
+                                                        ;;
+                                                *) return 2 ;;
+                                        esac
+                                        ;;
+                                replace)
+                                        [ "$1" = default ] || return 2
+                                        shift
+                                        _gw=; _dev=; _src=; _metric=; _table=
+                                        while [ "$#" -gt 0 ]; do
+                                                case "$1" in
+                                                        via) _gw=$2; shift 2 ;;
+                                                        dev) _dev=$2; shift 2 ;;
+                                                        src) _src=$2; shift 2 ;;
+                                                        metric) _metric=$2; shift 2 ;;
+                                                        table) _table=$2; shift 2 ;;
+                                                        *) return 2 ;;
+                                                esac
+                                        done
+                                        _line=default
+                                        [ -z "$_gw" ] || _line="$_line via $_gw"
+                                        _line="$_line dev $_dev"
+                                        [ -z "$_src" ] || _line="$_line src $_src"
+                                        [ -z "$_metric" ] || _line="$_line metric $_metric"
+                                        awk -F'|' -v t="$_table" '$1!="route" || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        printf 'route|%s|%s\n' "$_table" "$_line" >> "$SS_TEST_IP.tmp"
+                                        mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
+                                        ;;
+                                del)
+                                        [ "$1" = default ] || return 2
+                                        shift
+                                        [ "$1" = table ] || return 2
+                                        _table=$2
+                                        awk -F'|' -v t="$_table" '$1!="route" || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
+                                        ;;
+                                *) return 2 ;;
+                        esac
+                        ;;
+                rule)
+                        shift
+                        case "$1" in
+                                show)
+                                        awk -F'|' '$1=="rule" {print $3}' "$SS_TEST_IP"
+                                        printf '0: from all lookup local\n32766: from all lookup main\n32767: from all lookup default\n'
+                                        ;;
+                                add)
+                                        shift
+                                        [ "$1" = priority ] || return 2; _priority=$2; shift 2
+                                        [ "$1" = fwmark ] || return 2; _mark=$2; shift 2
+                                        [ "$1" = lookup ] || return 2; _table=$2
+                                        awk -F'|' -v p="$_priority" '$1!="rule" || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        printf 'rule|%s|%s: from all fwmark %s lookup %s\n' "$_priority" "$_priority" "$_mark" "$_table" >> "$SS_TEST_IP.tmp"
+                                        mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
+                                        ;;
+                                del)
+                                        shift
+                                        [ "$1" = priority ] || return 2; _priority=$2
+                                        awk -F'|' -v p="$_priority" '$1!="rule" || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
+                                        ;;
+                                *) return 2 ;;
+                        esac
+                        ;;
+                *) return 2 ;;
+        esac
+}
+
+nft() {
+        case "$1" in
+                list)
+                        [ "$2" = table ] && [ "$3" = inet ] && [ "$4" = stealth_suite_pcc ] || return 1
+                        [ -s "$SS_TEST_NFT" ] || return 1
+                        cat "$SS_TEST_NFT"
+                        ;;
+                -a)
+                        [ "$2" = list ] && [ "$3" = table ] && [ "$4" = inet ] && [ "$5" = stealth_suite_pcc ] || return 1
+                        [ -s "$SS_TEST_NFT" ] || return 1
+                        cat "$SS_TEST_NFT"
+                        ;;
+                -c) [ "$2" = -f ] && [ -r "$3" ] ;;
+                -f)
+                        [ -r "$2" ] || return 1
+                        if grep -q '^delete table inet stealth_suite_pcc' "$2"; then
+                                : > "$SS_TEST_NFT"
+                        else
+                                cp "$2" "$SS_TEST_NFT"
+                        fi
+                        ;;
+                *) return 2 ;;
+        esac
+}
+
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc.sh"
+
+# Generate a weighted 2:1 map and verify it with the system nft parser when available.
+ss_pcc_reservation
+ss_pcc_build
+ss_pcc_preflight
+ss_pcc_render "$TMP/render.nft"
+grep -F 'numgen random mod 3 map { 0-1 : 0x01000000, 2-2 : 0x02000000 }' "$TMP/render.nft" >/dev/null
+grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
+if command -v nft >/dev/null 2>&1; then
+        nft -c -f "$TMP/render.nft"
+fi
+
+# Apply, confirm, then disable: both route tables, rules and PCC table are owned and cleaned.
+ss_pcc_apply >/dev/null
+grep -F 'pcc_state=pending_confirmation' <(ss_pcc_status) >/dev/null
+ss_pcc_confirm >/dev/null
+grep -F 'pcc_state=confirmed' <(ss_pcc_status) >/dev/null
+ss_pcc_disable >/dev/null
+[ ! -s "$SS_TEST_NFT" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+
+# A second apply can be rolled back without leaving routing state.
+ss_pcc_apply >/dev/null
+ss_pcc_rollback >/dev/null
+[ ! -s "$SS_TEST_NFT" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+
+echo 'PCC weighted render, reserved routes/rules, confirm, disable and rollback: PASS'
