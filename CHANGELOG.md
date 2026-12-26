@@ -10,6 +10,9 @@
 - PCC preflight/release collision checks for PBR marks, configured route-table IDs and rule priorities, live ip rules, nftables/legacy mark expressions, and administrator-declared resources.
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.
 
+### Added
+- Optional per-rule incoming IPv4 TTL / IPv6 Hop Limit equality matching before rewrite, including first-hop-only matching when explicitly set.
+
 ### Corrected
 - Avoid awk exponentiation in IPv4 CIDR interval generation so BusyBox builds without math support can calculate local-route exclusions.
 - Render the weighted `numgen ... map` expression directly in the mark bitwise-OR expression; avoid invalid inner parentheses rejected by nft.

@@ -363,6 +363,20 @@ local ttl_sport = ttl_rules:option(Value, "sport", translate("Source port / rang
 ttl_sport.rmempty = true
 local ttl_dport = ttl_rules:option(Value, "dport", translate("Destination port / range"))
 ttl_dport.rmempty = true
+local ttl_match_value = ttl_rules:option(Value, "match_value", translate("Only when incoming TTL / Hop Limit equals (optional)"))
+ttl_match_value.rmempty = true
+ttl_match_value.description = translate("Leave blank to rewrite all matched packets. Set 1 to rewrite only packets received with an incoming TTL / Hop Limit of 1 (first-hop-only matching).")
+function ttl_match_value.validate(self, value)
+        if value == nil or value == "" then
+                return ""
+        end
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 1 or n > 255 or tostring(n) ~= value then
+                return nil, translate("Use a canonical whole number from 1 to 255, or leave blank.")
+        end
+        return value
+end
+
 local ttl_value = ttl_rules:option(Value, "value", translate("New TTL / Hop Limit (1-255)"))
 ttl_value.datatype = "uinteger"
 ttl_value.default = "64"

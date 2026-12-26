@@ -1254,6 +1254,14 @@ ss_fw_render_ttl_rules_for_chain() {
                         ipv6) _ttl_expr='ip6 hoplimit' ;;
                         *) printf 'Unsupported family in TTL/Hop Limit rule %s.\n' "$_rule" >&2; return 1 ;;
                 esac
+                _match_value=$(ss_fw_get "$_rule" match_value '')
+                if [ -n "$_match_value" ]; then
+                        ss_fw_valid_ttl_value "$_match_value" || {
+                                printf 'Invalid incoming TTL/Hop Limit match in %s (expected an integer from 1 to 255, or blank).\n' "$_rule" >&2
+                                return 1
+                        }
+                        SS_FW_MATCH="$SS_FW_MATCH $_ttl_expr $_match_value"
+                fi
                 printf '  %s counter %s set %s\n' "$SS_FW_MATCH" "$_ttl_expr" "$_value"
         done
 }

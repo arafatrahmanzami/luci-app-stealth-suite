@@ -420,6 +420,7 @@ CONFIG
       stealth-suite.ttl_v4.sport) echo '' ;;
       stealth-suite.ttl_v4.dport) echo '' ;;
       stealth-suite.ttl_v4.ct_state) echo '' ;;
+      stealth-suite.ttl_v4.match_value) echo "${SS_TEST_TTL_V4_MATCH_VALUE:-}" ;;
       stealth-suite.ttl_v4.value) echo "${SS_TEST_TTL_V4_VALUE:-64}" ;;
       stealth-suite.ttl_v6.enabled) echo "${SS_TEST_TTL_V6_ENABLED:-0}" ;;
       stealth-suite.ttl_v6.order) echo "${SS_TEST_TTL_V6_ORDER:-10}" ;;
@@ -437,6 +438,7 @@ CONFIG
       stealth-suite.ttl_v6.sport) echo '' ;;
       stealth-suite.ttl_v6.dport) echo '' ;;
       stealth-suite.ttl_v6.ct_state) echo '' ;;
+      stealth-suite.ttl_v6.match_value) echo "${SS_TEST_TTL_V6_MATCH_VALUE:-}" ;;
       stealth-suite.ttl_v6.value) echo "${SS_TEST_TTL_V6_VALUE:-65}" ;;
       stealth-suite.dscp_egress.enabled) echo "${SS_TEST_DSCP_ENABLED:-0}" ;;
       stealth-suite.dscp_egress.order) echo "${SS_TEST_DSCP_ORDER:-10}" ;;
@@ -813,9 +815,9 @@ if SS_TEST_WAN_POLICY_ENABLED=1 SS_TEST_WAN_OVERLAP_ENABLED=1 SS_TEST_WAN_ALIAS_
   echo 'WAN input policies accepted overlapping interface membership' >&2; exit 1
 fi
 # Mangle rules are optional, family-specific, interface-scoped and ordered.
-SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 SS_TEST_DSCP_ENABLED=1 SS_TEST_MSS_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
-grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" counter ip ttl set 64' "$TMP/ttl-render.nft" >/dev/null
-grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" >/dev/null
+SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V6_ENABLED=1 SS_TEST_TTL_V4_MATCH_VALUE=1 SS_TEST_TTL_V6_MATCH_VALUE=2 SS_TEST_DSCP_ENABLED=1 SS_TEST_MSS_ENABLED=1 run_cli firewall render > "$TMP/ttl-render.nft"
+grep -F 'meta nfproto ipv4 iifname "br-guest" oifname "eth0.2" ip ttl 1 counter ip ttl set 64' "$TMP/ttl-render.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" ip6 hoplimit 2 counter ip6 hoplimit set 65' "$TMP/ttl-render.nft" >/dev/null
 grep -F 'chain action_mangle_prerouting { type filter hook prerouting priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
 grep -F 'chain action_mangle_postrouting { type filter hook postrouting priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
 grep -F 'chain action_mangle_forward { type filter hook forward priority -149; policy accept;' "$TMP/ttl-render.nft" >/dev/null
@@ -1047,6 +1049,16 @@ for _bad_ttl in 0 256 01 bad -1 '64;drop'; do
     exit 1
   fi
   grep -F 'Invalid TTL/Hop Limit value' "$TMP/bad-ttl.log" >/dev/null
+  ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+done
+# Optional incoming TTL/Hop Limit equality uses the same canonical positive 1-255 range.
+for _bad_match in 0 256 01 bad -1 '64;drop'; do
+  : > "$SS_TEST_NFT_LOG"
+  if SS_TEST_TTL_V4_ENABLED=1 SS_TEST_TTL_V4_MATCH_VALUE="$_bad_match" run_cli firewall render > "$TMP/bad-ttl-match.log" 2>&1; then
+    echo "invalid incoming TTL match ($_bad_match) was unexpectedly accepted" >&2
+    exit 1
+  fi
+  grep -F 'Invalid incoming TTL/Hop Limit match' "$TMP/bad-ttl-match.log" >/dev/null
   ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 done
 # Prerouting runs before route selection; an output-interface selector is invalid.

@@ -41,7 +41,7 @@ DNS `r8` additionally takes scheduled dnsmasq query snapshots when the Suite sta
 
 The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
 
-The current source package set is DNS `0.1.0-r9`, core `0.3.0-r60`, LuCI `0.1.0-r50`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r9`, core `0.3.0-r61`, LuCI `0.1.0-r51`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|

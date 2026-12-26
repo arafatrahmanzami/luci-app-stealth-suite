@@ -14,6 +14,10 @@ grep -F 'hairpin_iif_group' "$PAGE" >/dev/null
 grep -F 'hairpin_oif_group' "$PAGE" >/dev/null
 grep -F 'ct status dnat' "$CORE" >/dev/null
 grep -q 'Input device (DNAT / redirect)' "$PAGE"
+grep -F 'local ttl_match_value = ttl_rules:option(Value, "match_value"' "$PAGE" >/dev/null
+grep -F 'first-hop-only matching' "$PAGE" >/dev/null
+grep -F 'SS_FW_MATCH="$SS_FW_MATCH $_ttl_expr $_match_value"' "$CORE" >/dev/null
+grep -F 'Invalid incoming TTL/Hop Limit match' "$CORE" >/dev/null
 printf 'firewall NAT TCP+UDP LuCI selector: PASS\n'
 grep -q 'nat_proto.description = translate("For redirect rules choose TCP, UDP or TCP + UDP.' "$PAGE"
 
