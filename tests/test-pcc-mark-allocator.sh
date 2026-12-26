@@ -107,6 +107,29 @@ SS_TEST_EXTERNAL_MWAN=1
 ! ss_pcc_mark_plan 2 >/dev/null 2>&1
 unset SS_TEST_EXTERNAL_MWAN
 
+# Declared external ownership entries reserve route tables, priorities and masks.
+cat > "$SS_TEST_UCI_DB" <<'UCI'
+stealth-suite.external_table=backend_ownership
+stealth-suite.external_table.enabled='1'
+stealth-suite.external_table.resource='routing_table'
+stealth-suite.external_table.value='200'
+stealth-suite.external_priority=backend_ownership
+stealth-suite.external_priority.enabled='1'
+stealth-suite.external_priority.resource='rule_priority'
+stealth-suite.external_priority.value='1'
+UCI
+plan=$(ss_pcc_mark_plan 2)
+printf '%s\\n' "$plan" | grep -Fx 'Route-table base: 201' >/dev/null
+printf '%s\\n' "$plan" | grep -Fx 'RPDB priority base: 2' >/dev/null
+cat >> "$SS_TEST_UCI_DB" <<'UCI'
+stealth-suite.external_mark=backend_ownership
+stealth-suite.external_mark.enabled='1'
+stealth-suite.external_mark.resource='fwmark_mask'
+stealth-suite.external_mark.value='0x0f000000'
+UCI
+! ss_pcc_mark_plan 2 >/dev/null 2>&1
+: > "$SS_TEST_UCI_DB"
+
 # Live policy-rule selectors are checked with their effective masks.
 SS_TEST_RULES4='100: from all fwmark 0x1/0x00ff0000 lookup 100
 32766: from all lookup main
