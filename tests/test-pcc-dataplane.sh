@@ -115,6 +115,7 @@ ip() {
                                         esac
                                         ;;
                                 replace)
+                                        shift
                                         [ "$1" = default ] || return 2
                                         shift
                                         _gw=; _dev=; _src=; _metric=; _table=
@@ -138,6 +139,7 @@ ip() {
                                         mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
                                         ;;
                                 del)
+                                        shift
                                         [ "$1" = default ] || return 2
                                         shift
                                         [ "$1" = table ] || return 2
