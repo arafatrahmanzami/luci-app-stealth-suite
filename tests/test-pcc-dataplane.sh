@@ -266,6 +266,9 @@ ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
 
+# Exercise refresh with the optional lock/watchdog overrides absent (set -e safe).
+unset STEALTH_SUITE_PCC_DISABLE_LOCK STEALTH_SUITE_PCC_DISABLE_WATCHDOG
+
 # Confirmed profiles are restored at boot and reconciled only on selected WAN events.
 HOOK="$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/97-stealth-suite-pcc"
 INIT="$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"

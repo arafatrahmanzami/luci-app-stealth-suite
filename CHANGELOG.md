@@ -11,6 +11,8 @@
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.
 
 ### Corrected
+- Guard all optional PCC tool/path/watchdog and saved transaction environment reads under `set -e`.
+- Exercise confirmed PCC refresh with the optional lock/watchdog overrides unset.
 - Guard optional PCC state-directory lookup against `set -e` when its environment override is unset.
 - Report inactive, pending, confirmed-record and waiting-for-route PCC record states separately from live nftables status.
 - Defer event-driven PCC refresh while a timed Apply transaction is awaiting administrator confirmation.
