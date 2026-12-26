@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r61`; LuCI `0.1.0-r51`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r62`; LuCI `0.1.0-r52`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -123,7 +123,7 @@ The dataplane is isolated in `inet stealth_suite_pcc`, independent of the existi
 - Raw ingress/bridge hooks; custom chains/jump targets; schedules; custom nftables base-chain hook priorities; symbolic ICMP type-name selectors; clone/reorder/full CRUD workflows beyond numeric per-hook ordering.
 - Advanced NAT maps and target pools, automatic port-forward discovery/lifecycle and IPv6 hairpin SNAT remain unimplemented. Typed IPv4 DNAT/SNAT address/port ranges and explicitly scoped, per-rule IPv4 hairpin SNAT are implemented; target-kernel NAT support and real-router return-path behavior remain unverified.
 - Automatic read-only discovery of logical network/device/VLAN/bridge/DSA/wireless/mesh/USB-modem topology and WAN candidate hints is implemented. Administrators still define the logical networks included in each firewall interface group; the renderer resolves those names to current `l3_device` values. An opt-in netifd hotplug hook now refreshes matching enabled groups after `ifup`, `ifdown` or `ifupdate`. Universal automatic policy creation, automatic discovery of every selector and non-group network policy mapping remain outside scope. Static named interface groups backed by nftables `ifname` sets remain the firewall engine’s policy selectors.
-- Integrated queue/classifier policy, PCC-to-SQM coupling, rate policing and traffic counters remain outstanding. DSCP and MSS policies are packet markings/ceilings, not a bandwidth scheduler; the SQM editor writes configuration only and upstream sqm-scripts owns qdisc runtime.
+- Bounded, on-demand SQM runtime telemetry now reports qdisc, class and filter output with byte/packet/drop/overlimit counters where provided by tc, limited to eight enabled SQM interfaces and capped output. It is read-only; upstream sqm-scripts remains the queue owner. Integrated classifier/rate policy, PCC-to-SQM coupling, rate policing and counter-driven policies remain outstanding. DSCP and MSS policies are packet markings/ceilings, not a bandwidth scheduler.
 - Bridge/VLAN filtering and flow-offload behavior acceptance.
 - Full conntrack tuple/flow inspection and per-connection control. The only writable conntrack settings are the four bounded global sysctls in the explicit tunables allowlist.
 - Full bridge/VLAN/port-isolation/STP/IGMP/MLD management and driver-specific NIC controls.

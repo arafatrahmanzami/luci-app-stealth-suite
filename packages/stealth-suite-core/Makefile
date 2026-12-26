@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=61
+PKG_RELEASE:=62
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -56,6 +56,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/inventory.sh $(1)/usr/lib/stealth-suite/inventory.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/discovery.sh $(1)/usr/lib/stealth-suite/discovery.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/routing.sh $(1)/usr/lib/stealth-suite/routing.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/sqm-runtime.sh $(1)/usr/lib/stealth-suite/sqm-runtime.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/pcc-mark.sh $(1)/usr/lib/stealth-suite/pcc-mark.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/pcc.sh $(1)/usr/lib/stealth-suite/pcc.sh
 	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/pcc-watchdog.sh $(1)/usr/lib/stealth-suite/pcc-watchdog.sh

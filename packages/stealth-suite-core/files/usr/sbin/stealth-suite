@@ -8,6 +8,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/inventory.sh"
 . "$SS_LIB_DIR/discovery.sh"
 . "$SS_LIB_DIR/routing.sh"
+. "$SS_LIB_DIR/sqm-runtime.sh"
 . "$SS_LIB_DIR/pcc-mark.sh"
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
@@ -37,6 +38,7 @@ Usage:
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
+  stealth-suite sqm status
   stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release|pcc status|validate|render|apply|confirm|rollback [TOKEN]|disable|refresh
   stealth-suite crowdsec inspect
   stealth-suite routes
@@ -103,6 +105,13 @@ main() {
                 conntrack)
                         [ "${1:-}" = inspect ] || { printf 'conntrack requires inspect\n' >&2; return 2; }
                         ss_conntrack_inspect
+                        ;;
+                sqm)
+                        [ "${1:-status}" = status ] && [ "$#" -le 1 ] || {
+                                printf 'sqm only supports the read-only status subcommand.\\n' >&2
+                                return 2
+                        }
+                        ss_sqm_status
                         ;;
                 multiwan)
                         case "${1:-inspect}" in

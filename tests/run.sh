@@ -35,6 +35,7 @@ echo 'Starting PCC dataplane tests.'
 sh "$ROOT/tests/test-pcc-dataplane.sh"
 echo 'PCC dataplane test completed.'
 "$ROOT/tests/test-sqm-validation.sh"
+sh "$ROOT/tests/test-sqm-runtime.sh"
 "$ROOT/tests/test-ownership-validation.sh"
 "$ROOT/tests/test-normalize.sh"
 "$ROOT/tests/test-compile.sh"

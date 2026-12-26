@@ -35,6 +35,7 @@ busybox ash "$ROOT/tests/test-tunables-hotplug.sh"
 busybox ash "$ROOT/tests/test-tunables-catalog.sh"
 busybox ash "$ROOT/tests/test-mwan4-validation.sh"
 busybox ash "$ROOT/tests/test-isp-split-compat.sh"
+busybox ash "$ROOT/tests/test-sqm-runtime.sh"
 LUA=${LUA:-lua5.1}
 LUA_PATH="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/?.lua;;" "$LUA" "$ROOT/tests/test-ownership-validation.lua"
 busybox ash "$ROOT/tests/test-normalize.sh"

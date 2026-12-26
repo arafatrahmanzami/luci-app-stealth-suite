@@ -1,4 +1,5 @@
 local fs = require "nixio.fs"
+local sys = require "luci.sys"
 local validation = require "stealth_suite.sqm_validate"
 
 local m = Map("sqm", translate("SQM / Traffic Shaping"),
@@ -7,6 +8,13 @@ local m = Map("sqm", translate("SQM / Traffic Shaping"),
 local intro = m:section(SimpleSection)
 intro.title = translate("SQM ownership and compatibility")
 intro.description = translate("SQM is an optional external package. Keep the package and qdisc modules matched to this firmware. Rates are in kbit/s. On small routers, CAKE and ingress shaping can consume substantial CPU; begin with conservative rates and verify throughput/latency before enabling a queue. This page does not install packages, change kernel modules or call the SQM service.")
+
+local runtime = m:section(SimpleSection)
+runtime.title = translate("Live qdisc / class / filter statistics (read-only)")
+runtime.description = sys.exec("/usr/sbin/stealth-suite sqm status 2>&1") or
+        translate("SQM runtime statistics are unavailable.")
+runtime.description = runtime.description .. "\\n" ..
+        translate("This is a snapshot on page load. sqm-scripts remains the runtime owner; no queue or classifier is changed and no background polling is started.")
 
 local function collect_interfaces()
         local names = {}

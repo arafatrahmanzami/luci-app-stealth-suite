@@ -12,8 +12,10 @@ grep -q 'local has_sqm = fs.access("/etc/config/sqm")' "$CONTROLLER"
 grep -q 'cbi("stealth-suite/sqm")' "$CONTROLLER"
 grep -q '"sqm"' "$ACL"
 grep -q 'm:section(TypedSection, "queue"' "$PAGE"
-if grep -Eq 'sys.exec|/etc/init.d/sqm (start|stop|restart|reload)|sqm (start|stop|restart|reload)' "$PAGE"; then
+if grep -Eq '/etc/init.d/sqm (start|stop|restart|reload)|sqm (start|stop|restart|reload)' "$PAGE"; then
         echo "SQM editor must not control the external SQM runtime service" >&2
         exit 1
 fi
+grep -F 'sys.exec("/usr/sbin/stealth-suite sqm status 2>&1")' "$PAGE" >/dev/null
+grep -F 'Live qdisc / class / filter statistics (read-only)' "$PAGE" >/dev/null
 printf 'SQM LuCI integration: PASS\n'

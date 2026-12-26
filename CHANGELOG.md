@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-26
 
 ### Added
+- On-demand, read-only SQM qdisc/class/filter telemetry for at most eight enabled queue interfaces, with bounded output and no changes to sqm-scripts runtime ownership.
 - Standalone, opt-in IPv4 weighted PCC using conntrack-persistent connection marks, reserved per-WAN routing tables and RPDB priorities.
 - Separate `inet stealth_suite_pcc` nftables ownership, with timed apply/confirm/rollback, one-shot watchdog, boot rollback for pending changes and boot reconstruction of confirmed profiles.
 - Event-driven PCC reconciliation on selected WAN `ifup`, `ifdown` and `ifupdate` events; no polling daemon.
