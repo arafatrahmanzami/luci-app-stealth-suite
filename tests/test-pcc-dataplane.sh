@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eu
+set -eux
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 mkdir -p "$TMP/system/etc/iproute2/rt_tables.d"
@@ -46,7 +46,8 @@ UCI
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh"
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-mark.sh"
 
-ss_has() { case "$1" in ip|nft) return 0 ;; *) return 1 ;; esac; }
+ss_has() { case "$1" in ip|nft|uci) return 0 ;; *) return 1 ;; esac; }
+ss_package_installed() { return 1; } # Test fixture has no external PBR/multi-WAN packages.
 ss_pcc_manager_guard() { return 0; }
 ss_pcc_external_mask_audit() { return 0; }
 ss_pcc_runtime_ip_rule_audit() { return 0; }
