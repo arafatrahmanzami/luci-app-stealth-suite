@@ -44,6 +44,9 @@ old managed content
 EOF
 printf 'nobody\n' > "$(dirname "$SA_CRONTAB")/cron.update"
 sa_schedule_update
+# A missing active-resolver file is normal before the first resolver selection.
+# Scheduling must keep refresh jobs and must not create a resolver stats job.
+! grep -F '/usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB" >/dev/null
 grep -Fx 'nobody' "$(dirname "$SA_CRONTAB")/cron.update"
 grep -Fx 'root' "$(dirname "$SA_CRONTAB")/cron.update"
 [ "$(grep -cx 'root' "$(dirname "$SA_CRONTAB")/cron.update")" = 1 ]
@@ -104,7 +107,6 @@ sa_schedule_update
 ! grep -F '/usr/sbin/stealth-adblock refresh' "$SA_CRONTAB" >/dev/null
 grep -F '0 */2 * * * /usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB"
 # dnsmasq snapshots are scheduled only when query logging is already enabled.
-set -x
 printf 'dnsmasq\n' > "$SA_DATA_DIR/active-resolver"
 TEST_PAUSED=0
 TEST_DNSMASQ_LOGQUERIES=1
@@ -116,7 +118,6 @@ export TEST_DNSMASQ_LOGQUERIES
 sa_schedule_update
 ! grep -F '/usr/sbin/stealth-adblock stats snapshot' "$SA_CRONTAB" >/dev/null
 unset TEST_DNSMASQ_LOGQUERIES
-set +x
 grep -F '/usr/sbin/stealth-adblock refresh' "$SA_CRONTAB"
 printf 'unbound\n' > "$SA_DATA_DIR/active-resolver"
 TEST_STATS_ENABLED=0
