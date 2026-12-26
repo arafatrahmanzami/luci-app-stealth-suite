@@ -243,6 +243,13 @@ ss_pcc_find_table_range() {
                                 fi
                         done
                         ss_pcc_declared_resource_conflict routing_table "$_ss_pcc_id" && _ss_pcc_free=0
+                        if ss_package_installed pbr; then
+                                _pbr_v4_table=$(ss_mark_read_setting pbr.config.ipv4_table_id 201) || _pbr_v4_table=
+                                _pbr_v6_table=$(ss_mark_read_setting pbr.config.ipv6_table_id 202) || _pbr_v6_table=
+                                case "$_pbr_v4_table:$_pbr_v6_table" in *[!0-9:]*|:*) return 1 ;; esac
+                                [ "$_ss_pcc_id" = "$_pbr_v4_table" ] && _ss_pcc_free=0
+                                [ "$_ss_pcc_id" = "$_pbr_v6_table" ] && _ss_pcc_free=0
+                        fi
                         for _ss_pcc_family in 4 6; do
                                 _ss_pcc_routes=$(ip "-$_ss_pcc_family" route show table "$_ss_pcc_id" 2>/dev/null) || return 1
                                 [ -z "$_ss_pcc_routes" ] || _ss_pcc_free=0
