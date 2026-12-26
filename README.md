@@ -39,17 +39,19 @@ DNS `r8` additionally takes scheduled dnsmasq query snapshots when the Suite sta
 
 ## Build and verification status
 
-| Firmware / build | Package format | Status |
+The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
+
+The current source package set is DNS `0.1.0-r9`, core `0.3.0-r55`, LuCI `0.1.0-r49`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+
+| Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | DNS `r8` / core `r46` / LuCI `r43` built and artifact-verified on commit `90a6233`; artifact [`17887903361`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51886280952), SHA-256 `8d5743a97a7c2642be67ae7a70ceec78bd4624b2c6277d3e5f7fa799bfcc4782`. LuCI `r44` and executable-mode correction are part of the next verification run. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | DNS `r8` / core `r46` / LuCI `r43` built and artifact-verified on commit `90a6233`; artifact [`17887134106`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51886280952), SHA-256 `a79f908eab41974861914ae93b69270f85d58273e4acb6e510053c634e5b89f9`. LuCI `r44` and executable-mode correction are part of the next verification run. |
-| X-WRT / MIR3 | Depends on exact X-WRT build | Not certified by the official OpenWrt SDK jobs; no router has been modified. |
-| Other releases / targets | APK/IPK | Not certified unless included in the SDK matrix and accepted on target hardware. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current PCC candidate: latest SDK result must be checked against the current branch HEAD. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current PCC candidate: latest SDK result must be checked against the current branch HEAD. |
+| X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
+| Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
-Commit `90a6233` passed both SDK build jobs, but its host workflow failed because two test scripts were written with mode `100644` even though `tests/run.sh` executes them directly. This is a Git file-mode regression, not a demonstrated feature-test failure. The next commit restores both scripts to `100755`, bumps LuCI to `r44` for the changed status view, and reruns the host and both SDK gates. Until those corrected runs pass, do not treat the current DNS `r8` feature increment as fully verified.
-
-No tag-triggered GitHub Release has been published. SDK artifacts do not certify X-WRT/MIR3 kernel ABI, live DNS delivery, firewall behavior, multi-WAN coexistence or resource use.
-
+No tag-triggered GitHub Release has been published. Do not install older artifacts as if they contained the current PCC implementation.
+ 
 ## Implemented functionality
 
 ### DNS protection
