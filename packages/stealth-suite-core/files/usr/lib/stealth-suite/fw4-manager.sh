@@ -375,9 +375,8 @@ ss_fm_apply() {
 
         # Snapshot the committed file before staging, so failed validation and
         # rollback always have the exact pre-edit contents.
-        _snapshot_tmp="${SS_FM_BACKUP}.next.$"
-        [ ! -e "$_snapshot_tmp" ] && [ ! -L "$_snapshot_tmp" ] || {
-                printf 'A pending firewall snapshot already exists; inspect it before retrying.\n' >&2
+        _snapshot_tmp=$(mktemp "${SS_FM_BACKUP}.next.XXXXXX") || {
+                printf 'Could not create a unique firewall snapshot; refusing to stage the edit.\n' >&2
                 ss_fm_unlock; return 1
         }
         cp -p "$SS_FM_CONFIG" "$_snapshot_tmp" || {
