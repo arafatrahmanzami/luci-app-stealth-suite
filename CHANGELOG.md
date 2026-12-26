@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-26
 
 ### Added
+- Read-only CrowdSec firewall-bouncer registry evidence: aggregate registered/valid counts and the latest recorded `Last API Pull` timestamp from `cscli bouncers list`, without emitting registry names, addresses, auth metadata, API keys or decisions.
 - On-demand, read-only SQM qdisc/class/filter telemetry for at most eight enabled queue interfaces, with bounded output and no changes to sqm-scripts runtime ownership.
 - Standalone, opt-in IPv4 weighted PCC using conntrack-persistent connection marks, reserved per-WAN routing tables and RPDB priorities.
 - Separate `inet stealth_suite_pcc` nftables ownership, with timed apply/confirm/rollback, one-shot watchdog, boot rollback for pending changes and boot reconstruction of confirmed profiles.

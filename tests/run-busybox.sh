@@ -18,6 +18,7 @@ export STEALTH_SUITE_TEST_BUSYBOX=1
 busybox ash "$ROOT/tests/test-shell-syntax.sh"
 busybox ash "$ROOT/tests/test-cli-entrypoint.sh"
 busybox ash "$ROOT/tests/test-core-cli.sh"
+busybox ash "$ROOT/tests/test-crowdsec-inspect.sh"
 busybox ash "$ROOT/tests/test-device-inventory.sh"
 busybox ash "$ROOT/tests/test-presence-validation.sh"
 busybox ash "$ROOT/tests/test-presence-eval.sh"

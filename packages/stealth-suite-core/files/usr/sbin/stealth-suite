@@ -69,7 +69,7 @@ status() {
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
         printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
         printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'conditional UCI editors; external runtime'
-        printf '%-27s %-18s\n' 'CrowdSec bouncer' 'read-only coexistence'
+        printf '%-27s %-18s\n' 'CrowdSec bouncer' 'read-only registry + nft topology'
         printf '%-27s %-18s\n' 'Browser URL/cosmetic filters' 'separate future module'
         printf '\nConfiguration: %s\n' "$SS_CONFIG"
         printf 'Core enabled: %s\n' "$(ss_uci_get stealth-suite.main.enabled 0)"

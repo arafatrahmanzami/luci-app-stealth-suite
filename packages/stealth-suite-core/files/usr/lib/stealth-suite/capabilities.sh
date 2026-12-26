@@ -69,6 +69,7 @@ ss_capabilities() {
 # decision sync, API credentials, firewall tables/chains and timeout sets.
 SS_CROWDSEC_CONFIG=${STEALTH_SUITE_CROWDSEC_CONFIG:-/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml}
 SS_CROWDSEC_NFT=${STEALTH_SUITE_CROWDSEC_NFT_BIN:-nft}
+SS_CROWDSEC_CLI=${STEALTH_SUITE_CROWDSEC_CLI_BIN:-cscli}
 
 ss_crowdsec_process_state() {
         _scp_name=$1
@@ -221,6 +222,65 @@ ss_crowdsec_family_inspect() {
         printf 'crowdsec_%s_chain_set_reference=%s\n' "$_word" "$_reference_state"
 }
 
+
+# Read only the local human-readable bouncer registry. Raw/JSON fields are not
+# requested, and only aggregate firewall-bouncer status survives parsing.
+ss_crowdsec_bouncer_registry_inspect() {
+        if ! command -v "$SS_CROWDSEC_CLI" >/dev/null 2>&1; then
+                printf 'crowdsec_bouncer_registry=unavailable_no_cscli\n'
+                printf 'crowdsec_firewall_bouncer_registered=unknown\n'
+                printf 'crowdsec_firewall_bouncer_valid_marked=unknown\n'
+                printf 'crowdsec_firewall_bouncer_last_api_pull=unknown\n'
+                return 0
+        fi
+        _sci_registry=$("$SS_CROWDSEC_CLI" bouncers list --output human 2>/dev/null) || {
+                printf 'crowdsec_bouncer_registry=query_failed\n'
+                printf 'crowdsec_firewall_bouncer_registered=unknown\n'
+                printf 'crowdsec_firewall_bouncer_valid_marked=unknown\n'
+                printf 'crowdsec_firewall_bouncer_last_api_pull=unknown\n'
+                return 0
+        }
+        _sci_summary=$(printf '%s\n' "$_sci_registry" | awk '
+                {
+                        if ($0 !~ /crowdsec-firewall-bouncer/) next
+                        total++
+                        timestamp = ""
+                        for (i = 1; i <= NF; i++)
+                                if ($i ~ /^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]([.][0-9]+)?(Z|[+-][0-9][0-9]:[0-9][0-9])$/)
+                                        timestamp = $i
+                        if (timestamp != "") {
+                                pulls++
+                                if (timestamp > latest) latest = timestamp
+                        }
+                        if (index($0, "✔") > 0 || index($0, "✓") > 0 ||
+                            tolower($0) ~ /[[:space:]]true[[:space:]]/) valid++
+                }
+                END { printf "%d|%d|%d|%s\n", total + 0, valid + 0, pulls + 0, latest }
+        ') || {
+                printf 'crowdsec_bouncer_registry=parse_failed\n'
+                printf 'crowdsec_firewall_bouncer_registered=unknown\n'
+                printf 'crowdsec_firewall_bouncer_valid_marked=unknown\n'
+                printf 'crowdsec_firewall_bouncer_last_api_pull=unknown\n'
+                return 0
+        }
+        IFS='|' read -r _sci_count _sci_valid _sci_pulls _sci_latest <<EOF_CROWDSEC_REGISTRY
+$_sci_summary
+EOF_CROWDSEC_REGISTRY
+        [ -n "$_sci_count" ] || _sci_count=0
+        [ -n "$_sci_valid" ] || _sci_valid=0
+        [ -n "$_sci_pulls" ] || _sci_pulls=0
+        printf 'crowdsec_bouncer_registry=queried\n'
+        printf 'crowdsec_firewall_bouncer_registered=%s\n' "$_sci_count"
+        printf 'crowdsec_firewall_bouncer_valid_marked=%s\n' "$_sci_valid"
+        if [ "$_sci_pulls" -gt 0 ] 2>/dev/null; then
+                printf 'crowdsec_firewall_bouncer_pull_evidence=timestamp_recorded\n'
+                printf 'crowdsec_firewall_bouncer_last_api_pull=%s\n' "$_sci_latest"
+        else
+                printf 'crowdsec_firewall_bouncer_pull_evidence=not_recorded\n'
+                printf 'crowdsec_firewall_bouncer_last_api_pull=not_recorded\n'
+        fi
+}
+
 ss_crowdsec_inspect() {
         _sci_agent=absent; _sci_bouncer=absent; _sci_config=absent
         ss_package_installed crowdsec && _sci_agent=installed
@@ -247,6 +307,7 @@ ss_crowdsec_inspect() {
         printf 'crowdsec_bouncer_process=%s\n' "$_sci_bouncer_process"
         printf 'crowdsec_bouncer_config=%s\n' "$_sci_config"
         printf 'crowdsec_bouncer_mode=%s\n' "${_sci_mode:-not_explicit}"
+        ss_crowdsec_bouncer_registry_inspect
         if [ "$_sci_mode" = nftables ]; then
                 ss_crowdsec_family_inspect ip ipv4
                 ss_crowdsec_family_inspect ip6 ipv6
