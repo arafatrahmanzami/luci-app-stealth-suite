@@ -2,15 +2,16 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/firewall.lua"
+CORE="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh"
 grep -q 'nat_proto:value("tcp_udp", translate("TCP + UDP"))' "$PAGE"
 grep -F 'to_addr_end' "$PAGE" >/dev/null
 grep -F 'to_port_end' "$PAGE" >/dev/null
-grep -F 'SNAT address pool end' "$PAGE" >/dev/null
-grep -F 'SNAT target-port pool end' "$PAGE" >/dev/null
+grep -F 'Target address pool end' "$PAGE" >/dev/null
+grep -F 'Target port range end' "$PAGE" >/dev/null
 grep -F 'hairpin_enabled' "$PAGE" >/dev/null
 grep -F 'hairpin_iif_group' "$PAGE" >/dev/null
 grep -F 'hairpin_oif_group' "$PAGE" >/dev/null
-grep -F 'ct status dnat' "$PAGE" >/dev/null
+grep -F 'ct status dnat' "$CORE" >/dev/null
 grep -q 'Input device (DNAT / redirect)' "$PAGE"
 printf 'firewall NAT TCP+UDP LuCI selector: PASS\n'
 grep -q 'nat_proto.description = translate("For redirect rules choose TCP, UDP or TCP + UDP.' "$PAGE"
