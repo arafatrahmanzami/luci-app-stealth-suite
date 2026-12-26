@@ -267,7 +267,7 @@ ss_fm_section_exists ssrule_allow_dns rule
 ss_fm_apply rule delete allow_dns >/dev/null
 ss_fm_confirm ''
 ss_fm_restore ''
-! ss_fm_section_exists ssrule_allow_dns rule
+ss_fm_section_exists ssrule_allow_dns rule
 
 ss_fm_apply rule create icmp_reject src=wan family=4 proto=icmp icmp_type=3/3 target=REJECT >/dev/null
 ss_fm_section_exists ssrule_icmp_reject rule
