@@ -18,6 +18,7 @@
 - Optional per-rule incoming IPv4 TTL / IPv6 Hop Limit equality matching before rewrite, including first-hop-only matching when explicitly set.
 
 ### Corrected
+- Make the persistent dnsmasq event-key validators portable to BusyBox awk; the accepted alphabet now matches the opaque key actually emitted. The same DHCP identity test runs in POSIX and BusyBox suites.
 - Avoid awk exponentiation in IPv4 CIDR interval generation so BusyBox builds without math support can calculate local-route exclusions.
 - Render the weighted `numgen ... map` expression directly in the mark bitwise-OR expression; avoid invalid inner parentheses rejected by nft.
 - Guard all optional PCC tool/path/watchdog and saved transaction environment reads under `set -e`.

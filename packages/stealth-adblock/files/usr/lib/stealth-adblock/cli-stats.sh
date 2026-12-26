@@ -96,7 +96,7 @@ sa_dnsmasq_persistent_client_counts() {
                         return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ && index(s, ":") > 0
                 }
                 NF == 3 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
-                (valid_ipv4($2) || valid_ipv6($2)) && $3 ~ /^[A-Za-z0-9|:./+-]+$/ {
+                (valid_ipv4($2) || valid_ipv6($2)) && $3 ~ /^[-A-Za-z0-9|:.]+$/ {
                         counts[$2]++
                         total++
                 }
@@ -130,7 +130,7 @@ sa_dnsmasq_persistent_device_counts() {
                 NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
                 valid_ipv4($2) && valid_mac($3) &&
                 length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
-                $5 ~ /^[A-Za-z0-9|:./+-]+$/ {
+                $5 ~ /^[-A-Za-z0-9|:.]+$/ {
                         mac=tolower($3)
                         counts[mac]++
                         if ($1 >= latest[mac]) {
@@ -208,7 +208,7 @@ sa_dnsmasq_stats_snapshot() (
                                 NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
                                 valid_ipv4($2) && valid_mac($3) &&
                                 length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
-                                $5 ~ /^[A-Za-z0-9|:./+-]+$/ { print }
+                                $5 ~ /^[-A-Za-z0-9|:.]+$/ { print }
                         ' "$_sdss_identity_history" > "$_sdss_identity_old" || exit 1
                 fi
         else
@@ -229,7 +229,7 @@ sa_dnsmasq_stats_snapshot() (
                                 return 1
                         }
                         NF == 3 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
-                        valid_client($2) && $3 ~ /^[A-Za-z0-9|:./+-]+$/ { print }
+                        valid_client($2) && $3 ~ /^[-A-Za-z0-9|:.]+$/ { print }
                 ' "$_sdss_history" > "$_sdss_old" || exit 1
         fi
         logread -e dnsmasq 2>/dev/null | awk -v now="$_sdss_now" -v previous="$_sdss_old" '
@@ -324,7 +324,7 @@ sa_dnsmasq_stats_snapshot() (
                                 }
                         }
                         NF == 3 && $1 ~ /^[0-9]+$/ && valid_ipv4($2) &&
-                        $3 ~ /^[A-Za-z0-9|:./+-]+$/ && lease_mac[$2] != "" {
+                        $3 ~ /^[-A-Za-z0-9|:.]+$/ && lease_mac[$2] != "" {
                                 printf "%s\t%s\t%s\t%s\t%s\n", $1, $2, lease_mac[$2], lease_hostname[$2], $3
                         }
                 ' "$_sdss_new" > "$_sdss_identity_new" || exit 1

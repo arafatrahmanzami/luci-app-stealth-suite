@@ -2,7 +2,7 @@
 
 This file keeps the complete 18 December 2026 handoff in scope. “Implemented” means code and tests exist at the stated level; it does not imply target-router acceptance. Unsupported and excluded features remain visible here rather than being silently dropped.
 
-**Verification note:** prior host and SDK successes are historical baselines. The next DNS `r11` candidate includes a new DHCP lease fallback and BusyBox execution path; do not reuse earlier artifacts as verification. Its fresh host POSIX/BusyBox, resolver parser and SDK runs must pass against the exact commit. Official OpenWrt SDK builds do not certify X-WRT/MIR3 ABI or runtime behavior.
+**Verification note:** prior host and SDK successes are historical baselines. The next DNS `r12` candidate includes a new DHCP lease fallback and BusyBox execution path; do not reuse earlier artifacts as verification. Its fresh host POSIX/BusyBox, resolver parser and SDK runs must pass against the exact commit. Official OpenWrt SDK builds do not certify X-WRT/MIR3 ABI or runtime behavior.
 
 | Handoff area | Current state | Evidence / next implementation gate |
 |---|---|---|
