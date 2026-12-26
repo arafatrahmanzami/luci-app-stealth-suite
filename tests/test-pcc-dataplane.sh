@@ -424,6 +424,22 @@ ss_pcc_build >/dev/null
 [ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
 uci_test_set stealth-suite.uplink_a.health_check_enabled 0
 
+# When every IPv6 probe fails, retain and apply healthy IPv4-only PCC.
+SS_TEST_PING6_FAILS='eth0.2|2001:db8:0:1::10,eth0.2|2001:db8:0:1::11,eth1|2001:db8:0:2::10'
+export SS_TEST_PING6_FAILS
+ss_pcc_build >/dev/null 2>&1
+[ "$(wc -l < "$SS_PCC_TMP/routes.spec")" -eq 2 ]
+[ ! -s "$SS_PCC_TMP/routes6.spec" ]
+[ "$SS_PCC_ACTIVE_LANES6" -eq 0 ]
+ss_pcc_render "$TMP/render-v4-fallback.nft"
+! grep -F 'ss_pcc_local_v6' "$TMP/render-v4-fallback.nft" >/dev/null
+ss_pcc_apply >/dev/null
+ss_pcc_confirm >/dev/null
+ss_pcc_disable >/dev/null
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING6_FAILS
+
 # Invalid IPv6 targets, duplicate targets, timeout and missing ping6 fail closed.
 uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8::1/64
 if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted an IPv6 CIDR health target' >&2; exit 1; fi

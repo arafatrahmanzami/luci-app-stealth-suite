@@ -593,16 +593,14 @@ EOF_PCC_MEMBERS
                 SS_PCC_MAP_EXPR=
                 _total4=0
         fi
-        if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
-                [ "$_active6" -gt 0 ] || {
-                        SS_PCC_NO_ACTIVE_ROUTES=1
-                        printf 'IPv6 PCC is enabled but no configured WAN has an eligible IPv6 default route.\n' >&2
-                        return 1
-                }
+        if [ "$SS_PCC_IPV6_ENABLED" = 1 ] && [ "$_active6" -gt 0 ]; then
                 [ "$_total6" -le 255 ] || return 1
                 if [ "$_active6" -eq 1 ]; then SS_PCC_MAP_EXPR6=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules6.spec")
                 else SS_PCC_MAP_EXPR6="numgen random mod $_total6 map { $_map6 }"; fi
         else
+                if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                        printf 'IPv6 PCC has no eligible IPv6 WAN; continuing with IPv4-only classification if an IPv4 WAN is available.\n' >&2
+                fi
                 SS_PCC_MAP_EXPR6=
                 _active6=0; _total6=0
         fi

@@ -65,7 +65,7 @@ router_output.description = translate("Optional output route-chain for IPv4 and,
 local pcc_ipv6 = pcc_runtime:option(Flag, "ipv6_enabled", translate("Enable IPv6 PCC"))
 pcc_ipv6.default = "0"
 pcc_ipv6.rmempty = false
-pcc_ipv6.description = translate("Disabled by default. At least one enabled uplink must have a valid IPv6 default route. IPv6 uses its own weighted map, route/rule snapshots and rollback path; a WAN without IPv6 is excluded from the IPv6 map. Optional IPv6 health checks are configured independently per WAN below.")
+pcc_ipv6.description = translate("Disabled by default. IPv6 uses its own weighted map, route/rule snapshots and rollback path. IPv6-less or unhealthy IPv6 WANs are excluded independently; when no IPv6 lane remains, healthy IPv4 lanes can continue as an IPv4-only map. Optional IPv6 health checks are configured independently per WAN below.")
 
 local pcc_timeout = pcc_runtime:option(Value, "confirm_timeout", translate("Apply confirmation timeout (seconds)"))
 pcc_timeout.datatype = "range(30,600)"
