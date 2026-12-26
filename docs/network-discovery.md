@@ -1,0 +1,31 @@
+# Network and WAN discovery
+
+Stealth Suite performs discovery when the administrator opens the Network & Interface Inventory page or runs `stealth-suite interfaces` / `stealth-suite wan discover`. There is no polling daemon, no hotplug writer and no configuration mutation in the discovery path.
+
+## Evidence sources
+
+1. **Linux netdev/sysfs:** interface name, ifindex/iflink, operational state, carrier, MTU, MAC, master, lower-device relation, bridge ports, driver, physical switch-port metadata, device-bus path and wireless metadata.
+2. **iproute2:** detailed link kind, 802.1Q VLAN ID/parent hints, IPv4/IPv6 default routes, policy-routing tables and current kernel link state.
+3. **netifd and UCI:** live `ubus network.interface dump` plus selected non-secret network UCI fields (logical interface protocol/device, bridge/device type, ports, VLAN ID, switch VLAN sections).
+4. **Topology-specific tools:** `bridge vlan show`, `swconfig list` plus a read-only `swconfig dev <switch> show` for each discovered legacy switch, `iw dev`, and `batctl if` when installed. The bounded USB sysfs scan also inventories vendor/product IDs, sanitized manufacturer/product strings, interface-driver names and cdc-wdm/ttyUSB/ttyACM modem nodes; it never reads serial numbers, IMEI or SIM data. Missing tools are reported, not treated as proof that a technology is absent.
+
+## Interface families inspected
+
+The inventory separately inspects USB hardware/control nodes so a modem can be identified before a WWAN netdev appears. It classifies physical Ethernet/USB netdevs, DSA switch ports, bridge devices and bridge ports, 802.1Q/802.1ad (QinQ) VLAN netdevs and bridge VLAN membership, macvlan/ipvlan, PPP, bonds, veth, tun/tap, WireGuard, VXLAN, Geneve, GRE/GRETAP, IPIP, SIT, ERSPAN, VRF, MACsec, IFB, wireless AP/client/mesh, batman-adv and modem-related QMI/MBIM/NCM/RNDIS links. Driver and device-bus hints are shown separately from the classification so administrators can distinguish a detected type from a heuristic. 802.1Q and 802.1ad VLAN links receive distinct classifications while retaining their parent device and VID. DSA switch ports take precedence over generic bridge-port labels; ordinary enslaved physical devices are classified as bridge ports before generic driver classification.
+
+OpenWrt logical interfaces (such as `wan`, `wan6`, `lte` or `wwan`) are not physical links. They are listed separately with selected non-secret UCI fields and are not collapsed into Linux netdev names.
+
+## WAN candidate logic
+
+- An active IPv4 or IPv6 default route is the strongest current-uplink evidence. The main routing table, alternate routing tables and policy-rule hints are displayed separately.
+- Logical interfaces using PPPoE, QMI, MBIM, NCM, 3G or WWAN protocols are candidate uplinks.
+- WAN/uplink/LTE/WWAN/cellular/modem-like interface names and USB/RNDIS-style device paths are lower-confidence hints, not automatic selections.
+- Existing mwan3/mwan4/PBR configuration is reported separately. The inventory does not choose a manager, change mark masks, generate routing rules, or change a service's UCI file.
+
+A candidate list is advisory: a modem may be disconnected, a route may be a VPN tunnel, a default route may be policy-routed, and a logical network may be intentionally unused. Confirm the gateway, route metric, modem state, provider metering, failback behavior and return path before assigning a link to a WAN policy.
+
+## Resource and safety limits
+
+The scan is on-demand and read-only. It caps sysfs enumeration at 128 netdevs, validates switch identifiers before querying them and limits topology command output, avoids full UCI dumps that could expose PPP credentials, and does not write `/etc/config/network`, `/etc/config/firewall`, switch settings, PBR, mwan3 or mwan4. No link is brought up/down. The LuCI pages rescan on page load; there is no background polling.
+
+Classification depends on the kernel, driver and installed utilities. Unsupported driver metadata or unavailable commands are reported as unknown/unavailable. The result is not hardware certification and does not prove that a detected link is suitable as a WAN.

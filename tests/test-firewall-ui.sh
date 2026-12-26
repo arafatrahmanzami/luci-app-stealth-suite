@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/firewall.lua"
+CORE="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh"
+grep -q 'nat_proto:value("tcp_udp", translate("TCP + UDP"))' "$PAGE"
+grep -F 'to_addr_end' "$PAGE" >/dev/null
+grep -F 'to_port_end' "$PAGE" >/dev/null
+grep -F 'Target address pool end' "$PAGE" >/dev/null
+grep -F 'Target port range end' "$PAGE" >/dev/null
+grep -F 'hairpin_enabled' "$PAGE" >/dev/null
+grep -F 'hairpin_iif_group' "$PAGE" >/dev/null
+grep -F 'hairpin_oif_group' "$PAGE" >/dev/null
+grep -F 'ct status dnat' "$CORE" >/dev/null
+grep -q 'Input device (DNAT / redirect)' "$PAGE"
+printf 'firewall NAT TCP+UDP LuCI selector: PASS\n'
+grep -q 'nat_proto.description = translate("For redirect rules choose TCP, UDP or TCP + UDP.' "$PAGE"
+
+grep -q 'fw4 WAN-zone input policy' "$PAGE"
+grep -q 'DROP/REJECT can interrupt remote administration' "$PAGE"
+grep -q 'wan_zone_operation("apply"' "$PAGE"
+grep -q 'stealth-suite wan-zone status' "$PAGE"
+printf 'fw4 WAN-zone LuCI editor wiring: PASS\\n'
+
+grep -F 'module:option(Flag, "encrypted_dns_enabled"' "$PAGE" >/dev/null
+grep -F 'add_group_selector(module, "encrypted_dns_group"' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
+grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_router_output_enabled' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_router_output_group' "$PAGE" >/dev/null
+grep -F 'Independent opt-in rule in the router output hook' "$PAGE" >/dev/null
+printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'
+
+grep -F 'TypedSection, "portal_input_exception"' "$PAGE" >/dev/null
+grep -F 'Captive-portal router-service exceptions' "$PAGE" >/dev/null
+grep -F 'later fw4 rules may still reject them' "$PAGE" >/dev/null
+grep -F 'portal_protocol:value("tcp_udp"' "$PAGE" >/dev/null
+grep -F 'portal_port.validate' "$PAGE" >/dev/null
+printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'

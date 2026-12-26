@@ -1,0 +1,16 @@
+# OpenWrt build products
+/bin/
+/build_dir/
+/staging_dir/
+/tmp/
+*.ipk
+*.apk
+*.tar
+*.tar.gz
+*.zip
+
+# Local editor and operating-system files
+*.swp
+*.swo
+*~
+.DS_Store

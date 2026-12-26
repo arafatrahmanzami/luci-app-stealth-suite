@@ -1,0 +1,15 @@
+<%+header%>
+<%
+local sys = require "luci.sys"
+local util = require "luci.util"
+local rules = sys.exec("/usr/sbin/stealth-adblock rule list 2>&1") or "Rule list unavailable"
+local action = sys.exec("cat /tmp/stealth-adblock-luci-rules.log 2>/dev/null") or "No local-rule action has been run."
+%>
+<div class="cbi-section">
+  <h3><%:Current local rules%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(rules)%></pre>
+  <h3><%:Latest rule operation%></h3>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%=util.pcdata(action)%></pre>
+  <p><%:Temporary allow rules expire automatically. Rule changes are applied immediately when protection is enabled. They are preserved while protection is disabled and are applied when it is enabled again.%></p>
+</div>
+<%+footer%>

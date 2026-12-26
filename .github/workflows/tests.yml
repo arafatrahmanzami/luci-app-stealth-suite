@@ -1,0 +1,55 @@
+name: host-tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Cancel obsolete builds on this ref; host and SDK workflows have separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install host compatibility test tools
+        run: sudo apt-get update && sudo apt-get install -y busybox dnsmasq-base lua5.1 unbound dnsutils nftables build-essential libssl-dev zlib1g-dev
+      - name: Run native nftables syntax and capability check
+        env:
+          STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
+        run: sh -x ./tests/test-firewall-transaction.sh
+      - name: Run POSIX shell, Lua syntax and feed-rule tests
+        run: ./tests/run.sh
+      - name: Build pinned SmartDNS parser
+        run: |
+          git init "$RUNNER_TEMP/smartdns"
+          git -C "$RUNNER_TEMP/smartdns" remote add origin https://github.com/pymumu/smartdns.git
+          git -C "$RUNNER_TEMP/smartdns" fetch --depth=1 origin 17a9cc68e0ab0c05e975e303e583e49b38fc7048
+          git -C "$RUNNER_TEMP/smartdns" checkout --detach FETCH_HEAD
+          make -C "$RUNNER_TEMP/smartdns/src" -j2
+      - name: Run real SmartDNS config parser and startup test
+        env:
+          STEALTH_ADBLOCK_REAL_SMARTDNS_BIN: ${{ runner.temp }}/smartdns/src/smartdns
+        run: ./tests/test-smartdns-real.sh
+      - name: Run real Unbound configuration parser test
+        run: ./tests/test-unbound-config.sh
+      - name: Run BusyBox ash/awk compatibility tests
+        run: ./tests/run-busybox.sh
+      - name: Create and verify offline Git bundle
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+          mkdir -p source-artifacts
+          git bundle create source-artifacts/stealth-suite-source.bundle --all
+          git bundle verify source-artifacts/stealth-suite-source.bundle
+          git bundle list-heads source-artifacts/stealth-suite-source.bundle
+          (cd source-artifacts && sha256sum stealth-suite-source.bundle > SHA256SUMS)
+          printf 'Commit: %s\nRef: %s\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > source-artifacts/SOURCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-source-bundle
+          path: source-artifacts/*
+          if-no-files-found: error

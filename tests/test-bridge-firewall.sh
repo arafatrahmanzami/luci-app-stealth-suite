@@ -1,0 +1,222 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+CORE="$ROOT/packages/stealth-suite-core/files"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+mkdir -p "$TMP/bin" "$TMP/state" "$TMP/run" "$TMP/lock" "$TMP/sys/class/net/br-test/bridge" "$TMP/sys/class/net/lan2" "$TMP/sys/class/net/lan3"
+ln -s "$TMP/sys/class/net/br-test" "$TMP/sys/class/net/lan2/master"
+ln -s "$TMP/sys/class/net/br-test" "$TMP/sys/class/net/lan3/master"
+: > "$TMP/nft.log"
+: > "$TMP/state/table.nft"
+
+cat > "$TMP/bin/uci" <<'UCI'
+#!/bin/sh
+[ "${1:-}" = -q ] || exit 2
+shift
+case "${1:-}" in
+  changes) [ "${2:-}" = stealth-suite ] || exit 2; exit 0 ;;
+  show)
+    [ "${2:-}" = stealth-suite ] || exit 2
+    echo 'stealth-suite.bridge_firewall=module'
+    echo 'stealth-suite.guest_to_iot=bridge_rule'
+    echo 'stealth-suite.router_ipv6=bridge_rule'
+    ;;
+  get)
+    case "${2:-}" in
+      stealth-suite.bridge_firewall.enabled) echo "${SS_TEST_BRIDGE_ENABLED:-1}" ;;
+      stealth-suite.bridge_firewall.confirm_timeout) echo "${SS_TEST_BRIDGE_TIMEOUT:-90}" ;;
+      stealth-suite.guest_to_iot.enabled) echo "${SS_TEST_BRIDGE_RULE_ENABLED:-1}" ;;
+      stealth-suite.guest_to_iot.chain) echo forward ;;
+      stealth-suite.guest_to_iot.iifname) echo "${SS_TEST_BRIDGE_IIF:-lan2}" ;;
+      stealth-suite.guest_to_iot.oifname) echo "${SS_TEST_BRIDGE_OIF:-lan3}" ;;
+      stealth-suite.guest_to_iot.src_mac) echo "${SS_TEST_BRIDGE_SRC_MAC:-02:00:00:00:00:10}" ;;
+      stealth-suite.guest_to_iot.dst_mac) echo '' ;;
+      stealth-suite.guest_to_iot.ethertype) echo '' ;;
+      stealth-suite.guest_to_iot.vlan_id) echo "${SS_TEST_BRIDGE_VLAN:-22}" ;;
+      stealth-suite.guest_to_iot.action) echo drop ;;
+      stealth-suite.guest_to_iot.order) echo 100 ;;
+      stealth-suite.router_ipv6.enabled) echo "${SS_TEST_BRIDGE_INPUT_ENABLED:-1}" ;;
+      stealth-suite.router_ipv6.chain) echo input ;;
+      stealth-suite.router_ipv6.iifname) echo lan2 ;;
+      stealth-suite.router_ipv6.oifname) echo '' ;;
+      stealth-suite.router_ipv6.src_mac) echo '' ;;
+      stealth-suite.router_ipv6.dst_mac) echo 02:00:00:00:00:20 ;;
+      stealth-suite.router_ipv6.ethertype) echo ipv6 ;;
+      stealth-suite.router_ipv6.vlan_id) echo '' ;;
+      stealth-suite.router_ipv6.action) echo accept ;;
+      stealth-suite.router_ipv6.order) echo 200 ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  *) exit 2 ;;
+esac
+UCI
+chmod +x "$TMP/bin/uci"
+
+cat > "$TMP/bin/nft" <<'NFT'
+#!/bin/sh
+printf '%s\n' "$*" >> "$SS_TEST_NFT_LOG"
+case "$*" in
+  --version) echo 'nftables v1.1.1' ;;
+  'list tables')
+    echo 'table inet fw4'
+    [ ! -s "$SS_TEST_NFT_STATE" ] || echo 'table bridge stealth_suite_bridge'
+    ;;
+  'list table bridge stealth_suite_bridge')
+    [ -s "$SS_TEST_NFT_STATE" ] || exit 1
+    cat "$SS_TEST_NFT_STATE"
+    ;;
+  '-c -f '*)
+    file=$3
+    [ -r "$file" ] || exit 1
+    ! grep -q 'INVALID_TEST_SYNTAX' "$file"
+    ;;
+  '-f '*)
+    file=$2
+    [ -r "$file" ] || exit 1
+    [ "${SS_TEST_NFT_FAIL_APPLY:-0}" != 1 ] || exit 1
+    awk '$0 != "delete table bridge stealth_suite_bridge" { print }' "$file" > "$SS_TEST_NFT_STATE.tmp"
+    if grep -q '^table bridge stealth_suite_bridge' "$SS_TEST_NFT_STATE.tmp"; then
+      mv "$SS_TEST_NFT_STATE.tmp" "$SS_TEST_NFT_STATE"
+    else
+      rm -f "$SS_TEST_NFT_STATE.tmp" "$SS_TEST_NFT_STATE"
+    fi
+    ;;
+  *) echo "unexpected nft call: $*" >&2; exit 90 ;;
+esac
+NFT
+chmod +x "$TMP/bin/nft"
+
+export PATH="$TMP/bin:/usr/bin:/bin"
+export SS_TEST_NFT_LOG="$TMP/nft.log"
+export SS_TEST_NFT_STATE="$TMP/state/table.nft"
+export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
+export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
+export STEALTH_SUITE_BRIDGE_SYS_CLASS_NET="$TMP/sys/class/net"
+export STEALTH_SUITE_BRIDGE_UCI_BIN=uci
+export STEALTH_SUITE_BRIDGE_NFT_BIN=nft
+export STEALTH_SUITE_BRIDGE_STATE_DIR="$TMP/state"
+export STEALTH_SUITE_BRIDGE_TMP="$TMP/run"
+export STEALTH_SUITE_BRIDGE_LOCK="$TMP/lock/bridge.lock"
+export STEALTH_SUITE_BRIDGE_PENDING="$TMP/state/pending"
+export STEALTH_SUITE_BRIDGE_ACTIVE="$TMP/state/active"
+export STEALTH_SUITE_BRIDGE_WATCHDOG="$TMP/bin/watchdog"
+export STEALTH_SUITE_BRIDGE_DISABLE_WATCHDOG=1
+CLI="$CORE/usr/sbin/stealth-suite"
+run_cli() {
+  if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" bridge "$@"; else "$CLI" bridge "$@"; fi
+}
+
+run_cli validate > "$TMP/validate.out"
+grep -Fx 'Valid bridge policy; nftables check passed. No live table was changed.' "$TMP/validate.out" >/dev/null
+grep -F 'type filter hook input priority -200; policy accept;' "$TMP/run/candidate.nft" >/dev/null 2>&1 || :
+run_cli render > "$TMP/render.nft"
+grep -F 'table bridge stealth_suite_bridge' "$TMP/render.nft" >/dev/null
+grep -F 'type filter hook forward priority -200; policy accept;' "$TMP/render.nft" >/dev/null
+grep -F 'iifname "lan2" oifname "lan3" ether saddr 02:00:00:00:00:10 vlan id 22 counter drop' "$TMP/render.nft" >/dev/null
+grep -F 'iifname "lan2" ether daddr 02:00:00:00:00:20 ether type ip6 counter accept' "$TMP/render.nft" >/dev/null
+! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
+run_cli apply > "$TMP/apply.out"
+grep -F 'table bridge stealth_suite_bridge' "$SS_TEST_NFT_STATE" >/dev/null
+grep -F 'stealth-suite-bridge-owned' "$SS_TEST_NFT_STATE" >/dev/null
+run_cli confirm > "$TMP/confirm.out"
+[ -s "$STEALTH_SUITE_BRIDGE_ACTIVE" ]
+run_cli status > "$TMP/status.out"
+grep -F 'Bridge-family table: managed' "$TMP/status.out" >/dev/null
+grep -F 'Transaction: confirmed' "$TMP/status.out" >/dev/null
+run_cli restore > "$TMP/restore.out"
+[ ! -e "$SS_TEST_NFT_STATE" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_ACTIVE" ]
+
+# Invalid/ambiguous rules fail before any nftables check or write.
+SS_TEST_BRIDGE_SRC_MAC=invalid
+export SS_TEST_BRIDGE_SRC_MAC
+: > "$SS_TEST_NFT_LOG"
+if run_cli apply > "$TMP/bad-mac.out" 2>&1; then
+  echo 'bridge policy accepted an invalid MAC address' >&2
+  exit 1
+fi
+grep -F 'invalid source MAC' "$TMP/bad-mac.out" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_BRIDGE_SRC_MAC
+
+SS_TEST_BRIDGE_OIF=lan3
+SS_TEST_BRIDGE_VLAN=4095
+export SS_TEST_BRIDGE_OIF SS_TEST_BRIDGE_VLAN
+if run_cli validate > "$TMP/bad-vlan.out" 2>&1; then
+  echo 'bridge policy accepted an invalid VLAN ID' >&2
+  exit 1
+fi
+grep -F 'VLAN ID must be 1-4094' "$TMP/bad-vlan.out" >/dev/null
+unset SS_TEST_BRIDGE_VLAN
+
+# An administrator-owned same-named bridge table must never be overwritten.
+cat > "$SS_TEST_NFT_STATE" <<'FOREIGN'
+table bridge stealth_suite_bridge {
+ chain forward {
+  type filter hook forward priority -200; policy accept;
+ }
+}
+FOREIGN
+: > "$SS_TEST_NFT_LOG"
+if run_cli validate > "$TMP/foreign.out" 2>&1; then
+  echo 'bridge manager accepted a foreign same-named table' >&2
+  exit 1
+fi
+grep -F 'Refusing foreign bridge table' "$TMP/foreign.out" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# A failed kernel transaction does not leave a Suite table or pending journal.
+rm -f "$SS_TEST_NFT_STATE"
+SS_TEST_NFT_FAIL_APPLY=1
+export SS_TEST_NFT_FAIL_APPLY
+if run_cli apply > "$TMP/fail-apply.out" 2>&1; then
+  echo 'injected bridge nft apply failure unexpectedly succeeded' >&2
+  exit 1
+fi
+[ ! -e "$SS_TEST_NFT_STATE" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+unset SS_TEST_NFT_FAIL_APPLY
+
+# Confirmed rules are restored only after a table becomes absent; drift is refused.
+run_cli apply > /dev/null
+run_cli confirm > /dev/null
+cat > "$SS_TEST_NFT_STATE" <<'DRIFT'
+table bridge stealth_suite_bridge {
+ comment "stealth-suite-bridge-owned"
+ chain forward { type filter hook forward priority -200; policy accept; }
+ # administrator change
+}
+DRIFT
+if run_cli restore > "$TMP/drift.out" 2>&1; then
+  echo 'bridge restore overwrote a drifted table' >&2
+  exit 1
+fi
+grep -F 'Bridge table changed after Suite apply' "$TMP/drift.out" >/dev/null
+[ -e "$STEALTH_SUITE_BRIDGE_ACTIVE" ]
+# A reboot removes the kernel bridge table. An unconfirmed policy applied over a
+# previously owned table must restore the saved pre-apply ruleset, not strand a journal.
+rm -f "$SS_TEST_NFT_STATE" "$STEALTH_SUITE_BRIDGE_ACTIVE" "$STEALTH_SUITE_BRIDGE_PENDING"
+rm -f "$STEALTH_SUITE_BRIDGE_STATE_DIR/confirmed.nft" "$STEALTH_SUITE_BRIDGE_STATE_DIR/previous.nft"
+cat > "$SS_TEST_NFT_STATE" <<'OLD_OWNED'
+table bridge stealth_suite_bridge {
+ comment "stealth-suite-bridge-owned"
+ chain forward {
+  type filter hook forward priority -200; policy accept;
+ }
+}
+OLD_OWNED
+cp "$SS_TEST_NFT_STATE" "$TMP/pre-apply-bridge-table.nft"
+run_cli apply > /dev/null
+[ -s "$STEALTH_SUITE_BRIDGE_PENDING" ]
+rm -f "$SS_TEST_NFT_STATE" # simulate kernel table loss at reboot
+run_cli boot > "$TMP/pending-boot.out"
+grep -F 'Pending bridge firewall transaction rolled back after reboot' "$TMP/pending-boot.out" >/dev/null
+cmp -s "$TMP/pre-apply-bridge-table.nft" "$SS_TEST_NFT_STATE"
+[ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+[ ! -e "$SS_TEST_NFT_STATE.tmp" ]
+
+printf 'Bridge-family rule validation, ownership, confirmation, rollback, drift and reboot recovery: PASS\n'

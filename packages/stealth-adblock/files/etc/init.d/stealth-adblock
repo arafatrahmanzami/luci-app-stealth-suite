@@ -1,0 +1,34 @@
+#!/bin/sh /etc/rc.common
+
+USE_PROCD=1
+START=95
+STOP=10
+
+start_service() {
+        mkdir -p /tmp/stealth-adblock-backups /tmp/stealth-adblock-restore
+        chmod 700 /tmp/stealth-adblock-backups /tmp/stealth-adblock-restore 2>/dev/null || :
+        [ "$(uci -q get stealth-adblock.main.enabled)" = 1 ] || return 0
+
+        # Use one one-shot process so cached-policy application and optional
+        # boot refresh cannot race for the engine's refresh lock. The process
+        # exits after its work; it does not poll or respawn.
+        boot_cmd="/usr/sbin/stealth-adblock apply >/tmp/stealth-adblock-boot.log 2>&1"
+        if [ "$(uci -q get stealth-adblock.main.paused)" != 1 ] \
+                && [ "$(uci -q get stealth-adblock.main.refresh_on_boot)" = 1 ]; then
+                delay=$(uci -q get stealth-adblock.main.boot_delay 2>/dev/null)
+                case "$delay" in ''|*[!0-9]*) delay=20;; esac
+                [ "$delay" -le 600 ] 2>/dev/null || delay=20
+                boot_cmd="$boot_cmd; sleep $delay; exec /usr/sbin/stealth-adblock refresh >>/tmp/stealth-adblock-boot.log 2>&1"
+        fi
+
+        procd_open_instance 'boot'
+        procd_set_param command /bin/sh -c "$boot_cmd"
+        procd_set_param term_timeout 5
+        procd_close_instance
+}
+
+stop_service() {
+        # Deliberately do not remove DNS policy on service stop/restart.
+        # `disable` is the explicit, reversible policy action.
+        return 0
+}

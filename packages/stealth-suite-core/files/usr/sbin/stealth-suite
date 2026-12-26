@@ -1,0 +1,152 @@
+#!/bin/sh
+set -u
+
+SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
+# shellcheck source=/dev/null
+. "$SS_LIB_DIR/lib.sh"
+. "$SS_LIB_DIR/capabilities.sh"
+. "$SS_LIB_DIR/inventory.sh"
+. "$SS_LIB_DIR/discovery.sh"
+. "$SS_LIB_DIR/routing.sh"
+. "$SS_LIB_DIR/tunables.sh"
+. "$SS_LIB_DIR/conntrack.sh"
+. "$SS_LIB_DIR/firewall.sh"
+. "$SS_LIB_DIR/bridge.sh"
+. "$SS_LIB_DIR/wan-zone.sh"
+. "$SS_LIB_DIR/presence.sh"
+. "$SS_LIB_DIR/backup.sh"
+. "$SS_LIB_DIR/recovery.sh"
+
+usage() {
+        cat <<'USAGE'
+Stealth Suite core — capability inventory and managed diagnostics
+
+Usage:
+  stealth-suite status
+  stealth-suite capabilities [--json]
+  stealth-suite interfaces
+  stealth-suite wan discover
+  stealth-suite devices
+  stealth-suite firewall status|stats|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
+  stealth-suite bridge status|render|validate|apply|confirm|rollback|restore|boot|disable
+  stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
+  stealth-suite conntrack inspect
+  stealth-suite multiwan inspect
+  stealth-suite crowdsec inspect
+  stealth-suite routes
+  stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
+  stealth-suite presence inspect|evaluate|history
+  stealth-suite diagnostics
+  stealth-suite backup create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz
+  stealth-suite recovery create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz|status|rollback
+
+Inventory commands are read-only. Firewall apply is an explicit nftables transaction
+owned only by inet stealth_suite and requires timed confirmation; boot restores only
+the last confirmed policy. Tunable writes are limited to validated global and
+per-interface IPv4/IPv6 allowlists; the broader kernel/device catalogue is read-only.
+USAGE
+}
+
+status() {
+        ss_banner
+        printf '\nProduct modules\n'
+        printf '%-27s %-18s\n' 'Module' 'Current state'
+        printf '%-27s %-18s\n' '---------------------------' '------------------'
+        printf '%-27s %-18s\n' 'Shared capability core' 'available'
+        printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
+        printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
+        printf '%-27s %-18s\n' 'Bridge/VLAN filtering' 'transactional opt-in'
+        printf '%-27s %-18s\n' 'System tunables manager' 'global + interface allowlists'
+        printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
+        printf '%-27s %-18s\n' 'Presence/trusted devices' 'advisory anchors; no enforcement'
+        printf '%-27s %-18s\n' 'PBR/multi-WAN adapters' 'conditional UCI editors; external runtime'
+        printf '%-27s %-18s\n' 'CrowdSec bouncer' 'read-only coexistence'
+        printf '%-27s %-18s\n' 'Browser URL/cosmetic filters' 'separate future module'
+        printf '\nConfiguration: %s\n' "$SS_CONFIG"
+        printf 'Core enabled: %s\n' "$(ss_uci_get stealth-suite.main.enabled 0)"
+        printf 'Safe mode: %s\n' "$(ss_uci_get stealth-suite.main.safe_mode 1)"
+        printf '\n'
+        ss_capabilities text
+}
+
+main() {
+        cmd=${1:-help}; shift 2>/dev/null || :
+        case "$cmd" in
+                help|-h|--help) usage ;;
+                status) status ;;
+                capabilities)
+                        case "${1:-}" in
+                                '') ss_capabilities text ;;
+                                --json) ss_capabilities json ;;
+                                *) printf 'Unknown capabilities option.\n' >&2; return 2 ;;
+                        esac
+                        ;;
+                interfaces) ss_net_discover ;;
+                wan)
+                        [ "${1:-}" = discover ] || { printf "wan requires discover\\n" >&2; return 2; }
+                        ss_wan_discover
+                        ;;
+                wan-zone) ss_wz_dispatch "${1:-status}" "${2:-}" ;;
+                bridge) ss_br_dispatch "$@" ;;
+                devices) ss_devices ;;
+                firewall)
+                        if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
+                        ;;
+                conntrack)
+                        [ "${1:-}" = inspect ] || { printf 'conntrack requires inspect\n' >&2; return 2; }
+                        ss_conntrack_inspect
+                        ;;
+                multiwan)
+                        [ "${1:-}" = inspect ] || { printf 'multiwan requires inspect\n' >&2; return 2; }
+                        ss_multiwan_inspect
+                        ;;
+                crowdsec)
+                        [ "${1:-}" = inspect ] || { printf 'crowdsec requires inspect\n' >&2; return 2; }
+                        ss_crowdsec_inspect
+                        ;;
+                routes) ss_route_dump ;;
+                tunables)
+                        case "${1:-}" in
+                                list|'') ss_tunables_list ;;
+                                catalog) ss_tunables_catalog "${2:-all}" "${3:-500}" ;;
+                                apply) ss_tunables_apply manual ;;
+                                apply-runtime) ss_tunables_apply boot ;;
+                                restore) ss_tunables_restore ;;
+                                *) printf 'tunables requires list, catalog, apply, apply-runtime or restore\n' >&2; return 2 ;;
+                        esac
+                        ;;
+                presence)
+                        case "${1:-inspect}" in
+                                inspect) ss_presence_inspect ;;
+                                evaluate) ss_presence_evaluate ;;
+                                history) ss_presence_history ;;
+                                *) printf 'presence requires inspect, evaluate or history\n' >&2; return 2 ;;
+                        esac
+                        ;;
+                backup)
+                        case "${1:-}" in
+                                create) ss_cmd_backup_create "${2:-}" ;;
+                                validate) [ -n "${2:-}" ] || { printf 'backup validate requires an archive path\n' >&2; return 2; }; ss_cmd_backup_validate "$2" ;;
+                                restore) [ -n "${2:-}" ] || { printf 'backup restore requires an archive path\n' >&2; return 2; }; ss_cmd_backup_restore "$2" ;;
+                                *) printf 'backup requires create, validate or restore\n' >&2; return 2 ;;
+                        esac
+                        ;;
+                recovery) ss_recovery_dispatch "$@" ;;
+                diagnostics)
+                        status
+                        printf '\n[Interfaces]\n'; ss_net_discover || :
+                        printf '\n[WAN discovery]\n'; ss_wan_discover || :
+                        printf '\n[Firewall]\n'; ss_firewall_inspect
+                        printf '\n[Bridge firewall]\n'; ss_br_status
+                        printf '\n[Multi-WAN]\n'; ss_multiwan_inspect
+                        printf '\n[CrowdSec coexistence]\n'; ss_crowdsec_inspect
+                        printf '\n[Conntrack]\n'; ss_conntrack_inspect
+                        printf '\n[Routes]\n'; ss_route_dump || :
+                        printf '\n[Tunables]\n'; ss_tunables_list
+                        printf '\n[Presence]\n'; ss_presence_inspect
+                        ;;
+                *) usage >&2; return 2 ;;
+        esac
+}
+
+main "$@"

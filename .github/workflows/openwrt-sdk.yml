@@ -1,0 +1,770 @@
+name: OpenWrt 25.12.7 MT7620 APK build and tagged release
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Cancel obsolete builds on this ref; host and SDK workflows have separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-openwrt-25-12:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDK host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip \
+            zlib1g-dev file curl zstd
+      - name: Download and verify OpenWrt 25.12.7 ramips/mt7620 SDK
+        env:
+          SDK_FILE: openwrt-sdk-25.12.7-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: a6f1edb9d1c02e897717ab0cec4eecdfb0e2c014ac46bacbb2b98647189f180b
+        run: |
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7620/${SDK_FILE}" \
+            --output "$RUNNER_TEMP/${SDK_FILE}"
+          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
+          mkdir "$RUNNER_TEMP/sdk"
+          tar --zstd -xf "$RUNNER_TEMP/${SDK_FILE}" -C "$RUNNER_TEMP/sdk" --strip-components=1
+      - name: Prepare LuCI feed and local packages
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          # The SDK archive omits the core Lua 5.1 package source, while
+          # luci-lua-runtime requires Lua and ucode-mod-lua during app builds.
+          # Restore the exact source and patch stack from OpenWrt v25.12.7.
+          LUA_SOURCE_REV=9b2171e9c4934faed2e074f9075c26686b55b505
+          LUA_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${LUA_SOURCE_REV}/package/utils/lua"
+          mkdir -p package/utils/lua/patches package/utils/lua/patches-host
+          fetch_pinned_lua_file() {
+            local relative="$1" expected="$2" destination actual
+            destination="package/utils/lua/${relative}"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "${LUA_SOURCE_BASE}/${relative}" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected OpenWrt Lua source blob: ${relative}" >&2
+              exit 1
+            fi
+          }
+          fetch_pinned_lua_file Makefile 36d332f1c762b0a427f14c98efb1dcff67c43bae
+          fetch_pinned_lua_file patches/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_pinned_lua_file patches/010-lua-5.1.3-lnum-full-260308.patch 58cc894e1c8ee8e2270745b84baf8b2300bb9151
+          fetch_pinned_lua_file patches/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_pinned_lua_file patches/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_pinned_lua_file patches/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_pinned_lua_file patches/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_pinned_lua_file patches/020-shared_liblua.patch f67ee2b3c7f3085107dc113459f63f854ffe7583
+          fetch_pinned_lua_file patches/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_pinned_lua_file patches/040-use-symbolic-functions.patch f59069557dcbd5b4aa9fa4073b7179503268f556
+          fetch_pinned_lua_file patches/050-honor-cflags.patch d221c4ee9efefdabd3ac1b93c96d26e765ecfd98
+          fetch_pinned_lua_file patches/100-no_readline.patch 0350e470ad845d984cf43a331a35df22278807b8
+          fetch_pinned_lua_file patches/200-lua-path.patch 054457744aad08fd88ab97619720f01ecd532273
+          fetch_pinned_lua_file patches/300-opcode_performance.patch b971e0975cf70af268229da7e8e53c91d66c476e
+          fetch_pinned_lua_file patches/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          fetch_pinned_lua_file patches-host/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_pinned_lua_file patches-host/010-lua-5.1.3-lnum-full-260308.patch fd398c28d1188c36fb1040dd1013d1f0ad68f12c
+          fetch_pinned_lua_file patches-host/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_pinned_lua_file patches-host/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_pinned_lua_file patches-host/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_pinned_lua_file patches-host/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_pinned_lua_file patches-host/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_pinned_lua_file patches-host/100-no_readline.patch 700114e43cd113af3d4342d9ad4c06525e49741d
+          fetch_pinned_lua_file patches-host/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          ./scripts/feeds update luci
+          ./scripts/feeds install -a -p luci
+          # Treat the custom LuCI app like the other local source packages.
+          # Its Makefile includes the LuCI feed's shared luci.mk via TOPDIR.
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+          # This SDK check compiles the local Stealth Suite packages; it does
+          # not package the optional ucode ubus/zlib runtime plugins. The
+          # trimmed SDK lacks their libubox/libubus/zlib development recipes.
+          # Keep those optional plugins disabled in this CI-only profile.
+          # Keep optional core ucode submodules disabled in the persistent SDK
+          # config as well as on the staging command. Later package builds invoke
+          # ucode again without the staging command's make-variable overrides.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-debug is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-fs is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-log is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-math is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-nl80211 is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-resolv is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-rtnl is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-socket is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-struct is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-ubus is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-uci is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-uloop is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-digest is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-io is not set' .config
+          grep -Fq '# CONFIG_PACKAGE_ucode-mod-zlib is not set' .config
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected enabled ucode module in SDK .config" >&2
+            exit 1
+          fi
+          # ucode-mod-lua compiles against Lua headers. Its feed recipe has a
+          # runtime liblua dependency but does not stage the target headers first.
+          make -j2 package/utils/lua/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
+          # The binary SDK omits these two core package recipes. Restore only their
+          # Makefiles from the exact OpenWrt 25.12.7 source revision; package source
+          # downloads remain pinned and mirror-hash verified by those recipes.
+          OPENWRT_SOURCE_REV=9b2171e9c4934faed2e074f9075c26686b55b505
+          OPENWRT_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SOURCE_REV}/package"
+          restore_package_recipe() {
+            local relative="$1" source_version="$2" mirror_hash="$3" header_rule="$4"
+            local destination="package/${relative}"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"
+            grep -Fq "PKG_SOURCE_VERSION:=${source_version}" "$destination"
+            grep -Fq "PKG_MIRROR_HASH:=${mirror_hash}" "$destination"
+            grep -Fq "$header_rule" "$destination"
+          }
+          restore_package_recipe libs/libnl-tiny/Makefile \
+            40493a655d8caa2ccf5206dde1e733abe2920432 \
+            b45c72c26961fa6eafc14f73693c2fe463912c4cb0488ccea232d61b425c60d5 \
+            '$(CP) $(PKG_INSTALL_DIR)/usr/include/libnl-tiny/* $(1)/usr/include/libnl-tiny'
+          restore_package_recipe utils/ucode/Makefile \
+            b885dd0fe1e974551fb1233ca5f3aa74d80b74d9 \
+            654ba9dc8714aa8caf75ef422962fb465c2b21c8fbe4518a47f9de391cce6e71 \
+            '$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/'
+          # ucode's CMake configure checks json-c through pkg-config. The binary
+          # SDK omits this core recipe too, so restore the pinned upstream recipe
+          # and stage both host and target development metadata first.
+          mkdir -p package/libs/libjson-c
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "${OPENWRT_SOURCE_BASE}/libs/libjson-c/Makefile" \
+            --output package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_NAME:=json-c' package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
+          grep -Fq 'PKG_HASH:=602cdefc1d2aab8318fc0814b7ce7d59e72514d4276ca3eff92f35f86cf1c160' package/libs/libjson-c/Makefile
+          grep -Fq '$(call Build/InstallDev/cmake,$(1))' package/libs/libjson-c/Makefile
+          # The runner's CMake 4.x removed implicit compatibility for this
+          # Insert the policy flags before BuildPackage/HostBuild are evaluated;
+          # appending them afterwards is too late for OpenWrt's generated targets.
+          awk '
+            index($0, "$(eval $(call BuildPackage,libjson-c))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              eval_line = NR + 2
+            }
+            { print }
+            END { if (!eval_line) exit 1 }
+          ' package/libs/libjson-c/Makefile > package/libs/libjson-c/Makefile.policy
+          mv package/libs/libjson-c/Makefile.policy package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          awk '
+            index($0, "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5") { options_line = NR }
+            index($0, "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5") { host_line = NR }
+            index($0, "$(eval $(call BuildPackage,libjson-c))") == 1 { eval_line = NR }
+            END { if (!(options_line && host_line && eval_line && options_line < eval_line && host_line < eval_line)) exit 1 }
+          ' package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/libs/libjson-c/Makefile
+          make -j1 V=s package/libs/libjson-c/host/compile
+          test -f staging_dir/host/lib/pkgconfig/json-c.pc
+          make -j2 package/libs/libjson-c/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
+          # ucode declares libmd as a build dependency; this core recipe is also
+          # omitted from the binary SDK. Restore and stage its pinned upstream
+          # release so the digest module's headers/pkg-config metadata are present.
+          mkdir -p package/libs/libmd
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "${OPENWRT_SOURCE_BASE}/libs/libmd/Makefile" \
+            --output package/libs/libmd/Makefile
+          grep -Fq 'PKG_NAME:=libmd' package/libs/libmd/Makefile
+          grep -Fq 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
+          grep -Fq 'PKG_HASH:=1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332' package/libs/libmd/Makefile
+          grep -Fq '$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/' package/libs/libmd/Makefile
+          make -j2 package/libs/libmd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/libmd.pc
+          # Stage the target development headers needed by LuCI feed C modules.
+          make -j2 package/libs/libnl-tiny/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
+          # rpcd-mod-luci, required by the LuCI feed, includes libubus.h. The
+          # binary SDK omits the OpenWrt core libubox/ubus recipes, so restore
+          # the pinned 25.12.7 upstream recipes and stage their dev interfaces.
+          restore_package_recipe libs/libubox/Makefile \
+            ff13b89e82e64cdd7853419504e51ec0c7e487e0 \
+            85cd7eb507b6f48922aab16c1dd6b5ce62493dbb1c7369536b73a350c94e1a15 \
+            '$(eval $(call BuildPackage,libubox))'
+          restore_package_recipe system/ubus/Makefile \
+            24864e7840b3a02a9ef76284a373f6b2f00b8a9b \
+            33072c12e6d9a1fd59e3774f029575df61393b5a465486726609ff59314b8a84 \
+            '$(eval $(call BuildPackage,libubus))'
+          # CMake 4.x needs the same explicit compatibility floor for these
+          # legacy upstream projects. Insert flags before package macro expansion.
+          for spec in "libs/libubox:libubox" "system/ubus:libubus"; do
+            recipe="${spec%%:*}"
+            package="${spec##*:}"
+            awk -v package="$package" '
+              index($0, "$(eval $(call BuildPackage," package "))") == 1 {
+                print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                inserted = 1
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' "package/$recipe/Makefile" > "package/$recipe/Makefile.policy"
+            mv "package/$recipe/Makefile.policy" "package/$recipe/Makefile"
+            grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "package/$recipe/Makefile"
+            grep -Fq 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "package/$recipe/Makefile"
+          done
+          make -j2 package/libs/libubox/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubox/blobmsg.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubox.so
+          make -j2 package/system/ubus/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubus.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubus.so
+          # rpcd-mod-luci also includes libuci headers. Restore the pinned core
+          # UCI recipe and its explicit InstallDev rule from OpenWrt 25.12.7.
+          restore_package_recipe system/uci/Makefile \
+            66127cd76c5d0bd46d5a90302cc6110f53a4e2f8 \
+            ff23a9825aeac8da14a7142e985d598043c0287a463279f24863c580622bf18d \
+            '$(CP) $(PKG_BUILD_DIR)/uci{,_config,_blob,map}.h $(1)/usr/include'
+          awk '
+            index($0, "$(eval $(call BuildPackage,libuci))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+          ' package/system/uci/Makefile > package/system/uci/Makefile.policy
+          mv package/system/uci/Makefile.policy package/system/uci/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/uci/Makefile
+          # The binary SDK omits the upstream UCI package's runtime helper
+          # script directory. Restore the single tracked file from the same
+          # pinned OpenWrt revision and verify its Git blob identity.
+          mkdir -p package/system/uci/files/lib/config
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "${OPENWRT_SOURCE_BASE}/system/uci/files/lib/config/uci.sh" \
+            --output package/system/uci/files/lib/config/uci.sh
+          test "$(git hash-object package/system/uci/files/lib/config/uci.sh)" = "6ebfb73ae440195a61f22b0f1e861231d87bffaf"
+          make -j1 V=s package/system/uci/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
+          # rpcd-mod-luci also includes iwinfo.h. Restore the pinned core
+          # wireless-information recipe and stage its explicit development ABI.
+          restore_package_recipe network/utils/iwinfo/Makefile \
+            fddb86425d7ac61b7366a43236647ab7756768cc \
+            9ceaf9c84fe8fe7baae2ec0e751f9d6bc94e0f3520faae80e2ade1da13bceae9 \
+            '$(CP) $(PKG_BUILD_DIR)/include/iwinfo.h $(1)/usr/include/'
+          make -j2 package/network/utils/iwinfo/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/iwinfo.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libiwinfo.so
+          # rpcd-mod-luci includes rpcd/plugin.h. Restore the pinned rpcd core
+          # recipe and the exact tracked runtime files omitted from the SDK.
+          restore_package_recipe system/rpcd/Makefile \
+            d99f703e4035d03fbcfbada3cb697db346c2b984 \
+            01eed566d6d5f54460225ccfa93a572bca66ca8b1458b947060bf00d360f65b4 \
+            '$(CP) $(PKG_BUILD_DIR)/include/rpcd $(1)/usr/include/'
+          awk '
+            index($0, "$(eval $(call BuildPackage,rpcd))") == 1 {
+              print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+          ' package/system/rpcd/Makefile > package/system/rpcd/Makefile.policy
+          mv package/system/rpcd/Makefile.policy package/system/rpcd/Makefile
+          grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/rpcd/Makefile
+          mkdir -p package/system/rpcd/files
+          for file in 50-migrate-rpcd-ubus-sock.sh rpcd.config rpcd.init; do
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+              "${OPENWRT_SOURCE_BASE}/system/rpcd/files/${file}" \
+              --output "package/system/rpcd/files/${file}"
+          done
+          test "$(git hash-object package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh)" = "609b0f98353de541860c6f5589b66d134583b28e"
+          test "$(git hash-object package/system/rpcd/files/rpcd.config)" = "176c643f17284e34652897dd4cdd62d0103f1ca4"
+          test "$(git hash-object package/system/rpcd/files/rpcd.init)" = "f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f"
+          # rpcd's ucode plugin dependency can reconfigure ucode in a fresh
+          # make process; carry the same SDK-only optional-module overrides.
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/rpcd/plugin.h
+          # This is only the core-header staging build. Disable optional ucode
+          # modules whose SDK development dependencies are intentionally absent;
+          # the LuCI feed's separately declared modules are built later as needed.
+          # Command-line values take precedence over generated SDK package config.
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/utils/ucode/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/ucode/module.h
+      - name: Verify all package definitions are architecture-independent
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+      - name: Compile all four packages
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          # The package graph can invoke ucode a second time while building
+          # LuCI dependencies. Reapply the same optional-module overrides to
+          # this independent make process, not just the header-staging command.
+          make -j2 \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/stealth-adblock/compile \
+            package/stealth-suite-core/compile \
+            package/luci-app-stealth-suite/compile \
+            package/stealth-suite/compile V=s
+      - name: Verify package artifacts
+        run: |
+          cd "$RUNNER_TEMP/sdk"
+          mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
+          # OpenWrt APK names use NAME-VERSION.apk; IPK names use
+          # NAME_VERSION.ipk. Search both feeds and target package directories.
+          find bin -type f \
+            \( -name '*.apk' -o -name '*.ipk' \) -print | sort
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f \
+              \( -name "${package}-[0-9]*.apk" -o -name "${package}_[0-9]*.ipk" \) -print -quit)
+            test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/package-artifacts/"
+          done
+          artifact_count=$(find "$GITHUB_WORKSPACE/package-artifacts" -maxdepth 1 -type f | wc -l)
+          test "$artifact_count" -eq 4 || { echo "Expected four distinct package artifacts, found $artifact_count" >&2; exit 1; }
+          (cd "$GITHUB_WORKSPACE/package-artifacts" && sha256sum ./*.apk > SHA256SUMS)
+          ls -lh "$GITHUB_WORKSPACE/package-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-openwrt-25.12.7-ramips-mt7620
+          path: package-artifacts/*
+          if-no-files-found: error
+
+  build-openwrt-24-10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDK host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file curl zstd binutils
+      - name: Download and verify OpenWrt 24.10.8 ramips/mt7620 SDK
+        env:
+          SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
+        run: |
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
+          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
+          mkdir "$RUNNER_TEMP/sdk-24.10"
+          tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
+      - name: Prepare the official 24.10 LuCI feed and local packages
+        env:
+          LUCI_FEED_REV: cac97ed67cfbcad90db49f5f3b1245c2c4cbfae5
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          ./scripts/feeds update luci
+          test -d feeds/luci/.git
+          git -C feeds/luci checkout --detach "$LUCI_FEED_REV"
+          test "$(git -C feeds/luci rev-parse HEAD)" = "$LUCI_FEED_REV"
+          ./scripts/feeds install -a -p luci
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+          # ucode's optional feed extensions have development dependencies
+          # omitted from the binary SDK; stage the core libraries first.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected optional ucode module enabled before legacy Lua staging" >&2
+            exit 1
+          fi
+          grep -F 'CONFIG_PACKAGE_stealth-adblock=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
+          grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite=m' .config
+      - name: Restore pinned OpenWrt 24.10 Lua recipe and patches; stage headers
+        env:
+          OPENWRT_SOURCE_REV: 0b795ce79e23b553aa184080c390f9ce92a2b6d
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          LUA_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SOURCE_REV}/package/utils/lua"
+          rm -rf package/utils/lua
+          mkdir -p package/utils/lua
+          fetch_lua_file() {
+            relative="$1"
+            expected="$2"
+            destination="package/utils/lua/$relative"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$LUA_SOURCE_BASE/$relative" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected OpenWrt 24.10 Lua blob: $relative" >&2
+              exit 1
+            fi
+          }
+          fetch_lua_file Makefile 36d332f1c762b0a427f14c98efb1dcff67c43bae
+          fetch_lua_file patches/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_lua_file patches/010-lua-5.1.3-lnum-full-260308.patch 58cc894e1c8ee8e2270745b84baf8b2300bb9151
+          fetch_lua_file patches/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_lua_file patches/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_lua_file patches/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_lua_file patches/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_lua_file patches/020-shared_liblua.patch f67ee2b3c7f3085107dc113459f63f854ffe7583
+          fetch_lua_file patches/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_lua_file patches/040-use-symbolic-functions.patch f59069557dcbd5b4aa9fa4073b7179503268f556
+          fetch_lua_file patches/050-honor-cflags.patch d221c4ee9efefdabd3ac1b93c96d26e765ecfd98
+          fetch_lua_file patches/100-no_readline.patch 0350e470ad845d984cf43a331a35df22278807b8
+          fetch_lua_file patches/200-lua-path.patch 054457744aad08fd88ab97619720f01ecd532273
+          fetch_lua_file patches/300-opcode_performance.patch b971e0975cf70af268229da7e8e53c91d66c476e
+          fetch_lua_file patches/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          fetch_lua_file patches-host/001-include-version-number.patch 806d37003edc5f98c188a9f0586768cc885e346e
+          fetch_lua_file patches-host/010-lua-5.1.3-lnum-full-260308.patch fd398c28d1188c36fb1040dd1013d1f0ad68f12c
+          fetch_lua_file patches-host/011-lnum-use-double.patch 14c720bf1990b5a836d610d920b6aed147788d75
+          fetch_lua_file patches-host/012-lnum-fix-ltle-relational-operators.patch 3d3d6850e215e4c4c2ff9735f5ac29ec7f9ef27b
+          fetch_lua_file patches-host/013-lnum-strtoul-parsing-fixes.patch 8887229589d90895d97ac394220393329bbaba4c
+          fetch_lua_file patches-host/015-lnum-ppc-compat.patch 2ea59f1769e7fb9a1237a4ebbf25691d72700d79
+          fetch_lua_file patches-host/030-archindependent-bytecode.patch 8dfef85d0d7e654dd89835d77280958f1457ba08
+          fetch_lua_file patches-host/100-no_readline.patch 700114e43cd113af3d4342d9ad4c06525e49741d
+          fetch_lua_file patches-host/400-CVE-2014-5461.patch cce73ff96bdc36ee76246278faeb8e49b7a177da
+          test "$(find package/utils/lua/patches -type f | wc -l)" -eq 14
+          test "$(find package/utils/lua/patches-host -type f | wc -l)" -eq 9
+          grep -F 'PKG_VERSION:=5.1.5' package/utils/lua/Makefile
+          make -j2 package/utils/lua/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/lua.h
+          # The binary 24.10 SDK also omits libnl-tiny's development recipe.
+          # rpcd-mod-luci needs netlink/msg.h, so restore this exact release recipe
+          # and stage its headers before building the LuCI dependency graph.
+          mkdir -p package/libs/libnl-tiny
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/libs/libnl-tiny/Makefile" \
+            --output package/libs/libnl-tiny/Makefile
+          test "$(git hash-object package/libs/libnl-tiny/Makefile)" = "d08100169361fc18e47ab5037313e606c18d60bb"
+          grep -F 'PKG_SOURCE_VERSION:=c0df580adbd4d555ecc1962dbe88e91d75b67a4e' package/libs/libnl-tiny/Makefile
+          make -j2 package/libs/libnl-tiny/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
+      - name: Restore pinned 24.10 core development recipes for ucode and LuCI
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          OPENWRT24_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package"
+          fetch_24_recipe() {
+            relative="$1"
+            expected="$2"
+            destination="package/$relative"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$OPENWRT24_SOURCE_BASE/$relative" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected OpenWrt 24.10 recipe blob: $relative" >&2
+              exit 1
+            fi
+          }
+          apply_cmake_compat() {
+            relative="$1"
+            package="$2"
+            awk -v package="$package" '
+              index($0, "$(eval $(call BuildPackage," package "))") == 1 {
+                print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                inserted = 1
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' "$relative" > "$relative.policy"
+            mv "$relative.policy" "$relative"
+            grep -F 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+            grep -F 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+          }
+          # Disable only the stripped SDK's optional ucode extension packages;
+          # the LuCI feed's own modules remain separately selectable as needed.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected optional ucode module enabled in the 24.10 SDK profile" >&2
+            exit 1
+          fi
+          fetch_24_recipe libs/libjson-c/Makefile 9c32ca500f07027fa6ea0107bd85ab94847a0918
+          apply_cmake_compat package/libs/libjson-c/Makefile libjson-c
+          grep -F 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
+          make -j1 V=s package/libs/libjson-c/host/compile
+          test -f staging_dir/host/lib/pkgconfig/json-c.pc
+          make -j2 package/libs/libjson-c/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/pkgconfig/json-c.pc
+          fetch_24_recipe libs/libmd/Makefile 06e516cef93f1c9a538ca67ade99ad7973d6f0ca
+          grep -F 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
+          make -j2 package/libs/libmd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/md5.h
+          fetch_24_recipe libs/libubox/Makefile 48ec2e05bb2900144f895b12b16e30b2e582f238
+          apply_cmake_compat package/libs/libubox/Makefile libubox
+          grep -F 'PKG_SOURCE_VERSION:=49056d178f42da98048a5d4c23f83a6f6bc6dd80' package/libs/libubox/Makefile
+          make -j2 package/libs/libubox/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubox/blobmsg.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubox.so
+          fetch_24_recipe system/ubus/Makefile 8e0a3a9e3056137bf5ec77a8353ab150f1bf54cc
+          apply_cmake_compat package/system/ubus/Makefile libubus
+          grep -F 'PKG_SOURCE_VERSION:=60e04048a0e2f3e33651c19e62861b41be4c290f' package/system/ubus/Makefile
+          make -j2 package/system/ubus/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/libubus.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libubus.so
+          fetch_24_recipe system/uci/Makefile 6e4d8da97c755e9508053c49057f0718560ad090
+          fetch_24_recipe system/uci/files/lib/config/uci.sh 6ebfb73ae440195a61f22b0f1e861231d87bffaf
+          apply_cmake_compat package/system/uci/Makefile libuci
+          grep -F 'PKG_SOURCE_VERSION:=16ff0badbde7e17ec3bd1f827ffe45922956cf86' package/system/uci/Makefile
+          make -j1 V=s package/system/uci/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libuci.so
+          # rpcd-mod-luci also compiles against libiwinfo's public development header.
+          fetch_24_recipe network/utils/iwinfo/Makefile d81ed62620afd68da6b50101beb81a9b8d9653b7
+          grep -F 'PKG_SOURCE_VERSION:=b94f066e3f5839b8509483cdd8f4f582a45fa233' package/network/utils/iwinfo/Makefile
+          make -j2 package/network/utils/iwinfo/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/iwinfo.h
+          test -f staging_dir/target-mipsel_24kc_musl/usr/lib/libiwinfo.so
+          fetch_24_recipe utils/ucode/Makefile 8ae1b91c1f213a2dfbde970ac5e98590ba1d34b9
+          grep -F 'PKG_SOURCE_VERSION:=3f64c8089bf3ea4847c96b91df09fbfcaec19e1d' package/utils/ucode/Makefile
+          grep -F 'PKG_MIRROR_HASH:=55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c' package/utils/ucode/Makefile
+          apply_cmake_compat package/utils/ucode/Makefile libucode
+          make -j2 package/utils/ucode/compile V=s
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/ucode/module.h
+
+          # rpcd-mod-luci also includes rpcd/plugin.h; restore the pinned core
+          # RPC backend recipe and the runtime files omitted from the binary SDK.
+          fetch_24_recipe system/rpcd/Makefile 6cd3b6399414b8915897f75766e0b4fc022b57a4
+          apply_cmake_compat package/system/rpcd/Makefile rpcd
+          grep -F 'PKG_SOURCE_VERSION:=bba95191ff2f22c9118a1ba1355b83afaa277ae3' package/system/rpcd/Makefile
+          fetch_24_recipe system/rpcd/files/50-migrate-rpcd-ubus-sock.sh 609b0f98353de541860c6f5589b66d134583b28e
+          fetch_24_recipe system/rpcd/files/rpcd.config 176c643f17284e34652897dd4cdd62d0103f1ca4
+          fetch_24_recipe system/rpcd/files/rpcd.init f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
+          test -f staging_dir/target-mipsel_24kc_musl/usr/include/rpcd/plugin.h
+      - name: Verify architecture-independent package definitions
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+      - name: Compile four IPK packages
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
+      - name: Verify IPK artifacts and checksums
+        run: |
+          cd "$RUNNER_TEMP/sdk-24.10"
+          mkdir -p "$GITHUB_WORKSPACE/ipk-artifacts"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "${package}_[0-9]*_all.ipk" -print -quit)
+            test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          done
+          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
+            control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
+            printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+          done
+          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
+          ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          path: ipk-artifacts/*
+          if-no-files-found: error
+
+  release-host-validation:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host compatibility test tools
+        run: sudo apt-get update && sudo apt-get install -y busybox dnsmasq-base lua5.1 unbound nftables
+      - name: Run native nftables syntax and capability check
+        env:
+          STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
+        run: sh -x ./tests/test-firewall-transaction.sh
+      - name: Run POSIX shell, Lua syntax and feed-rule tests
+        run: ./tests/run.sh
+      - name: Run real Unbound configuration parser test
+        run: ./tests/test-unbound-config.sh
+      - name: Run BusyBox ash/awk compatibility tests
+        run: ./tests/run-busybox.sh
+
+  publish-github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-openwrt-25-12, build-openwrt-24-10, release-host-validation]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and verify full-history Git bundle
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+          mkdir -p release-assets
+          git bundle create release-assets/stealth-suite-source.bundle --all
+          git bundle verify release-assets/stealth-suite-source.bundle
+          git bundle list-heads release-assets/stealth-suite-source.bundle
+          (cd release-assets && sha256sum stealth-suite-source.bundle > SHA256SUMS-source)
+          printf 'Commit: %s\nTag: %s\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > release-assets/SOURCE.txt
+      - name: Download verified package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: stealth-suite-openwrt-25.12.7-ramips-mt7620
+          path: release-assets
+      - name: Download verified 24.10.8 IPK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          path: release-assets/ipk
+      - name: Verify package checksums
+        working-directory: release-assets
+        run: |
+          set -eu
+          test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          sha256sum -c SHA256SUMS
+          cp SHA256SUMS SHA256SUMS-25.12.7-APK
+          cd ipk
+          test "$(find . -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          sha256sum -c SHA256SUMS
+          cp SHA256SUMS ../SHA256SUMS-24.10.8-IPK
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Stealth Suite ${{ github.ref_name }}
+          body_path: docs/RELEASE_NOTES.md
+          files: |
+            release-assets/*.apk
+            release-assets/ipk/*.ipk
+            release-assets/SHA256SUMS-25.12.7-APK
+            release-assets/SHA256SUMS-24.10.8-IPK
+            release-assets/stealth-suite-source.bundle
+            release-assets/SHA256SUMS-source
+            release-assets/SOURCE.txt
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

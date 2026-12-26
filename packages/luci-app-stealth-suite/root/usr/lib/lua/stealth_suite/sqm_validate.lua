@@ -1,0 +1,159 @@
+local M = {}
+
+local qdiscs = {
+        cake = true, fq_codel = true, fq_codel_mq = true,
+        pie = true, sfq = true, codel = true
+}
+local linklayers = { none = true, ethernet = true, atm = true }
+local ecn_modes = { ECN = true, NOECN = true }
+
+local function boolean(value, label)
+        if value == nil or value == "" or value == "0" or value == "1" then return true end
+        return nil, (label or "Flag") .. " must be 0 or 1."
+end
+
+local function text(value, label, maximum, required)
+        if type(value) ~= "string" then return nil, (label or "Value") .. " must be text." end
+        if required and value:match("^%s*$") then return nil, (label or "Value") .. " is required." end
+        if #value > (maximum or 128) then return nil, (label or "Value") .. " is too long." end
+        for i = 1, #value do
+                local byte = value:byte(i)
+                if byte < 32 or byte == 127 then return nil, (label or "Value") .. " must not contain control characters." end
+        end
+        return true
+end
+
+local function integer(value, label, minimum, maximum, allow_empty)
+        if value == nil or value == "" then
+                if allow_empty then return nil end
+                return nil, (label or "Value") .. " is required."
+        end
+        if type(value) ~= "string" and type(value) ~= "number" then return nil, (label or "Value") .. " must be a whole number." end
+        local raw = tostring(value)
+        local number = tonumber(raw)
+        if not raw:match("^%d+$") or not number or number ~= math.floor(number)
+                or number < minimum or number > maximum then
+                return nil, (label or "Value") .. " must be a whole number from " .. minimum .. " to " .. maximum .. "."
+        end
+        return number
+end
+
+local function safe_section_id(value)
+        if type(value) ~= "string" or #value > 31 then return false end
+        if value:match("^[A-Za-z0-9_%-]+$") then return true end
+        return value:match("^@queue%[%d+%]$") ~= nil
+end
+
+function M.rate(value, label)
+        return integer(value, label or "Rate", 0, 10000000, false)
+end
+
+function M.interface(value, known_interfaces)
+        local ok, err = text(value, "SQM interface", 32, true)
+        if not ok then return nil, err end
+        if not value:match("^[A-Za-z0-9_.:%-]+$") or value == "lo" then
+                return nil, "SQM interface must be a valid non-loopback Linux interface name."
+        end
+        if type(known_interfaces) ~= "table" or not known_interfaces[value] then
+                return nil, "SQM interface must match a detected or already-configured network device."
+        end
+        return true
+end
+
+function M.queue(section_id, values, known_interfaces, known_scripts)
+        if not safe_section_id(section_id) then return nil, "SQM queue section ID is invalid." end
+        if type(values) ~= "table" then return nil, "SQM queue settings are missing." end
+
+        local ok, err = boolean(values.enabled, "SQM enabled flag")
+        if not ok then return nil, err end
+        for _, key in ipairs({ "debug_logging", "qdisc_advanced", "squash_dscp", "squash_ingress" }) do
+                ok, err = boolean(values[key], key)
+                if not ok then return nil, err end
+        end
+
+        local interface = values.interface or ""
+        if values.enabled == "1" or interface ~= "" then
+                ok, err = M.interface(interface, known_interfaces)
+                if not ok then return nil, err end
+        end
+
+        local download, upload
+        if values.download ~= nil and values.download ~= "" then
+                download, err = M.rate(values.download, "Download rate")
+                if not download then return nil, err end
+        end
+        if values.upload ~= nil and values.upload ~= "" then
+                upload, err = M.rate(values.upload, "Upload rate")
+                if not upload then return nil, err end
+        end
+        if values.enabled == "1" then
+                if download == nil or upload == nil then
+                        return nil, "Enabled SQM queues require both rates in kbit/s; use 0 to disable one direction."
+                end
+                if download == 0 and upload == 0 then return nil, "At least one SQM direction must have a non-zero rate." end
+        end
+
+        local qdisc = values.qdisc or ""
+        if qdisc ~= "" and not qdiscs[qdisc] then
+                return nil, "Unsupported SQM qdisc. Use cake, fq_codel, fq_codel_mq, pie, sfq or codel."
+        end
+        if values.enabled == "1" and qdisc == "" then return nil, "Enabled SQM queues require a qdisc." end
+
+        local script = values.script or ""
+        if script ~= "" then
+                ok, err = text(script, "SQM script", 64, true)
+                if not ok then return nil, err end
+                if not script:match("^[A-Za-z0-9_.%-]+%.qos$") then
+                        return nil, "SQM script must be a plain installed .qos filename."
+                end
+                if type(known_scripts) ~= "table" or not known_scripts[script] then
+                        return nil, "SQM script must exist in /usr/lib/sqm."
+                end
+        elseif values.enabled == "1" then
+                return nil, "Enabled SQM queues require an installed .qos script."
+        end
+
+        local linklayer = values.linklayer or "none"
+        if not linklayers[linklayer] then return nil, "Link layer must be none, ethernet or atm." end
+        if values.overhead ~= nil and values.overhead ~= "" then
+                local raw = tostring(values.overhead)
+                local overhead = tonumber(raw)
+                if not raw:match("^%-?%d+$") or not overhead or overhead < -1500 or overhead > 256 then
+                        return nil, "Per-packet overhead must be a whole number from -1500 to 256 bytes."
+                end
+        end
+        if values.tcMTU ~= nil and values.tcMTU ~= "" then
+                local mtu
+                mtu, err = integer(values.tcMTU, "tcMTU", 576, 9216, false)
+                if not mtu then return nil, err end
+        end
+        for _, key in ipairs({ "ingress_ecn", "egress_ecn" }) do
+                local mode = values[key] or ""
+                if mode ~= "" and not ecn_modes[mode] then return nil, key .. " must be ECN or NOECN." end
+        end
+        if values.verbosity ~= nil and values.verbosity ~= "" then
+                local verbosity
+                verbosity, err = integer(values.verbosity, "SQM verbosity", 0, 8, false)
+                if not verbosity then return nil, err end
+        end
+        return true
+end
+
+function M.unique_enabled_interfaces(queues)
+        if type(queues) ~= "table" then return nil, "SQM queue collection is missing." end
+        local seen = {}
+        for _, queue in ipairs(queues) do
+                if type(queue) == "table" and queue.enabled == "1" then
+                        local interface = queue.interface or ""
+                        if interface ~= "" then
+                                if seen[interface] then
+                                        return nil, "Only one enabled SQM queue may shape a given interface: " .. interface .. "."
+                                end
+                                seen[interface] = true
+                        end
+                end
+        end
+        return true
+end
+
+return M

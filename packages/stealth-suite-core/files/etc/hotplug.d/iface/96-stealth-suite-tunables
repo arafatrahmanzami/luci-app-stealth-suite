@@ -1,0 +1,45 @@
+#!/bin/sh
+# Event-driven reconciliation for explicitly enabled per-interface sysctls.
+# A saved interface value is also retried after restore/disable when its device
+# was absent; this retires the deferred ownership record once the device returns.
+# No daemon or polling loop is installed; netifd events run a bounded apply.
+
+case "${ACTION:-}" in
+        ifup|ifupdate) ;;
+        *) exit 0 ;;
+esac
+
+_state_file=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}
+_pending=0
+if [ -f "$_state_file" ] && [ ! -L "$_state_file" ] &&
+        grep -Eq '^net/ipv[46]/conf/[^|/]+/' "$_state_file" 2>/dev/null; then
+        _pending=1
+fi
+
+_module_enabled=$(uci -q get stealth-suite.tunables.enabled 2>/dev/null)
+if [ "$_module_enabled" = 1 ]; then
+        _sections=$(uci -q show stealth-suite 2>/dev/null | sed -n 's/^stealth-suite\.\([^.=]*\)=interface_tunable$/\1/p')
+        _active=0
+        for _section in $_sections; do
+                case "$_section" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+                [ "$(uci -q get "stealth-suite.$_section.enabled" 2>/dev/null)" = 1 ] && {
+                        _active=1
+                        break
+                }
+        done
+        [ "$_active" = 1 ] || [ "$_pending" = 1 ] || exit 0
+else
+        # Restore disables the module and individual rows. If a device was
+        # absent then, its saved original value still needs retirement on ifup.
+        [ "$_pending" = 1 ] || exit 0
+fi
+
+_cli=${STEALTH_SUITE_TUNABLE_HOTPLUG_CLI:-/usr/sbin/stealth-suite}
+(
+        _output=$("$_cli" tunables apply-runtime 2>&1)
+        _rc=$?
+        if [ "$_rc" -ne 0 ] && [ -n "$_output" ] && command -v logger >/dev/null 2>&1; then
+                logger -t stealth-suite-tunables "$_output"
+        fi
+) </dev/null >/dev/null 2>&1 &
+exit 0

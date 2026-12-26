@@ -1,0 +1,205 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+mkdir -p "$tmp/bin" "$tmp/run" "$tmp/data" "$tmp/cache"
+export STEALTH_ADBLOCK_LIB_DIR="$ROOT/packages/stealth-adblock/files/usr/lib/stealth-adblock"
+export STEALTH_ADBLOCK_RUNTIME_DIR="$tmp/run"
+export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
+export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
+export TEST_UCI_LOG="$tmp/uci.log"
+export TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci"
+: > "$TEST_UCI_LOG"
+cat > "$TEST_STEALTH_SUITE_UCI" <<'STEALTH'
+stealth-suite.firewall=module
+stealth-suite.firewall.enabled='1'
+stealth-suite.firewall.encrypted_dns_enabled='1'
+stealth-suite.firewall.encrypted_dns_group='lan_devices'
+stealth-suite.firewall.encrypted_dns_block_dot='1'
+stealth-suite.firewall.encrypted_dns_block_doq='1'
+stealth-suite.firewall.encrypted_dns_action='reject'
+stealth-suite.firewall.encrypted_dns_router_output_enabled='1'
+stealth-suite.firewall.encrypted_dns_router_output_group='wan_devices'
+stealth-suite.redirect_dns=nat_rule
+stealth-suite.redirect_dns.enabled='1'
+stealth-suite.redirect_dns.action='redirect'
+stealth-suite.redirect_dns.family='ipv4'
+stealth-suite.redirect_dns.protocol='tcp_udp'
+stealth-suite.redirect_dns.dport='53'
+stealth-suite.redirect_dns.iif_group='lan_devices'
+stealth-suite.redirect_dns.to_port='1053'
+STEALTH
+cat > "$tmp/bin/uci" <<'UCI'
+#!/bin/sh
+printf '%s\n' "$*" >> "$TEST_UCI_LOG"
+case "$*" in
+  '-q show network')
+    [ "${TEST_EMPTY_NETWORK:-0}" = 1 ] && exit 0
+    cat <<'OUT'
+network.loopback=interface
+network.loopback.proto='static'
+network.loopback.device='lo'
+network.lan=interface
+network.lan.proto='static'
+network.lan.device='br-lan'
+network.lan.ipaddr='192.168.1.1'
+network.lan.ip6addr='fd12:3456::1/64'
+network.guest=interface
+network.guest.proto='static'
+network.guest.device='br-guest'
+network.guest.ipaddr='192.168.20.1'
+OUT
+    ;;
+  '-q show stealth-suite') cat "$TEST_STEALTH_SUITE_UCI";;
+  '-q get stealth-suite.firewall.enabled') echo "${TEST_STEALTH_FIREWALL_ENABLED:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_enabled') echo "${TEST_STEALTH_ENCRYPTED_DNS_ENABLED:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_group') echo "${TEST_STEALTH_ENCRYPTED_DNS_GROUP:-lan_devices}";;
+  '-q get stealth-suite.firewall.encrypted_dns_block_dot') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOT:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_block_doq') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_action') echo "${TEST_STEALTH_ENCRYPTED_DNS_ACTION:-reject}";;
+  '-q get stealth-suite.firewall.encrypted_dns_router_output_enabled') echo "${TEST_STEALTH_ROUTER_OUTPUT_ENABLED:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_router_output_group') echo "${TEST_STEALTH_ROUTER_OUTPUT_GROUP:-wan_devices}";;
+  '-q get stealth-suite.redirect_dns.enabled') echo 1;;
+  '-q get stealth-suite.redirect_dns.action') echo redirect;;
+  '-q get stealth-suite.redirect_dns.dport') echo 53;;
+  '-q get stealth-suite.redirect_dns.iifname') echo '';;
+  '-q get stealth-suite.redirect_dns.iif_group') echo lan_devices;;
+  '-q get stealth-suite.redirect_dns.family') echo ipv4;;
+  '-q get stealth-suite.redirect_dns.protocol') echo "${TEST_STEALTH_REDIRECT_PROTOCOL:-tcp_udp}";;
+  '-q get stealth-suite.redirect_dns.to_port') echo 1053;;
+  '-q show dhcp')
+    cat <<'OUT'
+dhcp.cfg001=dnsmasq
+dhcp.lan=dhcp
+dhcp.lan.interface='lan'
+dhcp.lan.dhcpv4='server'
+dhcp.lan.dhcpv6='server'
+dhcp.lan.ra='server'
+dhcp.lan.ra_dns='1'
+dhcp.lan.dhcp_option='6,192.168.1.1'
+dhcp.guest=dhcp
+dhcp.guest.interface='guest'
+dhcp.guest.dhcpv4='server'
+dhcp.guest.dhcpv6='disabled'
+dhcp.guest.ra='disabled'
+OUT
+    ;;
+  '-q get network.loopback.proto') echo static;;
+  '-q get network.loopback.device') echo lo;;
+  '-q get network.loopback.ifname') :;;
+  '-q get network.loopback.ipaddr') :;;
+  '-q get network.loopback.ip6addr') :;;
+  '-q get network.lan.proto') echo static;;
+  '-q get network.lan.device') echo br-lan;;
+  '-q get network.lan.ifname') :;;
+  '-q get network.lan.ipaddr') echo 192.168.1.1;;
+  '-q get network.lan.ip6addr') echo fd12:3456::1/64;;
+  '-q get network.guest.proto') echo static;;
+  '-q get network.guest.device') echo br-guest;;
+  '-q get network.guest.ifname') :;;
+  '-q get network.guest.ipaddr') echo 192.168.20.1;;
+  '-q get network.guest.ip6addr') :;;
+  '-q get dhcp.lan.interface') echo lan;;
+  '-q get dhcp.lan.dhcpv4') echo server;;
+  '-q get dhcp.lan.dhcpv6') echo server;;
+  '-q get dhcp.lan.ra') echo server;;
+  '-q get dhcp.lan.ra_dns') echo 1;;
+  '-q get dhcp.lan.dns') :;;
+  '-q get dhcp.guest.interface') echo guest;;
+  '-q get dhcp.guest.dhcpv4') echo server;;
+  '-q get dhcp.guest.dhcpv6') echo disabled;;
+  '-q get dhcp.guest.ra') echo disabled;;
+  '-q get dhcp.guest.ra_dns') :;;
+  '-q get dhcp.guest.dns') :;;
+  '-q get dhcp.cfg001.port') echo 53;;
+  '-q get dhcp.cfg001.bind_interfaces') echo 1;;
+  *) echo "unexpected UCI call: $*" >&2; exit 2;;
+esac
+UCI
+chmod +x "$tmp/bin/uci"
+export PATH="$tmp/bin:$PATH"
+CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
+"$CLI" network-policy inspect > "$tmp/audit.txt"
+grep -Fx 'inspection=read-only' "$tmp/audit.txt" >/dev/null
+grep -Fx 'network_interfaces=3' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_sections=2' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dnsmasq_instances=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'interface_lan_ipv4=192.168.1.1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'interface_lan_ipv6=fd12:3456::1/64' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_lan_ipv4_dns_option6=explicit' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_lan_ra_mode=server' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_lan_ra_dns_mode=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_guest_ipv4_dns_option6=not_explicit' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dnsmasq_cfg001_port=53' "$tmp/audit.txt" >/dev/null
+grep -Fx 'per_network_enforcement=not_implemented' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_configured=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_client_group=lan_devices' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_tcp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_udp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_action=reject' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_output_configured=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_output_group=wan_devices' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_originated_traffic=standard_ports_only_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_output_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=standard_ports_only_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_doh_https_443=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridged_traffic=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_originated_doh_https_443=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_modified=0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dhcp_modified=0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'ra_modified=0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'suite_firewall_config=present' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_module_enabled=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_configured_count=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_family=ipv4' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_protocol=tcp_udp' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_transport_coverage=both_tcp_udp' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_input_scope=group:lan_devices' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_redirect_dns_target_port=1053' "$tmp/audit.txt" >/dev/null
+grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+# A UDP-only rule is configuration evidence for one transport only.
+TEST_STEALTH_REDIRECT_PROTOCOL=udp
+export TEST_STEALTH_REDIRECT_PROTOCOL
+"$CLI" network-policy inspect > "$tmp/udp-only-audit.txt"
+grep -Fx 'dns_redirect_redirect_dns_transport_coverage=single_transport_only' "$tmp/udp-only-audit.txt" >/dev/null
+unset TEST_STEALTH_REDIRECT_PROTOCOL
+
+# A configured redirect with the firewall module disabled remains
+# configuration evidence only; runtime state is still not verified.
+TEST_STEALTH_FIREWALL_ENABLED=0
+export TEST_STEALTH_FIREWALL_ENABLED
+"$CLI" network-policy inspect > "$tmp/firewall-disabled-audit.txt"
+grep -Fx 'firewall_module_enabled=0' "$tmp/firewall-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=disabled' "$tmp/firewall-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_originated_traffic=disabled' "$tmp/firewall-disabled-audit.txt" >/dev/null
+grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/firewall-disabled-audit.txt" >/dev/null
+unset TEST_STEALTH_FIREWALL_ENABLED
+
+# A guard configured off is not reported as enforcement even with the module on.
+TEST_STEALTH_ENCRYPTED_DNS_ENABLED=0
+export TEST_STEALTH_ENCRYPTED_DNS_ENABLED
+"$CLI" network-policy inspect > "$tmp/guard-disabled-audit.txt"
+grep -Fx 'encrypted_dns_guard_configured=0' "$tmp/guard-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=disabled' "$tmp/guard-disabled-audit.txt" >/dev/null
+unset TEST_STEALTH_ENCRYPTED_DNS_ENABLED
+
+# UCI was queried but no mutating UCI operation was attempted.
+if grep -E '(^| )(set|add|delete|rename|commit|revert|import|export)( |$)' "$TEST_UCI_LOG" >/dev/null; then
+  echo 'network policy inspection unexpectedly attempted a UCI mutation' >&2; exit 1
+fi
+# Per-run scratch inventory must be cleaned up after a normal scan.
+[ -z "$(find "$tmp/run" -type f -print -quit)" ]
+
+# An empty topology takes an early return but must still retire both scratch
+# snapshots rather than leaking files in the persistent runtime directory.
+TEST_EMPTY_NETWORK=1
+export TEST_EMPTY_NETWORK
+"$CLI" network-policy inspect > "$tmp/empty-audit.txt"
+grep -Fx 'network_inventory=empty-or-unavailable' "$tmp/empty-audit.txt" >/dev/null
+[ -z "$(find "$tmp/run" -type f -print -quit)" ]
+
+echo 'network policy read-only audit, empty-topology cleanup and no-mutation checks: PASS'

@@ -1,0 +1,189 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+CORE="$ROOT/packages/stealth-suite-core/files"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+mkdir -p "$TMP/bin" "$TMP/sys/class/net"
+mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
+mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
+mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
+mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/eth0.20" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
+mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
+mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan" "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/drivers/e1000"
+mkdir -p "$TMP/sys/bus/usb/devices/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0" "$TMP/sys/class/tty"
+printf '2c7c\n' > "$TMP/sys/bus/usb/devices/1-1/idVendor"
+printf '0125\n' > "$TMP/sys/bus/usb/devices/1-1/idProduct"
+printf 'Quectel\n' > "$TMP/sys/bus/usb/devices/1-1/manufacturer"
+printf 'RM5xx Cellular Modem\n' > "$TMP/sys/bus/usb/devices/1-1/product"
+ln -s "$TMP/drivers/qmi_wwan" "$TMP/sys/bus/usb/devices/1-1:1.0/driver"
+ln -s "$TMP/devices/usb1/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0/device"
+ln -s "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0/device"
+: > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
+for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
+  set -- $pair
+  printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
+  printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
+  printf '1\n' > "$TMP/sys/class/net/$1/type"
+  printf 'up\n' > "$TMP/sys/class/net/$1/operstate"
+  printf '1\n' > "$TMP/sys/class/net/$1/carrier"
+  printf '1500\n' > "$TMP/sys/class/net/$1/mtu"
+  printf '02:00:00:00:00:01\n' > "$TMP/sys/class/net/$1/address"
+done
+printf 'lan1\n' > "$TMP/sys/class/net/lan1/phys_port_name"
+printf '0x1\n' > "$TMP/sys/class/net/lan1/phys_switch_id"
+ln -s "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/lan1/master"
+ln -s "$TMP/sys/class/net/lan1" "$TMP/sys/class/net/br-lan/brif/lan1"
+ln -s "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/lan2/master"
+ln -s "$TMP/sys/class/net/lan2" "$TMP/sys/class/net/br-lan/brif/lan2"
+ln -s "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/sys/class/net/lan2/device"
+ln -s "$TMP/drivers/e1000" "$TMP/devices/pci0000:00/0000:00:02.0/driver"
+printf '512\n' > "$TMP/sys/class/net/pppoe-wan/type"
+ln -s "$TMP/devices/usb1/1-1" "$TMP/sys/class/net/wwan0/device"
+ln -s "$TMP/drivers/qmi_wwan" "$TMP/devices/usb1/1-1/driver"
+cat > "$TMP/bin/ip" <<'IP'
+#!/bin/sh
+case "$*" in
+  '-d -o link show dev eth0.10') echo '4: eth0.10@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1Q id 10 <REORDER_HDR>' ;;
+  '-d -o link show dev eth0.20') echo '16: eth0.20@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1ad id 20 <REORDER_HDR>' ;;
+  '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
+  '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
+  '-d -o link show dev gretap0') echo '13: gretap0: <BROADCAST,UP> mtu 1500 gretap remote 192.0.2.1' ;;
+  '-d -o link show dev vrf-blue') echo '14: vrf-blue: <NOARP,MASTER> mtu 1500 vrf table 100' ;;
+  '-d -o link show dev '*) echo "1: $6: <UP> mtu 1500" ;;
+  '-4 route show default') echo 'default via 198.51.100.1 dev pppoe-wan proto static metric 10' ;;
+  '-6 route show default') echo 'default via 2001:db8::1 dev wwan0 proto static metric 20' ;;
+  '-4 route show table all default') echo 'default via 198.51.100.1 dev pppoe-wan table 100' ;;
+  '-6 route show table all default') echo 'default via 2001:db8::1 dev wwan0 table 200' ;;
+  '-4 rule show') echo '1000: from all lookup 100' ;;
+  '-6 rule show') echo '1000: from all lookup 200' ;;
+  *) echo "unexpected ip discovery probe: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2 ;;
+esac
+IP
+cat > "$TMP/bin/ubus" <<'UBUS'
+#!/bin/sh
+[ "$1" = call ] && [ "$2" = network.interface ] && [ "$3" = dump ] || exit 2
+printf '%s\n' '{"interface":[{"interface":"wan","proto":"pppoe","l3_device":"pppoe-wan","up":true}]}'
+UBUS
+cat > "$TMP/bin/uci" <<'UCI'
+#!/bin/sh
+case "$*" in
+  '-q show network') cat "$TEST_NETWORK_UCI" ;;
+  '-q show mwan3'|'-q show mwan4'|'-q show pbr') printf '%s\n' 'mwan4.wan=interface' ;;
+  *) echo "unexpected UCI access: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2 ;;
+esac
+UCI
+cat > "$TMP/bin/iw" <<'IW'
+#!/bin/sh
+case "$*" in
+  dev) printf '%s\n' 'phy#0' 'Interface wlan0' '  type mesh point' ;;
+  'dev wlan0 info') printf '%s\n' 'Interface wlan0' '  type mesh point' ;;
+  *) exit 0 ;;
+esac
+IW
+cat > "$TMP/bin/bridge" <<'BRIDGE'
+#!/bin/sh
+[ "$*" = 'vlan show' ] || exit 2
+printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
+BRIDGE
+cat > "$TMP/bin/swconfig" <<'SWCONFIG'
+#!/bin/sh
+case "$*" in
+  list) echo 'Found: switch0 - MediaTek MT7530' ;;
+  'dev switch0 show') printf '%s\n' 'VLAN 10: ports: 0t 1' 'VLAN 20: ports: 0t 2' ;;
+  *) exit 2 ;;
+esac
+SWCONFIG
+cat > "$TMP/bin/batctl" <<'BATCTL'
+#!/bin/sh
+[ "$*" = if ] || exit 2
+echo 'meshif bat0 interface lan1: active'
+BATCTL
+chmod +x "$TMP/bin/"*
+cat > "$TMP/network" <<'NETWORK'
+network.wan=interface
+network.wan.proto='pppoe'
+network.wan.device='eth0.10'
+network.wan.metric='10'
+network.lte=interface
+network.lte.proto='qmi'
+network.lte.device='/dev/cdc-wdm0'
+network.br_lan=device
+network.br_lan.name='br-lan'
+network.br_lan.type='bridge'
+network.br_lan.ports='lan1 eth0.10'
+network.vlan10=device
+network.vlan10.name='br-lan.10'
+network.vlan10.type='8021q'
+network.vlan10.ifname='br-lan'
+network.vlan10.vid='10'
+network.switch0=switch
+network.@switch_vlan[0]=switch_vlan
+network.@switch_vlan[0].device='switch0'
+network.@switch_vlan[0].vlan='10'
+network.@switch_vlan[0].ports='0t 1'
+network.wan.password='never-print-this-secret'
+NETWORK
+export PATH="$TMP/bin:$PATH"
+export TEST_NETWORK_UCI="$TMP/network"
+export TEST_DISCOVERY_MUTATIONS="$TMP/mutations"
+export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
+export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
+export STEALTH_SUITE_SYS_BUS_USB="$TMP/sys/bus/usb/devices"
+export STEALTH_SUITE_SYS_CLASS_USBMISC="$TMP/sys/class/usbmisc"
+export STEALTH_SUITE_SYS_CLASS_TTY="$TMP/sys/class/tty"
+export STEALTH_SUITE_IP_BIN="$TMP/bin/ip"
+export STEALTH_SUITE_UCI_BIN="$TMP/bin/uci"
+export STEALTH_SUITE_UBUS_BIN="$TMP/bin/ubus"
+export STEALTH_SUITE_IW_BIN="$TMP/bin/iw"
+export STEALTH_SUITE_BRIDGE_BIN="$TMP/bin/bridge"
+export STEALTH_SUITE_SWCONFIG_BIN="$TMP/bin/swconfig"
+export STEALTH_SUITE_BATCTL_BIN="$TMP/bin/batctl"
+CLI="$CORE/usr/sbin/stealth-suite"
+"$CLI" interfaces > "$TMP/interfaces"
+grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
+grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
+grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/null
+grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
+grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
+grep -F 'name=lan2 kind=bridge-port' "$TMP/interfaces" >/dev/null
+grep -F 'name=vxlan100 kind=vxlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=geneve100 kind=geneve' "$TMP/interfaces" >/dev/null
+grep -F 'name=gretap0 kind=gretap' "$TMP/interfaces" >/dev/null
+grep -F 'name=vrf-blue kind=vrf' "$TMP/interfaces" >/dev/null
+grep -F 'name=ifb0 kind=ifb' "$TMP/interfaces" >/dev/null
+grep -F 'name=eth0.10 kind=802.1q-vlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=eth0.20 kind=802.1ad-vlan' "$TMP/interfaces" >/dev/null
+grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
+grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null
+grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=wlan0 kind=wireless-mesh' "$TMP/interfaces" >/dev/null
+grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
+grep -F 'name=wwan0 kind=cellular-modem-netdev' "$TMP/interfaces" >/dev/null
+grep -F 'usb-device=1-1 vendor=2c7c product=0125' "$TMP/interfaces" >/dev/null
+grep -F 'manufacturer=Quectel product_name=RM5xx Cellular Modem drivers=qmi_wwan' "$TMP/interfaces" >/dev/null
+grep -F 'modem-node=cdc-wdm0' "$TMP/interfaces" >/dev/null
+grep -F 'serial/IMEI/SIM data is not read' "$TMP/interfaces" >/dev/null
+grep -F 'switch_vlan' "$TMP/interfaces" >/dev/null
+grep -F 'Found: switch0 - MediaTek MT7530' "$TMP/interfaces" >/dev/null
+grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
+grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
+grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
+grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
+grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
+if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
+  echo 'network password leaked into topology report' >&2; exit 1
+fi
+"$CLI" wan discover > "$TMP/wan"
+grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
+grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
+grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/wan" >/dev/null
+grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/wan" >/dev/null
+grep -F 'Candidate selection is advisory' "$TMP/wan" >/dev/null
+if [ -s "$TEST_DISCOVERY_MUTATIONS" ]; then
+  cat "$TEST_DISCOVERY_MUTATIONS" >&2
+  echo 'unexpected or mutating discovery tool invocation' >&2
+  exit 1
+fi
+printf 'on-demand read-only netdev, bridge/DSA/VLAN, macvlan, Wi-Fi mesh, batman-adv, modem and WAN candidate discovery: PASS\n'

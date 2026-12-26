@@ -1,0 +1,17 @@
+#!/bin/sh
+
+SA_LIB_DIR=${STEALTH_ADBLOCK_LIB_DIR:-/usr/lib/stealth-adblock}
+. "$SA_LIB_DIR/lib.sh" || exit 1
+. "$SA_LIB_DIR/backup.sh" || exit 1
+. "$SA_LIB_DIR/network-policy.sh" || exit 1
+. "$SA_LIB_DIR/cli-core.sh" || exit 1
+. "$SA_LIB_DIR/cli-unbound.sh" || exit 1
+. "$SA_LIB_DIR/cli-feed-build.sh" || exit 1
+. "$SA_LIB_DIR/cli-dnsmasq.sh" || exit 1
+. "$SA_LIB_DIR/cli-smartdns.sh" || exit 1
+. "$SA_LIB_DIR/cli-refresh.sh" || exit 1
+. "$SA_LIB_DIR/cli-explain.sh" || exit 1
+. "$SA_LIB_DIR/cli-stats.sh" || exit 1
+. "$SA_LIB_DIR/cli-rules.sh" || exit 1
+. "$SA_LIB_DIR/cli-state.sh" || exit 1
+. "$SA_LIB_DIR/cli-main.sh" || exit 1
