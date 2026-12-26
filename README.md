@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r9` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r48` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r49` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r46` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -29,7 +29,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 - Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
 - Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
 - The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
-- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r48` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
+- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r49` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
 
 ## Current work-branch candidate
 
@@ -85,7 +85,7 @@ No tag-triggered GitHub Release has been published. SDK artifacts do not certify
 - Unbound statistics use `unbound-control stats_noreset`. When the installed Unbound exposes all RPZ action counters, the adapter reports per-action counts and a blocked-query total equal only to RPZ `NXDOMAIN` + `NODATA` + `DROP`; ordinary NXDOMAIN responses are not misclassified as blocks. Per-device DNS attribution remains unavailable.
 - dnsmasq per-client observations are available only when the administrator has already enabled OpenWrt `logqueries=1` (`--log-queries=extra`). The read-only stats command aggregates query records by requester IP from the current syslog ring buffer, emits only IP/count pairs, and never outputs or stores query domain names. It is not durable history, stable device identity or a complete lifetime counter; log-buffer truncation and IP changes affect coverage. Logging is not enabled or changed by Stealth Suite ([dnsmasq logging reference](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html), [OpenWrt UCI mapping](https://git.openwrt.org/openwrt/staging/hauke/tree/?path=package%2Fnetwork%2Fservices%2Fdnsmasq%2Ffiles%2Fdnsmasq.init)).
 - Separate optional fw4 zone-default input transaction for one existing zone (`DROP`/`REJECT` only), with `fw4 check`, staged-UCI refusal, timed rollback, boot recovery, confirmed restore and drift protection.
-- A separate transactional fw4 UCI manager now supports create/update/delete for Suite-prefixed zones and named forwardings, with allowlisted fields, network-assignment/reference checks, `fw4 check`/`fw4 reload`, a protected firewall snapshot, timed confirmation, watchdog/boot rollback and administrator-drift refusal. This backend does not edit `inet fw4` directly; it changes `/etc/config/firewall` through UCI. It does not yet provide redirect/NAT rule CRUD, general firewall rule CRUD or a LuCI manager page.
+- A separate transactional fw4 UCI manager supports create/update/delete for Suite-prefixed zones, named forwardings, DNAT redirects and SNAT/masquerade rules. Redirects use strict TCP/UDP/TCP+UDP port-forward fields; SNAT supports masquerade or fixed-address rewriting with validated protocol, family, address and port matches. Writes use allowlisted UCI keys, zone-reference checks, `fw4 check`/`fw4 reload`, a protected firewall snapshot, timed confirmation, watchdog/boot rollback and administrator-drift refusal. The manager changes `/etc/config/firewall` through UCI; it does not directly edit `inet fw4`. Arbitrary `config rule`, arbitrary nft `extra`, advanced NAT maps/pools beyond these fields and a LuCI manager page remain absent.
 - On-demand presence anchors with `any`/`all`, Wi-Fi/observed confidence, grace, local-time windows, manual overrides and 128-event volatile history, bounded to 32 groups and 64 members/group; informational only, without background polling or firewall enforcement.
 - Ten explicit global sysctl controls (including four optional conntrack limits/timeouts) plus nine per-interface IPv4/IPv6 controls (seven IPv4 and two IPv6 selectors). All are opt-in, range-checked and ownership-tracked; interface values retry on netifd `ifup`/`ifupdate` without a polling daemon. Other discovered tunables remain read-only.
 - Conditional native PBR, mwan3 and mwan4 UCI editors. The editors write only their respective external UCI files; each external service owns runtime marks, routes, queues and service lifecycle. A separate SQM editor writes only `/etc/config/sqm` and validates installed scripts/devices without invoking the SQM service.
