@@ -378,6 +378,15 @@ ss_pcc_mark_release() {
                 printf 'Refusing to release a mark reservation still referenced by policy rules.\n' >&2
                 return 1
         }
+        ss_pcc_external_mask_audit "$_ss_pcc_mask" || return 1
+        ss_pcc_runtime_nft_audit "$_ss_pcc_mask" || {
+                printf 'Refusing to release a mark reservation used or ambiguously referenced by nftables.\n' >&2
+                return 1
+        }
+        ss_pcc_runtime_legacy_audit "$_ss_pcc_mask" || {
+                printf 'Refusing to release a mark reservation used or ambiguously referenced by legacy firewall rules.\n' >&2
+                return 1
+        }
         uci -q delete "$SS_PCC_RESERVATION" && uci -q commit stealth-suite || {
                 uci -q revert stealth-suite >/dev/null 2>&1 || :
                 printf 'Could not release the PCC resource reservation.\n' >&2
