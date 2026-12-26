@@ -590,7 +590,7 @@ sa_schedule_update() {
 		fi
 	fi
 	stats_expr=''
-        _stats_resolver=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
+        _stats_resolver=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null) || _stats_resolver=
         _stats_supported=0
         if [ "$_stats_resolver" = unbound ]; then
                 _stats_supported=1
