@@ -370,6 +370,45 @@ ss_pcc_mark_status() {
         done
 }
 
+ss_pcc_release_route_resource_audit() {
+        _ss_pcc_lanes=$(uci -q get "$SS_PCC_RESERVATION.lanes" 2>/dev/null) || _ss_pcc_lanes=
+        _ss_pcc_table_base=$(uci -q get "$SS_PCC_RESERVATION.table_base" 2>/dev/null) || _ss_pcc_table_base=
+        _ss_pcc_priority_base=$(uci -q get "$SS_PCC_RESERVATION.priority_base" 2>/dev/null) || _ss_pcc_priority_base=
+        ss_pcc_valid_lanes "$_ss_pcc_lanes" || return 1
+        case "$_ss_pcc_table_base:$_ss_pcc_priority_base" in *[!0-9:]*|:*) return 1 ;; esac
+        _ss_pcc_rules4=$(ip -4 rule show 2>/dev/null) || return 1
+        _ss_pcc_rules6=$(ip -6 rule show 2>/dev/null) || return 1
+        _ss_pcc_offset=0
+        while [ "$_ss_pcc_offset" -lt "$_ss_pcc_lanes" ]; do
+                _ss_pcc_table=$((_ss_pcc_table_base + _ss_pcc_offset))
+                _ss_pcc_priority=$((_ss_pcc_priority_base + _ss_pcc_offset))
+                for _ss_pcc_family in 4 6; do
+                        _ss_pcc_routes=$(ip "-$_ss_pcc_family" route show table "$_ss_pcc_table" 2>/dev/null) || {
+                                printf 'Cannot inspect reserved route table %s; refusing release.\\n' "$_ss_pcc_table" >&2
+                                return 1
+                        }
+                        [ -z "$_ss_pcc_routes" ] || {
+                                printf 'Refusing to release: route table %s is now in use.\\n' "$_ss_pcc_table" >&2
+                                return 1
+                        }
+                        _ss_pcc_rules=$(ip "-$_ss_pcc_family" rule show 2>/dev/null) || return 1
+                        if printf '%s\\n' "$_ss_pcc_rules" | grep -E "^${_ss_pcc_priority}:| (lookup|table)[[:space:]]+${_ss_pcc_table}([[:space:]]|$)" >/dev/null 2>&1; then
+                                printf 'Refusing to release: RPDB priority %s or route table %s is now referenced.\\n' "$_ss_pcc_priority" "$_ss_pcc_table" >&2
+                                return 1
+                        fi
+                done
+                ss_pcc_declared_resource_conflict routing_table "$_ss_pcc_table" && {
+                        printf 'Refusing to release: route table %s is now declared by another backend.\\n' "$_ss_pcc_table" >&2
+                        return 1
+                }
+                ss_pcc_declared_resource_conflict rule_priority "$_ss_pcc_priority" && {
+                        printf 'Refusing to release: RPDB priority %s is now declared by another backend.\\n' "$_ss_pcc_priority" >&2
+                        return 1
+                }
+                _ss_pcc_offset=$((_ss_pcc_offset + 1))
+        done
+}
+
 ss_pcc_mark_release() {
         _ss_pcc_type=$(uci -q get "$SS_PCC_RESERVATION" 2>/dev/null) || _ss_pcc_type=
         [ "$_ss_pcc_type" = mark_allocation ] || {
@@ -385,6 +424,8 @@ ss_pcc_mark_release() {
                 printf 'Reservation mask is invalid; inspect it manually rather than deleting it.\n' >&2
                 return 1
         }
+        ss_pcc_manager_guard || return 1
+        ss_pcc_release_route_resource_audit || return 1
         ss_pcc_runtime_ip_rule_audit "$_ss_pcc_mask" || {
                 printf 'Refusing to release a mark reservation still referenced by policy rules.\n' >&2
                 return 1
