@@ -16,6 +16,11 @@ for section in $sections; do
         network=$(uci -q get "stealth-suite.$section.network" 2>/dev/null)
         [ "$enabled" = 1 ] && [ "$network" = "$INTERFACE" ] && matched=1
 done
+group=$(uci -q get stealth-suite.pcc.client_group 2>/dev/null)
+if [ -n "$group" ] && [ "$(uci -q get "stealth-suite.$group" 2>/dev/null)" = interface_group ]; then
+        uci -q show "stealth-suite.$group" 2>/dev/null |
+                grep -F "network='$INTERFACE'" >/dev/null 2>&1 && matched=1
+fi
 [ "$matched" = 1 ] || exit 0
 sleep 1
 /usr/sbin/stealth-suite multiwan pcc refresh >/tmp/stealth-suite-pcc-hotplug.log 2>&1 ||
