@@ -1,10 +1,10 @@
 #!/bin/sh
 # IPv4 PCC dataplane: weighted new-connection classification with conntrack
 # affinity. Owns only reserved marks/tables/priorities and inet stealth_suite_pcc.
-SS_PCC_IP=$(printenv STEALTH_SUITE_PCC_IP_BIN 2>/dev/null)
-SS_PCC_NFT=$(printenv STEALTH_SUITE_PCC_NFT_BIN 2>/dev/null)
-SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
-SS_PCC_TMP=$(printenv STEALTH_SUITE_PCC_TMP 2>/dev/null)
+SS_PCC_IP=$(printenv STEALTH_SUITE_PCC_IP_BIN 2>/dev/null) || SS_PCC_IP=
+SS_PCC_NFT=$(printenv STEALTH_SUITE_PCC_NFT_BIN 2>/dev/null) || SS_PCC_NFT=
+SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null) || SS_PCC_STATE=
+SS_PCC_TMP=$(printenv STEALTH_SUITE_PCC_TMP 2>/dev/null) || SS_PCC_TMP=
 [ -n "$SS_PCC_IP" ] || SS_PCC_IP=ip
 [ -n "$SS_PCC_NFT" ] || SS_PCC_NFT=nft
 [ -n "$SS_PCC_STATE" ] || SS_PCC_STATE=/etc/stealth-suite/pcc
@@ -455,7 +455,7 @@ ss_pcc_rollback_locked() {
 }
 ss_pcc_watchdog_start() {
         _token=$1; _timeout=$2; _ready="$SS_PCC_TMP/watchdog-$_token.ready"
-        _watchdog=$(printenv STEALTH_SUITE_PCC_WATCHDOG 2>/dev/null)
+        _watchdog=$(printenv STEALTH_SUITE_PCC_WATCHDOG 2>/dev/null) || _watchdog=
         [ -n "$_watchdog" ] || _watchdog=/usr/lib/stealth-suite/pcc-watchdog.sh
         rm -f "$_ready"
         nohup "$_watchdog" "$_token" "$_timeout" "$_ready" >/dev/null 2>&1 </dev/null &
@@ -547,8 +547,8 @@ ss_pcc_refresh() {
         }
         IFS='|' read -r _refresh_token _refresh_config _refresh_at < "$SS_PCC_ACTIVE"
 
-        _refresh_old_lock=$(printenv STEALTH_SUITE_PCC_DISABLE_LOCK 2>/dev/null)
-        _refresh_old_watchdog=$(printenv STEALTH_SUITE_PCC_DISABLE_WATCHDOG 2>/dev/null)
+        _refresh_old_lock=$(printenv STEALTH_SUITE_PCC_DISABLE_LOCK 2>/dev/null) || _refresh_old_lock=
+        _refresh_old_watchdog=$(printenv STEALTH_SUITE_PCC_DISABLE_WATCHDOG 2>/dev/null) || _refresh_old_watchdog=
         STEALTH_SUITE_PCC_DISABLE_LOCK=1
         STEALTH_SUITE_PCC_DISABLE_WATCHDOG=1
         export STEALTH_SUITE_PCC_DISABLE_LOCK STEALTH_SUITE_PCC_DISABLE_WATCHDOG
