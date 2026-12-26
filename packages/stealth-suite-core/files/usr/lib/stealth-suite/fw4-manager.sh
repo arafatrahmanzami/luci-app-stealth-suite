@@ -372,24 +372,23 @@ ss_fm_apply() {
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'fw4 manager confirmation timeout must be 30-600 seconds.\n' >&2; ss_fm_unlock; return 1; }
         ss_fm_fw4_check || { ss_fm_unlock; return 1; }
 
-        # Stage and validate the requested UCI change before replacing any
-        # previously confirmed recovery snapshot.
-        "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
-        if ! ss_fm_change "$@"; then
-                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
-                ss_fm_unlock; return 1
-        fi
-        _snapshot_tmp="${SS_FM_BACKUP}.next.$$"
+        # Snapshot the committed file before staging, so failed validation and
+        # rollback always have the exact pre-edit contents.
+        _snapshot_tmp="${SS_FM_BACKUP}.next.$"
         [ ! -e "$_snapshot_tmp" ] && [ ! -L "$_snapshot_tmp" ] || {
-                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
                 printf 'A pending firewall snapshot already exists; inspect it before retrying.\n' >&2
                 ss_fm_unlock; return 1
         }
         cp -p "$SS_FM_CONFIG" "$_snapshot_tmp" || {
-                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
                 rm -f "$_snapshot_tmp"
                 ss_fm_unlock; return 1
         }
+        "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+        if ! ss_fm_change "$@"; then
+                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+                rm -f "$_snapshot_tmp"
+                ss_fm_unlock; return 1
+        fi
         if ! mv "$_snapshot_tmp" "$SS_FM_BACKUP"; then
                 "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
                 rm -f "$_snapshot_tmp"
