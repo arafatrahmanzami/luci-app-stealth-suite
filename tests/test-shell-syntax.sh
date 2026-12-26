@@ -29,6 +29,7 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/wan-zone.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-nat.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-watchdog.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/presence.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/wan-zone-watchdog.sh" \
