@@ -9,7 +9,8 @@ SS_FM_TMP=${STEALTH_SUITE_FW4_MANAGER_TMP:-/tmp/stealth-suite-fw4-manager}
 SS_FM_LOCK=${STEALTH_SUITE_FW4_MANAGER_LOCK:-/var/lock/stealth-suite-fw4-manager.lock}
 SS_FM_PENDING=${STEALTH_SUITE_FW4_MANAGER_PENDING:-$SS_FM_STATE_DIR/pending}
 SS_FM_ACTIVE=${STEALTH_SUITE_FW4_MANAGER_ACTIVE:-$SS_FM_STATE_DIR/active}
-SS_FM_BACKUP=${STEALTH_SUITE_FW4_MANAGER_BACKUP:-$SS_FM_STATE_DIR/firewall.original}
+SS_FM_BACKUP=${STEALTH_SUITE_FW4_MANAGER_BACKUP:-$SS_FM_STATE_DIR/firewall.pending.original}
+SS_FM_ACTIVE_BACKUP=${STEALTH_SUITE_FW4_MANAGER_ACTIVE_BACKUP:-$SS_FM_STATE_DIR/firewall.confirmed.original}
 SS_FM_WATCHDOG=${STEALTH_SUITE_FW4_MANAGER_WATCHDOG:-/usr/lib/stealth-suite/fw4-manager-watchdog.sh}
 
 ss_fm_checksum() {
@@ -19,7 +20,7 @@ ss_fm_checksum() {
 
 ss_fm_prepare() {
         umask 077
-        for _path in "$SS_FM_STATE_DIR" "$SS_FM_TMP" "$SS_FM_LOCK" "$SS_FM_PENDING" "$SS_FM_ACTIVE" "$SS_FM_BACKUP" "$SS_FM_CONFIG"; do
+        for _path in "$SS_FM_STATE_DIR" "$SS_FM_TMP" "$SS_FM_LOCK" "$SS_FM_PENDING" "$SS_FM_ACTIVE" "$SS_FM_BACKUP" "$SS_FM_ACTIVE_BACKUP" "$SS_FM_CONFIG"; do
                 [ ! -L "$_path" ] || { printf 'Refusing symlinked fw4 manager path: %s\n' "$_path" >&2; return 1; }
         done
         [ -f "$SS_FM_CONFIG" ] || { printf 'Firewall UCI file is unavailable; refusing fw4 management.\n' >&2; return 1; }
@@ -149,13 +150,14 @@ ss_fm_read_record() {
         [ "$SS_FM_TIMEOUT" -ge 30 ] && [ "$SS_FM_TIMEOUT" -le 600 ] && [ "$SS_FM_STARTED" -ge 0 ] 2>/dev/null
 }
 ss_fm_restore_file() {
-        [ -f "$SS_FM_BACKUP" ] && [ ! -L "$SS_FM_BACKUP" ] || {
+        _backup=${1:-$SS_FM_BACKUP}
+        [ -f "$_backup" ] && [ ! -L "$_backup" ] || {
                 printf 'The fw4 manager backup is missing or unsafe; refusing to restore.\n' >&2
                 return 1
         }
         _tmp="${SS_FM_CONFIG}.stealth-suite.$$"
         [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
-        cp -p "$SS_FM_BACKUP" "$_tmp" && mv "$_tmp" "$SS_FM_CONFIG" || { rm -f "$_tmp"; return 1; }
+        cp -p "$_backup" "$_tmp" && mv "$_tmp" "$SS_FM_CONFIG" || { rm -f "$_tmp"; return 1; }
         "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
         ss_fm_fw4_check && ss_fm_fw4_reload || {
                 printf 'Original firewall file was restored, but fw4 validation/reload failed; backup retained.\n' >&2
@@ -167,13 +169,17 @@ ss_fm_restore_record() {
         _record=$1; _expected_token=$2
         ss_fm_read_record "$_record" || { printf 'fw4 manager transaction record is missing, unsafe or malformed.\n' >&2; return 1; }
         [ -z "$_expected_token" ] || [ "$_expected_token" = "$SS_FM_TOKEN" ] || { printf 'fw4 manager transaction token mismatch.\n' >&2; return 1; }
+        case "$_record" in
+                "$SS_FM_ACTIVE") _record_backup=$SS_FM_ACTIVE_BACKUP ;;
+                *) _record_backup=$SS_FM_BACKUP ;;
+        esac
         _current=$(ss_fm_checksum) || return 1
-        _original=$(cksum "$SS_FM_BACKUP" | awk '{ print $1 ":" $2 }') || return 1
+        _original=$(cksum "$_record_backup" | awk '{ print $1 ":" $2 }') || return 1
         if [ "$_current" = "$SS_FM_EXPECTED" ]; then
-                ss_fm_restore_file || return 1
+                ss_fm_restore_file "$_record_backup" || return 1
         elif [ "$_current" = "$_original" ]; then
-                # The file was restored by an earlier attempt, but fw4 reload failed.
-                # Keep the journal until validation and reload succeed.
+                # File restoration succeeded before an earlier reload failure.
+                # Keep the journal and matching snapshot until retry succeeds.
                 ss_fm_fw4_check && ss_fm_fw4_reload || {
                         printf 'Firewall file is restored, but fw4 validation/reload still fails; recovery journal retained.\n' >&2
                         return 1
@@ -182,10 +188,9 @@ ss_fm_restore_record() {
                 printf 'Firewall configuration changed after the Suite transaction; preserving the administrator edit and retaining the journal.\n' >&2
                 return 1
         fi
-        rm -f "$SS_FM_BACKUP" "$_record" || return 1
+        rm -f "$_record_backup" "$_record" || return 1
         printf 'Original firewall UCI configuration restored and fw4 reloaded.\n'
 }
-
 ss_fm_networks_available() {
         _section=$1
         _csv=$2
@@ -353,19 +358,21 @@ ss_fm_change() {
 
 ss_fm_apply() {
         ss_fm_prepare && ss_fm_lock || return 1
-        if [ -e "$SS_FM_PENDING" ]; then
-                printf 'A fw4 manager transaction is awaiting confirmation or rollback.\n' >&2
+        if [ -e "$SS_FM_PENDING" ] || [ -e "$SS_FM_BACKUP" ]; then
+                printf 'A fw4 manager transaction is pending or its snapshot needs recovery.\n' >&2
                 ss_fm_unlock; return 1
         fi
         ss_fm_clean_config || { ss_fm_unlock; return 1; }
-        _replace_active=0
         if [ -e "$SS_FM_ACTIVE" ]; then
                 ss_fm_read_record "$SS_FM_ACTIVE" || { printf 'The confirmed fw4 manager record is invalid; refusing to replace it.\n' >&2; ss_fm_unlock; return 1; }
                 _active_checksum=$(ss_fm_checksum) || { ss_fm_unlock; return 1; }
                 [ "$_active_checksum" = "$SS_FM_EXPECTED" ] || { printf 'Firewall configuration drifted since confirmation; preserving the active record and administrator edit.\n' >&2; ss_fm_unlock; return 1; }
-                _replace_active=1
-        elif [ -e "$SS_FM_BACKUP" ]; then
-                printf 'A recovery backup exists without a valid transaction record; manual recovery is required.\n' >&2
+                [ -f "$SS_FM_ACTIVE_BACKUP" ] && [ ! -L "$SS_FM_ACTIVE_BACKUP" ] || {
+                        printf 'The confirmed transaction backup is missing or unsafe; refusing to continue.\n' >&2
+                        ss_fm_unlock; return 1
+                }
+        elif [ -e "$SS_FM_ACTIVE_BACKUP" ]; then
+                printf 'A confirmed firewall snapshot exists without its transaction record; manual recovery is required.\n' >&2
                 ss_fm_unlock; return 1
         fi
         _timeout=${STEALTH_SUITE_FW4_MANAGER_CONFIRM_TIMEOUT:-90}
@@ -373,8 +380,8 @@ ss_fm_apply() {
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'fw4 manager confirmation timeout must be 30-600 seconds.\n' >&2; ss_fm_unlock; return 1; }
         ss_fm_fw4_check || { ss_fm_unlock; return 1; }
 
-        # Snapshot the committed file before staging, so failed validation and
-        # rollback always have the exact pre-edit contents.
+        # Snapshot the committed file before staging. Pending and confirmed
+        # snapshots are separate so failed changes preserve the last restore point.
         _snapshot_tmp=$(mktemp "${SS_FM_BACKUP}.next.XXXXXX") || {
                 printf 'Could not create a unique firewall snapshot; refusing to stage the edit.\n' >&2
                 ss_fm_unlock; return 1
@@ -394,20 +401,13 @@ ss_fm_apply() {
                 rm -f "$_snapshot_tmp"
                 ss_fm_unlock; return 1
         fi
-        if [ "$_replace_active" = 1 ]; then
-                rm -f "$SS_FM_ACTIVE" || {
-                        "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
-                        printf 'Could not rotate the previous confirmed restore point; firewall edit was not committed.\n' >&2
-                        ss_fm_unlock; return 1
-                }
-        fi
         if ! "$SS_FM_UCI_BIN" -q commit firewall; then
                 "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
-                if ss_fm_restore_file; then rm -f "$SS_FM_BACKUP"; else printf 'Firewall recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
+                if ss_fm_restore_file "$SS_FM_BACKUP"; then rm -f "$SS_FM_BACKUP"; else printf 'Firewall recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
                 ss_fm_unlock; return 1
         fi
         _new_checksum=$(ss_fm_checksum) || {
-                if ss_fm_restore_file; then rm -f "$SS_FM_BACKUP"; else printf 'Could not checksum committed firewall config; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
+                if ss_fm_restore_file "$SS_FM_BACKUP"; then rm -f "$SS_FM_BACKUP"; else printf 'Could not checksum committed firewall config; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
                 ss_fm_unlock; return 1
         }
         _old_checksum=$(cksum "$SS_FM_BACKUP" | awk '{ print $1 ":" $2 }')
@@ -418,12 +418,12 @@ ss_fm_apply() {
         _token=$(ss_fm_token)
         _started=$(ss_fm_now)
         case "$_started" in ''|*[!0-9]*)
-                if ss_fm_restore_file; then rm -f "$SS_FM_BACKUP"; else printf 'Could not read a transaction timestamp; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
+                if ss_fm_restore_file "$SS_FM_BACKUP"; then rm -f "$SS_FM_BACKUP"; else printf 'Could not read a transaction timestamp; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
                 ss_fm_unlock; return 1
                 ;;
         esac
         ss_fm_write_record "$SS_FM_PENDING" "$_token" "$_new_checksum" "$_timeout" "$_started" || {
-                if ss_fm_restore_file; then rm -f "$SS_FM_BACKUP"; else printf 'Could not write rollback journal; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
+                if ss_fm_restore_file "$SS_FM_BACKUP"; then rm -f "$SS_FM_BACKUP"; else printf 'Could not write rollback journal; recovery backup retained at %s.\n' "$SS_FM_BACKUP" >&2; fi
                 ss_fm_unlock; return 1
         }
         if ! ss_fm_fw4_check; then
@@ -453,8 +453,8 @@ ss_fm_apply() {
 }
 ss_fm_confirm() {
         ss_fm_prepare && ss_fm_lock || return 1
-        [ ! -e "$SS_FM_ACTIVE" ] || { printf 'A confirmed fw4 manager transaction already exists; restore it first.\n' >&2; ss_fm_unlock; return 1; }
         ss_fm_read_record "$SS_FM_PENDING" || { printf 'No valid fw4 manager transaction is pending.\n' >&2; ss_fm_unlock; return 1; }
+        [ -f "$SS_FM_BACKUP" ] && [ ! -L "$SS_FM_BACKUP" ] || { printf 'Pending firewall snapshot is missing or unsafe.\n' >&2; ss_fm_unlock; return 1; }
         _expected=
         [ "$#" -lt 1 ] || _expected=$1
         [ -z "$_expected" ] || [ "$_expected" = "$SS_FM_TOKEN" ] || { ss_fm_unlock; return 1; }
@@ -467,11 +467,31 @@ ss_fm_confirm() {
         _current=$(ss_fm_checksum) || { ss_fm_unlock; return 1; }
         [ "$_current" = "$SS_FM_EXPECTED" ] || { printf 'Firewall configuration drifted; refusing confirmation.\n' >&2; ss_fm_unlock; return 1; }
         ss_fm_fw4_check || { ss_fm_unlock; return 1; }
-        mv "$SS_FM_PENDING" "$SS_FM_ACTIVE" || { ss_fm_unlock; return 1; }
-        ss_fm_unlock
-        printf 'fw4 manager transaction confirmed; explicit restore remains available.\n'
-}
 
+        _next=$(mktemp "${SS_FM_ACTIVE_BACKUP}.next.XXXXXX") || { ss_fm_unlock; return 1; }
+        cp -p "$SS_FM_BACKUP" "$_next" || { rm -f "$_next"; ss_fm_unlock; return 1; }
+        _previous=
+        if [ -e "$SS_FM_ACTIVE_BACKUP" ]; then
+                [ -f "$SS_FM_ACTIVE_BACKUP" ] && [ ! -L "$SS_FM_ACTIVE_BACKUP" ] || { rm -f "$_next"; ss_fm_unlock; return 1; }
+                _previous=$(mktemp "${SS_FM_ACTIVE_BACKUP}.previous.XXXXXX") || { rm -f "$_next"; ss_fm_unlock; return 1; }
+                if ! mv "$SS_FM_ACTIVE_BACKUP" "$_previous"; then
+                        rm -f "$_next" "$_previous"; ss_fm_unlock; return 1
+                fi
+        fi
+        if ! mv "$_next" "$SS_FM_ACTIVE_BACKUP"; then
+                [ -z "$_previous" ] || mv "$_previous" "$SS_FM_ACTIVE_BACKUP"
+                rm -f "$_next"; ss_fm_unlock; return 1
+        fi
+        if ! mv "$SS_FM_PENDING" "$SS_FM_ACTIVE"; then
+                rm -f "$SS_FM_ACTIVE_BACKUP"
+                [ -z "$_previous" ] || mv "$_previous" "$SS_FM_ACTIVE_BACKUP"
+                ss_fm_unlock; return 1
+        fi
+        [ -z "$_previous" ] || rm -f "$_previous"
+        rm -f "$SS_FM_BACKUP" || { printf 'Confirmed transaction is active, but obsolete pending snapshot needs cleanup.\n' >&2; ss_fm_unlock; return 1; }
+        ss_fm_unlock
+        printf 'fw4 manager transaction confirmed; previous confirmed snapshot replaced.\n'
+}
 ss_fm_rollback() {
         ss_fm_prepare && ss_fm_lock || return 1
         _expected=
@@ -503,7 +523,7 @@ ss_fm_status() {
         elif [ -r "$SS_FM_ACTIVE" ]; then
                 ss_fm_read_record "$SS_FM_ACTIVE" || { printf 'Active transaction: invalid\n'; return 1; }
                 printf 'Transaction: confirmed; explicit restore available\n'
-        elif [ -e "$SS_FM_BACKUP" ]; then
+        elif [ -e "$SS_FM_BACKUP" ] || [ -e "$SS_FM_ACTIVE_BACKUP" ]; then
                 printf 'Transaction: recovery required (orphan backup retained)\n'
         else
                 printf 'Transaction: none\n'
