@@ -18,12 +18,12 @@ firewall.wan.network='wan'
 firewall.wan.input='REJECT'
 firewall.wan.output='ACCEPT'
 firewall.wan.forward='REJECT'
-firewall.guest=zone
-firewall.guest.name='guest'
-firewall.guest.network='guest'
-firewall.guest.input='DROP'
-firewall.guest.output='ACCEPT'
-firewall.guest.forward='DROP'
+firewall.@zone[0]=zone
+firewall.@zone[0].name='guest'
+firewall.@zone[0].network='guest'
+firewall.@zone[0].input='DROP'
+firewall.@zone[0].output='ACCEPT'
+firewall.@zone[0].forward='DROP'
 UCI
 cat > "$BIN/uci" <<'UCI_STUB'
 #!/bin/sh
@@ -82,9 +82,13 @@ ss_fm_valid_zone_name guest
 ! ss_fm_valid_network_csv 'lan,lan'
 ! ss_fm_valid_policy ACCEPTED
 ! ss_fm_valid_bool yes
+# Existing unnamed UCI zone sections such as @zone[0] must remain addressable.
+[ "$(ss_fm_zone_section guest)" = '@zone[0]' ]
+# Network ownership prevents stealing lan from its existing zone.
+! ss_fm_apply zone set guest network=lan >/dev/null 2>&1
 # Zone updates are typed, scoped, preflighted and reversible.
 ss_fm_apply zone set guest input=REJECT network=guest >/dev/null
-[ "$(uci -q get firewall.guest.input)" = REJECT ]
+[ "$(uci -q get firewall.@zone[0].input)" = REJECT ]
 [ -s "$SS_FM_PENDING" ]
 ss_fm_rollback ''
 [ "$(uci -q get firewall.guest.input)" = DROP ]
