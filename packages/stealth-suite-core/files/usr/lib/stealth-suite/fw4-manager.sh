@@ -346,6 +346,7 @@ ss_fm_change() {
         case "$_kind" in
                 zone) ss_fm_zone_change "$_action" "$_id" "$@" ;;
                 forwarding) ss_fm_forwarding_change "$_action" "$_id" "$@" ;;
+                redirect|nat) ss_fmn_change "$_kind" "$_action" "$_id" "$@" ;;
                 *) printf 'fw4 manager supports zone and forwarding objects only.\n' >&2; return 2 ;;
         esac
 }
@@ -496,7 +497,7 @@ ss_fm_boot() {
 ss_fm_status() {
         ss_fm_prepare || return 1
         printf 'Suite fw4 UCI manager\n'
-        printf 'Managed objects: zones and named forwardings\n'
+        printf 'Managed objects: zones, forwardings, DNAT redirects and SNAT/masquerade rules\n'
         if [ -r "$SS_FM_PENDING" ]; then
                 ss_fm_read_record "$SS_FM_PENDING" || { printf 'Pending transaction: invalid\n'; return 1; }
                 printf 'Transaction: pending confirmation (%s seconds)\n' "$SS_FM_TIMEOUT"
@@ -515,7 +516,7 @@ ss_fm_dispatch() {
         _command=${1:-status}; shift 2>/dev/null || :
         case "$_command" in
                 status) ss_fm_status ;;
-                zone|forwarding)
+                zone|forwarding|redirect|nat)
                         _kind=$_command
                         _action=${1:-}; _id=${2:-}
                         [ -n "$_action" ] && [ -n "$_id" ] || { printf 'Usage: stealth-suite fw4-manager %s create|set|delete ID [key=value ...]\n' "$_kind" >&2; return 2; }
