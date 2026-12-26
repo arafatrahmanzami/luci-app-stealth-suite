@@ -219,8 +219,23 @@ ss_pcc_declared_resource_conflict() {
                                 _ss_pcc_overlap=$(ss_mark_masks_overlap "$_ss_pcc_candidate" "$_ss_pcc_value" 2>/dev/null) || _ss_pcc_overlap=unknown
                                 [ "$_ss_pcc_overlap" = no ] || return 0
                                 ;;
-                        routing_table|rule_priority)
+                        routing_table)
                                 [ "$_ss_pcc_value" = "$_ss_pcc_candidate" ] && return 0
+                                if ss_package_installed pbr; then
+                                        _ss_pcc_pbr_v4=$(ss_mark_read_setting pbr.config.ipv4_table_id 201) || _ss_pcc_pbr_v4=
+                                        _ss_pcc_pbr_v6=$(ss_mark_read_setting pbr.config.ipv6_table_id 202) || _ss_pcc_pbr_v6=
+                                        case "$_ss_pcc_pbr_v4:$_ss_pcc_pbr_v6" in *[!0-9:]*|:*) return 0 ;; esac
+                                        [ "$_ss_pcc_candidate" = "$_ss_pcc_pbr_v4" ] && return 0
+                                        [ "$_ss_pcc_candidate" = "$_ss_pcc_pbr_v6" ] && return 0
+                                fi
+                                ;;
+                        rule_priority)
+                                [ "$_ss_pcc_value" = "$_ss_pcc_candidate" ] && return 0
+                                if ss_package_installed pbr; then
+                                        _ss_pcc_pbr_priority=$(ss_mark_read_setting pbr.config.rule_priority 30000) || _ss_pcc_pbr_priority=
+                                        case "$_ss_pcc_pbr_priority" in ''|*[!0-9]*) return 0 ;; esac
+                                        [ "$_ss_pcc_candidate" = "$_ss_pcc_pbr_priority" ] && return 0
+                                fi
                                 ;;
                 esac
         done
