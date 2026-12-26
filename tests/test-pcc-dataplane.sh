@@ -120,27 +120,27 @@ ip() {
                                                         case "$2" in
                                                                 eth0.2)
                                                                         if [ "$_family" = 4 ]; then
-                                                                                _up=$(printenv SS_TEST_WAN_A_UP); [ -n "$_up" ] || _up=1
+                                                                                _up=${SS_TEST_WAN_A_UP:-1}
                                                                                 [ "$_up" = 1 ] || return 0
-                                                                                _gw=$(printenv SS_TEST_WAN_A_GATEWAY); [ -n "$_gw" ] || _gw=192.0.2.1
+                                                                                _gw=${SS_TEST_WAN_A_GATEWAY:-192.0.2.1}
                                                                                 printf 'default via %s dev eth0.2 proto static src 192.0.2.2 metric 10\n' "$_gw"
                                                                         else
-                                                                                _up=$(printenv SS_TEST_WAN_A_V6_UP); [ -n "$_up" ] || _up=1
+                                                                                _up=${SS_TEST_WAN_A_V6_UP:-1}
                                                                                 [ "$_up" = 1 ] || return 0
-                                                                                _gw=$(printenv SS_TEST_WAN_A_V6_GATEWAY); [ -n "$_gw" ] || _gw=2001:db8:0:1::1
+                                                                                _gw=${SS_TEST_WAN_A_V6_GATEWAY:-2001:db8:0:1::1}
                                                                                 printf 'default via %s dev eth0.2 proto static src 2001:db8:0:1::2 metric 10\n' "$_gw"
                                                                         fi
                                                                         ;;
                                                                 eth1)
                                                                         if [ "$_family" = 4 ]; then
-                                                                                _up=$(printenv SS_TEST_WAN_B_UP); [ -n "$_up" ] || _up=1
+                                                                                _up=${SS_TEST_WAN_B_UP:-1}
                                                                                 [ "$_up" = 1 ] || return 0
-                                                                                _gw=$(printenv SS_TEST_WAN_B_GATEWAY); [ -n "$_gw" ] || _gw=198.51.100.1
+                                                                                _gw=${SS_TEST_WAN_B_GATEWAY:-198.51.100.1}
                                                                                 printf 'default via %s dev eth1 proto static src 198.51.100.2 metric 20\n' "$_gw"
                                                                         else
-                                                                                _up=$(printenv SS_TEST_WAN_B_V6_UP); [ -n "$_up" ] || _up=1
+                                                                                _up=${SS_TEST_WAN_B_V6_UP:-1}
                                                                                 [ "$_up" = 1 ] || return 0
-                                                                                _gw=$(printenv SS_TEST_WAN_B_V6_GATEWAY); [ -n "$_gw" ] || _gw=2001:db8:0:2::1
+                                                                                _gw=${SS_TEST_WAN_B_V6_GATEWAY:-2001:db8:0:2::1}
                                                                                 printf 'default via %s dev eth1 proto static src 2001:db8:0:2::2 metric 20\n' "$_gw"
                                                                         fi
                                                                         ;;
