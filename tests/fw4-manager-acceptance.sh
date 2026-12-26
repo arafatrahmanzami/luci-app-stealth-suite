@@ -80,6 +80,7 @@ ss_fm_valid_zone_name guest
 ! ss_fm_valid_zone_name 'bad.name'
 ! ss_fm_valid_network_csv 'lan,,wan'
 ! ss_fm_valid_network_csv 'lan,lan'
+ss_fm_valid_network_csv 'lan.10,wwan'
 ! ss_fm_valid_policy ACCEPTED
 ! ss_fm_valid_bool yes
 # Existing unnamed UCI zone sections such as @zone[0] must remain addressable.
@@ -88,7 +89,7 @@ ss_fm_valid_zone_name guest
 ! ss_fm_apply zone set guest network=lan >/dev/null 2>&1
 # Zone updates are typed, scoped, preflighted and reversible.
 ss_fm_apply zone set guest input=REJECT network=guest >/dev/null
-[ "$(uci -q get firewall.@zone[0].input)" = REJECT ]
+[ "$(uci -q get "firewall.@zone[0].input")" = REJECT ]
 [ -s "$SS_FM_PENDING" ]
 ss_fm_rollback ''
 [ "$(uci -q get firewall.guest.input)" = DROP ]
@@ -113,6 +114,13 @@ export SS_TEST_FAIL_CHECK=1
 ! ss_fm_apply zone set guest input=REJECT >/dev/null 2>&1
 export SS_TEST_FAIL_CHECK=0
 [ "$(cksum "$TMP/firewall")" = "$before" ]
+# A failed reload followed by a failed restore reload keeps a retryable journal.
+export SS_TEST_FAIL_RELOAD=1
+! ss_fm_apply zone set guest input=REJECT >/dev/null 2>&1
+export SS_TEST_FAIL_RELOAD=0
+[ -s "$SS_FM_PENDING" ] && [ -s "$SS_FM_BACKUP" ]
+ss_fm_rollback ''
+[ ! -e "$SS_FM_PENDING" ] && [ ! -e "$SS_FM_BACKUP" ]
 # An administrator edit after apply is preserved; the journal is retained.
 ss_fm_apply zone set guest input=REJECT >/dev/null
 printf "firewall.admin_note='manual-change'\n" >> "$TMP/firewall"
