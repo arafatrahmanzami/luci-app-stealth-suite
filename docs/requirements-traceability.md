@@ -2,7 +2,7 @@
 
 This file keeps the complete 18 December 2026 handoff in scope. “Implemented” means code and tests exist at the stated level; it does not imply target-router acceptance. Unsupported and excluded features remain visible here rather than being silently dropped.
 
-**Latest source verification:** work branch `work/resolve-outstanding-20261225` at `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed host workflow [51891304849](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849) and both OpenWrt SDK builds in [51891304886](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886). Host acceptance, package compilation and offline bundle validation are distinct from X-WRT/MIR3 runtime acceptance.
+**Verification note:** prior host and SDK successes are historical baselines. The next DNS `r11` candidate includes a new DHCP lease fallback and BusyBox execution path; do not reuse earlier artifacts as verification. Its fresh host POSIX/BusyBox, resolver parser and SDK runs must pass against the exact commit. Official OpenWrt SDK builds do not certify X-WRT/MIR3 ABI or runtime behavior.
 
 | Handoff area | Current state | Evidence / next implementation gate |
 |---|---|---|

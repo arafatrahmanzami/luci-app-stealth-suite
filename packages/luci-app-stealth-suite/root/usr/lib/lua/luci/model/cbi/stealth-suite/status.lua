@@ -200,7 +200,7 @@ x = stats:option(Value, "statistics_retention_days", translate("Statistics histo
 x.datatype = "uinteger"
 x.default = "7"
 x:depends("statistics_enabled", "1")
-x.description = translate("Stores aggregate counters only; maximum 30 days and 720 rows.")
+x.description = translate("Retains Unbound aggregate snapshots and dnsmasq per-client observations for 1–30 days; each history is capped at 50,000 rows. Optional DHCP identity correlation is stored separately.")
 
  
 x = stats:option(Flag, "statistics_include_device_identity", translate("Correlate dnsmasq snapshots with DHCP leases"))

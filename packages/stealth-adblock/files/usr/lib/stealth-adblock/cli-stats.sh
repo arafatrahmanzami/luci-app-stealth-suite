@@ -153,6 +153,7 @@ sa_dnsmasq_stats_snapshot() (
         case "$_sdss_identity_enabled" in 1) ;; *) _sdss_identity_enabled=0 ;; esac
         _sdss_lease_file=$(printenv STEALTH_ADBLOCK_DHCP_LEASE_FILE 2>/dev/null) || _sdss_lease_file=
         [ -n "$_sdss_lease_file" ] || _sdss_lease_file=/tmp/dhcp.leases
+        [ -r "$_sdss_lease_file" ] || _sdss_lease_file=
         _sdss_now=$(date +%s 2>/dev/null) || exit 1
         case "$_sdss_now" in ''|*[!0-9]*) exit 1 ;; esac
         _sdss_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
