@@ -108,15 +108,15 @@ ss_fm_zone_exists guest
 ss_fm_apply zone set guest input=REJECT >/dev/null
 ss_fm_confirm ''
 active_record_before=$(cksum "$SS_FM_ACTIVE")
-active_backup_before=$(cksum "$SS_FM_BACKUP")
+active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
 ! ss_fm_apply zone set guest unexpected=value >/dev/null 2>&1
 [ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
-[ "$(cksum "$SS_FM_BACKUP")" = "$active_backup_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
 export SS_TEST_FAIL_CHECK=1
 ! ss_fm_apply zone set guest input=DROP >/dev/null 2>&1
 export SS_TEST_FAIL_CHECK=0
 [ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
-[ "$(cksum "$SS_FM_BACKUP")" = "$active_backup_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
 ss_fm_restore ''
 # A named forwarding accepts only distinct existing zones.
 ss_fm_apply forwarding create guest_to_wan src=guest dest=wan >/dev/null
