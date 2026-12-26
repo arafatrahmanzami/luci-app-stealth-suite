@@ -49,7 +49,11 @@ nft() {
         case "$1:$2:$3" in
                 -a:list:ruleset) cat "$SS_TEST_NFT_RULES" ;;
                 list:table:inet)
-                        [ "$SS_TEST_PCC_TABLE_ACTIVE" = 1 ] && [ "$4" = stealth_suite_pcc ]
+                        case "${4:-}" in
+                                stealth_suite_pcc) [ "$SS_TEST_PCC_TABLE_ACTIVE" = 1 ] ;;
+                                mwan3) [ "${SS_TEST_MWAN3_TABLE_ACTIVE:-0}" = 1 ] ;;
+                                *) return 1 ;;
+                        esac
                         ;;
                 *) return 1 ;;
         esac
@@ -112,6 +116,9 @@ mkdir -p "$STEALTH_SUITE_SYSTEM_ROOT/etc/config"
 : > "$STEALTH_SUITE_SYSTEM_ROOT/etc/config/mwan3"
 ! ss_pcc_mark_plan 2 >/dev/null 2>&1
 rm -f "$STEALTH_SUITE_SYSTEM_ROOT/etc/config/mwan3"
+SS_TEST_MWAN3_TABLE_ACTIVE=1
+! ss_pcc_mark_plan 2 >/dev/null 2>&1
+unset SS_TEST_MWAN3_TABLE_ACTIVE
 
 # Declared external ownership entries reserve route tables, priorities and masks.
 cat > "$SS_TEST_UCI_DB" <<'UCI'
