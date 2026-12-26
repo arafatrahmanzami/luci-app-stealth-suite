@@ -92,7 +92,7 @@ ss_fm_zone_section() {
         _count=0
         _found=
         for _section in $_sections; do
-                case "$_section" in ''|*[!A-Za-z0-9_\[\]-]*) return 1 ;; esac
+                case "$_section" in ''|*[!A-Za-z0-9_@\[\]-]*) return 1 ;; esac
                 _name=$("$SS_FM_UCI_BIN" -q get "firewall.$_section.name" 2>/dev/null) || _name=
                 if [ "$_name" = "$_wanted" ]; then _count=$((_count + 1)); _found=$_section; fi
         done
