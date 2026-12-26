@@ -2,6 +2,9 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
+mkdir -p "$TMP/system/etc/iproute2/rt_tables.d"
+export STEALTH_SUITE_SYSTEM_ROOT="$TMP/system"
+: > "$TMP/system/etc/iproute2/rt_tables"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 export STEALTH_SUITE_PCC_STATE_DIR="$TMP/state"
 export STEALTH_SUITE_PCC_TMP="$TMP/runtime"
@@ -201,7 +204,7 @@ fi
 
 # Apply, confirm, then disable: both route tables, rules and PCC table are owned and cleaned.
 ss_pcc_apply >/dev/null
-grep -F 'pcc_state=pending_confirmation' <(ss_pcc_status) >/dev/null
+grep -F 'pcc_state=pending_confirmation' $(ss_pcc_status) >/dev/null
 ss_pcc_confirm >/dev/null
 grep -F 'pcc_state=confirmed' <(ss_pcc_status) >/dev/null
 ss_pcc_disable >/dev/null
