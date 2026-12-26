@@ -43,6 +43,8 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/recovery.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall-watchdog.sh" \
   "$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/95-stealth-suite-firewall" \
+  "$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/96-stealth-suite-tunables" \
+  "$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/97-stealth-suite-pcc" \
   "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
   "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite" \
   "$ROOT/tests/test-presence-eval.sh" \
