@@ -13,6 +13,8 @@ export STEALTH_SUITE_PCC_DISABLE_WATCHDOG=1
 export SS_TEST_UCI="$TMP/uci.db"
 export SS_TEST_IP="$TMP/ip.db"
 export SS_TEST_NFT="$TMP/nft.db"
+SS_TEST_NATIVE_NFT_BIN=${STEALTH_SUITE_REAL_NFT_BIN:-}
+[ -n "$SS_TEST_NATIVE_NFT_BIN" ] || SS_TEST_NATIVE_NFT_BIN=$(command -v nft 2>/dev/null || :)
 cat > "$SS_TEST_UCI" <<'UCI'
 stealth-suite.pcc_mark_allocation=mark_allocation
 stealth-suite.pcc_mark_allocation.enabled=1
@@ -210,8 +212,27 @@ grep -F 'numgen random mod 3 map { 0-1 : 0x01000000, 2-2 : 0x02000000 }' "$TMP/r
 grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
 grep -F 'ip daddr != @ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
-if command -v nft >/dev/null 2>&1; then
-        nft -c -f "$TMP/render.nft"
+if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
+        _native_rc=0
+        if [ "$(id -u)" -eq 0 ]; then
+                "$SS_TEST_NATIVE_NFT_BIN" -c -f "$TMP/render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
+        elif command -v sudo >/dev/null 2>&1; then
+                sudo "$SS_TEST_NATIVE_NFT_BIN" -c -f "$TMP/render.nft" >"$TMP/native-nft.log" 2>&1 || _native_rc=$?
+        else
+                _native_rc=1
+                echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-nft.log"
+        fi
+        if [ "$_native_rc" -eq 0 ]; then
+                echo 'native PCC nftables parser/check: PASS'
+        elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-nft.log"; then
+                echo 'native PCC nftables parser/check: SKIP (runner lacks netlink capability)'
+        else
+                cat "$TMP/native-nft.log" >&2
+                echo 'native PCC nftables parser/check: FAIL' >&2
+                exit 1
+        fi
+else
+        echo 'native PCC nftables parser/check: SKIP (real nft binary unavailable)'
 fi
 
 # Apply, confirm, then disable: both route tables, rules and PCC table are owned and cleaned.
@@ -227,6 +248,19 @@ ss_pcc_disable >/dev/null
 
 # A second apply can be rolled back without leaving routing state.
 ss_pcc_apply >/dev/null
+ss_pcc_rollback >/dev/null
+[ ! -s "$SS_TEST_NFT" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+
+# A WAN event must not cancel an administrator's pending Apply/Confirm window.
+ss_pcc_apply >/dev/null
+cp "$SS_PCC_PENDING" "$TMP/pending.before-refresh"
+if ss_pcc_refresh >"$TMP/pending-refresh.log" 2>&1; then
+        echo 'PCC refresh unexpectedly accepted a pending transaction' >&2
+        exit 1
+fi
+cmp -s "$TMP/pending.before-refresh" "$SS_PCC_PENDING"
+grep -F 'awaiting confirmation' "$TMP/pending-refresh.log" >/dev/null
 ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]

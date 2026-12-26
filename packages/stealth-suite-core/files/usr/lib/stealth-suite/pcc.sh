@@ -536,7 +536,9 @@ ss_pcc_waiting_write() {
 ss_pcc_refresh() {
         ss_pcc_prepare && ss_pcc_lock || return 1
         if [ -r "$SS_PCC_PENDING" ]; then
-                ss_pcc_rollback_locked "" || { ss_pcc_unlock; return 1; }
+                printf 'A PCC change is awaiting confirmation; WAN refresh is deferred. Confirm or roll back the pending change first.\n' >&2
+                ss_pcc_unlock
+                return 1
         fi
         [ -r "$SS_PCC_ACTIVE" ] || {
                 printf 'No confirmed PCC profile exists; use Apply first.\n' >&2

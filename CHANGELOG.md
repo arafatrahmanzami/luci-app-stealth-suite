@@ -10,6 +10,11 @@
 - PCC preflight/release collision checks for PBR marks, configured route-table IDs and rule priorities, live ip rules, nftables/legacy mark expressions, and administrator-declared resources.
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.
 
+### Corrected
+- Defer event-driven PCC refresh while a timed Apply transaction is awaiting administrator confirmation.
+- Exercise the PCC nftables render with the host nft executable rather than the test's nft mock.
+- Run PCC mark-allocation and dataplane suites under BusyBox ash/awk, and isolate the init boot smoke test's PCC state directory.
+
 ### Safety and scope
 - PCC is IPv4 only and requires one unambiguous IPv4 default route per active uplink.
 - Internet reachability probes are not implemented; link/default-route events are the only automatic failover signals.

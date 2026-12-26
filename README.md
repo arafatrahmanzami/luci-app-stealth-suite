@@ -29,7 +29,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 - Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
 - Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
 - The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
-- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r50` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
+- The existing development branch `work/resolve-outstanding-20261225` contains the current PCC and fw4-manager follow-up. The default branch, OpenLink project and live router remain separate and untouched.
 
 ## Current work-branch candidate
 
@@ -41,7 +41,7 @@ DNS `r8` additionally takes scheduled dnsmasq query snapshots when the Suite sta
 
 The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
 
-The current source package set is DNS `0.1.0-r9`, core `0.3.0-r55`, LuCI `0.1.0-r49`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r9`, core `0.3.0-r56`, LuCI `0.1.0-r50`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|

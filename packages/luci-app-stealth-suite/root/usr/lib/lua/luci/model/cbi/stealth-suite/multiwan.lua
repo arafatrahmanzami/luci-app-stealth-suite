@@ -4,7 +4,7 @@ local fs = require "nixio.fs"
 local ownership_validation = require "stealth_suite.ownership_validate"
 local pcc_log = "/tmp/stealth-suite-pcc-mark-ui.log"
 local m = Map("stealth-suite", translate("Routing & Multi-WAN"),
-        translate("Read-only discovery of WAN candidates, PBR, mwan3, mwan4, SQM, routing rules, route tables and mark consumers, plus administrator-declared external resource ownership. External services own their runtime marks/routes/queues; the optional Suite PCC allocator only reserves candidate identifiers and does not install a dataplane."))
+        translate("Read-only discovery of WAN candidates, PBR, mwan3, mwan4, SQM, routing rules, route tables and mark consumers, plus administrator-declared external resource ownership. External services own their runtime marks/routes/queues. The separate opt-in Suite IPv4 PCC profile below installs its own confirmed routing and nftables dataplane using resources reserved by the allocator."))
 
 local function pcc_invoke(args)
         local words = {
@@ -121,7 +121,7 @@ pcc_runtime_button(pcc_disable, { "disable" }, "reset")
 
 local allocation = m:section(NamedSection, "multiwan", "module", translate("Suite PCC resource reservation"))
 allocation.addremove = false
-allocation.description = translate("This is an advisory reservation for a future Suite-owned PCC dataplane. Preflight checks PBR mask separation, active policy-rule selectors, nftables/legacy mark masks, route-table IDs and RPDB priorities. The allocator refuses to compete with installed mwan3, mwan4 or ISP-Split. Plan is read-only; Reserve writes only the Suite UCI reservation record. It does not create routes, ip rules, nftables chains, health probes or traffic balancing.")
+allocation.description = translate("This reservation action only records the Suite-owned mark slice, route-table range and RPDB priority range after collision checks. It does not itself create routes, ip rules, nftables chains, health probes or traffic balancing. The standalone IPv4 PCC profile above consumes the reservation through its separate timed Apply/Confirm transaction. The allocator refuses to compete with installed mwan3, mwan4 or ISP-Split.")
 
 local function transient(option)
         option.rmempty = true

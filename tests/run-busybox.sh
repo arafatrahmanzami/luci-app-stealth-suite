@@ -10,6 +10,8 @@ exec busybox awk "$@"
 AWK_WRAPPER
 chmod 755 "$BUSYBOX_TEST_TMP/awk"
 export AWK="$BUSYBOX_TEST_TMP/awk"
+PATH="$BUSYBOX_TEST_TMP:$PATH"
+export PATH
 export TEST_SHELL='busybox ash'
 export TEST_TAR_BUSYBOX=1
 export STEALTH_SUITE_TEST_BUSYBOX=1
@@ -47,5 +49,6 @@ busybox ash "$ROOT/tests/test-engine-mocked.sh"
 "$ROOT/tests/test-smartdns-mocked.sh"
 "$ROOT/tests/test-unbound-stats.sh"
 "$ROOT/tests/test-unbound-dnssec-status.sh"
-sh "$ROOT/tests/test-pcc-dataplane.sh"
+busybox ash "$ROOT/tests/test-pcc-mark-allocator.sh"
+busybox ash "$ROOT/tests/test-pcc-dataplane.sh"
 printf '\nAll BusyBox ash/awk host tests passed.\n'
