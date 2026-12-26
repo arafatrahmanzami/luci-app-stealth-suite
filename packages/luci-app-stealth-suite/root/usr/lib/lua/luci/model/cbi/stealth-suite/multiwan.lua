@@ -41,7 +41,7 @@ end
 
 local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone IPv4 PCC profile"))
 pcc_runtime.addremove = false
-pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. The initial implementation does not run Internet reachability probes; interface/default-route changes require a manual re-apply, and an unusable WAN can fall back according to the main routing table.")
+pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. Confirmed profiles refresh on selected WAN and client-network events; there are no Internet reachability probes. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
 
 local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
 pcc_enabled.default = "0"
@@ -108,6 +108,8 @@ end
 
 local pcc_validate = pcc_runtime:option(Button, "_pcc_validate", translate("Validate PCC profile"))
 pcc_runtime_button(pcc_validate, { "validate" }, "apply")
+local pcc_refresh = pcc_runtime:option(Button, "_pcc_refresh", translate("Refresh confirmed profile from current WAN routes"))
+pcc_runtime_button(pcc_refresh, { "refresh" }, "apply")
 local pcc_apply = pcc_runtime:option(Button, "_pcc_apply", translate("Apply with timed rollback"))
 pcc_runtime_button(pcc_apply, { "apply" }, "apply")
 local pcc_confirm = pcc_runtime:option(Button, "_pcc_confirm", translate("Confirm pending PCC change"))
