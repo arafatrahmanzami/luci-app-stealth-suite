@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
@@ -91,8 +91,7 @@ cat > "$STEALTH_SUITE_CROWDSEC_NFT_BIN" <<'NFT'
 #!/bin/sh
 printf '%s\n' "$*" >> "$SS_TEST_NFT_LOG"
 case "$*" in
-        "list table ip crowdsec"|"list set ip crowdsec crowdsec-blacklists"|
-        "list table ip6 crowdsec6"|"list set ip6 crowdsec6 crowdsec6-blacklists")
+        "list table ip crowdsec"|"list set ip crowdsec crowdsec-blacklists"|"list table ip6 crowdsec6"|"list set ip6 crowdsec6 crowdsec6-blacklists")
                 exit 0 ;;
         "list chain ip crowdsec crowdsec-chain")
                 if [ -n "$SS_TEST_CROWDSEC_PREFIX_SET_ONLY" ]; then
@@ -148,7 +147,6 @@ ss_package_installed() {
 ss_crowdsec_process_state() { printf 'running\n'; }
 
 output=$(ss_crowdsec_inspect)
-echo 'CrowdSec inspection returned output: PASS' >&2
 printf '%s\n' "$output" | grep -Fx 'crowdsec_bouncer_registry=queried' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_registered=1' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_valid_marked=1' >/dev/null
@@ -162,7 +160,6 @@ printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_bytes=800' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_counter_status=available' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_packets=3' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_bytes=300' >/dev/null
-echo 'CrowdSec kernel drop counters available path: PASS' >&2
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_metrics_status=available' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_bytes=13' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_packets=5' >/dev/null
@@ -183,7 +180,6 @@ printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_packets=unknown' >/dev/nu
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_counter_status=not_instrumented' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_bytes=unknown' >/dev/null
 unset SS_TEST_CROWDSEC_NO_COUNTERS
-echo 'CrowdSec no-counter path: PASS' >&2
 
 SS_TEST_CROWDSEC_NO_DROP=1
 export SS_TEST_CROWDSEC_NO_DROP
@@ -191,7 +187,6 @@ output=$(ss_crowdsec_inspect)
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=no_drop_rule' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_packets=unknown' >/dev/null
 unset SS_TEST_CROWDSEC_NO_DROP
-echo 'CrowdSec no-drop path: PASS' >&2
 
 SS_TEST_CROWDSEC_PREFIX_SET_ONLY=1
 export SS_TEST_CROWDSEC_PREFIX_SET_ONLY
@@ -199,7 +194,6 @@ output=$(ss_crowdsec_inspect)
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_chain_set_reference=no_configured_set_reference' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=no_configured_set_reference' >/dev/null
 unset SS_TEST_CROWDSEC_PREFIX_SET_ONLY
-echo 'CrowdSec exact-set path: PASS' >&2
 ! grep -E '^(add|delete|flush|insert|replace|destroy|reset) ' "$SS_TEST_NFT_LOG" >/dev/null
 
 SS_CROWDSEC_CLI="$TMP/not-installed"
