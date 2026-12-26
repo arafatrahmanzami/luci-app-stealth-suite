@@ -65,7 +65,7 @@ ss_fm_valid_network_csv() {
                 NF < 1 || NF > 8 { exit 1 }
                 {
                         for (i = 1; i <= NF; i++) {
-                                if ($i == "" || length($i) > 15 || $i !~ /^[A-Za-z0-9_-]+$/) exit 1
+                                if ($i == "" || length($i) > 15 || $i !~ /^[A-Za-z0-9_.-]+$/) exit 1
                                 for (j = 1; j < i; j++) if ($j == $i) exit 1
                         }
                 }
