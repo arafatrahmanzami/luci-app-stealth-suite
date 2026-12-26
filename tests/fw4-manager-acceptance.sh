@@ -221,6 +221,8 @@ ss_fm_apply nat create fixed src=lan target=snat proto=tcpudp family=4 src_ip=19
 ss_fm_section_exists ssn_fixed nat
 [ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.10 ]
 ss_fm_confirm ''
+[ "$(uci -q get firewall.ssn_fixed.snat_port)" = 3000-4000 ]
+! ss_fm_apply nat create invalid_snat_port src=lan target=snat proto=tcpudp snat_ip=203.0.113.10 snat_port=70000 >/dev/null 2>&1
 active_record_before=$(cksum "$SS_FM_ACTIVE")
 active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
 ! ss_fm_apply nat set fixed target=masquerade >/dev/null 2>&1
