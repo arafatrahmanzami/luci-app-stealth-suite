@@ -272,8 +272,9 @@ ss_pcc_route_matches() {
         _table=$1; _dev=$2; _gw=$3; _src=$4; _metric=$5
         _live=$("$SS_PCC_IP" -4 route show table "$_table" 2>/dev/null) || return 1
         [ -z "$_live" ] && return 0
-        printf '%s\n' "$_live" | awk -v d="$_dev" -v g="$_gw" -v s="$_src" -v m="$_metric" '
-                $1=="default" {
+        printf '%s\\n' "$_live" | awk -v d="$_dev" -v g="$_gw" -v s="$_src" -v m="$_metric" '
+                $1 != "default" { other=1; next }
+                {
                         n++; gw=""; dev=""; src=""; metric=""
                         for(i=1;i<=NF;i++) {
                                 if($i=="via"&&i<NF) gw=$(i+1)
@@ -283,9 +284,31 @@ ss_pcc_route_matches() {
                         }
                         if(gw==g&&dev==d&&src==s&&metric==m) good=1
                 }
-                END { if(n==0 || (n==1&&good)) exit 0; exit 1 }
+                END { if(other) exit 1; if(n==0 || (n==1&&good)) exit 0; exit 1 }
         '
 }
+
+ss_pcc_rule_matches() {
+        _line=$1; _mark=$2; _mask=$3; _table=$4
+        _selector=$(printf '%s\\n' "$_line" | awk '{
+                for (i=1;i<NF;i++) if ($i=="fwmark") { print $(i+1); exit }
+        }')
+        _lookup=$(printf '%s\\n' "$_line" | awk '{
+                for (i=1;i<NF;i++) if ($i=="lookup" || $i=="table") { print $(i+1); exit }
+        }')
+        [ "$_lookup" = "$_table" ] || return 1
+        [ -n "$_selector" ] || return 1
+        _actual_value=$(printf '%s\\n' "$_selector" | cut -d/ -f1)
+        _actual_mask=$(printf '%s\\n' "$_selector" | cut -s -d/ -f2)
+        [ -n "$_actual_mask" ] || _actual_mask=0xffffffff
+        _actual_value_bits=$(ss_mark_hex_bits "$_actual_value") || return 1
+        _expected_value_bits=$(ss_mark_hex_bits "$_mark") || return 1
+        _actual_mask_bits=$(ss_mark_hex_bits "$_actual_mask") || return 1
+        _expected_mask_bits=$(ss_mark_hex_bits "$_mask") || return 1
+        [ "$_actual_value_bits" = "$_expected_value_bits" ] &&
+                [ "$_actual_mask_bits" = "$_expected_mask_bits" ]
+}
+
 ss_pcc_rollback_locked() {
         _expected=$1
         [ -r "$SS_PCC_PENDING" ] || { printf 'No pending PCC transaction.\n' >&2; return 1; }
@@ -310,9 +333,11 @@ ss_pcc_rollback_locked() {
                 _line=$(printf '%s\n' "$_all" | awk -v p="$_priority:" '$1==p {print;n++} END{if(n>1)exit 1}') || return 1
                 _expected_line=$(awk -F'|' -v p="$_priority" '$1==p {print substr($0,index($0,"|")+1)}' "$SS_PCC_STATE/pending.live.rules" 2>/dev/null)
                 if [ -n "$_line" ]; then
-                        case "$_line" in *"fwmark "*) ;; *) return 1 ;; esac
-                        case "$_line" in *"lookup $_table"*) ;; *) return 1 ;; esac
-                        [ -z "$_expected_line" ] || [ "$_line" = "$_expected_line" ] || return 1
+                        if [ -n "$_expected_line" ]; then
+                                [ "$_line" = "$_expected_line" ] || return 1
+                        else
+                                ss_pcc_rule_matches "$_line" "$_mark" "$SS_PCC_MASK" "$_table" || return 1
+                        fi
                 fi
         done < "$SS_PCC_STATE/pending.rules"
         while IFS='|' read -r _slot _table _priority _mark; do
