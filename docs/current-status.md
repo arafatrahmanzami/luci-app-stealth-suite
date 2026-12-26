@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r47`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r48`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -14,15 +14,23 @@
 
 ## Isolated work-branch candidate (2026-12-26, live encrypted-DNS counter audit)
 
-The work branch preserves the Suite-owned firewall architecture and external routing-manager ownership boundaries. The current candidate packages are DNS `r9`, core `r47`, LuCI `r46`, and meta `r12`. The runtime audit calls only `stealth-suite firewall stats`; it matches exact configured interface-group and chain positions for client-ingress and router-output TCP/853 and UDP/853 guards, reports rule presence and live packet/byte counters, and refuses foreign tables. No rules are inserted, reset or modified by the audit.
+The work branch preserves the Suite-owned firewall architecture and external routing-manager ownership boundaries. The current candidate packages are DNS `r9`, core `r48`, LuCI `r46`, and meta `r12`. The runtime audit calls only `stealth-suite firewall stats`; it matches exact configured interface-group and chain positions for client-ingress and router-output TCP/853 and UDP/853 guards, reports rule presence and live packet/byte counters, and refuses foreign tables. No rules are inserted, reset or modified by the audit.
 
 - **Encrypted DNS:** independently opt-in standard TCP/853 and UDP/853 client-ingress and router-output guards, each scoped to explicit interface groups. `firewall stats` now verifies whether each configured guard rule exists in the live owned table and reports its packet/byte counters. They are port matches, not TLS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic remain uncovered.
 - **CrowdSec:** read-only configuration and nftables topology inspection. API credentials and TLS secrets are not read or emitted; the Suite does not manage LAPI authentication, decisions or external bouncer configuration.
 - **Bridge filtering:** a separate `bridge stealth_suite_bridge` table with explicit input/forward rules, sysfs-verified bridge ports, MAC/EtherType/VLAN selectors and timed rollback. Automatic VLAN isolation, STP/IGMP/MLD management and flow-offload control remain outstanding.
-- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 zone/forwarding/NAT CRUD remain outstanding.
+- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 redirect/NAT/rule CRUD and a LuCI manager remain outstanding; a new backend CLI now manages Suite-prefixed zones and named forwardings through guarded UCI transactions.
 - **dnsmasq statistics:** scheduled snapshots aggregate requester IPs and suppress duplicate log events. Data is bounded by the existing log ring, configured retention and a 50,000-event cap. Client IP is not authenticated device identity and may change. dnsmasq/SmartDNS blocked-query classification remains unavailable.
 
 This status separates implemented code, host-tested behavior, SDK package builds and target-router acceptance. A UCI option, LuCI label or successful package build does not prove runtime enforcement.
+
+## Transactional fw4 zone and forwarding manager (new backend slice)
+
+The core package now includes a separate UCI manager exposed as `stealth-suite fw4-manager`. It creates, updates and deletes Suite-prefixed zone sections and named forwarding sections using a narrow allowlist. Zone defaults are conservative (`input DROP`, `output ACCEPT`, `forward DROP`, masquerade off); network names are validated and cannot be assigned when already attached to another zone by the current UCI config. Built-in `lan` and `wan` zones cannot be deleted, and a zone referenced by a forwarding cannot be deleted.
+
+Each operation checks for staged firewall UCI changes, snapshots `/etc/config/firewall`, validates with `fw4 check`, commits through UCI and reloads fw4. It uses a token-bound confirmation journal, watchdog rollback, boot-time recovery and checksum-based administrator-drift refusal. A failed reload after restoring the original file keeps the journal so a retry can finish safely. This does **not** alter the separate `inet stealth_suite` table, and does not directly write `inet fw4`.
+
+**Scope boundary:** this is a core CLI backend, not a LuCI zone/forwarding editor. It does not yet manage general `config rule`, `config redirect`, NAT pools/hairpin or arbitrary fw4 options. Host mock tests and the official SDK build are the current acceptance gates; target fw4 version and runtime behavior still need explicit device testing.
 
 ## ISP-Split and modemfeed compatibility audit (exact linked-fork runtime-table gate host-tested)
 
