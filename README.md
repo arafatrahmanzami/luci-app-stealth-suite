@@ -1,43 +1,54 @@
 # Stealth Suite for OpenWrt
 
-[![Host tests](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml/badge.svg?branch=recovered/stealth-suite-20261221)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml)
-[![OpenWrt SDK and release](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml/badge.svg?branch=recovered/stealth-suite-20261221)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml)
+[![Host tests](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml/badge.svg?branch=dev/initial-core)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml)
+[![OpenWrt SDK and release](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml/badge.svg?branch=dev/initial-core)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml)
 
 **A modular, low-overhead DNS protection and network-policy suite with a native LuCI interface.**
 
-Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is an independent project: it does not depend on OpenLink, OpenNDS, SmartSafeHub, a vendor cloud account, or a client agent.
+Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** This repository contains a substantial, host-tested implementation and a verified OpenWrt SDK build, but it is not a claim of complete SafeShield, RouterOS or pfSense parity. Several advanced modules and all target-router acceptance gates remain open. Do not install the current OpenWrt SDK artifact on an X-WRT or production router unless that exact firmware/package ABI has been validated.
+> **Development / release-candidate status.** The host and SDK test coverage is substantial, but this is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
 
-## Package set
+## Package set on the work branch
 
-| Package | Current version | Purpose |
+| Package | Version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r7` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r46` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r43` | Unified LuCI management interface |
+| `stealth-adblock` | `0.1.0-r8` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
+| `stealth-suite-core` | `0.3.0-r46` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r44` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
-The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
+The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
+
+## Branch layout and what the default branch contains
+
+The repository default branch is **`dev/initial-core`**. There is no branch named `main`.
+
+- Default branch HEAD: `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`.
+- Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
+- Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
+- The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
+- The existing development branch `work/resolve-outstanding-20261225` carries the separate DNS `r8` and LuCI `r44` follow-up. This work does not merge those changes into the default branch.
 
 ## Current work-branch candidate
 
-The isolated branch `work/resolve-outstanding-20261225` advances the candidate package versions to DNS `r7`, core `r44`, and LuCI `r41`. Changes include router-originated standard-port DoT/DoQ blocking (independently opt-in and egress-group scoped), accurate encrypted-DNS coverage reporting, CrowdSec bouncer configuration/topology inspection, Unbound RPZ action counters, and optional dnsmasq requester-IP query observations. The core also adds disabled-by-default bridge-family input/forward filtering in a separate owned table, with sysfs-verified bridge-port selectors and timed rollback. The candidate is not release-verified until host and both OpenWrt SDK jobs pass on the same branch HEAD. It does not claim comprehensive DoH/VPN bypass enforcement or active CrowdSec management.
+The existing work branch contains the independently scoped router-originated standard-port DoT/DoQ guard, encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology inspection, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools and opt-in IPv4 DNAT hairpin SNAT.
+
+DNS `r8` additionally takes scheduled dnsmasq query snapshots when the Suite statistics option is enabled and the administrator has already enabled `logqueries=1`. It stores deduplicated observation time, client IP and non-domain event identifiers; queried domain names are not stored. Retention is bounded, and blocked-query classification remains unavailable.
 
 ## Build and verification status
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Four packages built and checksum-verified on `c2c7301`; Actions artifact [`17817027546`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680), ZIP SHA-256 `25edb5ad2afb483b127ce267b89db2f996def7fde7db3c5f82b974efa1d5a4c9` |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Four packages built, all control records verified as `Architecture: all`, and checksums verified on `c2c7301`; Actions artifact [`17816799192`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680), ZIP SHA-256 `c26fbee9cadc410dc5fa217907729cce44f4ae7817276c834a9964903b45fdb0` |
-| OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
-| X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
-| Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | DNS `r8` / core `r46` / LuCI `r43` built and artifact-verified on commit `90a6233`; artifact [`17887903361`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51886280952), SHA-256 `8d5743a97a7c2642be67ae7a70ceec78bd4624b2c6277d3e5f7fa799bfcc4782`. LuCI `r44` and executable-mode correction are part of the next verification run. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | DNS `r8` / core `r46` / LuCI `r43` built and artifact-verified on commit `90a6233`; artifact [`17887134106`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51886280952), SHA-256 `a79f908eab41974861914ae93b69270f85d58273e4acb6e510053c634e5b89f9`. LuCI `r44` and executable-mode correction are part of the next verification run. |
+| X-WRT / MIR3 | Depends on exact X-WRT build | Not certified by the official OpenWrt SDK jobs; no router has been modified. |
+| Other releases / targets | APK/IPK | Not certified unless included in the SDK matrix and accepted on target hardware. |
 
-The latest fully CI-verified code checkpoint is `c2c73011430ab62c3ce2e704eab3ca0ad1888d41` (`c2c7301`) on `recovered/stealth-suite-20261221`. Host run [51705172631](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS build plus live UDP/TCP query matrix, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification. SDK run [51705172680](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) passed all four-package builds for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. The offline source bundle artifact [`17815549914`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) contains the complete history and all expected refs; ZIP SHA-256 `25e486f802fadccea0c6de78f530e85125923c12dc4fa436bd32f9d48c735a36` (inner Git bundle SHA-256 `f09ca805248f1602e611b13655d12106d7d23db78480597bd97fdcc29d9966db`). IPK artifact [`17816799192`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `c26fbee9cadc410dc5fa217907729cce44f4ae7817276c834a9964903b45fdb0`; APK artifact [`17817027546`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `25edb5ad2afb483b127ce267b89db2f996def7fde7db3c5f82b974efa1d5a4c9`. Verified package versions are DNS `r4`, core `r40`, LuCI `r39`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+Commit `90a6233` passed both SDK build jobs, but its host workflow failed because two test scripts were written with mode `100644` even though `tests/run.sh` executes them directly. This is a Git file-mode regression, not a demonstrated feature-test failure. The next commit restores both scripts to `100755`, bumps LuCI to `r44` for the changed status view, and reruns the host and both SDK gates. Until those corrected runs pass, do not treat the current DNS `r8` feature increment as fully verified.
 
-**Candidate source/package set:** DNS `r7`, core `r44` and LuCI `r41` include read-only encrypted-DNS coverage reporting, optional router-output DoT/DoQ port guarding and CrowdSec coexistence inspection. Their host and dual-SDK builds are pending; these candidate packages are not verified or recommended for installation yet. Existing downloadable artifacts still contain the previous verified package set (DNS `r4`, core `r40`, LuCI `r39`, meta `r12`).
+No tag-triggered GitHub Release has been published. SDK artifacts do not certify X-WRT/MIR3 kernel ABI, live DNS delivery, firewall behavior, multi-WAN coexistence or resource use.
 
 ## Implemented functionality
 

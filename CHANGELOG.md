@@ -1,5 +1,14 @@
 # Changelog
 
+## Privacy-preserving dnsmasq client statistics and CI mode correction — 2026-12-26 (candidate; corrected CI rerun)
+
+- Added scheduled dnsmasq query-event snapshots when statistics are enabled and `logqueries=1` has already been enabled by the administrator. The Suite does not turn dnsmasq logging on.
+- Snapshots deduplicate records from the current log ring and retain observation time, requester IP and non-domain event identifiers; queried domain names are neither emitted nor persisted. Retention defaults to 7 days and storage is capped at 50,000 events.
+- Updated stats/history reporting and the LuCI status note. dnsmasq blocked-query totals remain unavailable; observations are bounded by log-ring retention and requester-IP stability.
+- Advanced `stealth-adblock` to `0.1.0-r8` and `luci-app-stealth-suite` to `0.1.0-r44`.
+- Restored executable Git modes (`100755`) on the two test scripts invoked directly by `tests/run.sh`; the first r8 host run exposed the mode regression. The corrected head must pass the full host suite and both MT7620 SDK builds before release.
+
+
 ## Typed DNAT/SNAT pools and IPv4 hairpin SNAT — 2026-12-26 (candidate; CI pending)
 
 - Extended typed DNAT and SNAT rules with optional address start/end ranges and TCP/UDP target-port ranges. IPv4 range bounds must be ascending; final grammar and target-kernel support remain subject to the native nftables check-only gate.
