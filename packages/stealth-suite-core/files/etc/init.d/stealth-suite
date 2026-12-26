@@ -3,8 +3,14 @@
 # future optional agents without creating a polling process by default.
 START=98
 STOP=10
+SS_CORE_CLI=${STEALTH_SUITE_CLI_BIN:-/usr/sbin/stealth-suite}
+SS_FW4_MANAGER_PENDING=${STEALTH_SUITE_FW4_MANAGER_PENDING:-/etc/stealth-suite/fw4-manager/pending}
 
 start() {
+        if [ -r "$SS_FW4_MANAGER_PENDING" ]; then
+                "$SS_CORE_CLI" fw4-manager boot >/tmp/stealth-suite-fw4-manager-rollback.log 2>&1 || \\
+                        logger -t stealth-suite "pending fw4 manager rollback failed; inspect rollback log"
+        fi
         # A reboot cancels the confirmation watchdog. Recover the pre-change
         # snapshot first, then load only the last explicitly confirmed policy.
         if [ -r /etc/stealth-suite/firewall/pending ]; then
