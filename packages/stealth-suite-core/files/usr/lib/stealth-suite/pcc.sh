@@ -99,6 +99,14 @@ ss_pcc_preflight() {
                 [ -z "$_routes" ] || { printf 'Reserved route table %s is occupied.\n' "$_table" >&2; return 1; }
                 ss_pcc_declared_resource_conflict routing_table "$_table" && return 1
                 ss_pcc_declared_resource_conflict rule_priority "$_priority" && return 1
+                if ss_package_installed pbr; then
+                        _pbr_priority=$(ss_mark_read_setting pbr.config.rule_priority 30000) || _pbr_priority=
+                        case "$_pbr_priority" in ''|*[!0-9]*) return 1 ;; esac
+                        [ "$_priority" -gt "$_pbr_priority" ] || {
+                                printf 'PCC priority %s must follow configured PBR priority %s.\n' "$_priority" "$_pbr_priority" >&2
+                                return 1
+                        }
+                fi
                 for _map_file in "$(ss_system_path /etc/iproute2/rt_tables)" "$(ss_system_path /etc/iproute2/rt_tables.d)"/*.conf; do
                         [ -f "$_map_file" ] || continue
                         if awk -v id="$_table" '$1 == id { found=1 } END { exit !found }' "$_map_file"; then
