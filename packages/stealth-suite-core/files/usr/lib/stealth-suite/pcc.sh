@@ -602,6 +602,7 @@ ss_pcc_refresh() {
                 return 1
         }
 
+        _refresh_rc=0
         if [ "$_refresh_has_routes" = 1 ]; then
                 if ss_pcc_apply && ss_pcc_confirm; then
                         _refresh_rc=0
