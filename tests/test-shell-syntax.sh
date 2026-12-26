@@ -23,6 +23,8 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/inventory.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/discovery.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-mark.sh" \
+  "$ROOT/tests/test-pcc-mark-allocator.sh" \
   "$ROOT/tests/test-isp-split-compat.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \
