@@ -372,8 +372,7 @@ sa_dnsmasq_stats_snapshot() (
                                                 if (mac != "") {
                                                         address=tolower(neigh_fields[1])
                                                         neigh_mac[address]=mac
-                                                        neigh_hostname[address]=
-                                                                lease_hostname_by_mac[mac] != "" ? lease_hostname_by_mac[mac] : "unknown"
+                                                        neigh_hostname[address]=(lease_hostname_by_mac[mac] != "" ? lease_hostname_by_mac[mac] : "unknown")
                                                 }
                                         }
                                         close(neighfile)

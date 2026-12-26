@@ -892,16 +892,32 @@ fi
 grep -F 'requires an enabled, non-empty hairpin ingress interface group' "$TMP/dnat-hairpin-bad-group.err" >/dev/null
 unset SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP
 
-# IPv6 DNAT must reject the IPv4-only hairpin SNAT option before apply.
+# IPv6 hairpin SNAT uses the same explicit client/server groups and
+# matches the post-DNAT IPv6 address in the inet postrouting chain.
 SS_TEST_DNAT_FAMILY=ipv6
+SS_TEST_DNAT_TARGET=2001:db8::10
 SS_TEST_DNAT_HAIRPIN=1
-export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_HAIRPIN
-if run_cli firewall render > "$TMP/dnat-hairpin-v6.nft" 2> "$TMP/dnat-hairpin-v6.err"; then
-  echo 'IPv6 DNAT accepted IPv4 hairpin SNAT' >&2
+SS_TEST_HAIRPIN_IIF_GROUP=lan_devices
+SS_TEST_HAIRPIN_OIF_GROUP=lan_devices
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_HAIRPIN
+export SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+run_cli firewall render > "$TMP/dnat-hairpin-v6.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10]:8443' "$TMP/dnat-hairpin-v6.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices oifname @ss_if_lan_devices ct status dnat ip6 daddr 2001:db8::10 counter masquerade' "$TMP/dnat-hairpin-v6.nft" >/dev/null
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_HAIRPIN
+unset SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+
+# Family mismatch still fails before any apply.
+SS_TEST_DNAT_FAMILY=ipv6
+SS_TEST_DNAT_TARGET=192.0.2.10
+SS_TEST_DNAT_HAIRPIN=1
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_HAIRPIN
+if run_cli firewall render > "$TMP/dnat-hairpin-v6-bad-target.nft" 2> "$TMP/dnat-hairpin-v6-bad-target.err"; then
+  echo 'IPv6 DNAT accepted an IPv4 hairpin target' >&2
   exit 1
 fi
-grep -F 'Hairpin SNAT is supported only for IPv4 DNAT' "$TMP/dnat-hairpin-v6.err" >/dev/null
-unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_HAIRPIN
+grep -F 'Invalid DNAT target IPv6 address' "$TMP/dnat-hairpin-v6-bad-target.err" >/dev/null
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_HAIRPIN
 
 _masq_early_line=$(grep -nF 'meta nfproto ipv4 oifname "wwan0" counter masquerade' "$TMP/render.nft" | cut -d: -f1)
 _masq_later_line=$(grep -nF 'ip saddr @ss_blocked_v4 ip saddr 192.0.2.0/24 iifname @ss_if_lan_devices meta nfproto ipv4 oifname @ss_if_wan_devices counter masquerade' "$TMP/render.nft" | cut -d: -f1)
@@ -1444,11 +1460,30 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
   fi
   if [ "${_native_rc:-0}" -eq 0 ]; then
     echo 'native IPv6 NAT nftables parser/check: PASS'
+
   elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-nat6.log"; then
     echo 'native IPv6 NAT nftables parser/check: SKIP (runner lacks netlink capability)'
   else
     cat "$TMP/native-nat6.log" >&2
     echo 'native IPv6 NAT nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+  _hairpin_native_rc=0
+  if [ "$(id -u)" = 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dnat-hairpin-v6.nft" >"$TMP/native-hairpin-v6.log" 2>&1 || _hairpin_native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dnat-hairpin-v6.nft" >"$TMP/native-hairpin-v6.log" 2>&1 || _hairpin_native_rc=$?
+  else
+    _hairpin_native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-hairpin-v6.log"
+  fi
+  if [ "$_hairpin_native_rc" -eq 0 ]; then
+    echo 'native IPv6 DNAT hairpin nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-hairpin-v6.log"; then
+    echo 'native IPv6 DNAT hairpin nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-hairpin-v6.log" >&2
+    echo 'native IPv6 DNAT hairpin nftables parser/check: FAIL' >&2
     exit 1
   fi
 else

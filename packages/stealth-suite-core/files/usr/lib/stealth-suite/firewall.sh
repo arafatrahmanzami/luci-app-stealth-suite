@@ -708,7 +708,7 @@ ss_fw_render_nat_rules_for_chain() {
                 case "$_action" in
                         dnat)
                                 _hairpin_enabled=$(ss_fw_get "$_rule" hairpin_enabled 0)
-                                case "$_hairpin_enabled" in 0|'') ;; 1) [ "$_family" = ipv4 ] || { printf 'Hairpin SNAT is supported only for IPv4 DNAT in %s.\n' "$_rule" >&2; return 1; } ;; *) printf 'Invalid hairpin enabled flag in %s (expected 0 or 1).\n' "$_rule" >&2; return 1 ;; esac
+                                case "$_hairpin_enabled" in 0|'') ;; 1) case "$_family" in ipv4|ipv6) : ;; *) printf 'Hairpin SNAT requires IPv4 or IPv6 DNAT in %s.\n' "$_rule" >&2; return 1 ;; esac ;; *) printf 'Invalid hairpin enabled flag in %s (expected 0 or 1).\n' "$_rule" >&2; return 1 ;; esac
                                 { [ -n "$_iif" ] || [ -n "$_iif_group" ]; } && [ -z "$_oif" ] && [ -z "$_oif_group" ] || { printf 'DNAT rule %s requires an input device/group and must not select an output device/group.\n' "$_rule" >&2; return 1; }
                                 case "$_family" in
                                         ipv4)
@@ -868,8 +868,13 @@ ss_fw_render_dnat_hairpin() {
         ss_fw_valid_id "$_rule" || { printf 'Invalid hairpin DNAT rule identifier: %s\n' "$_rule" >&2; return 1; }
         [ "$(ss_fw_get "$_rule" enabled 0)" = 1 ] || return 0
         [ "$(ss_fw_get "$_rule" action '')" = dnat ] || { printf 'Hairpin option is only valid on DNAT rule %s.\n' "$_rule" >&2; return 1; }
-        [ "$(ss_fw_get "$_rule" family ipv4)" = ipv4 ] || { printf 'Hairpin SNAT is supported only for IPv4 DNAT in %s.\n' "$_rule" >&2; return 1; }
         [ "$(ss_fw_get "$_rule" hairpin_enabled 0)" = 1 ] || return 0
+        _hairpin_family=$(ss_fw_get "$_rule" family ipv4)
+        case "$_hairpin_family" in
+                ipv4) _hairpin_nfproto=ipv4; _hairpin_addr=ip ;;
+                ipv6) _hairpin_nfproto=ipv6; _hairpin_addr=ip6 ;;
+                *) printf 'Hairpin DNAT rule %s has an unsupported address family.\n' "$_rule" >&2; return 1 ;;
+        esac
         _hairpin_iif=$(ss_fw_get "$_rule" hairpin_iif_group '')
         _hairpin_oif=$(ss_fw_get "$_rule" hairpin_oif_group '')
         ss_fw_find_interface_group "$_hairpin_iif" || { printf 'Hairpin DNAT rule %s requires an enabled, non-empty hairpin ingress interface group.\n' "$_rule" >&2; return 1; }
@@ -878,14 +883,24 @@ ss_fw_render_dnat_hairpin() {
         _hairpin_target_end=$(ss_fw_get "$_rule" to_addr_end '')
         [ -n "$_hairpin_target" ] || { printf 'Hairpin DNAT rule %s has no target address.\n' "$_rule" >&2; return 1; }
         case "$_hairpin_target" in */*) printf 'Hairpin DNAT rule %s target must be a host address.\n' "$_rule" >&2; return 1 ;; esac
-        ss_fw_valid_ipv4_cidr "$_hairpin_target" || { printf 'Hairpin DNAT rule %s has an invalid target address.\n' "$_rule" >&2; return 1; }
-        _hairpin_target_spec=$_hairpin_target
-        if [ -n "$_hairpin_target_end" ]; then
-                case "$_hairpin_target_end" in */*) printf 'Hairpin DNAT rule %s pool end must be a host address.\n' "$_rule" >&2; return 1 ;; esac
-                ss_fw_valid_ipv4_cidr "$_hairpin_target_end" || { printf 'Hairpin DNAT rule %s has an invalid pool end.\n' "$_rule" >&2; return 1; }
-                _hairpin_target_spec="$_hairpin_target-$_hairpin_target_end"
-        fi
-        printf '  meta nfproto ipv4 iifname @ss_if_%s oifname @ss_if_%s ct status dnat ip daddr %s counter masquerade\n' "$_hairpin_iif" "$_hairpin_oif" "$_hairpin_target_spec"
+        case "$_hairpin_family" in
+                ipv4)
+                        ss_fw_valid_ipv4_cidr "$_hairpin_target" || { printf 'Hairpin DNAT rule %s has an invalid target address.\n' "$_rule" >&2; return 1; }
+                        _hairpin_target_spec=$_hairpin_target
+                        if [ -n "$_hairpin_target_end" ]; then
+                                case "$_hairpin_target_end" in */*) printf 'Hairpin DNAT rule %s pool end must be a host address.\n' "$_rule" >&2; return 1 ;; esac
+                                ss_fw_valid_ipv4_cidr "$_hairpin_target_end" || { printf 'Hairpin DNAT rule %s has an invalid pool end.\n' "$_rule" >&2; return 1; }
+                                _hairpin_target_spec="$_hairpin_target-$_hairpin_target_end"
+                        fi
+                        ;;
+                ipv6)
+                        [ -z "$_hairpin_target_end" ] || { printf 'IPv6 DNAT hairpin address pools are not enabled by this backend in %s.\n' "$_rule" >&2; return 1; }
+                        ss_fw_valid_ipv6_cidr "$_hairpin_target" || { printf 'Hairpin DNAT rule %s has an invalid IPv6 target address.\n' "$_rule" >&2; return 1; }
+                        _hairpin_target_spec=$_hairpin_target
+                        ;;
+        esac
+        printf '  meta nfproto %s iifname @ss_if_%s oifname @ss_if_%s ct status dnat %s daddr %s counter masquerade\n' \
+                "$_hairpin_nfproto" "$_hairpin_iif" "$_hairpin_oif" "$_hairpin_addr" "$_hairpin_target_spec"
 }
 
 ss_fw_render_nat_postrouting() {

@@ -10,6 +10,7 @@ grep -F 'to_port_end' "$PAGE" >/dev/null
 grep -F 'Target address pool end' "$PAGE" >/dev/null
 grep -F 'Target port range end' "$PAGE" >/dev/null
 grep -F 'hairpin_enabled' "$PAGE" >/dev/null
+grep -F 'Enable IPv4/IPv6 DNAT hairpin / loopback SNAT' "$PAGE" >/dev/null
 grep -F 'hairpin_iif_group' "$PAGE" >/dev/null
 grep -F 'hairpin_oif_group' "$PAGE" >/dev/null
 grep -F 'ct status dnat' "$CORE" >/dev/null

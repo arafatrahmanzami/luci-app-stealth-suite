@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-26
 
 ### Added
+- IPv6 DNAT hairpin SNAT: adds a family-matched postrouting masquerade rule for DNATed connections, validated against the internal IPv6 target and restricted to explicit client-ingress/server-egress interface groups. IPv6 DNAT address pools remain unsupported.
 - Read-only SQM/DSCP handling summary: associates enabled Suite egress DSCP policies with enabled CAKE queues by direct output device and static interface-group member (logical-network membership is shown as possible, not resolved). Reports `piece_of_cake.qos` best-effort mode, ingress `squash_ingress` ignore and `squash_dscp` wash behavior on the download/IFB path, and leaves firewall and SQM state untouched.
 - Read-only CrowdSec per-family kernel drop counters: aggregate numeric nftables `counter packets`/`bytes` only on rules containing the exact configured set token and a `drop` verdict. Comments and similarly named sets are excluded; missing counters report `not_instrumented`, not zero. No CrowdSec tables, sets or decisions are modified.
 - Exercise durable dnsmasq DHCP identity correlation through the BusyBox ash/awk suite as well as POSIX host tests; a missing DHCP lease file is a soft attribution miss, not a failed snapshot.
@@ -20,6 +21,7 @@
 - Optional per-rule incoming IPv4 TTL / IPv6 Hop Limit equality matching before rewrite, including first-hop-only matching when explicitly set.
 
 ### Corrected
+- DNS `r14` fixes the POSIX AWK line-continuation error in IPv6 neighbor-to-hostname correlation; missing/invalid neighbor data remains a soft attribution miss.
 - Make the persistent dnsmasq event-key validators portable to BusyBox awk; the accepted alphabet now matches the opaque key actually emitted. The same DHCP identity test runs in POSIX and BusyBox suites.
 - Avoid awk exponentiation in IPv4 CIDR interval generation so BusyBox builds without math support can calculate local-route exclusions.
 - Render the weighted `numgen ... map` expression directly in the mark bitwise-OR expression; avoid invalid inner parentheses rejected by nft.

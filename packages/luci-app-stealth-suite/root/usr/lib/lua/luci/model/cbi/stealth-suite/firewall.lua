@@ -730,10 +730,10 @@ local nat_to_port_end = nat_rules:option(Value, "to_port_end", translate("Target
 nat_to_port_end.datatype = "port"
 nat_to_port_end.rmempty = true
 nat_to_port_end.description = translate("Optional target-port range end. Use with a starting target port and TCP, UDP or TCP+UDP.")
-local nat_hairpin = nat_rules:option(Flag, "hairpin_enabled", translate("Enable IPv4 DNAT hairpin / loopback SNAT"))
+local nat_hairpin = nat_rules:option(Flag, "hairpin_enabled", translate("Enable IPv4/IPv6 DNAT hairpin / loopback SNAT"))
 nat_hairpin.default = "0"
 nat_hairpin.rmempty = false
-nat_hairpin.description = translate("For IPv4 DNAT only. Adds a separate postrouting masquerade rule for connections marked DNATed when they enter and leave through the selected LAN-side interface groups. This makes LAN clients using the public/forwarded address reach an internal server; the server sees the router as the client.")
+nat_hairpin.description = translate("For IPv4 or IPv6 DNAT. Adds a separate family-matched postrouting masquerade rule for connections marked DNATed when they enter and leave through the selected LAN-side interface groups. This supports LAN clients using a public/forwarded address to reach an internal server; the server sees the router as the client. IPv6 DNAT address pools remain unsupported.")
 add_group_selector(nat_rules, "hairpin_iif_group", translate("Hairpin client ingress group"))
 add_group_selector(nat_rules, "hairpin_oif_group", translate("Hairpin server egress group"))
 
