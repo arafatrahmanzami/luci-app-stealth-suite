@@ -8,7 +8,7 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Pre-change work-branch HEAD `d5df9f5f0e32af303b491e447b1b7b6a827bed18` passed the complete host suite and both OpenWrt MT7620 SDK builds on 2026-12-26 ([host](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51957678691), [SDK](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51957678681)). The optional PCC health-probe change in this candidate requires fresh CI verification. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
+> **Development / release-candidate status.** Work-branch HEAD `d7df7b9a70b7019ac62511b243b707300d9ad835` passed host run [580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372435) and SDK run [580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372401) on 2026-12-26. Host, SmartDNS, Unbound, BusyBox and both MT7620 SDK matrices passed. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
 
 ## Package set on the work branch
 
@@ -39,14 +39,14 @@ DNS `r14` fixes the POSIX AWK expression used by the opt-in IPv6 neighbor-based 
 
 ## Build and verification status
 
-The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
+The current work-branch head `d7df7b9a70b7019ac62511b243b707300d9ad835` passed the full host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Host verification includes native nftables syntax/capability, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration and BusyBox ash/awk compatibility. The SDK workflow built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK.
 
-The current source package set is DNS `0.1.0-r14`, core `0.3.0-r67`, LuCI `0.1.0-r54`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r14`, core `0.3.0-r67`, LuCI `0.1.0-r54`, and meta `0.3.0-r12`. CI artifacts for this exact revision are available from [SDK run 580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372401) and the source bundle from [host run 580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372435). A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current PCC candidate: latest SDK result must be checked against the current branch HEAD. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current PCC candidate: latest SDK result must be checked against the current branch HEAD. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on exact work-branch HEAD `d7df7b9`. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on exact work-branch HEAD `d7df7b9`. |
 | X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
 | Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
