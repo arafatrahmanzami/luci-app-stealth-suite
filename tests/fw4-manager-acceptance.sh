@@ -71,6 +71,8 @@ export STEALTH_SUITE_FW4_MANAGER_UCI_BIN="$BIN/uci"
 export STEALTH_SUITE_FW4_MANAGER_FW4_BIN="$BIN/fw4"
 export STEALTH_SUITE_FW4_MANAGER_CONFIG="$TMP/firewall"
 export STEALTH_SUITE_FW4_MANAGER_STATE_DIR="$TMP/state"
+export STEALTH_SUITE_FW4_MANAGER_BACKUP="$TMP/state/firewall.pending.original"
+export STEALTH_SUITE_FW4_MANAGER_ACTIVE_BACKUP="$TMP/state/firewall.confirmed.original"
 export STEALTH_SUITE_FW4_MANAGER_TMP="$TMP/runtime"
 export STEALTH_SUITE_FW4_MANAGER_LOCK="$TMP/lock"
 export STEALTH_SUITE_FM_DISABLE_WATCHDOG=1
@@ -136,13 +138,47 @@ export SS_TEST_FAIL_RELOAD=0
 [ -s "$SS_FM_PENDING" ] && [ -s "$SS_FM_BACKUP" ]
 ss_fm_rollback ''
 [ ! -e "$SS_FM_PENDING" ] && [ ! -e "$SS_FM_BACKUP" ]
-# An administrator edit after apply is preserved; the journal is retained.
-ss_fm_apply zone set guest input=REJECT >/dev/null
-printf "firewall.admin_note='manual-change'\n" >> "$TMP/firewall"
-! ss_fm_rollback '' >/dev/null 2>&1
-grep -F "firewall.admin_note='manual-change'" "$TMP/firewall" >/dev/null
+# A failed reload after restoring the file retains a retryable pending snapshot.
+export SS_TEST_FAIL_RELOAD=1
+! ss_fm_apply zone set guest input=REJECT >/dev/null 2>&1
+export SS_TEST_FAIL_RELOAD=0
 [ -s "$SS_FM_PENDING" ] && [ -s "$SS_FM_BACKUP" ]
-# fw4 DNAT redirect CRUD uses supported redirect keys and strict protocol/port/IP validation.
+ss_fm_rollback ''
+[ ! -e "$SS_FM_PENDING" ] && [ ! -e "$SS_FM_BACKUP" ]
+
+# Confirmed snapshot remains intact when a later request is invalid or fails preflight.
+ss_fm_apply zone set guest input=REJECT >/dev/null
+ss_fm_confirm ''
+active_record_before=$(cksum "$SS_FM_ACTIVE")
+active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
+[ ! -e "$SS_FM_BACKUP" ]
+! ss_fm_apply zone set guest unexpected=value >/dev/null 2>&1
+[ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
+export SS_TEST_FAIL_CHECK=1
+! ss_fm_apply zone set guest input=DROP >/dev/null 2>&1
+export SS_TEST_FAIL_CHECK=0
+[ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
+ss_fm_restore ''
+[ ! -e "$SS_FM_ACTIVE" ] && [ ! -e "$SS_FM_ACTIVE_BACKUP" ]
+
+# A named forwarding accepts only distinct existing zones and has rollback.
+ss_fm_apply forwarding create guest_to_wan src=guest dest=wan >/dev/null
+ss_fm_section_exists ssf_guest_to_wan forwarding
+ss_fm_confirm ''
+ss_fm_apply forwarding set guest_to_wan src=lan dest=wan >/dev/null
+[ "$(uci -q get firewall.ssf_guest_to_wan.src)" = lan ]
+ss_fm_rollback ''
+[ "$(uci -q get firewall.ssf_guest_to_wan.src)" = guest ]
+ss_fm_apply forwarding delete guest_to_wan >/dev/null
+ss_fm_confirm ''
+ss_fm_restore ''
+ss_fm_section_exists ssf_guest_to_wan forwarding
+ss_fm_apply forwarding delete guest_to_wan >/dev/null
+ss_fm_confirm ''
+
+# fw4 DNAT redirect CRUD uses supported redirect keys and strict port/IP validation.
 ss_fmn_valid_ipv4 '192.0.2.10'
 ss_fmn_valid_ipv6 '2001:db8::10'
 ss_fmn_valid_ipv6 '::1'
@@ -154,8 +190,12 @@ ss_fm_section_exists ssr_web redirect
 [ "$(uci -q get firewall.ssr_web.target)" = dnat ]
 [ "$(uci -q get firewall.ssr_web.src_dport)" = 443 ]
 [ "$(uci -q get firewall.ssr_web.dest_ip)" = 192.168.1.10 ]
-! ss_fm_apply redirect set web src_dport=bad >/dev/null 2>&1
 ss_fm_confirm ''
+active_record_before=$(cksum "$SS_FM_ACTIVE")
+active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
+! ss_fm_apply redirect set web src_dport=bad >/dev/null 2>&1
+[ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
 ss_fm_apply redirect set web src_dport=444 dest_ip=192.168.1.11 >/dev/null
 [ "$(uci -q get firewall.ssr_web.src_dport)" = 444 ]
 ss_fm_rollback ''
@@ -163,11 +203,12 @@ ss_fm_rollback ''
 ! ss_fm_apply redirect create invalid src=wan proto=icmp src_dport=443 dest_ip=192.168.1.10 >/dev/null 2>&1
 ! ss_fm_apply redirect create invalid_ip src=wan src_dport=443 dest_ip=999.1.1.1 >/dev/null 2>&1
 ss_fm_apply redirect delete web >/dev/null
-! ss_fm_section_exists ssr_web redirect
-ss_fm_rollback ''
+ss_fm_confirm ''
+ss_fm_restore ''
 ss_fm_section_exists ssr_web redirect
 ss_fm_apply redirect delete web >/dev/null
 ss_fm_confirm ''
+
 # fw4 config nat supports per-zone masquerade and fixed SNAT with address/port matches.
 ss_fm_apply nat create masquerade src=lan target=masquerade proto=all >/dev/null
 ss_fm_section_exists ssn_masquerade nat
@@ -178,8 +219,12 @@ ss_fm_restore ''
 ss_fm_apply nat create fixed src=lan target=snat proto=tcpudp family=4 src_ip=192.168.1.0/24 dest_ip=198.51.100.0/24 src_port=1000-2000 snat_ip=203.0.113.10 snat_port=3000-4000 >/dev/null
 ss_fm_section_exists ssn_fixed nat
 [ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.10 ]
-! ss_fm_apply nat set fixed target=masquerade >/dev/null 2>&1
 ss_fm_confirm ''
+active_record_before=$(cksum "$SS_FM_ACTIVE")
+active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
+! ss_fm_apply nat set fixed target=masquerade >/dev/null 2>&1
+[ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
 ss_fm_apply nat set fixed snat_ip=203.0.113.11 >/dev/null
 [ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.11 ]
 ss_fm_rollback ''
@@ -187,9 +232,17 @@ ss_fm_rollback ''
 ! ss_fm_apply nat create invalid src=lan target=snat proto=tcpudp >/dev/null 2>&1
 ! ss_fm_apply nat create invalid_port src=lan target=masquerade proto=icmp src_port=53 >/dev/null 2>&1
 ss_fm_apply nat delete fixed >/dev/null
-! ss_fm_section_exists ssn_fixed nat
-ss_fm_rollback ''
+ss_fm_confirm ''
+ss_fm_restore ''
 ss_fm_section_exists ssn_fixed nat
 ss_fm_apply nat delete fixed >/dev/null
 ss_fm_confirm ''
+
+# An administrator edit after apply is preserved; the rollback journal remains.
+ss_fm_apply zone set guest input=REJECT >/dev/null
+printf "firewall.admin_note='manual-change'\n" >> "$SS_TEST_FIREWALL"
+! ss_fm_rollback '' >/dev/null 2>&1
+grep -F "firewall.admin_note='manual-change'" "$SS_TEST_FIREWALL" >/dev/null
+[ -s "$SS_FM_PENDING" ] && [ -s "$SS_FM_BACKUP" ]
+
 echo 'fw4 manager zones, forwardings, DNAT redirects, SNAT/masquerade, validation, rollback and drift tests: PASS'
