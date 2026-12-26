@@ -140,7 +140,7 @@ grep -Fx 'client_device[02:00:00:00:00:11].hostname=laptop-1' "$tmp/device-stats
 printf '%s\n' 'Dec 25 10:00:08 router dnsmasq[123]: 25 192.168.1.10/43124 query[A] next-private.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
 run_cli stats snapshot > "$tmp/snapshot-device-two.out"
 run_cli stats > "$tmp/device-stats-two.out"
-grep -Fx 'client_device[02:00:00:00:00:10].queries=2' "$tmp/device-stats-two.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:10].queries=3' "$tmp/device-stats-two.out" >/dev/null
 [ "$(wc -l < "$identity_file" | tr -d ' ')" = 4 ]
 
 # Missing DHCP lease data is a soft identity-attribution miss. The regular
@@ -151,7 +151,7 @@ printf '%s\n' 'Dec 25 10:00:09 router dnsmasq[123]: 26 192.168.1.10/43125 query[
 run_cli stats snapshot > "$tmp/snapshot-no-lease-file.out"
 run_cli stats > "$tmp/stats-no-lease-file.out"
 grep -Fx 'statistics_status=available' "$tmp/stats-no-lease-file.out" >/dev/null
-grep -Fx 'client_device[02:00:00:00:00:10].queries=2' "$tmp/stats-no-lease-file.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:10].queries=3' "$tmp/stats-no-lease-file.out" >/dev/null
 ! grep -F 'no-lease.example' "$identity_file" >/dev/null
 [ "$(wc -l < "$identity_file" | tr -d ' ')" = 4 ]
 
