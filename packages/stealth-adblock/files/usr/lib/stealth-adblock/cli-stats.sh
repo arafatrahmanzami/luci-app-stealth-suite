@@ -93,7 +93,9 @@ sa_dnsmasq_persistent_client_counts() {
                         return 1
                 }
                 function valid_ipv6(s) {
-                        return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ && index(s, ":") > 0
+                        return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ &&
+                                index(s, ":") > 0 && s != "::" &&
+                                tolower(substr(s,1,2)) != "ff"
                 }
                 NF == 3 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
                 (valid_ipv4($2) || valid_ipv6($2)) && $3 ~ /^[-A-Za-z0-9|:.]+$/ {
@@ -113,7 +115,10 @@ sa_dnsmasq_persistent_device_counts() {
         _sdpd_cutoff=$2
         [ -s "$_sdpd_history" ] || { printf 'total=0\n'; return 0; }
         awk -F '\t' -v cutoff="$_sdpd_cutoff" '
-                function valid_ipv4(s, a, n, i) {
+                function valid_client(s, a, n, i) {
+                        if (index(s, ":"))
+                                return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ &&
+                                        s != "::" && tolower(substr(s,1,2)) != "ff"
                         n=split(s,a,"[.]")
                         if (n != 4) return 0
                         for (i=1; i<=4; i++)
@@ -128,7 +133,7 @@ sa_dnsmasq_persistent_device_counts() {
                         return 1
                 }
                 NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
-                valid_ipv4($2) && valid_mac($3) &&
+                valid_client($2) && valid_mac($3) &&
                 length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
                 $5 ~ /^[-A-Za-z0-9|:.]+$/ {
                         mac=tolower($3)
@@ -181,6 +186,23 @@ sa_dnsmasq_stats_snapshot() (
         _sdss_identity_new="$_sdss_tmp/identity-new.tsv"
         _sdss_identity_all="$_sdss_tmp/identity-all.tsv"
         _sdss_identity_capped="$_sdss_tmp/identity-capped.tsv"
+        _sdss_neigh_override=$(printenv STEALTH_ADBLOCK_IPV6_NEIGHBOR_FILE 2>/dev/null) || _sdss_neigh_override=
+        _sdss_neigh_file="$_sdss_tmp/ipv6-neighbors.txt"
+        if [ "$_sdss_identity_enabled" = 1 ]; then
+                if [ -n "$_sdss_neigh_override" ]; then
+                        if [ -r "$_sdss_neigh_override" ]; then
+                                _sdss_neigh_file="$_sdss_neigh_override"
+                        else
+                                : > "$_sdss_neigh_file"
+                        fi
+                elif command -v ip >/dev/null 2>&1; then
+                        ip -6 neigh show > "$_sdss_neigh_file" 2>/dev/null || :
+                else
+                        : > "$_sdss_neigh_file"
+                fi
+        else
+                : > "$_sdss_neigh_file"
+        fi
         : > "$_sdss_old"
         : > "$_sdss_identity_old"
         : > "$_sdss_identity_new"
@@ -191,7 +213,10 @@ sa_dnsmasq_stats_snapshot() (
                 }
                 if [ -f "$_sdss_identity_history" ]; then
                         awk -F '\t' -v cutoff="$_sdss_cutoff" '
-                                function valid_ipv4(s, a, n, i) {
+                                function valid_client(s, a, n, i) {
+                                        if (index(s, ":"))
+                                                return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ &&
+                                                        s != "::" && tolower(substr(s,1,2)) != "ff"
                                         n=split(s,a,"[.]")
                                         if (n != 4) return 0
                                         for (i=1; i<=4; i++)
@@ -206,7 +231,7 @@ sa_dnsmasq_stats_snapshot() (
                                         return 1
                                 }
                                 NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
-                                valid_ipv4($2) && valid_mac($3) &&
+                                valid_client($2) && valid_mac($3) &&
                                 length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
                                 $5 ~ /^[-A-Za-z0-9|:.]+$/ { print }
                         ' "$_sdss_identity_history" > "$_sdss_identity_old" || exit 1
@@ -288,13 +313,21 @@ sa_dnsmasq_stats_snapshot() (
                 # Correlate only newly observed events with current, unexpired
                 # IPv4 DHCP leases. No DNS domain is ever read from the event
                 # key or written to this separate identity history.
-                awk -F '\t' -v now="$_sdss_now" -v leasefile="$_sdss_lease_file" '
+                awk -F '\t' -v now="$_sdss_now" -v leasefile="$_sdss_lease_file" -v neighfile="$_sdss_neigh_file" '
                         function valid_ipv4(s, a, n, i) {
                                 n=split(s,a,"[.]")
                                 if (n != 4) return 0
                                 for (i=1; i<=4; i++)
                                         if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
                                 return 1
+                        }
+                        function valid_ipv6(s) {
+                                return length(s) <= 45 && s ~ /^[[:xdigit:]:.]+$/ &&
+                                        index(s, ":") > 0 && s != "::" &&
+                                        tolower(substr(s,1,2)) != "ff"
+                        }
+                        function valid_client(s) {
+                                return valid_ipv4(s) || valid_ipv6(s)
                         }
                         function valid_mac(s, a, n, i) {
                                 n=split(s,a,":")
@@ -319,13 +352,46 @@ sa_dnsmasq_stats_snapshot() (
                                                         hostname="unknown"
                                                 lease_mac[ip]=mac
                                                 lease_hostname[ip]=hostname
+                                                lease_hostname_by_mac[mac]=hostname
                                         }
                                         close(leasefile)
                                 }
+                                if (neighfile != "") {
+                                        while ((getline neigh_line < neighfile) > 0) {
+                                                n=split(neigh_line, neigh_fields, /[ \t]+/)
+                                                if (n < 4 || !valid_ipv6(neigh_fields[1])) continue
+                                                # FAILED/INCOMPLETE entries are not current link-layer mappings.
+                                                if (neigh_fields[n] == "FAILED" || neigh_fields[n] == "INCOMPLETE") continue
+                                                mac=""
+                                                for (i=2; i<n; i++) {
+                                                        if (neigh_fields[i] == "lladdr" && valid_mac(neigh_fields[i+1])) {
+                                                                mac=tolower(neigh_fields[i+1])
+                                                                break
+                                                        }
+                                                }
+                                                if (mac != "") {
+                                                        address=tolower(neigh_fields[1])
+                                                        neigh_mac[address]=mac
+                                                        neigh_hostname[address]=
+                                                                lease_hostname_by_mac[mac] != "" ? lease_hostname_by_mac[mac] : "unknown"
+                                                }
+                                        }
+                                        close(neighfile)
+                                }
                         }
-                        NF == 3 && $1 ~ /^[0-9]+$/ && valid_ipv4($2) &&
-                        $3 ~ /^[-A-Za-z0-9|:.]+$/ && lease_mac[$2] != "" {
-                                printf "%s\t%s\t%s\t%s\t%s\n", $1, $2, lease_mac[$2], lease_hostname[$2], $3
+                        NF == 3 && $1 ~ /^[0-9]+$/ && valid_client($2) &&
+                        $3 ~ /^[-A-Za-z0-9|:.]+$/ {
+                                client=tolower($2)
+                                mac=lease_mac[$2]
+                                hostname=lease_hostname[$2]
+                                if (mac == "" && valid_ipv6(client)) {
+                                        mac=neigh_mac[client]
+                                        hostname=neigh_hostname[client]
+                                }
+                                if (mac != "" && valid_mac(mac)) {
+                                        if (hostname == "") hostname="unknown"
+                                        printf "%s\t%s\t%s\t%s\t%s\n", $1, $2, mac, hostname, $3
+                                }
                         }
                 ' "$_sdss_new" > "$_sdss_identity_new" || exit 1
                 cat "$_sdss_identity_old" "$_sdss_identity_new" > "$_sdss_identity_all" || exit 1
@@ -421,7 +487,7 @@ sa_cmd_stats() {
                                 _sdsc_devices=$(sa_dnsmasq_persistent_device_counts "$_sdsc_device_history" "$_sdsc_cutoff")
                                 _sdsc_device_total=$(printf '%s\n' "$_sdsc_devices" | sed -n 's/^total=//p')
                                 case "$_sdsc_device_total" in ''|*[!0-9]*) _sdsc_device_total=0 ;; esac
-                                printf 'device_identity=dhcp_lease_mac_and_hostname_best_effort_not_authentication\n'
+                                printf 'device_identity=dhcpv4_lease_or_ipv6_neighbor_mac_best_effort_not_authentication\n'
                                 printf 'device_identity_observations=%s\n' "$_sdsc_device_total"
                                 if [ "$_sdsc_device_total" -gt 0 ]; then
                                         printf 'per_device_identity_queries=dhcp_lease_mac_observations\n'
