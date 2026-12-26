@@ -2,6 +2,8 @@
 
 This file keeps the complete 18 December 2026 handoff in scope. “Implemented” means code and tests exist at the stated level; it does not imply target-router acceptance. Unsupported and excluded features remain visible here rather than being silently dropped.
 
+**Latest source verification:** work branch `work/resolve-outstanding-20261225` at `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed host workflow [51891304849](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849) and both OpenWrt SDK builds in [51891304886](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886). Host acceptance, package compilation and offline bundle validation are distinct from X-WRT/MIR3 runtime acceptance.
+
 | Handoff area | Current state | Evidence / next implementation gate |
 |---|---|---|
 | Product separation and OpenLink coexistence | Standalone package structure retained; no OpenLink dependency or edits; opt-in captive-portal router-input exceptions implemented | `portal_input_exception` emits family/transport/port-scoped accepts for one declared client interface group in `inet stealth_suite`. Explicit Suite input-filter drops precede the portal exception, which precedes the WAN-input guard. Host/BusyBox rendering tests, native nft syntax checks and LuCI assertions pass on `a1464c8`; it does not manage OpenNDS, fw4, forwarding or DNS profiles. Later fw4 chains and live portal reachability still need target acceptance |
