@@ -154,8 +154,38 @@ ss_pcc_parse_route() {
         SS_PCC_ROUTE_GW=$_gateway; SS_PCC_ROUTE_DEV=$_device
         SS_PCC_ROUTE_SRC=$_source; SS_PCC_ROUTE_METRIC=$_metric
 }
+ss_pcc_local_destinations() {
+        _main_routes=$("$SS_PCC_IP" -4 route show table main 2>/dev/null) || {
+                printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\\n' >&2
+                return 1
+        }
+        _local_routes=$("$SS_PCC_IP" -4 route show table local 2>/dev/null) || {
+                printf 'Cannot inspect IPv4 local routes; refusing PCC classification.\\n' >&2
+                return 1
+        }
+        SS_PCC_LOCAL_DESTS=$(printf '%s\\n%s\\n' "$_main_routes" "$_local_routes" | awk '
+                $1 == "default" || $1 == "unreachable" || $1 == "prohibit" ||
+                $1 == "blackhole" || $1 == "throw" { next }
+                {
+                        if ($1 == "local" || $1 == "broadcast" || $1 == "multicast" || $1 == "anycast")
+                                destination=$2
+                        else
+                                destination=$1
+                        if (destination !~ /^[0-9.]+(\\/[0-9]+)?$/) next
+                        if (destination !~ /\\//) destination=destination "/32"
+                        if (destination ~ /^0\\.0\\.0\\.0\\/0$/) next
+                        if (!seen[destination]++) print destination
+                }
+        ' | sort -u | awk 'BEGIN { first=1 } { if (!first) printf ", "; printf "%s", $0; first=0 } END { printf "\\n" }')
+        [ -n "$SS_PCC_LOCAL_DESTS" ] || {
+                printf 'No IPv4 local/connected routes were discovered; refusing PCC classification.\\n' >&2
+                return 1
+        }
+}
 ss_pcc_build() {
-        [ "$(ss_pcc_get pcc enabled 0)" = 1 ] || { printf 'PCC profile is disabled.\n' >&2; return 1; }
+        ss_pcc_prepare || return 1
+        ss_pcc_local_destinations || return 1
+        [ "$(ss_pcc_get pcc enabled 0)" = 1 || { printf 'PCC profile is disabled.\n' >&2; return 1; }
         SS_PCC_GROUP=$(ss_pcc_get pcc client_group '')
         ss_fw_find_interface_group "$SS_PCC_GROUP" || return 1
         _members=$(ss_fw_resolved_group_members "$SS_PCC_GROUP") || return 1
@@ -215,13 +245,13 @@ ss_pcc_render() {
                 printf 'table inet stealth_suite_pcc {\n comment "%s"\n' "$SS_PCC_OWNER"
                 printf ' set ss_pcc_clients { type ifname; elements = { %s }; }\n' "$SS_PCC_CLIENTS"
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
-                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
-                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                 printf ' }\n'
                 if [ "$SS_PCC_ROUTER_OUTPUT" = 1 ]; then
                         printf ' chain output { type route hook output priority mangle; policy accept;\n'
-                        printf '  meta nfproto ipv4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
-                        printf '  meta nfproto ipv4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                         printf ' }\n'
                 fi
                 printf '}\n'
