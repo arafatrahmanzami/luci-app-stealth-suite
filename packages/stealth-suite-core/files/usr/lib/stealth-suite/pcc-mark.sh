@@ -416,6 +416,12 @@ ss_pcc_release_route_resource_audit() {
 
 ss_pcc_mark_release() {
         _ss_pcc_type=$(uci -q get "$SS_PCC_RESERVATION" 2>/dev/null) || _ss_pcc_type=
+        _ss_pcc_state=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
+        [ -n "$_ss_pcc_state" ] || _ss_pcc_state=/etc/stealth-suite/pcc
+        if [ -r "$_ss_pcc_state/active" ] || [ -r "$_ss_pcc_state/pending" ]; then
+                printf 'Refusing to release PCC resources while a confirmed or pending PCC profile record exists. Disable/rollback the profile first.\\n' >&2
+                return 1
+        fi
         [ "$_ss_pcc_type" = mark_allocation ] || {
                 printf 'No Suite PCC mark reservation exists.\n'
                 return 0
