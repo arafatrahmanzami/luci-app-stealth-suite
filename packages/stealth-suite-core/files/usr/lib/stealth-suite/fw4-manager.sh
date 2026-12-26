@@ -357,11 +357,12 @@ ss_fm_apply() {
                 ss_fm_unlock; return 1
         fi
         ss_fm_clean_config || { ss_fm_unlock; return 1; }
+        _replace_active=0
         if [ -e "$SS_FM_ACTIVE" ]; then
                 ss_fm_read_record "$SS_FM_ACTIVE" || { printf 'The confirmed fw4 manager record is invalid; refusing to replace it.\n' >&2; ss_fm_unlock; return 1; }
                 _active_checksum=$(ss_fm_checksum) || { ss_fm_unlock; return 1; }
                 [ "$_active_checksum" = "$SS_FM_EXPECTED" ] || { printf 'Firewall configuration drifted since confirmation; preserving the active record and administrator edit.\n' >&2; ss_fm_unlock; return 1; }
-                rm -f "$SS_FM_ACTIVE" "$SS_FM_BACKUP" || { ss_fm_unlock; return 1; }
+                _replace_active=1
         elif [ -e "$SS_FM_BACKUP" ]; then
                 printf 'A recovery backup exists without a valid transaction record; manual recovery is required.\n' >&2
                 ss_fm_unlock; return 1
@@ -370,12 +371,36 @@ ss_fm_apply() {
         case "$_timeout" in ''|*[!0-9]*) printf 'Invalid fw4 manager confirmation timeout.\n' >&2; ss_fm_unlock; return 1 ;; esac
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'fw4 manager confirmation timeout must be 30-600 seconds.\n' >&2; ss_fm_unlock; return 1; }
         ss_fm_fw4_check || { ss_fm_unlock; return 1; }
-        cp -p "$SS_FM_CONFIG" "$SS_FM_BACKUP" || { ss_fm_unlock; return 1; }
+
+        # Stage and validate the requested UCI change before replacing any
+        # previously confirmed recovery snapshot.
         "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
         if ! ss_fm_change "$@"; then
                 "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
-                rm -f "$SS_FM_BACKUP"
                 ss_fm_unlock; return 1
+        fi
+        _snapshot_tmp="${SS_FM_BACKUP}.next.$$"
+        [ ! -e "$_snapshot_tmp" ] && [ ! -L "$_snapshot_tmp" ] || {
+                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+                printf 'A pending firewall snapshot already exists; inspect it before retrying.\n' >&2
+                ss_fm_unlock; return 1
+        }
+        cp -p "$SS_FM_CONFIG" "$_snapshot_tmp" || {
+                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+                rm -f "$_snapshot_tmp"
+                ss_fm_unlock; return 1
+        }
+        if ! mv "$_snapshot_tmp" "$SS_FM_BACKUP"; then
+                "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+                rm -f "$_snapshot_tmp"
+                ss_fm_unlock; return 1
+        fi
+        if [ "$_replace_active" = 1 ]; then
+                rm -f "$SS_FM_ACTIVE" || {
+                        "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
+                        printf 'Could not rotate the previous confirmed restore point; firewall edit was not committed.\n' >&2
+                        ss_fm_unlock; return 1
+                }
         fi
         if ! "$SS_FM_UCI_BIN" -q commit firewall; then
                 "$SS_FM_UCI_BIN" -q revert firewall >/dev/null 2>&1 || :
@@ -427,7 +452,6 @@ ss_fm_apply() {
         printf 'fw4 %s %s transaction applied. Confirm within %s seconds or it will roll back.\n' "$1" "$3" "$_timeout"
         printf 'Run: stealth-suite fw4-manager confirm\n'
 }
-
 ss_fm_confirm() {
         ss_fm_prepare && ss_fm_lock || return 1
         [ ! -e "$SS_FM_ACTIVE" ] || { printf 'A confirmed fw4 manager transaction already exists; restore it first.\n' >&2; ss_fm_unlock; return 1; }
