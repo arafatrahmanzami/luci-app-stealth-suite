@@ -107,8 +107,52 @@ sa_dnsmasq_persistent_client_counts() {
         ' "$_sdpc_history"
 }
 
+
+sa_dnsmasq_persistent_device_counts() {
+        _sdpd_history=$1
+        _sdpd_cutoff=$2
+        [ -s "$_sdpd_history" ] || { printf 'total=0\n'; return 0; }
+        awk -F '\t' -v cutoff="$_sdpd_cutoff" '
+                function valid_ipv4(s, a, n, i) {
+                        n=split(s,a,"[.]")
+                        if (n != 4) return 0
+                        for (i=1; i<=4; i++)
+                                if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                        return 1
+                }
+                function valid_mac(s, a, n, i) {
+                        n=split(s,a,":")
+                        if (n != 6) return 0
+                        for (i=1; i<=6; i++)
+                                if (a[i] !~ /^[[:xdigit:]][[:xdigit:]]$/) return 0
+                        return 1
+                }
+                NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
+                valid_ipv4($2) && valid_mac($3) &&
+                length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
+                $5 ~ /^[A-Za-z0-9|:./+-]+$/ {
+                        mac=tolower($3)
+                        counts[mac]++
+                        if ($1 >= latest[mac]) {
+                                latest[mac]=$1
+                                hostname[mac]=$4
+                        }
+                        total++
+                }
+                END {
+                        printf "total=%d\n", total + 0
+                        for (mac in counts) printf "%s|%s|%d\n", mac, hostname[mac], counts[mac]
+                }
+        ' "$_sdpd_history"
+}
+
 sa_dnsmasq_stats_snapshot() (
         _sdss_history="$SA_DATA_DIR/dnsmasq-client-statistics.tsv"
+        _sdss_identity_history="$SA_DATA_DIR/dnsmasq-client-devices.tsv"
+        _sdss_identity_enabled=$(sa_cfg statistics_include_device_identity)
+        case "$_sdss_identity_enabled" in 1) ;; *) _sdss_identity_enabled=0 ;; esac
+        _sdss_lease_file=$(printenv STEALTH_ADBLOCK_DHCP_LEASE_FILE 2>/dev/null) || _sdss_lease_file=
+        [ -n "$_sdss_lease_file" ] || _sdss_lease_file=/tmp/dhcp.leases
         _sdss_now=$(date +%s 2>/dev/null) || exit 1
         case "$_sdss_now" in ''|*[!0-9]*) exit 1 ;; esac
         _sdss_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
@@ -132,7 +176,47 @@ sa_dnsmasq_stats_snapshot() (
         _sdss_new="$_sdss_tmp/new.tsv"
         _sdss_all="$_sdss_tmp/all.tsv"
         _sdss_capped="$_sdss_tmp/capped.tsv"
+        _sdss_identity_old="$_sdss_tmp/identity-old.tsv"
+        _sdss_identity_new="$_sdss_tmp/identity-new.tsv"
+        _sdss_identity_all="$_sdss_tmp/identity-all.tsv"
+        _sdss_identity_capped="$_sdss_tmp/identity-capped.tsv"
         : > "$_sdss_old"
+        : > "$_sdss_identity_old"
+        : > "$_sdss_identity_new"
+        if [ "$_sdss_identity_enabled" = 1 ]; then
+                [ ! -L "$_sdss_identity_history" ] || {
+                        sa_err 'Refusing to follow a symlinked dnsmasq device-identity history file'
+                        exit 1
+                }
+                if [ -f "$_sdss_identity_history" ]; then
+                        awk -F '\t' -v cutoff="$_sdss_cutoff" '
+                                function valid_ipv4(s, a, n, i) {
+                                        n=split(s,a,"[.]")
+                                        if (n != 4) return 0
+                                        for (i=1; i<=4; i++)
+                                                if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                                        return 1
+                                }
+                                function valid_mac(s, a, n, i) {
+                                        n=split(s,a,":")
+                                        if (n != 6) return 0
+                                        for (i=1; i<=6; i++)
+                                                if (a[i] !~ /^[[:xdigit:]][[:xdigit:]]$/) return 0
+                                        return 1
+                                }
+                                NF == 5 && $1 ~ /^[0-9]+$/ && $1 >= cutoff &&
+                                valid_ipv4($2) && valid_mac($3) &&
+                                length($4) <= 63 && $4 ~ /^[A-Za-z0-9_.-]+$/ &&
+                                $5 ~ /^[A-Za-z0-9|:./+-]+$/ { print }
+                        ' "$_sdss_identity_history" > "$_sdss_identity_old" || exit 1
+                fi
+        else
+                [ ! -L "$_sdss_identity_history" ] || {
+                        sa_err 'Refusing to remove a symlinked dnsmasq device-identity history file'
+                        exit 1
+                }
+                rm -f "$_sdss_identity_history" || exit 1
+        fi
         if [ -f "$_sdss_history" ]; then
                 awk -F '\t' -v cutoff="$_sdss_cutoff" '
                         function valid_client(s, a, n, i) {
@@ -280,6 +364,32 @@ sa_cmd_stats() {
 				case "$_count" in ''|*[!0-9]*) continue ;; esac
 				printf 'client[%s].queries=%s\n' "$_ip" "$_count"
 			done
+
+                        _sdsc_identity_enabled=$(sa_cfg statistics_include_device_identity)
+                        if [ "$_sdsc_identity_enabled" = 1 ]; then
+                                _sdsc_device_history="$SA_DATA_DIR/dnsmasq-client-devices.tsv"
+                                _sdsc_devices=$(sa_dnsmasq_persistent_device_counts "$_sdsc_device_history" "$_sdsc_cutoff")
+                                _sdsc_device_total=$(printf '%s\n' "$_sdsc_devices" | sed -n 's/^total=//p')
+                                case "$_sdsc_device_total" in ''|*[!0-9]*) _sdsc_device_total=0 ;; esac
+                                printf 'device_identity=dhcp_lease_mac_and_hostname_best_effort_not_authentication\n'
+                                printf 'device_identity_observations=%s\n' "$_sdsc_device_total"
+                                if [ "$_sdsc_device_total" -gt 0 ]; then
+                                        printf 'per_device_identity_queries=dhcp_lease_mac_observations\n'
+                                        printf '%s\n' "$_sdsc_devices" | sed '1d' | while IFS='|' read -r _mac _hostname _count; do
+                                                case "$_mac" in *[!0-9a-f:]*) continue ;; esac
+                                                case "$_mac" in ??\:??\:??\:??\:??\:??) ;; *) continue ;; esac
+                                                case "$_hostname" in ''|*[!A-Za-z0-9_.-]*) _hostname=unknown ;; esac
+                                                case "$_count" in ''|*[!0-9]*) continue ;; esac
+                                                printf 'client_device[%s].hostname=%s\n' "$_mac" "$_hostname"
+                                                printf 'client_device[%s].queries=%s\n' "$_mac" "$_count"
+                                        done
+                                else
+                                        printf 'per_device_identity_queries=unavailable_no_matching_dhcp_leases\n'
+                                fi
+                        else
+                                printf 'device_identity=client_ip_only_not_authentication\n'
+                                printf 'device_identity_collection=disabled\n'
+                        fi
 		elif [ "$_sdsc_live_ok" = 1 ]; then
 			printf 'statistics_status=available\nstatistics_adapter=dnsmasq-logread-extra\n'
 			printf 'dnsmasq_query_logging=enabled_by_administrator\n'

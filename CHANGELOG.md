@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-26
 
 ### Added
+- Opt-in dnsmasq DHCP-lease correlation for persistent client statistics: a separate capped history records timestamp, client IP, MAC address, lease hostname and opaque event ID for newly observed queries, without storing queried domain names. Disabling the option removes the separate identity history; expired leases and invalid MACs are ignored.
 - Read-only CrowdSec firewall-bouncer registry evidence: aggregate registered/valid counts and the latest recorded `Last API Pull` timestamp from `cscli bouncers list`, without emitting registry names, addresses, auth metadata, API keys or decisions.
 - On-demand, read-only SQM qdisc/class/filter telemetry for at most eight enabled queue interfaces, with bounded output and no changes to sqm-scripts runtime ownership.
 - Standalone, opt-in IPv4 weighted PCC using conntrack-persistent connection marks, reserved per-WAN routing tables and RPDB priorities.

@@ -11,6 +11,9 @@ cat > "$tmp/bin/uci" <<'UCI'
 case "$*" in
   '-q get stealth-adblock.main.statistics_enabled') echo 1;;
   '-q get stealth-adblock.main.statistics_retention_days') echo 7;;
+  '-q get stealth-adblock.main.statistics_include_device_identity')
+    case "$TEST_DNSMASQ_DEVICE_IDENTITY" in 1) echo 1;; *) echo 0;; esac
+    ;;
   '-q show dhcp')
     cat <<EOF
 dhcp.cfg001=dnsmasq
@@ -42,6 +45,7 @@ export STEALTH_ADBLOCK_LIB_DIR="$ROOT/packages/stealth-adblock/files/usr/lib/ste
 export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
 export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
 export STEALTH_ADBLOCK_RUNTIME_DIR="$tmp/run"
+export STEALTH_ADBLOCK_DHCP_LEASE_FILE="$tmp/log/dhcp.leases"
 CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 run_cli() {
   if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CLI" "$@"; fi
@@ -95,5 +99,48 @@ grep -Fx 'blocked_query_counts=unavailable' "$tmp/persistent-stats.out" >/dev/nu
 grep -F '192.168.1.10' "$tmp/persistent-history.out" >/dev/null
 grep -F 'domain names are not stored' "$tmp/persistent-history.out" >/dev/null
 
+
+# Device attribution is a separate opt-in data set. Only current valid IPv4
+# DHCP leases are correlated; expired leases and malformed MACs are ignored.
+cat > "$STEALTH_ADBLOCK_DHCP_LEASE_FILE" <<'LEASES'
+4000000000 02:00:00:00:00:10 192.168.1.10 tablet-1 *
+4000000000 02:00:00:00:00:11 192.168.1.11 laptop-1 *
+1 02:00:00:00:00:12 192.168.1.12 expired-device *
+4000000000 invalid-mac 192.168.1.13 invalid-device *
+LEASES
+TEST_DNSMASQ_DEVICE_IDENTITY=1
+export TEST_DNSMASQ_DEVICE_IDENTITY
+printf '%s\n' 'Dec 25 10:00:05 router dnsmasq[123]: 22 192.168.1.10/43123 query[A] private-new.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
+printf '%s\n' 'Dec 25 10:00:06 router dnsmasq[123]: 23 192.168.1.11/43211 query[AAAA] private-new.example from 192.168.1.11' >> "$TEST_DNSMASQ_LOG"
+printf '%s\n' 'Dec 25 10:00:07 router dnsmasq[123]: 24 192.168.1.12/43212 query[A] private-new.example from 192.168.1.12' >> "$TEST_DNSMASQ_LOG"
+"$CLI" stats snapshot > "$tmp/snapshot-device-one.out"
+identity_file="$tmp/data/dnsmasq-client-devices.tsv"
+[ -s "$identity_file" ]
+[ "$(wc -l < "$identity_file" | tr -d ' ')" = 2 ]
+! grep -E 'private-new[.]example|ads[.]example|tracker[.]example' "$identity_file" >/dev/null
+grep -F '02:00:00:00:00:10' "$identity_file" >/dev/null
+grep -F 'tablet-1' "$identity_file" >/dev/null
+! grep -F 'expired-device' "$identity_file" >/dev/null
+"$CLI" stats > "$tmp/device-stats-one.out"
+grep -Fx 'device_identity=dhcp_lease_mac_and_hostname_best_effort_not_authentication' "$tmp/device-stats-one.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:10].hostname=tablet-1' "$tmp/device-stats-one.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:10].queries=1' "$tmp/device-stats-one.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:11].hostname=laptop-1' "$tmp/device-stats-one.out" >/dev/null
+! grep -F '02:00:00:00:00:12' "$tmp/device-stats-one.out" >/dev/null
+! grep -E 'private-new[.]example|ads[.]example|tracker[.]example' "$tmp/device-stats-one.out" >/dev/null
+
+printf '%s\n' 'Dec 25 10:00:08 router dnsmasq[123]: 25 192.168.1.10/43124 query[A] next-private.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
+"$CLI" stats snapshot > "$tmp/snapshot-device-two.out"
+"$CLI" stats > "$tmp/device-stats-two.out"
+grep -Fx 'client_device[02:00:00:00:00:10].queries=2' "$tmp/device-stats-two.out" >/dev/null
+[ "$(wc -l < "$identity_file" | tr -d ' ')" = 3 ]
+
+TEST_DNSMASQ_DEVICE_IDENTITY=0
+export TEST_DNSMASQ_DEVICE_IDENTITY
+"$CLI" stats snapshot > "$tmp/snapshot-device-disabled.out"
+[ ! -e "$identity_file" ]
+"$CLI" stats > "$tmp/device-stats-disabled.out"
+grep -Fx 'device_identity=client_ip_only_not_authentication' "$tmp/device-stats-disabled.out" >/dev/null
+grep -Fx 'device_identity_collection=disabled' "$tmp/device-stats-disabled.out" >/dev/null
 
 printf 'dnsmasq extra-query per-client IP aggregation, privacy and opt-in checks: PASS\n'

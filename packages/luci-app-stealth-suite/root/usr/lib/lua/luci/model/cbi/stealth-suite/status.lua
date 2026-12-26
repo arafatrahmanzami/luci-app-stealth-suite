@@ -201,6 +201,15 @@ x.datatype = "uinteger"
 x.default = "7"
 x:depends("statistics_enabled", "1")
 x.description = translate("Stores aggregate counters only; maximum 30 days and 720 rows.")
+
+ 
+x = stats:option(Flag, "statistics_include_device_identity", translate("Correlate dnsmasq snapshots with DHCP leases"))
+x.default = "0"
+x.rmempty = false
+x:depends("statistics_enabled", "1")
+x:depends("resolver", "dnsmasq")
+x:depends("resolver", "auto")
+x.description = translate("Optional extra history stores requester IP, DHCP lease MAC address and lease hostname in a separate file. This is best-effort correlation at snapshot time, not authentication: expired/missing leases, IPv6-only clients without an IPv4 lease, MAC randomization and address reuse can prevent or misattribute a match. Off by default; no queried domain names are stored.")
 function x.validate(self, value, section)
         local n = tonumber(value)
         if not n or n < 1 or n > 30 or n ~= math.floor(n) then
