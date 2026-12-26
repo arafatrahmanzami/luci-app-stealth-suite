@@ -48,9 +48,11 @@ ss_br_is_bridge_port() {
 }
 
 ss_br_valid_mac() {
-        awk -F: 'BEGIN { ok=1 } NF != 6 { ok=0 } NF == 6 {
+        printf '%s\n' "$1" | awk -F: 'BEGIN { ok=1; seen=0 } {
+                seen=1
+                if (NF != 6) { ok=0; next }
                 for (i=1; i<=6; i++) if ($i !~ /^[[:xdigit:]][[:xdigit:]]$/) ok=0
-        } END { exit !ok }'
+        } END { exit !(ok && seen) }'
 }
 
 ss_br_valid_uint() {

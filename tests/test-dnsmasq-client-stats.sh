@@ -12,7 +12,7 @@ case "$*" in
   '-q show dhcp')
     cat <<EOF
 dhcp.cfg001=dnsmasq
-dhcp.cfg001.logqueries='\${TEST_DNSMASQ_LOGQUERIES:-1}'
+dhcp.cfg001.logqueries='${TEST_DNSMASQ_LOGQUERIES:-1}'
 EOF
     ;;
   *) exit 2 ;;
@@ -21,7 +21,7 @@ UCI
 
 cat > "$tmp/bin/logread" <<'LOGREAD'
 #!/bin/sh
-[ "\${1:-}" = -e ] && [ "\${2:-}" = dnsmasq ] || exit 2
+[ "${1:-}" = -e ] && [ "${2:-}" = dnsmasq ] || exit 2
 cat "$TEST_DNSMASQ_LOG"
 LOGREAD
 chmod +x "$tmp/bin/uci" "$tmp/bin/logread"
@@ -42,7 +42,7 @@ export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
 export STEALTH_ADBLOCK_RUNTIME_DIR="$tmp/run"
 CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 run_cli() {
-  if [ -n "\${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CLI" "$@"; fi
+  if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" "$@"; else "$CLI" "$@"; fi
 }
 
 run_cli stats > "$tmp/stats.out"
