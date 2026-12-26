@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r58`; LuCI `0.1.0-r50`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r59`; LuCI `0.1.0-r50`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 

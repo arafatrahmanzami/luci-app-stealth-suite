@@ -300,12 +300,12 @@ ss_pcc_render() {
                 printf ' set ss_pcc_clients { type ifname; elements = { %s }; }\n' "$SS_PCC_CLIENTS"
                 printf ' set ss_pcc_local_v4 { type ipv4_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS"
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
-                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                 printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                 printf ' }\n'
                 if [ "$SS_PCC_ROUTER_OUTPUT" = 1 ]; then
                         printf ' chain output { type route hook output priority mangle; policy accept;\n'
-                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                         printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                         printf ' }\n'
                 fi

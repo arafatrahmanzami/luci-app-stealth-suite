@@ -210,6 +210,9 @@ ss_pcc_build
 ss_pcc_preflight
 ss_pcc_render "$TMP/render.nft"
 grep -F 'numgen random mod 3 map { 0-1 : 0x01000000, 2-2 : 0x02000000 }' "$TMP/render.nft" >/dev/null
+grep -F 'ct mark set (ct mark & 0xf0ffffff) | numgen random mod 3 map {' "$TMP/render.nft" >/dev/null
+! grep -F 'ct mark set (ct mark & 0xf0ffffff) | (numgen random mod' "$TMP/render.nft" >/dev/null
+
 grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
 grep -F 'ip daddr != @ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
