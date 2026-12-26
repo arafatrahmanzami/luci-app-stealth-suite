@@ -217,4 +217,16 @@ ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
 
-echo 'PCC weighted render, reserved routes/rules, confirm, disable and rollback: PASS'
+# Confirmed profiles are restored at boot and reconciled only on selected WAN events.
+HOOK="$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/97-stealth-suite-pcc"
+INIT="$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"
+grep -F 'ifup|ifdown|ifupdate' "$HOOK" >/dev/null
+grep -F 'multiwan pcc refresh' "$HOOK" >/dev/null
+grep -F 'multiwan pcc rollback' "$INIT" >/dev/null
+grep -F 'multiwan pcc refresh' "$INIT" >/dev/null
+if grep -Eq 'while[[:space:]].*sleep|cron' "$HOOK"; then
+        echo "PCC hook must not create a polling loop or cron job" >&2
+        exit 1
+fi
+
+echo 'PCC weighted render, reserved routes/rules, confirm, disable, rollback and WAN refresh: PASS'
