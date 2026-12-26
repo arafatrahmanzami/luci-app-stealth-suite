@@ -92,7 +92,7 @@ ss_fm_apply zone set guest input=REJECT network=guest >/dev/null
 [ "$(uci -q get "firewall.@zone[0].input")" = REJECT ]
 [ -s "$SS_FM_PENDING" ]
 ss_fm_rollback ''
-[ "$(uci -q get firewall.guest.input)" = DROP ]
+[ "$(uci -q get firewall.@zone[0].input)" = DROP ]
 [ "$(cksum "$TMP/firewall")" = "$before" ]
 # Zone delete protects built-in zones and can restore a deleted custom zone.
 ! ss_fm_apply zone delete lan >/dev/null 2>&1
