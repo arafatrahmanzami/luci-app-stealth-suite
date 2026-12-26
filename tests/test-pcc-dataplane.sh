@@ -266,9 +266,6 @@ ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
 
-# Exercise refresh with the optional lock/watchdog overrides absent (set -e safe).
-unset STEALTH_SUITE_PCC_DISABLE_LOCK STEALTH_SUITE_PCC_DISABLE_WATCHDOG
-
 # Confirmed profiles are restored at boot and reconciled only on selected WAN events.
 HOOK="$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/97-stealth-suite-pcc"
 INIT="$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite"
@@ -284,6 +281,8 @@ fi
 # Confirmed profile refresh follows changed gateways and safely waits when every WAN is down.
 ss_pcc_apply >/dev/null
 ss_pcc_confirm >/dev/null
+# Exercise refresh with the optional lock/watchdog overrides absent (set -e safe).
+unset STEALTH_SUITE_PCC_DISABLE_LOCK STEALTH_SUITE_PCC_DISABLE_WATCHDOG
 SS_TEST_WAN_A_GATEWAY=203.0.113.1
 ss_pcc_refresh >/dev/null
 ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
