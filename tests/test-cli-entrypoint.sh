@@ -24,11 +24,6 @@ grep -F "fw4-manager.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 grep -F "fw4-manager-watchdog.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh" ]
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-watchdog.sh" ]
-grep -F "stealth-suite fw4-manager" "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" >/dev/null
-grep -F "fw4-manager.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
-grep -F "fw4-manager-watchdog.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
-[ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh" ]
-[ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-watchdog.sh" ]
 grep -F 'stealth-adblock explain DOMAIN' "$TMP/help" >/dev/null
 # Every module sourced by the entrypoint must also be installed by the package.
 for module in \
