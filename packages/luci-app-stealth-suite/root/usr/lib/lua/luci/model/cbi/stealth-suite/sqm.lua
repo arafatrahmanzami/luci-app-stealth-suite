@@ -118,10 +118,12 @@ advanced.rmempty = true
 local squash_dscp = queues:option(Flag, "squash_dscp", translate("Squash DSCP"))
 squash_dscp.default = "0"
 squash_dscp.rmempty = true
+squash_dscp.description = translate("Enables CAKE wash on the download/IFB shaping path; DSCP can be used for CAKE classification before being cleared from packets.")
 
 local squash_ingress = queues:option(Flag, "squash_ingress", translate("Squash ingress"))
 squash_ingress.default = "0"
 squash_ingress.rmempty = true
+squash_ingress.description = translate("Makes the download/IFB CAKE path use best-effort classification, ignoring incoming DSCP for tin selection.")
 
 local ingress_ecn = queues:option(ListValue, "ingress_ecn", translate("Ingress ECN"))
 ingress_ecn:value("NOECN", "NOECN")
@@ -169,5 +171,91 @@ function queues.parse(self, ...)
         local unique, unique_err = validation.unique_enabled_interfaces(configured)
         if not unique then iface:add_error("__sqm", "invalid", translate(unique_err)) end
 end
+
+
+local dscp_coordination = m:section(SimpleSection)
+dscp_coordination.title = translate("DSCP classifier / SQM handling")
+local dscp_policies = {}
+m.uci:foreach("stealth-suite", "mangle_rule", function(section)
+        if section.enabled == "1" and section.action == "set_dscp" then
+                dscp_policies[#dscp_policies + 1] = {
+                        section = section[".name"],
+                        name = section.name or section[".name"],
+                        enabled = section.enabled,
+                        action = section.action,
+                        chain = section.chain or "postrouting",
+                        family = section.family or "ipv4",
+                        oifname = section.oifname or "",
+                        oif_group = section.oif_group or "",
+                        value = section.value or ""
+                }
+        end
+end)
+
+local dscp_groups = {}
+m.uci:foreach("stealth-suite", "interface_group", function(section)
+        if section.enabled == "1" then
+                local members = section.member or {}
+                local networks = section.network or {}
+                if type(members) == "string" then members = { members } end
+                if type(networks) == "string" then networks = { networks } end
+                dscp_groups[section[".name"]] = {
+                        members = type(members) == "table" and members or {},
+                        networks = type(networks) == "table" and networks or {}
+                }
+        end
+end)
+
+local saved_queues = {}
+m.uci:foreach("sqm", "queue", function(section)
+        saved_queues[#saved_queues + 1] = {
+                section = section[".name"],
+                enabled = section.enabled or "0",
+                interface = section.interface or "",
+                qdisc = section.qdisc or "",
+                script = section.script or "",
+                download = section.download or "0",
+                upload = section.upload or "0",
+                squash_dscp = section.squash_dscp or "0",
+                squash_ingress = section.squash_ingress or "0"
+        }
+end)
+
+local coordination_lines = {}
+coordination_lines[#coordination_lines + 1] =
+        translate("Enabled Suite DSCP marking policies: ") .. tostring(#dscp_policies)
+local dscp_status = validation.dscp_sqm_status(saved_queues, dscp_policies, dscp_groups)
+if #dscp_status > 0 then
+        for _, queue in ipairs(dscp_status) do
+                coordination_lines[#coordination_lines + 1] = string.format(
+                        "%s on %s (%s): %d matching egress DSCP policy/policies.",
+                        queue.section, queue.interface, queue.script_mode,
+                        queue.matched_egress_dscp_policies)
+                if queue.egress_dscp_mode == "besteffort" and queue.matched_egress_dscp_policies > 0 then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("piece_of_cake.qos forces best-effort on egress; Suite DSCP marks do not select CAKE tins on this queue.")
+                elseif queue.matched_egress_dscp_policies > 0 then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("Egress DSCP tin selection is controlled by the selected script's CAKE options; inspect the effective diffserv mode.")
+                end
+                if queue.possible_logical_group_matches > 0 then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("Some matches are possible logical-network group members; this page does not resolve their runtime l3_device.")
+                end
+                if queue.ingress_dscp_ignored then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("The download/IFB CAKE path uses best-effort classification and ignores incoming DSCP for tin selection.")
+                end
+                if queue.ingress_dscp_washed then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("squash_dscp adds CAKE wash on the download/IFB path: incoming DSCP can be used for classification first, then cleared from packets.")
+                end
+        end
+else
+        coordination_lines[#coordination_lines + 1] =
+                translate("No enabled CAKE queue is currently configured.")
+end
+dscp_coordination.description = table.concat(coordination_lines, "\n") .. "\n" ..
+        translate("This is a read-only comparison of saved UCI policies and SQM queues. It does not write firewall rules, change SQM options or invoke sqm-scripts; each subsystem retains its own explicit configuration and apply workflow.")
 
 return m

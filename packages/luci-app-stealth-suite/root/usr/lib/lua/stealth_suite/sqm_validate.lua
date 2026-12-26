@@ -156,4 +156,89 @@ function M.unique_enabled_interfaces(queues)
         return true
 end
 
+
+local function list_values(value)
+        if type(value) == "string" then return { value } end
+        return type(value) == "table" and value or {}
+end
+
+local function group_matches(groups, group_id, interface)
+        if type(groups) ~= "table" or type(groups[group_id]) ~= "table" then
+                return false, false
+        end
+        local group = groups[group_id]
+        for _, member in pairs(group.members or group) do
+                if member == interface then return true, false end
+        end
+        -- Logical network names are not assumed to equal Linux ifnames.
+        -- Report a possible match until netifd's runtime l3_device is resolved.
+        if #list_values(group.networks) > 0 then return true, true end
+        return false, false
+end
+
+local function valid_dscp_policy(policy)
+        if type(policy) ~= "table" or policy.enabled ~= "1" or policy.action ~= "set_dscp"
+                or policy.chain == "input" then return false end
+        local value = tonumber(policy.value)
+        return value ~= nil and value == math.floor(value) and value >= 0 and value <= 63
+end
+
+function M.dscp_sqm_status(queues, policies, groups)
+        local report = {}
+        if type(queues) ~= "table" or type(policies) ~= "table" then return report end
+        for _, queue in ipairs(queues) do
+                if type(queue) == "table" and queue.enabled == "1" and queue.qdisc == "cake"
+                        and type(queue.interface) == "string" and queue.interface ~= "" then
+                        local download = tonumber(queue.download or "0") or 0
+                        local upload = tonumber(queue.upload or "0") or 0
+                        local matched = 0
+                        local possible = 0
+                        if upload > 0 then
+                                for _, policy in ipairs(policies) do
+                                        if valid_dscp_policy(policy) then
+                                                local match = true
+                                                local has_egress_selector = false
+                                                local logical_unresolved = false
+                                                if type(policy.oifname) == "string" and policy.oifname ~= "" then
+                                                        has_egress_selector = true
+                                                        match = match and policy.oifname == queue.interface
+                                                end
+                                                if type(policy.oif_group) == "string" and policy.oif_group ~= "" then
+                                                        has_egress_selector = true
+                                                        local group_match, group_unresolved =
+                                                                group_matches(groups, policy.oif_group, queue.interface)
+                                                        match = match and group_match
+                                                        logical_unresolved = group_unresolved
+                                                end
+                                                if not has_egress_selector then match = true end
+                                                if match then
+                                                        matched = matched + 1
+                                                        if logical_unresolved then possible = possible + 1 end
+                                                end
+                                        end
+                                end
+                        end
+                        local script = queue.script or ""
+                        local script_mode = script == "piece_of_cake.qos"
+                                and "besteffort" or "script_defined"
+                        local ingress_active = download > 0
+                        report[#report + 1] = {
+                                section = queue.section or "",
+                                interface = queue.interface,
+                                script = script,
+                                script_mode = script_mode,
+                                matched_egress_dscp_policies = matched,
+                                possible_logical_group_matches = possible,
+                                ingress_active = ingress_active,
+                                ingress_dscp_ignored = ingress_active and (
+                                        queue.squash_ingress == "1" or script_mode == "besteffort"),
+                                ingress_dscp_washed = ingress_active and queue.squash_dscp == "1",
+                                egress_dscp_mode = script_mode == "besteffort"
+                                        and "besteffort" or "script_defined"
+                        }
+                end
+        end
+        return report
+end
+
 return M

@@ -81,4 +81,68 @@ expect_bad(validation.unique_enabled_interfaces({
         { enabled = "1", interface = "eth0" }
 }), "duplicate enabled device")
 
+
+local dscp_queues = {
+        { section = "wan_cake", enabled = "1", interface = "eth0", qdisc = "cake",
+          script = "piece_of_cake.qos", download = "50000", upload = "12000",
+          squash_dscp = "1", squash_ingress = "1" },
+        { section = "wan_layer", enabled = "1", interface = "pppoe_wan", qdisc = "cake",
+          script = "layer_cake.qos", download = "50000", upload = "12000",
+          squash_dscp = "0", squash_ingress = "0" },
+        { section = "wan_fq", enabled = "1", interface = "eth1", qdisc = "fq_codel",
+          script = "simple.qos", download = "50000", upload = "12000" },
+        { section = "wan_upload_only", enabled = "1", interface = "eth2", qdisc = "cake",
+          script = "layer_cake.qos", download = "0", upload = "10000",
+          squash_dscp = "1", squash_ingress = "1" }
+}
+local dscp_policies = {
+        { section = "voip", name = "VoIP", enabled = "1", action = "set_dscp", chain = "postrouting", family = "ipv4", oifname = "eth0", value = "46" },
+        { section = "bulk", name = "Bulk", enabled = "1", action = "set_dscp", chain = "forward", family = "ipv6", oif_group = "wan_group", value = "8" },
+        { section = "inactive", name = "Inactive", enabled = "0", action = "set_dscp", chain = "postrouting", oifname = "eth0", value = "10" },
+        { section = "mss", name = "MSS", enabled = "1", action = "clamp_mss", chain = "postrouting", oifname = "eth0", value = "1360" },
+        { section = "local", name = "Router input only", enabled = "1", action = "set_dscp", chain = "input", value = "24" }
+}
+local dscp_groups = { wan_group = { members = { "pppoe_wan" }, networks = {} } }
+local dscp_status = validation.dscp_sqm_status(dscp_queues, dscp_policies, dscp_groups)
+expect_ok(#dscp_status == 3, "DSCP/SQM report includes enabled CAKE queues only")
+expect_ok(dscp_status[1].interface == "eth0" and dscp_status[1].matched_egress_dscp_policies == 1,
+        "direct egress DSCP policy is associated with the upload CAKE path")
+expect_ok(dscp_status[1].script_mode == "besteffort" and dscp_status[1].egress_dscp_mode == "besteffort",
+        "piece_of_cake forces best-effort on egress")
+expect_ok(dscp_status[1].ingress_dscp_ignored == true,
+        "piece_of_cake uses best-effort ingress classification")
+expect_ok(dscp_status[1].ingress_dscp_washed == true,
+        "squash_dscp is reported as ingress CAKE wash")
+expect_ok(dscp_status[2].interface == "pppoe_wan" and dscp_status[2].matched_egress_dscp_policies == 1,
+        "static interface-group egress DSCP policy is associated with the CAKE queue")
+expect_ok(dscp_status[2].script_mode == "script_defined"
+        and dscp_status[2].egress_dscp_mode == "script_defined",
+        "layer_cake classification remains script-option controlled")
+expect_ok(dscp_status[2].ingress_dscp_ignored == false and dscp_status[2].ingress_dscp_washed == false,
+        "layer_cake ingress preserves configured DSCP behavior when squash flags are disabled")
+expect_ok(dscp_status[3].matched_egress_dscp_policies == 0,
+        "upload-only queue has no false inbound/outbound association")
+expect_ok(dscp_status[3].ingress_active == false and dscp_status[3].ingress_dscp_washed == false,
+        "zero download rate disables ingress wash reporting")
+
+local logical_status = validation.dscp_sqm_status({
+        { enabled = "1", interface = "eth9", qdisc = "cake", script = "layer_cake.qos",
+          download = "20000", upload = "5000", squash_dscp = "0", squash_ingress = "0" }
+}, {
+        { enabled = "1", action = "set_dscp", chain = "postrouting", oif_group = "logical_wan", value = "46" }
+}, {
+        logical_wan = { members = {}, networks = { "wan" } }
+})
+expect_ok(#logical_status == 1 and logical_status[1].possible_logical_group_matches == 1,
+        "logical-network membership is surfaced as a possible match, not a resolved device match")
+
+local unrelated = validation.dscp_sqm_status({
+        { enabled = "1", interface = "eth0", qdisc = "cake", script = "layer_cake.qos",
+          download = "0", upload = "10000", squash_dscp = "0", squash_ingress = "0" }
+}, {
+        { enabled = "1", action = "set_dscp", chain = "postrouting", oifname = "other0", value = "46" }
+}, {})
+expect_ok(#unrelated == 1 and unrelated[1].matched_egress_dscp_policies == 0,
+        "unrelated egress DSCP policy is not associated with this CAKE queue")
+
 print("SQM validation: PASS")
