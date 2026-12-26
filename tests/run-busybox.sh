@@ -47,4 +47,5 @@ busybox ash "$ROOT/tests/test-engine-mocked.sh"
 "$ROOT/tests/test-smartdns-mocked.sh"
 "$ROOT/tests/test-unbound-stats.sh"
 "$ROOT/tests/test-unbound-dnssec-status.sh"
+sh "$ROOT/tests/test-pcc-dataplane.sh"
 printf '\nAll BusyBox ash/awk host tests passed.\n'
