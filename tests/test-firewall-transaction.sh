@@ -1779,10 +1779,10 @@ run_cli firewall stats > "$TMP/firewall-stats"
 grep -Fx 'firewall_stats=read_only' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'owned_table_state=managed' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'counter_rules=7' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'drop_packets=12' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'drop_bytes=1200' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'reject_packets=8' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'reject_bytes=640' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'drop_packets=42' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'drop_bytes=5200' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_packets=48' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_bytes=5480' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'blocked_packets=90' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'blocked_bytes=10680' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_client_tcp_853_rules=1' "$TMP/firewall-stats" >/dev/null
