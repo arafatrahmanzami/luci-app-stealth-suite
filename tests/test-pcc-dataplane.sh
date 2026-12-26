@@ -97,7 +97,7 @@ ip() {
                                                 table)
                                                         _table=$2
                                                         if [ "$_table" = main ]; then
-                                                                printf '192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\\n'
+                                                                printf '192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\n'
                                                         else
                                                                 awk -F'|' -v t="$_table" '$1=="route" && $2==t {print $3}' "$SS_TEST_IP"
                                                         fi
@@ -210,9 +210,11 @@ fi
 
 # Apply, confirm, then disable: both route tables, rules and PCC table are owned and cleaned.
 ss_pcc_apply >/dev/null
-grep -F 'pcc_state=pending_confirmation' $(ss_pcc_status) >/dev/null
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -F 'pcc_state=pending_confirmation' >/dev/null
 ss_pcc_confirm >/dev/null
-grep -F 'pcc_state=confirmed' <(ss_pcc_status) >/dev/null
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
 ss_pcc_disable >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
