@@ -71,6 +71,7 @@ config pcc 'main'
         option client_group ''
         option router_output_enabled '0'
         option confirm_timeout '90'
+        option ipv6_enabled '0'
 
 # Example slots are inert until explicitly enabled and configured by an admin.
 config pcc_uplink 'example_pcc_wan'

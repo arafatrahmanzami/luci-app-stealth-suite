@@ -27,6 +27,7 @@ stealth-suite.pcc.enabled=1
 stealth-suite.pcc.client_group=clients
 stealth-suite.pcc.router_output_enabled=0
 stealth-suite.pcc.confirm_timeout=90
+stealth-suite.pcc.ipv6_enabled=0
 stealth-suite.clients=interface_group
 stealth-suite.clients.enabled=1
 stealth-suite.uplink_a=pcc_uplink
@@ -101,7 +102,11 @@ uci() {
 }
 
 ip() {
-        [ "$1" = -4 ] && shift
+        _family=4
+        case "$1" in
+                -4) shift ;;
+                -6) _family=6; shift ;;
+        esac
         case "$1" in
                 route)
                         shift
@@ -114,12 +119,30 @@ ip() {
                                                         [ "$1" = dev ] || return 2
                                                         case "$2" in
                                                                 eth0.2)
-                                                                        [ "${SS_TEST_WAN_A_UP:-1}" = 1 ] || return 0
-                                                                        printf 'default via %s dev eth0.2 proto static src 192.0.2.2 metric 10\n' "${SS_TEST_WAN_A_GATEWAY:-192.0.2.1}"
+                                                                        if [ "$_family" = 4 ]; then
+                                                                                _up=$(printenv SS_TEST_WAN_A_UP); [ -n "$_up" ] || _up=1
+                                                                                [ "$_up" = 1 ] || return 0
+                                                                                _gw=$(printenv SS_TEST_WAN_A_GATEWAY); [ -n "$_gw" ] || _gw=192.0.2.1
+                                                                                printf 'default via %s dev eth0.2 proto static src 192.0.2.2 metric 10\n' "$_gw"
+                                                                        else
+                                                                                _up=$(printenv SS_TEST_WAN_A_V6_UP); [ -n "$_up" ] || _up=1
+                                                                                [ "$_up" = 1 ] || return 0
+                                                                                _gw=$(printenv SS_TEST_WAN_A_V6_GATEWAY); [ -n "$_gw" ] || _gw=2001:db8:0:1::1
+                                                                                printf 'default via %s dev eth0.2 proto static src 2001:db8:0:1::2 metric 10\n' "$_gw"
+                                                                        fi
                                                                         ;;
                                                                 eth1)
-                                                                        [ "${SS_TEST_WAN_B_UP:-1}" = 1 ] || return 0
-                                                                        printf 'default via %s dev eth1 proto static src 198.51.100.2 metric 20\n' "${SS_TEST_WAN_B_GATEWAY:-198.51.100.1}"
+                                                                        if [ "$_family" = 4 ]; then
+                                                                                _up=$(printenv SS_TEST_WAN_B_UP); [ -n "$_up" ] || _up=1
+                                                                                [ "$_up" = 1 ] || return 0
+                                                                                _gw=$(printenv SS_TEST_WAN_B_GATEWAY); [ -n "$_gw" ] || _gw=198.51.100.1
+                                                                                printf 'default via %s dev eth1 proto static src 198.51.100.2 metric 20\n' "$_gw"
+                                                                        else
+                                                                                _up=$(printenv SS_TEST_WAN_B_V6_UP); [ -n "$_up" ] || _up=1
+                                                                                [ "$_up" = 1 ] || return 0
+                                                                                _gw=$(printenv SS_TEST_WAN_B_V6_GATEWAY); [ -n "$_gw" ] || _gw=2001:db8:0:2::1
+                                                                                printf 'default via %s dev eth1 proto static src 2001:db8:0:2::2 metric 20\n' "$_gw"
+                                                                        fi
                                                                         ;;
                                                                 *) return 1 ;;
                                                         esac
@@ -127,9 +150,15 @@ ip() {
                                                 table)
                                                         _table=$2
                                                         if [ "$_table" = main ]; then
-                                                                printf '192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\n'
-                                                        else
+                                                                if [ "$_family" = 4 ]; then
+                                                                        printf '192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\n'
+                                                                else
+                                                                        printf '2001:db8:100::/64 dev br-lan proto kernel metric 256 pref medium\n'
+                                                                fi
+                                                        elif [ "$_family" = 4 ]; then
                                                                 awk -F'|' -v t="$_table" '$1=="route" && $2==t {print $3}' "$SS_TEST_IP"
+                                                        else
+                                                                awk -F'|' -v t="$_table" '$1=="route6" && $2==t {print $3}' "$SS_TEST_IP"
                                                         fi
                                                         ;;
                                                 *) return 2 ;;
@@ -155,8 +184,9 @@ ip() {
                                         _line="$_line dev $_dev"
                                         [ -z "$_src" ] || _line="$_line src $_src"
                                         [ -z "$_metric" ] || _line="$_line metric $_metric"
-                                        awk -F'|' -v t="$_table" '$1!="route" || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
-                                        printf 'route|%s|%s\n' "$_table" "$_line" >> "$SS_TEST_IP.tmp"
+                                        if [ "$_family" = 4 ]; then _kind=route; else _kind=route6; fi
+                                        awk -F'|' -v t="$_table" -v k="$_kind" '$1!=k || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        printf '%s|%s|%s\n' "$_kind" "$_table" "$_line" >> "$SS_TEST_IP.tmp"
                                         mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
                                         ;;
                                 del)
@@ -165,7 +195,8 @@ ip() {
                                         shift
                                         [ "$1" = table ] || return 2
                                         _table=$2
-                                        awk -F'|' -v t="$_table" '$1!="route" || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        if [ "$_family" = 4 ]; then _kind=route; else _kind=route6; fi
+                                        awk -F'|' -v t="$_table" -v k="$_kind" '$1!=k || $2!=t' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
                                         mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
                                         ;;
                                 *) return 2 ;;
@@ -175,7 +206,8 @@ ip() {
                         shift
                         case "$1" in
                                 show)
-                                        awk -F'|' '$1=="rule" {print $3}' "$SS_TEST_IP"
+                                        if [ "$_family" = 4 ]; then _kind=rule; else _kind=rule6; fi
+                                        awk -F'|' -v k="$_kind" '$1==k {print $3}' "$SS_TEST_IP"
                                         printf '0: from all lookup local\n32766: from all lookup main\n32767: from all lookup default\n'
                                         ;;
                                 add)
@@ -183,14 +215,22 @@ ip() {
                                         [ "$1" = priority ] || return 2; _priority=$2; shift 2
                                         [ "$1" = fwmark ] || return 2; _mark=$2; shift 2
                                         [ "$1" = lookup ] || return 2; _table=$2
-                                        awk -F'|' -v p="$_priority" '$1!="rule" || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
-                                        printf 'rule|%s|%s: from all fwmark %s lookup %s\n' "$_priority" "$_priority" "$_mark" "$_table" >> "$SS_TEST_IP.tmp"
+                                        if [ "$_family" = 6 ]; then
+                                                _fail=$(printenv SS_TEST_FAIL_V6_RULE_PRIORITY)
+                                                [ -z "$_fail" ] || [ "$_priority" != "$_fail" ] || return 1
+                                                _kind=rule6
+                                        else
+                                                _kind=rule
+                                        fi
+                                        awk -F'|' -v p="$_priority" -v k="$_kind" '$1!=k || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        printf '%s|%s|%s: from all fwmark %s lookup %s\n' "$_kind" "$_priority" "$_priority" "$_mark" "$_table" >> "$SS_TEST_IP.tmp"
                                         mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
                                         ;;
                                 del)
                                         shift
                                         [ "$1" = priority ] || return 2; _priority=$2
-                                        awk -F'|' -v p="$_priority" '$1!="rule" || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
+                                        if [ "$_family" = 4 ]; then _kind=rule; else _kind=rule6; fi
+                                        awk -F'|' -v p="$_priority" -v k="$_kind" '$1!=k || $2!=p' "$SS_TEST_IP" > "$SS_TEST_IP.tmp"
                                         mv "$SS_TEST_IP.tmp" "$SS_TEST_IP"
                                         ;;
                                 *) return 2 ;;
@@ -199,7 +239,6 @@ ip() {
                 *) return 2 ;;
         esac
 }
-
 SS_TEST_PING_FAILS=
 export SS_TEST_PING_FAILS
 ping() {
@@ -319,6 +358,73 @@ _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -Fx 'pcc_active_health_probes=event_driven_only' >/dev/null
 uci_test_set stealth-suite.uplink_a.health_check_enabled 0
 
+
+# The default profile remains IPv4-only and must not create IPv6 route state.
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
+ss_pcc_build >/dev/null
+[ ! -s "$SS_PCC_TMP/routes6.spec" ]
+[ ! -s "$SS_PCC_TMP/rules6.spec" ]
+
+# IPv6 route parsing rejects malformed and multipath defaults.
+if ss_pcc_parse_route6 'default via 2001:db8:::1 dev eth0.2' eth0.2; then
+        echo 'PCC accepted malformed IPv6 gateway' >&2
+        exit 1
+fi
+if ss_pcc_parse_route6 'default nexthop via 2001:db8::1 dev eth0.2 nexthop via 2001:db8::2 dev eth1' eth0.2; then
+        echo 'PCC accepted IPv6 multipath default' >&2
+        exit 1
+fi
+
+# Dual-stack mode uses separate IPv6 route/rule sets and a separate weighted map.
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
+[ "$(wc -l < "$SS_PCC_TMP/rules6.spec")" -eq 2 ]
+grep -F '1|200|eth0.2|2001:db8:0:1::1|2001:db8:0:1::2|10' "$SS_PCC_TMP/routes6.spec" >/dev/null
+grep -F '2|201|eth1|2001:db8:0:2::1|2001:db8:0:2::2|20' "$SS_PCC_TMP/routes6.spec" >/dev/null
+ss_pcc_render "$TMP/render-dual.nft"
+grep -F 'set ss_pcc_local_v6' "$TMP/render-dual.nft" >/dev/null
+grep -F 'ip6 daddr != @ss_pcc_local_v6' "$TMP/render-dual.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_pcc_clients' "$TMP/render-dual.nft" >/dev/null
+grep -F 'numgen random mod 3 map { 0-1 : 0x01000000, 2-2 : 0x02000000 }' "$TMP/render-dual.nft" >/dev/null
+if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
+        "$SS_TEST_NATIVE_NFT_BIN" -c -f "$TMP/render-dual.nft" >"$TMP/native-v6-nft.log" 2>&1 || {
+                if ! grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-v6-nft.log"; then
+                        cat "$TMP/native-v6-nft.log" >&2
+                        exit 1
+                fi
+        }
+fi
+
+# A partially created IPv6 rule set must roll back both families on failure.
+SS_TEST_FAIL_V6_RULE_PRIORITY=30101
+export SS_TEST_FAIL_V6_RULE_PRIORITY
+if ss_pcc_apply >"$TMP/v6-partial-rollback.log" 2>&1; then
+        echo 'PCC apply unexpectedly survived injected partial IPv6 RPDB failure' >&2
+        exit 1
+fi
+unset SS_TEST_FAIL_V6_RULE_PRIORITY
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
+[ ! -s "$SS_TEST_NFT" ]
+
+# Confirm and disable own the IPv4 and IPv6 snapshots independently.
+ss_pcc_apply >/dev/null
+[ -n "$(ip -6 route show table 200)" ]
+ip -6 rule show | grep -F '30100: from all fwmark 0x01000000/0x0f000000 lookup 200' >/dev/null
+ss_pcc_confirm >/dev/null
+ss_pcc_disable >/dev/null
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
+[ ! -s "$SS_TEST_NFT" ]
+
+# A WAN without IPv6 is excluded only from the IPv6 map.
+SS_TEST_WAN_B_V6_UP=0
+export SS_TEST_WAN_B_V6_UP
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 1 ]
+[ "$(wc -l < "$SS_PCC_TMP/routes.spec")" -eq 2 ]
+unset SS_TEST_WAN_B_V6_UP
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
+
 if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
         _native_rc=0
         if [ "$(id -u)" -eq 0 ]; then
@@ -351,13 +457,13 @@ _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
 ss_pcc_disable >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
-[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
 
 # A second apply can be rolled back without leaving routing state.
 ss_pcc_apply >/dev/null
 ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
-[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
 
 # A WAN event must not cancel an administrator's pending Apply/Confirm window.
 ss_pcc_apply >/dev/null
@@ -370,7 +476,7 @@ cmp -s "$TMP/pending.before-refresh" "$SS_PCC_PENDING"
 grep -F 'awaiting confirmation' "$TMP/pending-refresh.log" >/dev/null
 ss_pcc_rollback >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
-[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
 
 # Confirmed profiles are restored at boot and reconciled only on selected WAN events.
 HOOK="$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/97-stealth-suite-pcc"
@@ -398,7 +504,7 @@ ss_pcc_refresh >/dev/null
 _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed_waiting_for_route' >/dev/null
 [ ! -s "$SS_TEST_NFT" ]
-[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
 SS_TEST_WAN_A_UP=1
 ss_pcc_refresh >/dev/null
 _status=$(ss_pcc_status)
@@ -409,5 +515,7 @@ PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/st
 grep -F 'health_check_enabled' "$PCC_UI" >/dev/null
 grep -F 'health_target2' "$PCC_UI" >/dev/null
 grep -F 'health_timeout' "$PCC_UI" >/dev/null
+grep -F 'ipv6_enabled' "$PCC_UI" >/dev/null
+grep -F 'Enable IPv6 PCC' "$PCC_UI" >/dev/null
 grep -F 'there is no periodic monitor' "$PCC_UI" >/dev/null
-echo 'PCC weighted render, reachability health checks, reserved routes/rules, confirm, disable, rollback and WAN refresh: PASS'
+echo 'PCC IPv4/IPv6 weighted render, family-specific route/rule transactions and rollback, reachability health checks, confirm, disable and WAN refresh: PASS'

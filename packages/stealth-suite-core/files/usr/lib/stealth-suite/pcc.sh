@@ -92,13 +92,24 @@ ss_pcc_preflight() {
         ss_pcc_runtime_legacy_audit "$SS_PCC_MASK" || return 1
         ss_has "$SS_PCC_IP" && ss_has "$SS_PCC_NFT" || return 1
         [ "$(ss_pcc_table_state)" = absent ] || return 1
-        _rules=$("$SS_PCC_IP" -4 rule show 2>/dev/null) || return 1
+        SS_PCC_IPV6_ENABLED=$(ss_pcc_get pcc ipv6_enabled 0)
+        case "$SS_PCC_IPV6_ENABLED" in 0|1) ;; *) return 1 ;; esac
+        _rules4=$("$SS_PCC_IP" -4 rule show 2>/dev/null) || return 1
+        _rules6=
+        if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                _rules6=$("$SS_PCC_IP" -6 rule show 2>/dev/null) || return 1
+        fi
         _offset=0
         while [ "$_offset" -lt "$SS_PCC_LANES" ]; do
                 _table=$((SS_PCC_TABLE_BASE + _offset))
                 _priority=$((SS_PCC_PRIORITY_BASE + _offset))
                 _routes=$("$SS_PCC_IP" -4 route show table "$_table" 2>/dev/null) || return 1
-                [ -z "$_routes" ] || { printf 'Reserved route table %s is occupied.\n' "$_table" >&2; return 1; }
+                _routes6=
+                if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                        _routes6=$("$SS_PCC_IP" -6 route show table "$_table" 2>/dev/null) || return 1
+                fi
+                [ -z "$_routes" ] || { printf 'Reserved IPv4 route table %s is occupied.\n' "$_table" >&2; return 1; }
+                [ -z "$_routes6" ] || { printf 'Reserved IPv6 route table %s is occupied.\n' "$_table" >&2; return 1; }
                 ss_pcc_declared_resource_conflict routing_table "$_table" && return 1
                 ss_pcc_declared_resource_conflict rule_priority "$_priority" && return 1
                 if ss_package_installed pbr; then
@@ -116,7 +127,7 @@ ss_pcc_preflight() {
                                 return 1
                         fi
                 done
-                if printf '%s\n' "$_rules" | awk -v p="$_priority:" '$1 == p { found=1 } END { exit !found }'; then
+                if printf '%s\n%s\n' "$_rules4" "$_rules6" | awk -v p="$_priority:" '$1 == p { found=1 } END { exit !found }'; then
                         printf 'Reserved rule priority %s is occupied.\n' "$_priority" >&2
                         return 1
                 fi
@@ -157,6 +168,121 @@ ss_pcc_parse_route() {
         SS_PCC_ROUTE_SRC=$_source; SS_PCC_ROUTE_METRIC=$_metric
 }
 
+ss_pcc_valid_ipv6_address() {
+        _address=$1
+        awk -v value="$_address" '
+                function count_groups(text, parts, n, i) {
+                        if (text == "") return 0
+                        for (i in parts) delete parts[i]
+                        n = split(text, parts, ":")
+                        for (i = 1; i <= n; i++)
+                                if (parts[i] == "" || length(parts[i]) > 4 || parts[i] !~ /^[[:xdigit:]]+$/)
+                                        return -1
+                        return n
+                }
+                BEGIN {
+                        if (value == "" || value ~ /[^[:xdigit:]:]/) exit 1
+                        rest = value
+                        compressed = gsub(/::/, "X", rest)
+                        if (compressed > 1) exit 1
+                        if (compressed == 1) {
+                                pos = index(value, "::")
+                                left = substr(value, 1, pos - 1)
+                                right = substr(value, pos + 2)
+                                if ((length(left) && substr(left, length(left), 1) == ":") ||
+                                    (length(right) && substr(right, 1, 1) == ":")) exit 1
+                                lg = count_groups(left)
+                                rg = count_groups(right)
+                                if (lg < 0 || rg < 0 || lg + rg >= 8) exit 1
+                        } else {
+                                if (substr(value, 1, 1) == ":" || substr(value, length(value), 1) == ":") exit 1
+                                if (count_groups(value) != 8) exit 1
+                        }
+                }
+        '
+}
+ss_pcc_parse_route6() {
+        _text=$1; _expected=$2
+        _data=$(printf '%s\n' "$_text" | awk -v expected="$_expected" '
+                $1 == "default" {
+                        n++; gateway=""; device=""; source=""; metric=""; bad=0
+                        for (i=1; i<=NF; i++) {
+                                if ($i=="via" && i<NF) { if (gateway!="") bad=1; gateway=$(i+1) }
+                                if ($i=="dev" && i<NF) { if (device!="") bad=1; device=$(i+1) }
+                                if ($i=="src" && i<NF) { if (source!="") bad=1; source=$(i+1) }
+                                if ($i=="metric" && i<NF) { if (metric!="") bad=1; metric=$(i+1) }
+                                if ($i=="nexthop" || $i=="nhid") bad=1
+                        }
+                        if (bad || device != expected) invalid=1
+                        row=gateway "|" device "|" source "|" metric
+                }
+                END { if (n!=1 || invalid) exit 1; print row }
+        ') || return 1
+        _gateway=$(printf '%s\n' "$_data" | cut -d '|' -f1)
+        _device=$(printf '%s\n' "$_data" | cut -d '|' -f2)
+        _source=$(printf '%s\n' "$_data" | cut -d '|' -f3)
+        _metric=$(printf '%s\n' "$_data" | cut -d '|' -f4)
+        [ -z "$_gateway" ] || ss_pcc_valid_ipv6_address "$_gateway" || return 1
+        [ -z "$_source" ] || ss_pcc_valid_ipv6_address "$_source" || return 1
+        case "$_metric" in '' ) ;; *[!0-9]*) return 1 ;; esac
+        SS_PCC_ROUTE6_GW=$_gateway; SS_PCC_ROUTE6_DEV=$_device
+        SS_PCC_ROUTE6_SRC=$_source; SS_PCC_ROUTE6_METRIC=$_metric
+}
+ss_pcc_local_destinations6() {
+        _main_routes=$("$SS_PCC_IP" -6 route show table main 2>/dev/null) || {
+                printf 'Cannot inspect IPv6 main routes; refusing PCC classification.\n' >&2
+                return 1
+        }
+        SS_PCC_LOCAL_DESTS6=$(printf '%s\n' "$_main_routes" | awk '
+                function count_groups(text, parts, n, i) {
+                        if (text == "") return 0
+                        for (i in parts) delete parts[i]
+                        n=split(text,parts,":")
+                        for (i=1;i<=n;i++)
+                                if (parts[i]=="" || length(parts[i])>4 || parts[i] !~ /^[[:xdigit:]]+$/)
+                                        return -1
+                        return n
+                }
+                function valid_address(value, rest, compressed, pos, left, right, lg, rg) {
+                        if (value=="" || value ~ /[^[:xdigit:]:]/) return 0
+                        rest=value; compressed=gsub(/::/,"X",rest)
+                        if (compressed>1) return 0
+                        if (compressed==1) {
+                                pos=index(value,"::"); left=substr(value,1,pos-1); right=substr(value,pos+2)
+                                if ((length(left)&&substr(left,length(left),1)==":") ||
+                                    (length(right)&&substr(right,1,1)==":")) return 0
+                                lg=count_groups(left); rg=count_groups(right)
+                                return (lg>=0 && rg>=0 && lg+rg<8)
+                        }
+                        if (substr(value,1,1)==":" || substr(value,length(value),1)==":") return 0
+                        return count_groups(value)==8
+                }
+                function valid_prefix(value, part, n) {
+                        n=split(value,part,"/")
+                        if (n>2 || !valid_address(part[1])) return 0
+                        if (n==2 && (part[2] !~ /^[0-9]+$/ || part[2]+0>128)) return 0
+                        return 1
+                }
+                {
+                        dest=$1
+                        if ($1=="local" || $1=="multicast" || $1=="broadcast" || $1=="anycast") dest=$2
+                        if (dest=="default" || dest=="unreachable" || dest=="prohibit" ||
+                            dest=="blackhole" || dest=="throw") next
+                        if (valid_prefix(dest) && !seen[dest]++) items[++count]=dest
+                }
+                END {
+                        if (!seen["::/128"]) items[++count]="::/128"
+                        if (!seen["::1/128"]) items[++count]="::1/128"
+                        if (count==0) exit 1
+                        for (i=1;i<=count;i++) printf "%s%s", (i==1 ? "" : ", "), items[i]
+                        printf "\n"
+                }
+        ') || {
+                printf 'No usable IPv6 local/connected destinations were discovered.\n' >&2
+                return 1
+        }
+        [ -n "$SS_PCC_LOCAL_DESTS6" ]
+}
 ss_pcc_probe_target_valid() {
         _probe_ip=$1
         case "$_probe_ip" in ''|*/*|*[!0-9.]*) return 1 ;; esac
@@ -311,6 +437,12 @@ ss_pcc_build() {
         ss_pcc_local_destinations || return 1
         SS_PCC_NO_ACTIVE_ROUTES=0
         [ "$(ss_pcc_get pcc enabled 0)" = 1 ] || { printf 'PCC profile is disabled.\n' >&2; return 1; }
+        SS_PCC_IPV6_ENABLED=$(ss_pcc_get pcc ipv6_enabled 0)
+        case "$SS_PCC_IPV6_ENABLED" in
+                0) ;;
+                1) ss_pcc_local_destinations6 || return 1 ;;
+                *) printf 'Invalid IPv6 PCC enable flag.\n' >&2; return 1 ;;
+        esac
         SS_PCC_GROUP=$(ss_pcc_get pcc client_group '')
         ss_fw_find_interface_group "$SS_PCC_GROUP" || return 1
         _members=$(ss_fw_resolved_group_members "$SS_PCC_GROUP") || return 1
@@ -331,7 +463,9 @@ EOF_PCC_MEMBERS
         [ "$SS_PCC_TIMEOUT" -ge 30 ] && [ "$SS_PCC_TIMEOUT" -le 600 ] || return 1
         : > "$SS_PCC_TMP/routes.spec" || return 1
         : > "$SS_PCC_TMP/rules.spec" || return 1
-        _slot=0; _active=0; _total=0; _map=
+        : > "$SS_PCC_TMP/routes6.spec" || return 1
+        : > "$SS_PCC_TMP/rules6.spec" || return 1
+        _slot=0; _active4=0; _total4=0; _map4=; _active6=0; _total6=0; _map6=
         for _section in $(ss_pcc_sections pcc_uplink); do
                 ss_fw_valid_id "$_section" || return 1
                 [ "$(ss_pcc_get "$_section" enabled 0)" = 1 ] || continue
@@ -344,36 +478,71 @@ EOF_PCC_MEMBERS
                 case "$_weight" in ''|*[!0-9]*) return 1 ;; esac
                 [ "$_weight" -ge 1 ] && [ "$_weight" -le 100 ] || return 1
                 _device=$(ss_fw_logical_l3_device "$_network") || return 1
-                [ -n "$_device" ] || { printf 'Uplink %s is down; slot inactive.\n' "$_network"; continue; }
-                _route=$("$SS_PCC_IP" -4 route show default dev "$_device" 2>/dev/null) || return 1
-                [ -n "$_route" ] || { printf 'Uplink %s has no IPv4 default route; slot inactive.\n' "$_network"; continue; }
-                ss_pcc_parse_route "$_route" "$_device" || { printf 'Uplink %s route is ambiguous or unsupported.\n' "$_network" >&2; return 1; }
-                if ss_pcc_probe_uplink "$_section" "$_device"; then
-                        :
-                else
-                        _probe_rc=$?
-                        [ "$_probe_rc" -eq 2 ] && continue
-                        return "$_probe_rc"
-                fi
+                [ -n "$_device" ] || { printf 'Uplink %s is down; both family slots inactive.\n' "$_network"; continue; }
                 _table=$((SS_PCC_TABLE_BASE + _slot - 1))
                 _priority=$((SS_PCC_PRIORITY_BASE + _slot - 1))
                 _mark=$(ss_pcc_mark_for_slot "$_slot") || return 1
-                printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE_DEV" "$SS_PCC_ROUTE_GW" "$SS_PCC_ROUTE_SRC" "$SS_PCC_ROUTE_METRIC" >> "$SS_PCC_TMP/routes.spec" || return 1
-                printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules.spec" || return 1
-                _start=$_total; _end=$((_start + _weight - 1))
-                [ -z "$_map" ] || _map="$_map, "
-                _map="$_map$_start-$_end : $_mark"
-                _total=$((_total + _weight)); _active=$((_active + 1))
+
+                _route4=$("$SS_PCC_IP" -4 route show default dev "$_device" 2>/dev/null) || return 1
+                if [ -n "$_route4" ]; then
+                        ss_pcc_parse_route "$_route4" "$_device" || {
+                                printf 'Uplink %s IPv4 route is ambiguous or unsupported.\n' "$_network" >&2
+                                return 1
+                        }
+                        if ss_pcc_probe_uplink "$_section" "$_device"; then
+                                printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE_DEV" "$SS_PCC_ROUTE_GW" "$SS_PCC_ROUTE_SRC" "$SS_PCC_ROUTE_METRIC" >> "$SS_PCC_TMP/routes.spec" || return 1
+                                printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules.spec" || return 1
+                                if [ -n "$_map4" ]; then _map4="$_map4, "; fi
+                                _map4="$_map4$_total4-$((_total4 + _weight - 1)) : $_mark"
+                                _total4=$((_total4 + _weight)); _active4=$((_active4 + 1))
+                        else
+                                _probe_rc=$?
+                                [ "$_probe_rc" -eq 2 ] || return "$_probe_rc"
+                        fi
+                else
+                        printf 'Uplink %s has no IPv4 default route; IPv4 slot inactive.\n' "$_network"
+                fi
+
+                if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                        _route6=$("$SS_PCC_IP" -6 route show default dev "$_device" 2>/dev/null) || return 1
+                        if [ -n "$_route6" ]; then
+                                ss_pcc_parse_route6 "$_route6" "$_device" || {
+                                        printf 'Uplink %s IPv6 route is ambiguous or unsupported.\n' "$_network" >&2
+                                        return 1
+                                }
+                                printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE6_DEV" "$SS_PCC_ROUTE6_GW" "$SS_PCC_ROUTE6_SRC" "$SS_PCC_ROUTE6_METRIC" >> "$SS_PCC_TMP/routes6.spec" || return 1
+                                printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules6.spec" || return 1
+                                if [ -n "$_map6" ]; then _map6="$_map6, "; fi
+                                _map6="$_map6$_total6-$((_total6 + _weight - 1)) : $_mark"
+                                _total6=$((_total6 + _weight)); _active6=$((_active6 + 1))
+                        else
+                                printf 'Uplink %s has no IPv6 default route; IPv6 slot inactive.\n' "$_network"
+                        fi
+                fi
         done
-        [ "$_active" -gt 0 ] || {
+        [ "$_active4" -gt 0 ] || {
                 SS_PCC_NO_ACTIVE_ROUTES=1
-                printf 'No enabled PCC WAN is eligible: no active IPv4 route or all configured health probes failed.\n' >&2
+                printf 'No enabled PCC WAN is eligible for IPv4 PCC.\n' >&2
                 return 1
         }
-        [ "$_total" -le 255 ] || return 1
-        if [ "$_active" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
-        else SS_PCC_MAP_EXPR="numgen random mod $_total map { $_map }"; fi
-        SS_PCC_ACTIVE_LANES=$_active; SS_PCC_TOTAL_WEIGHT=$_total
+        [ "$_total4" -le 255 ] || return 1
+        if [ "$_active4" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
+        else SS_PCC_MAP_EXPR="numgen random mod $_total4 map { $_map4 }"; fi
+        if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                [ "$_active6" -gt 0 ] || {
+                        SS_PCC_NO_ACTIVE_ROUTES=1
+                        printf 'IPv6 PCC is enabled but no configured WAN has an eligible IPv6 default route.\n' >&2
+                        return 1
+                }
+                [ "$_total6" -le 255 ] || return 1
+                if [ "$_active6" -eq 1 ]; then SS_PCC_MAP_EXPR6=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules6.spec")
+                else SS_PCC_MAP_EXPR6="numgen random mod $_total6 map { $_map6 }"; fi
+        else
+                SS_PCC_MAP_EXPR6=
+                _active6=0; _total6=0
+        fi
+        SS_PCC_ACTIVE_LANES=$_active4; SS_PCC_TOTAL_WEIGHT=$_total4
+        SS_PCC_ACTIVE_LANES6=$_active6; SS_PCC_TOTAL_WEIGHT6=$_total6
 }
 ss_pcc_render() {
         _out=$1
@@ -381,14 +550,25 @@ ss_pcc_render() {
                 printf 'table inet stealth_suite_pcc {\n comment "%s"\n' "$SS_PCC_OWNER"
                 printf ' set ss_pcc_clients { type ifname; elements = { %s }; }\n' "$SS_PCC_CLIENTS"
                 printf ' set ss_pcc_local_v4 { type ipv4_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS"
+                if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
+                        printf ' set ss_pcc_local_v6 { type ipv6_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS6"
+                fi
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
                 printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                 printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
+                        printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR6"
+                        printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                fi
                 printf ' }\n'
                 if [ "$SS_PCC_ROUTER_OUTPUT" = 1 ]; then
                         printf ' chain output { type route hook output priority mangle; policy accept;\n'
                         printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                         printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                        if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
+                                printf '  meta nfproto ipv6 ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR6"
+                                printf '  meta nfproto ipv6 ip6 daddr != @ss_pcc_local_v6 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                        fi
                         printf ' }\n'
                 fi
                 printf '}\n'
@@ -432,6 +612,45 @@ ss_pcc_capture() {
                 printf '%s|%s\n' "$_priority" "$_line" >> "$_live_rules" || return 1
         done < "$_rules"
 }
+ss_pcc_route_add6() {
+        _table=$1; _dev=$2; _gw=$3; _src=$4; _metric=$5
+        set -- -6 route replace default
+        [ -z "$_gw" ] || set -- "$@" via "$_gw"
+        set -- "$@" dev "$_dev"
+        [ -z "$_src" ] || set -- "$@" src "$_src"
+        [ -z "$_metric" ] || set -- "$@" metric "$_metric"
+        set -- "$@" table "$_table"
+        "$SS_PCC_IP" "$@"
+}
+ss_pcc_routes6_add() {
+        while IFS='|' read -r _slot _table _dev _gw _src _metric; do
+                [ -n "$_slot" ] || continue
+                ss_pcc_route_add6 "$_table" "$_dev" "$_gw" "$_src" "$_metric" || return 1
+        done < "$SS_PCC_TMP/routes6.spec"
+}
+ss_pcc_rules6_add() {
+        while IFS='|' read -r _slot _table _priority _mark; do
+                [ -n "$_slot" ] || continue
+                "$SS_PCC_IP" -6 rule add priority "$_priority" fwmark "$_mark/$SS_PCC_MASK" lookup "$_table" || return 1
+        done < "$SS_PCC_TMP/rules6.spec"
+}
+ss_pcc_capture6() {
+        _routes=$1; _rules=$2; _live_routes=$3; _live_rules=$4
+        : > "$_live_routes" || return 1
+        : > "$_live_rules" || return 1
+        [ -s "$_routes" ] || [ -s "$_rules" ] || return 0
+        while IFS='|' read -r _slot _table _dev _gw _src _metric; do
+                [ -n "$_slot" ] || continue
+                _line=$("$SS_PCC_IP" -6 route show table "$_table" 2>/dev/null) || return 1
+                printf '%s|%s\n' "$_table" "$_line" >> "$_live_routes" || return 1
+        done < "$_routes"
+        _all=$("$SS_PCC_IP" -6 rule show 2>/dev/null) || return 1
+        while IFS='|' read -r _slot _table _priority _mark; do
+                [ -n "$_slot" ] || continue
+                _line=$(printf '%s\n' "$_all" | awk -v p="$_priority:" '$1==p {print;n++} END{if(n!=1)exit 1}') || return 1
+                printf '%s|%s\n' "$_priority" "$_line" >> "$_live_rules" || return 1
+        done < "$_rules"
+}
 ss_pcc_capture_nft() {
         "$SS_PCC_NFT" -a list table inet stealth_suite_pcc > "$1" 2>/dev/null || return 1
         grep -F "$SS_PCC_OWNER" "$1" >/dev/null 2>&1
@@ -463,6 +682,25 @@ ss_pcc_route_matches() {
         '
 }
 
+ss_pcc_route_matches6() {
+        _table=$1; _dev=$2; _gw=$3; _src=$4; _metric=$5
+        _live=$("$SS_PCC_IP" -6 route show table "$_table" 2>/dev/null) || return 1
+        [ -z "$_live" ] && return 0
+        printf '%s\n' "$_live" | awk -v d="$_dev" -v g="$_gw" -v s="$_src" -v m="$_metric" '
+                $1 != "default" { other=1; next }
+                {
+                        n++; gw=""; dev=""; src=""; metric=""
+                        for(i=1;i<=NF;i++) {
+                                if($i=="via"&&i<NF) gw=$(i+1)
+                                if($i=="dev"&&i<NF) dev=$(i+1)
+                                if($i=="src"&&i<NF) src=$(i+1)
+                                if($i=="metric"&&i<NF) metric=$(i+1)
+                        }
+                        if(gw==g && dev==d && src==s && metric==m) good=1
+                }
+                END { if(other) exit 1; if(n==0 || (n==1 && good)) exit 0; exit 1 }
+        '
+}
 ss_pcc_rule_matches() {
         _line=$1; _mark=$2; _mask=$3; _table=$4
         _selector=$(printf '%s\n' "$_line" | awk '{
@@ -489,6 +727,9 @@ ss_pcc_rollback_locked() {
         [ -r "$SS_PCC_PENDING" ] || { printf 'No pending PCC transaction.\n' >&2; return 1; }
         IFS='|' read -r _token _phase _timeout _config < "$SS_PCC_PENDING"
         [ -z "$_expected" ] || [ "$_expected" = "$_token" ] || return 1
+        for _file in routes6 rules6 live.routes6 live.rules6; do
+                [ -r "$SS_PCC_STATE/pending.$_file" ] || : > "$SS_PCC_STATE/pending.$_file" || return 1
+        done
         _state=$(ss_pcc_table_state) || return 1
         if [ "$_state" = owned ]; then
                 [ -r "$SS_PCC_STATE/pending.live.nft" ] || return 1
@@ -502,6 +743,10 @@ ss_pcc_rollback_locked() {
                 [ -n "$_slot" ] || continue
                 ss_pcc_route_matches "$_table" "$_dev" "$_gw" "$_src" "$_metric" || return 1
         done < "$SS_PCC_STATE/pending.routes"
+        while IFS='|' read -r _slot _table _dev _gw _src _metric; do
+                [ -n "$_slot" ] || continue
+                ss_pcc_route_matches6 "$_table" "$_dev" "$_gw" "$_src" "$_metric" || return 1
+        done < "$SS_PCC_STATE/pending.routes6"
         while IFS='|' read -r _slot _table _priority _mark; do
                 [ -n "$_slot" ] || continue
                 _all=$("$SS_PCC_IP" -4 rule show 2>/dev/null) || return 1
@@ -517,6 +762,26 @@ ss_pcc_rollback_locked() {
         done < "$SS_PCC_STATE/pending.rules"
         while IFS='|' read -r _slot _table _priority _mark; do
                 [ -n "$_slot" ] || continue
+                _all=$("$SS_PCC_IP" -6 rule show 2>/dev/null) || return 1
+                _line=$(printf '%s\n' "$_all" | awk -v p="$_priority:" '$1==p {print;n++} END{if(n>1)exit 1}') || return 1
+                _expected_line=$(awk -F'|' -v p="$_priority" '$1==p {print substr($0,index($0,"|")+1)}' "$SS_PCC_STATE/pending.live.rules6" 2>/dev/null) || _expected_line=
+                if [ -n "$_line" ]; then
+                        if [ -n "$_expected_line" ]; then
+                                [ "$_line" = "$_expected_line" ] || return 1
+                        else
+                                ss_pcc_rule_matches "$_line" "$_mark" "$SS_PCC_MASK" "$_table" || return 1
+                        fi
+                fi
+        done < "$SS_PCC_STATE/pending.rules6"
+        while IFS='|' read -r _slot _table _priority _mark; do
+                [ -n "$_slot" ] || continue
+                _all=$("$SS_PCC_IP" -6 rule show 2>/dev/null) || return 1
+                if printf '%s\n' "$_all" | awk -v p="$_priority:" '$1==p {found=1} END{exit !found}'; then
+                        "$SS_PCC_IP" -6 rule del priority "$_priority" fwmark "$_mark/$SS_PCC_MASK" lookup "$_table" >/dev/null 2>&1 || return 1
+                fi
+        done < "$SS_PCC_STATE/pending.rules6"
+        while IFS='|' read -r _slot _table _priority _mark; do
+                [ -n "$_slot" ] || continue
                 _all=$("$SS_PCC_IP" -4 rule show 2>/dev/null) || return 1
                 if printf '%s\n' "$_all" | awk -v p="$_priority:" '$1==p {found=1} END{exit !found}'; then
                         "$SS_PCC_IP" -4 rule del priority "$_priority" fwmark "$_mark/$SS_PCC_MASK" lookup "$_table" >/dev/null 2>&1 || return 1
@@ -527,6 +792,11 @@ ss_pcc_rollback_locked() {
                 _line=$("$SS_PCC_IP" -4 route show table "$_table" 2>/dev/null) || return 1
                 [ -z "$_line" ] || "$SS_PCC_IP" -4 route del default table "$_table" || return 1
         done < "$SS_PCC_STATE/pending.routes"
+        while IFS='|' read -r _slot _table _dev _gw _src _metric; do
+                [ -n "$_slot" ] || continue
+                _line=$("$SS_PCC_IP" -6 route show table "$_table" 2>/dev/null) || return 1
+                [ -z "$_line" ] || "$SS_PCC_IP" -6 route del default table "$_table" || return 1
+        done < "$SS_PCC_STATE/pending.routes6"
         if [ "$_state" = owned ]; then
                 printf 'delete table inet stealth_suite_pcc\n' > "$SS_PCC_TMP/rollback.nft" || return 1
                 "$SS_PCC_NFT" -c -f "$SS_PCC_TMP/rollback.nft" &&
@@ -556,26 +826,30 @@ ss_pcc_apply() {
         _config=$(ss_pcc_config_sum "$SS_PCC_TMP/config.export") || { ss_pcc_unlock; return 1; }
         cp "$SS_PCC_TMP/apply.nft" "$SS_PCC_STATE/pending.nft" &&
                 cp "$SS_PCC_TMP/routes.spec" "$SS_PCC_STATE/pending.routes" &&
-                cp "$SS_PCC_TMP/rules.spec" "$SS_PCC_STATE/pending.rules" || { ss_pcc_unlock; return 1; }
+                cp "$SS_PCC_TMP/rules.spec" "$SS_PCC_STATE/pending.rules" &&
+                cp "$SS_PCC_TMP/routes6.spec" "$SS_PCC_STATE/pending.routes6" &&
+                cp "$SS_PCC_TMP/rules6.spec" "$SS_PCC_STATE/pending.rules6" || { ss_pcc_unlock; return 1; }
         chmod 600 "$SS_PCC_STATE"/pending.* || { ss_pcc_unlock; return 1; }
-        ss_pcc_pending_write "$_token" prepared "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_unlock; return 1; }
-        ss_pcc_routes_add || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
-        ss_pcc_pending_write "$_token" routes "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_unlock; return 1; }
-        ss_pcc_rules_add || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
+        ss_pcc_pending_write "$_token" prepared "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_pending_clean; ss_pcc_unlock; return 1; }
+        ss_pcc_routes_add && ss_pcc_routes6_add || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
+        ss_pcc_pending_write "$_token" routes "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
+        ss_pcc_rules_add && ss_pcc_rules6_add || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
         ss_pcc_capture "$SS_PCC_STATE/pending.routes" "$SS_PCC_STATE/pending.rules" \
-                "$SS_PCC_STATE/pending.live.routes" "$SS_PCC_STATE/pending.live.rules" || {
+                "$SS_PCC_STATE/pending.live.routes" "$SS_PCC_STATE/pending.live.rules" &&
+                ss_pcc_capture6 "$SS_PCC_STATE/pending.routes6" "$SS_PCC_STATE/pending.rules6" \
+                "$SS_PCC_STATE/pending.live.routes6" "$SS_PCC_STATE/pending.live.rules6" || {
                         ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
-        ss_pcc_pending_write "$_token" rules "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_unlock; return 1; }
+        ss_pcc_pending_write "$_token" rules "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
         "$SS_PCC_NFT" -f "$SS_PCC_STATE/pending.nft" || {
                 ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
-        ss_pcc_capture_nft "$SS_PCC_STATE/pending.live.nft" || { ss_pcc_unlock; return 1; }
-        ss_pcc_pending_write "$_token" nft "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_unlock; return 1; }
+        ss_pcc_capture_nft "$SS_PCC_STATE/pending.live.nft" || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
+        ss_pcc_pending_write "$_token" nft "$SS_PCC_TIMEOUT" "$_config" || { ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
         if [ "$(printenv STEALTH_SUITE_PCC_DISABLE_WATCHDOG 2>/dev/null)" != 1 ]; then
                 ss_pcc_watchdog_start "$_token" "$SS_PCC_TIMEOUT" || {
                         ss_pcc_rollback_locked "$_token" || :; ss_pcc_unlock; return 1; }
         fi
-        printf 'IPv4 PCC applied: %s active WAN(s), total weight %s. Confirm within %s seconds or rollback.\n' \
-                "$SS_PCC_ACTIVE_LANES" "$SS_PCC_TOTAL_WEIGHT" "$SS_PCC_TIMEOUT"
+        printf 'PCC applied: IPv4 %s WAN(s), IPv6 %s WAN(s), weights %s/%s. Confirm within %s seconds or rollback.\n' \
+                "$SS_PCC_ACTIVE_LANES" "$SS_PCC_ACTIVE_LANES6" "$SS_PCC_TOTAL_WEIGHT" "$SS_PCC_TOTAL_WEIGHT6" "$SS_PCC_TIMEOUT"
         ss_pcc_unlock
 }
 ss_pcc_confirm() {
@@ -587,18 +861,24 @@ ss_pcc_confirm() {
         [ "$_current" = "$_config" ] || { printf 'PCC UCI changed after apply; refusing confirmation.\n' >&2; ss_pcc_unlock; return 1; }
         ss_pcc_capture_nft "$SS_PCC_TMP/confirm.nft" || { ss_pcc_unlock; return 1; }
         [ "$(ss_pcc_sum "$SS_PCC_TMP/confirm.nft")" = "$(ss_pcc_sum "$SS_PCC_STATE/pending.live.nft")" ] || { ss_pcc_unlock; return 1; }
-        ss_pcc_capture "$SS_PCC_STATE/pending.routes" "$SS_PCC_STATE/pending.rules" "$SS_PCC_TMP/check.routes" "$SS_PCC_TMP/check.rules" || { ss_pcc_unlock; return 1; }
+        for _file in routes6 rules6 live.routes6 live.rules6; do
+                [ -r "$SS_PCC_STATE/pending.$_file" ] || : > "$SS_PCC_STATE/pending.$_file" || { ss_pcc_unlock; return 1; }
+        done
+        ss_pcc_capture "$SS_PCC_STATE/pending.routes" "$SS_PCC_STATE/pending.rules" "$SS_PCC_TMP/check.routes" "$SS_PCC_TMP/check.rules" &&
+                ss_pcc_capture6 "$SS_PCC_STATE/pending.routes6" "$SS_PCC_STATE/pending.rules6" "$SS_PCC_TMP/check.routes6" "$SS_PCC_TMP/check.rules6" || { ss_pcc_unlock; return 1; }
         cmp -s "$SS_PCC_TMP/check.routes" "$SS_PCC_STATE/pending.live.routes" &&
-                cmp -s "$SS_PCC_TMP/check.rules" "$SS_PCC_STATE/pending.live.rules" || { ss_pcc_unlock; return 1; }
+                cmp -s "$SS_PCC_TMP/check.rules" "$SS_PCC_STATE/pending.live.rules" &&
+                cmp -s "$SS_PCC_TMP/check.routes6" "$SS_PCC_STATE/pending.live.routes6" &&
+                cmp -s "$SS_PCC_TMP/check.rules6" "$SS_PCC_STATE/pending.live.rules6" || { ss_pcc_unlock; return 1; }
         printf '%s|%s|%s\n' "$_token" "$_config" "$(date +%s)" > "$SS_PCC_ACTIVE.tmp" || { ss_pcc_unlock; return 1; }
         chmod 600 "$SS_PCC_ACTIVE.tmp" || { ss_pcc_unlock; return 1; }
-        for _file in nft routes rules live.nft live.routes live.rules; do
+        for _file in nft routes rules routes6 rules6 live.nft live.routes live.rules live.routes6 live.rules6; do
                 cp "$SS_PCC_STATE/pending.$_file" "$SS_PCC_STATE/active.$_file" || { ss_pcc_unlock; return 1; }
                 chmod 600 "$SS_PCC_STATE/active.$_file" || { ss_pcc_unlock; return 1; }
         done
         mv "$SS_PCC_ACTIVE.tmp" "$SS_PCC_ACTIVE" || { ss_pcc_unlock; return 1; }
         ss_pcc_pending_clean || { ss_pcc_unlock; return 1; }
-        printf 'IPv4 PCC dataplane confirmed.\n'
+        printf 'PCC IPv4/IPv6 dataplane confirmed.\n'
         ss_pcc_unlock
 }
 ss_pcc_rollback() {
@@ -704,7 +984,7 @@ ss_pcc_refresh() {
                 ss_pcc_waiting_write "$_refresh_token" "$_refresh_config" "$_refresh_at" || _refresh_rc=2
                 if [ "$_refresh_rc" != 2 ]; then
                         _refresh_rc=0
-                        printf 'Confirmed PCC profile retained; waiting for an enabled WAN IPv4 default route.\n'
+                        printf 'Confirmed PCC profile retained; waiting for an eligible IPv4/IPv6 WAN default route.\n'
                 fi
         fi
 
@@ -725,6 +1005,13 @@ ss_pcc_disable() {
         fi
         for _file in nft routes rules live.nft live.routes live.rules; do
                 cp "$SS_PCC_STATE/active.$_file" "$SS_PCC_STATE/pending.$_file" || { ss_pcc_unlock; return 1; }
+        done
+        for _file in routes6 rules6 live.routes6 live.rules6; do
+                if [ -r "$SS_PCC_STATE/active.$_file" ]; then
+                        cp "$SS_PCC_STATE/active.$_file" "$SS_PCC_STATE/pending.$_file" || { ss_pcc_unlock; return 1; }
+                else
+                        : > "$SS_PCC_STATE/pending.$_file" || { ss_pcc_unlock; return 1; }
+                fi
         done
         IFS='|' read -r _token _config _at < "$SS_PCC_ACTIVE"
         ss_pcc_pending_write "$_token" nft 90 "$_config" || { ss_pcc_unlock; return 1; }
@@ -761,7 +1048,9 @@ ss_pcc_status() {
                 _state=$(ss_pcc_table_state 2>/dev/null) || _state=foreign_or_unavailable
                 printf 'pcc_live_table=%s\n' "$_state"
         fi
-        printf 'pcc_family=IPv4\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$(ss_pcc_health_probe_mode)"
+        _family=IPv4
+        [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] && _family=IPv4+IPv6
+        printf 'pcc_family=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_health_probe_mode)"
 }
 ss_pcc_dispatch() {
         if [ "$#" -gt 0 ]; then _action=$1; shift; else _action=status; fi

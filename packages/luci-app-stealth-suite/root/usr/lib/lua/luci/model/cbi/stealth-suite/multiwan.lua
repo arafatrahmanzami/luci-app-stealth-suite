@@ -39,9 +39,9 @@ local function pcc_runtime_invoke(args)
         return rc, fs.readfile(pcc_log) or ""
 end
 
-local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone IPv4 PCC profile"))
+local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone weighted PCC profile"))
 pcc_runtime.addremove = false
-pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. Optional per-uplink ICMP checks exclude an unresponsive WAN during Validate/Apply/Refresh and selected netifd events; checks are not periodic, so a silent upstream outage is not detected until the next refresh. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
+pcc_runtime.description = translate("IPv4 weighted per-connection balancing with optional IPv6 balancing. Each family uses independent nftables classification and family-specific routes/rules while sharing the reserved per-WAN marks and table IDs. Optional IPv4 ICMP checks run only during Validate/Apply/Refresh and selected netifd events; they are not periodic. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
 
 local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
 pcc_enabled.default = "0"
@@ -56,12 +56,16 @@ m.uci:foreach("stealth-suite", "interface_group", function(section)
         end
 end)
 client_group.rmempty = false
-client_group.description = translate("Forwarded IPv4 clients entering these resolved Linux devices are balanced. Only choose networks you intend to distribute across the configured WANs.")
+client_group.description = translate("Forwarded IPv4 clients and, when enabled, IPv6 clients entering these resolved Linux devices are balanced. Only choose networks you intend to distribute across the configured WANs.")
 
-local router_output = pcc_runtime:option(Flag, "router_output_enabled", translate("Also balance router-originated IPv4 connections"))
+local router_output = pcc_runtime:option(Flag, "router_output_enabled", translate("Also balance router-originated connections"))
 router_output.default = "0"
 router_output.rmempty = false
-router_output.description = translate("Optional output route-chain. This includes router services such as DNS clients; review local-service and source-address requirements before enabling.")
+router_output.description = translate("Optional output route-chain for IPv4 and, when enabled, IPv6. This includes router services such as DNS clients; review local-service and source-address requirements before enabling.")
+local pcc_ipv6 = pcc_runtime:option(Flag, "ipv6_enabled", translate("Enable IPv6 PCC"))
+pcc_ipv6.default = "0"
+pcc_ipv6.rmempty = false
+pcc_ipv6.description = translate("Disabled by default. At least one enabled uplink must have a valid IPv6 default route. IPv6 uses its own weighted map, route/rule snapshots and rollback path; a WAN without IPv6 is excluded from the IPv6 map. Health probes remain IPv4-only.")
 
 local pcc_timeout = pcc_runtime:option(Value, "confirm_timeout", translate("Apply confirmation timeout (seconds)"))
 pcc_timeout.datatype = "range(30,600)"
@@ -72,7 +76,7 @@ local pcc_uplinks = m:section(TypedSection, "pcc_uplink", translate("PCC uplinks
 pcc_uplinks.anonymous = false
 pcc_uplinks.addremove = true
 pcc_uplinks.template = "cbi/tblsection"
-pcc_uplinks.description = translate("Each enabled row is assigned a reserved mark value, IPv4 routing table and RPDB priority. Weight is a relative share of new connections, not a bandwidth measurement. An active logical network must resolve to exactly one IPv4 default route; ambiguous/multipath routes are rejected.")
+pcc_uplinks.description = translate("Each enabled row is assigned a reserved mark value and table/priority shared across the independent IPv4 and optional IPv6 routing namespaces. Weight is a relative share of new connections, not a bandwidth measurement. Each active family requires exactly one default route per WAN; ambiguous/multipath routes are rejected.")
 local uplink_enabled = pcc_uplinks:option(Flag, "enabled", translate("Enabled"))
 uplink_enabled.default = "0"
 uplink_enabled.rmempty = false
