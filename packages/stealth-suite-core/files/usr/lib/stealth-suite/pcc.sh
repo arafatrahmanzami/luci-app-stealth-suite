@@ -156,10 +156,10 @@ ss_pcc_parse_route() {
 }
 ss_pcc_local_destinations() {
         _main_routes=$("$SS_PCC_IP" -4 route show table main 2>/dev/null) || {
-                printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\\n' >&2
+                printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\n' >&2
                 return 1
         }
-        SS_PCC_LOCAL_DESTS=$(printf '%s\\n' "$_main_routes" | awk '
+        SS_PCC_LOCAL_DESTS=$(printf '%s\n' "$_main_routes" | awk '
                 function ip_number(value, octet, count) {
                         count=split(value, octet, ".")
                         if (count != 4) return -1
@@ -177,7 +177,7 @@ ss_pcc_local_destinations() {
                         size=2^(32-prefix)
                         first=int(number/size)*size
                         last=first+size-1
-                        printf "%.0f|%.0f\\n", first, last
+                        printf "%.0f|%.0f\n", first, last
                         return 1
                 }
                 {
@@ -186,7 +186,7 @@ ss_pcc_local_destinations() {
                         destination=$1
                         if ($1 == "local" || $1 == "broadcast" || $1 == "multicast" || $1 == "anycast")
                                 destination=$2
-                        if (destination ~ /^[0-9.]+(\\/[0-9]+)?$/)
+                        if (destination ~ /^[0-9.]+(\/[0-9]+)?$/)
                                 if (add_prefix(destination)) main_count++
                 }
                 END {
@@ -221,12 +221,12 @@ ss_pcc_local_destinations() {
                 END {
                         if (NR>0) {
                                 value=(first==last ? ip_text(first) : ip_text(first) "-" ip_text(last))
-                                printf "%s%s\\n", separator, value
+                                printf "%s%s\n", separator, value
                         }
                 }
         ')
         [ -n "$SS_PCC_LOCAL_DESTS" ] || {
-                printf 'No IPv4 local/connected destinations were discovered; refusing PCC classification.\\n' >&2
+                printf 'No IPv4 local/connected destinations were discovered; refusing PCC classification.\n' >&2
                 return 1
         }
 }
@@ -234,7 +234,7 @@ ss_pcc_local_destinations() {
 ss_pcc_build() {
         ss_pcc_prepare || return 1
         ss_pcc_local_destinations || return 1
-        [ "$(ss_pcc_get pcc enabled 0)" = 1 || { printf 'PCC profile is disabled.\n' >&2; return 1; }
+        [ "$(ss_pcc_get pcc enabled 0)" = 1 ] || { printf 'PCC profile is disabled.\n' >&2; return 1; }
         SS_PCC_GROUP=$(ss_pcc_get pcc client_group '')
         ss_fw_find_interface_group "$SS_PCC_GROUP" || return 1
         _members=$(ss_fw_resolved_group_members "$SS_PCC_GROUP") || return 1
@@ -359,7 +359,7 @@ ss_pcc_route_matches() {
         _table=$1; _dev=$2; _gw=$3; _src=$4; _metric=$5
         _live=$("$SS_PCC_IP" -4 route show table "$_table" 2>/dev/null) || return 1
         [ -z "$_live" ] && return 0
-        printf '%s\\n' "$_live" | awk -v d="$_dev" -v g="$_gw" -v s="$_src" -v m="$_metric" '
+        printf '%s\n' "$_live" | awk -v d="$_dev" -v g="$_gw" -v s="$_src" -v m="$_metric" '
                 $1 != "default" { other=1; next }
                 {
                         n++; gw=""; dev=""; src=""; metric=""
@@ -377,16 +377,16 @@ ss_pcc_route_matches() {
 
 ss_pcc_rule_matches() {
         _line=$1; _mark=$2; _mask=$3; _table=$4
-        _selector=$(printf '%s\\n' "$_line" | awk '{
+        _selector=$(printf '%s\n' "$_line" | awk '{
                 for (i=1;i<NF;i++) if ($i=="fwmark") { print $(i+1); exit }
         }')
-        _lookup=$(printf '%s\\n' "$_line" | awk '{
+        _lookup=$(printf '%s\n' "$_line" | awk '{
                 for (i=1;i<NF;i++) if ($i=="lookup" || $i=="table") { print $(i+1); exit }
         }')
         [ "$_lookup" = "$_table" ] || return 1
         [ -n "$_selector" ] || return 1
-        _actual_value=$(printf '%s\\n' "$_selector" | cut -d/ -f1)
-        _actual_mask=$(printf '%s\\n' "$_selector" | cut -s -d/ -f2)
+        _actual_value=$(printf '%s\n' "$_selector" | cut -d/ -f1)
+        _actual_mask=$(printf '%s\n' "$_selector" | cut -s -d/ -f2)
         [ -n "$_actual_mask" ] || _actual_mask=0xffffffff
         _actual_value_bits=$(ss_mark_hex_bits "$_actual_value") || return 1
         _expected_value_bits=$(ss_mark_hex_bits "$_mark") || return 1
