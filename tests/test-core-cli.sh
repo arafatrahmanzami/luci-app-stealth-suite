@@ -45,6 +45,7 @@ cat > "$TMP/bin/nft" <<'STUB'
 case "$*" in
   --version) echo 'nftables v1.1.1' ;;
   'list tables') echo 'table inet fw4' ;;
+  'list table inet stealth_suite_pcc') exit 1 ;; # read-only probe: table absent
   'list table ip crowdsec') echo 'table ip crowdsec' ;;
   'list table ip6 crowdsec6') echo 'table ip6 crowdsec6' ;;
   'list chain ip crowdsec crowdsec-chain') echo 'chain crowdsec-chain { ip saddr @crowdsec-blacklists drop }' ;;
