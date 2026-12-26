@@ -1,12 +1,13 @@
 # Changelog
 
-## Privacy-preserving dnsmasq client statistics and CI mode correction — 2026-12-26 (candidate; corrected CI rerun)
+## Privacy-preserving dnsmasq client statistics and scheduler first-run fix — 2026-12-26 (CI verified on `6fe7d20`)
 
 - Added scheduled dnsmasq query-event snapshots when statistics are enabled and `logqueries=1` has already been enabled by the administrator. The Suite does not turn dnsmasq logging on.
 - Snapshots deduplicate records from the current log ring and retain observation time, requester IP and non-domain event identifiers; queried domain names are neither emitted nor persisted. Retention defaults to 7 days and storage is capped at 50,000 events.
 - Updated stats/history reporting and the LuCI status note. dnsmasq blocked-query totals remain unavailable; observations are bounded by log-ring retention and requester-IP stability.
 - Advanced `stealth-adblock` to `0.1.0-r8` and `luci-app-stealth-suite` to `0.1.0-r44`.
-- Restored executable Git modes (`100755`) on the two test scripts invoked directly by `tests/run.sh`; the first r8 host run exposed the mode regression. The corrected head must pass the full host suite and both MT7620 SDK builds before release.
+- Restored executable Git modes (`100755`) on the two test scripts invoked directly by `tests/run.sh`; the first r8 host run exposed the mode regression. Fixed the separate first-run scheduler failure: reading an absent `active-resolver` file under shell `set -e` aborted scheduling, so the read now safely defaults to empty; a regression test verifies feed scheduling still works before resolver selection.
+- Final host run [51891304849](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849) passed all host steps, including BusyBox ash/awk and offline Git-bundle verification. SDK run [51891304886](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886) passed both OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK builds. Artifacts: IPK `17890047400`; APK `17890455450`. No tag or release was published.
 
 
 ## Typed DNAT/SNAT pools and IPv4 hairpin SNAT — 2026-12-26 (candidate; CI pending)

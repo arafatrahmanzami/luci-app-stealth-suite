@@ -1,14 +1,14 @@
 # Stealth Suite for OpenWrt
 
-[![Host tests](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml/badge.svg?branch=dev/initial-core)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml)
-[![OpenWrt SDK and release](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml/badge.svg?branch=dev/initial-core)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml)
+[![Host tests](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml/badge.svg?branch=work%2Fresolve-outstanding-20261225)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/tests.yml)
+[![OpenWrt SDK and release](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml/badge.svg?branch=work%2Fresolve-outstanding-20261225)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/workflows/openwrt-sdk.yml)
 
 **A modular, low-overhead DNS protection and network-policy suite with a native LuCI interface.**
 
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** The host and SDK test coverage is substantial, but this is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
+> **Development / release-candidate status.** Work-branch head `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed host validation and both OpenWrt MT7620 SDK builds on 2026-12-26 ([host](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849), [SDK](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886)). This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
 
 ## Package set on the work branch
 

@@ -6,13 +6,13 @@
 
 **Current work-branch follow-up:** DNS `r8` adds periodic, deduplicated dnsmasq client-IP observations. Collection requires the existing statistics option and administrator-enabled `logqueries=1`; the Suite does not turn query logging on. Historical records contain timestamps, requester IPs and non-domain event identifiers, not queried domain names. The retention default is 7 days, the maximum is 30 days, and stored events are capped at 50,000.
 
-**CI boundary:** commit `90a6233` passed both SDK builds (OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK). Its host workflow failed because two test scripts lost their executable Git mode (`100755` became `100644`), so `tests/run.sh` stopped with `Permission denied` before reaching the dnsmasq statistics test. The correction restores both modes and bumps LuCI `r43` to `r44` because its status view changed. The corrected commit must pass host tests and both SDK jobs before this increment is called fully verified.
+**CI verification:** exact work-branch HEAD `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed host run [51891304849](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849) and SDK run [51891304886](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886). The host workflow passed native nftables syntax/capability checks, POSIX shell/Lua/feed tests, the pinned SmartDNS build and real UDP/TCP query matrix, real Unbound parser/RPZ CNAME integration, BusyBox ash/awk compatibility, offline Git-bundle verification and artifact upload. The SDK workflow built all packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK. Artifacts: IPK `17890047400` (SHA-256 `4b16a5ded0e9c56a96ab2099c25b73d2b708f0eec98e8500ee78472e2d19f001`) and APK `17890455450` (SHA-256 `ae3eb703a09b7eff88282a20553dc5be7750ca65bf7248836593351a46752b1a`). These are host/SDK gates only, not X-WRT/MIR3 or live-router acceptance.
 
 **Deployment:** no router has been modified or installed from this source tree. OpenLink remains untouched. Official OpenWrt MT7620 SDK builds do not certify the X-WRT/MIR3 package ABI, kernel modules, runtime firewall behavior, DNS delivery, multi-WAN behavior or resource use.
 
 **Release:** no production tag or GitHub Release has been published.
 
-## Isolated work-branch candidate (2026-12-26)
+## Verified isolated work-branch candidate (2026-12-26, HEAD `6fe7d20`)
 
 The work branch preserves the Suite-owned firewall architecture and external routing-manager ownership boundaries. Its candidate packages are DNS `r8`, core `r46`, LuCI `r44`, and meta `r12`.
 
