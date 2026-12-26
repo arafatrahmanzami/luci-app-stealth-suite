@@ -1,5 +1,12 @@
 # Changelog
 
+## Transactional fw4 UCI Manager LuCI page — 2026-12-26
+
+- Added an admin-only CBI page for the typed zone, forwarding, filter-rule, DNAT redirect and SNAT/masquerade manager operations.
+- The page submits one allowlisted key=value field per argument, shell-quotes every value and calls only the fixed `stealth-suite fw4-manager` CLI; it never writes `/etc/config/firewall` directly.
+- Exposes status, stage, confirm, rollback and restore controls, and documents the timed recovery requirement.
+- Advanced the LuCI package to `0.1.0-r47`; Lua syntax and both OpenWrt SDK builds must pass before release verification.
+
 ## Typed fw4 filter-rule lifecycle — 2026-12-26
 
 - Extended the transactional `stealth-suite fw4-manager` with Suite-prefixed `config rule` create/set/delete.

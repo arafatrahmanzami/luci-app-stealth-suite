@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r50`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r50`; LuCI `0.1.0-r47`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -19,7 +19,7 @@ The work branch preserves the Suite-owned firewall architecture and external rou
 - **Encrypted DNS:** independently opt-in standard TCP/853 and UDP/853 client-ingress and router-output guards, each scoped to explicit interface groups. `firewall stats` now verifies whether each configured guard rule exists in the live owned table and reports its packet/byte counters. They are port matches, not TLS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic remain uncovered.
 - **CrowdSec:** read-only configuration and nftables topology inspection. API credentials and TLS secrets are not read or emitted; the Suite does not manage LAPI authentication, decisions or external bouncer configuration.
 - **Bridge filtering:** a separate `bridge stealth_suite_bridge` table with explicit input/forward rules, sysfs-verified bridge ports, MAC/EtherType/VLAN selectors and timed rollback. Automatic VLAN isolation, STP/IGMP/MLD management and flow-offload control remain outstanding.
-- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 `config rule` CRUD and a LuCI editor remain outstanding. The backend CLI now manages Suite-prefixed zones, named forwardings, typed DNAT redirects and typed SNAT/masquerade rules through guarded UCI transactions.
+- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 `config rule` CRUD A typed CBI page now exposes the supported object operations through the guarded core CLI; broader advanced fw4 controls remain outstanding. The backend CLI now manages Suite-prefixed zones, named forwardings, typed DNAT redirects and typed SNAT/masquerade rules through guarded UCI transactions.
 - **dnsmasq statistics:** scheduled snapshots aggregate requester IPs and suppress duplicate log events. Data is bounded by the existing log ring, configured retention and a 50,000-event cap. Client IP is not authenticated device identity and may change. dnsmasq/SmartDNS blocked-query classification remains unavailable.
 
 This status separates implemented code, host-tested behavior, SDK package builds and target-router acceptance. A UCI option, LuCI label or successful package build does not prove runtime enforcement.

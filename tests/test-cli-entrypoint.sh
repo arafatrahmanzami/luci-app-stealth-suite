@@ -25,6 +25,9 @@ grep -F "fw4-manager-watchdog.sh" "$ROOT/packages/stealth-suite-core/Makefile" >
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh" ]
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-nat.sh" ]
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-rule.sh" ]
+[ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/fw4-manager.lua" ]
+grep -F "fw4-manager" "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/controller/stealth_suite.lua" >/dev/null
+grep -F "util.shellquote" "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/fw4-manager.lua" >/dev/null
 grep -F "fw4-manager-rule.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 grep -F "fw4-manager-nat.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 [ -r "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-watchdog.sh" ]
