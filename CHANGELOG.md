@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased — 2026-12-26
+## Unreleased — 2026-12-27
 
 ### Added
+- Read-only PCC-to-SQM mapping resolves enabled logical WANs through netifd `l3_device` and joins only an exact Linux-interface match to an enabled SQM queue. It reports queue rates/qdisc without inferring from logical names or coupling PCC weights to capacity.
+- CAKE Diffserv reporting follows upstream sqm-scripts order: script defaults and squash flags first, then final `iqdisc_opts`/`eqdisc_opts` overrides. Ingress/egress modes and `wash`/`nowash` are reported separately.
 - Independent opt-in IPv6 PCC upstream probes per WAN, using strict numeric IPv6 target validation and a separate `ping6` executable/timeout. A failed IPv6 target set excludes only that WAN's IPv6 lane; IPv4 route selection and IPv4 health probes remain independent. If all IPv6 lanes are unavailable, eligible IPv4 lanes continue with IPv4-only classification. Probes stay event/manual-refresh driven and add no polling daemon.
 - Optional IPv6 PCC: independent IPv6 weighted `numgen` classification, `ip -6` route/RPDB state and family-separated snapshots within the existing timed Apply/Confirm/Rollback transaction. IPv6 is disabled by default; IPv6-less WANs are omitted from the IPv6 map, and IPv6-only WANs can operate without generating empty IPv4 rules. IPv6 local, loopback, link-local (`fe80::/10`) and multicast (`ff00::/8`) destinations bypass classification. Host tests cover dual-stack and IPv6-only apply/confirm/disable plus rollback after a partial IPv6 rule installation.
 - IPv6 DNAT hairpin SNAT: adds a family-matched postrouting masquerade rule for DNATed connections, validated against the internal IPv6 target and restricted to explicit client-ingress/server-egress interface groups. IPv6 DNAT address pools remain unsupported.

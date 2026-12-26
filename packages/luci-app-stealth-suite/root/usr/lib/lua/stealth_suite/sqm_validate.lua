@@ -183,6 +183,44 @@ local function valid_dscp_policy(policy)
         return value ~= nil and value == math.floor(value) and value >= 0 and value <= 63
 end
 
+local cake_diffserv_modes = {
+        besteffort = true, precedence = true,
+        diffserv3 = true, diffserv4 = true, diffserv8 = true
+}
+
+-- sqm-scripts appends iqdisc_opts/eqdisc_opts after script defaults.
+-- CAKE uses the last mutually exclusive Diffserv preset in that argument list.
+-- This parser never evaluates shell syntax or treats unknown tokens as options.
+local function last_diffserv_mode(options, fallback)
+        local mode = fallback
+        if type(options) == "string" then
+                for token in options:gmatch("%S+") do
+                        if cake_diffserv_modes[token] then mode = token end
+                end
+        end
+        return mode or "script_defined"
+end
+
+local function last_cake_flag(options, positive, negative, fallback)
+        local enabled = fallback
+        if type(options) == "string" then
+                for token in options:gmatch("%S+") do
+                        if token == positive then enabled = true
+                        elseif token == negative then enabled = false end
+                end
+        end
+        return enabled
+end
+
+local function cake_script_default(script, ingress, squash_ingress)
+        if script == "piece_of_cake.qos" then return "besteffort" end
+        if script == "layer_cake.qos" then
+                if ingress and squash_ingress == "1" then return "besteffort" end
+                return "diffserv3"
+        end
+        return nil
+end
+
 function M.dscp_sqm_status(queues, policies, groups)
         local report = {}
         if type(queues) ~= "table" or type(policies) ~= "table" then return report end
@@ -219,23 +257,87 @@ function M.dscp_sqm_status(queues, policies, groups)
                                 end
                         end
                         local script = queue.script or ""
-                        local script_mode = script == "piece_of_cake.qos"
-                                and "besteffort" or "script_defined"
+                        -- sqm-scripts defaults both ingress squash flags to 1 if absent.
+                        local squash_ingress = queue.squash_ingress
+                        if squash_ingress == nil or squash_ingress == "" then squash_ingress = "1" end
+                        local squash_dscp = queue.squash_dscp
+                        if squash_dscp == nil or squash_dscp == "" then squash_dscp = "1" end
+                        local ingress_mode = last_diffserv_mode(queue.iqdisc_opts,
+                                cake_script_default(script, true, squash_ingress))
+                        local egress_mode = last_diffserv_mode(queue.eqdisc_opts,
+                                cake_script_default(script, false, squash_ingress))
+                        local ingress_wash = last_cake_flag(queue.iqdisc_opts, "wash", "nowash",
+                                squash_dscp == "1")
+                        local egress_wash = last_cake_flag(queue.eqdisc_opts, "wash", "nowash", false)
                         local ingress_active = download > 0
                         report[#report + 1] = {
                                 section = queue.section or "",
                                 interface = queue.interface,
                                 script = script,
-                                script_mode = script_mode,
+                                script_mode = script == "piece_of_cake.qos" and "besteffort"
+                                        or (script == "layer_cake.qos" and "diffserv3" or "script_defined"),
+                                ingress_diffserv_mode = ingress_mode,
+                                egress_diffserv_mode = egress_mode,
                                 matched_egress_dscp_policies = matched,
                                 possible_logical_group_matches = possible,
                                 ingress_active = ingress_active,
-                                ingress_dscp_ignored = ingress_active and (
-                                        queue.squash_ingress == "1" or script_mode == "besteffort"),
-                                ingress_dscp_washed = ingress_active and queue.squash_dscp == "1",
-                                egress_dscp_mode = script_mode == "besteffort"
-                                        and "besteffort" or "script_defined"
+                                ingress_dscp_ignored = ingress_active and ingress_mode == "besteffort",
+                                ingress_dscp_washed = ingress_active and ingress_wash == true,
+                                egress_dscp_washed = upload > 0 and egress_wash == true,
+                                egress_dscp_mode = egress_mode
                         }
+                end
+        end
+        return report
+end
+
+local function valid_linux_ifname(value)
+        return type(value) == "string" and #value > 0 and #value <= 32
+                and value ~= "lo" and value:match("^[A-Za-z0-9_.:%-]+$") ~= nil
+end
+
+-- Resolve PCC logical WANs using only the caller's live netifd l3_device data.
+-- Never infer a match from a logical network name that resembles an ifname.
+function M.pcc_sqm_status(uplinks, runtime_devices, queues, cake_status)
+        local report = {}
+        if type(uplinks) ~= "table" then return report end
+        local cake_by_section = {}
+        for _, item in ipairs(type(cake_status) == "table" and cake_status or {}) do
+                if type(item) == "table" then cake_by_section[item.section or ""] = item end
+        end
+        for _, uplink in ipairs(uplinks) do
+                if type(uplink) == "table" and uplink.enabled == "1"
+                        and type(uplink.network) == "string" and uplink.network ~= "" then
+                        local device = type(runtime_devices) == "table"
+                                and runtime_devices[uplink.network] or nil
+                        local row = {
+                                section = uplink.section or "",
+                                network = uplink.network,
+                                weight = uplink.weight or "1",
+                                device = valid_linux_ifname(device) and device or nil,
+                                match_status = "unresolved"
+                        }
+                        if row.device then
+                                row.match_status = "no_queue"
+                                for _, queue in ipairs(type(queues) == "table" and queues or {}) do
+                                        if type(queue) == "table" and queue.enabled == "1"
+                                                and queue.interface == row.device then
+                                                row.match_status = queue.qdisc == "cake"
+                                                        and "matched_cake" or "matched_other_qdisc"
+                                                row.sqm_section = queue.section or ""
+                                                row.qdisc = queue.qdisc or ""
+                                                row.download = queue.download or "0"
+                                                row.upload = queue.upload or "0"
+                                                local cake = cake_by_section[row.sqm_section]
+                                                if cake then
+                                                        row.ingress_diffserv_mode = cake.ingress_diffserv_mode
+                                                        row.egress_diffserv_mode = cake.egress_diffserv_mode
+                                                end
+                                                break
+                                        end
+                                end
+                        end
+                        report[#report + 1] = row
                 end
         end
         return report

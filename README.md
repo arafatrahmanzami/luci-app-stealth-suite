@@ -8,15 +8,15 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Work-branch HEAD `d7df7b9a70b7019ac62511b243b707300d9ad835` passed host run [580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372435) and SDK run [580](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51965372401) on 2026-12-26. Host, SmartDNS, Unbound, BusyBox and both MT7620 SDK matrices passed. The optional IPv6 PCC addition on the current candidate requires fresh CI on its exact commit. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
+> **Development / release-candidate status.** Verified parent `b4323743be1abd088b7bc37a4133a5a88d3fbcfb` passed host run [587](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51988584876) and SDK run [587](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51988584904) on 2026-12-27. Host, SmartDNS, Unbound, BusyBox and both MT7620 SDK matrices passed; all four packages built as 24.10.8 IPK and 25.12.7 APK. The newer SQM/PCC coordination candidate requires fresh CI on its exact commit. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
 
 ## Package set on the work branch
 
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r14` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r70` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r56` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r71` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r58` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -39,14 +39,14 @@ DNS `r14` fixes the POSIX AWK expression used by the opt-in IPv6 neighbor-based 
 
 ## Build and verification status
 
-The current work-branch head `d7df7b9a70b7019ac62511b243b707300d9ad835` passed the full host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Host verification includes native nftables syntax/capability, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration and BusyBox ash/awk compatibility. The SDK workflow built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK.
+The verified parent `b4323743be1abd088b7bc37a4133a5a88d3fbcfb` passed host run 587 and both official OpenWrt MT7620 SDK jobs on 2026-12-27. Host verification includes native nftables syntax/capability, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration and BusyBox ash/awk compatibility. The SDK workflow built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The current SQM/PCC coordination candidate still needs exact-commit CI.
 
-The current source package set is DNS `0.1.0-r14`, core `0.3.0-r69`, LuCI `0.1.0-r55`, and meta `0.3.0-r12`. The optional IPv6 PCC extension is a new candidate and requires fresh host/BusyBox plus both OpenWrt MT7620 SDK workflows on its exact commit. Successful official SDK builds still do not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r14`, core `0.3.0-r71`, LuCI `0.1.0-r58`, and meta `0.3.0-r12`. This SQM/PCC mapping and CAKE reporting increment requires fresh host/BusyBox plus both OpenWrt MT7620 SDK workflows on its exact commit. Successful official SDK builds still do not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on exact work-branch HEAD `d7df7b9`. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on exact work-branch HEAD `d7df7b9`. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on verified parent `b432374`; current candidate needs a fresh build. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on verified parent `b432374`; current candidate needs a fresh build. |
 | X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
 | Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
@@ -104,7 +104,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - PCC is currently IPv4 only and detects WAN changes from netifd interface events and current default routes. It does not run active Internet/gateway reachability probes, automatically rebalance existing conntrack entries, or provide IPv6 balancing. If a WAN's link and default route remain present while upstream connectivity is broken, the Suite does not detect that failure. The external PBR/mwan3/mwan4/ISP-Split managers remain separate owners and are not operated by this PCC module.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- Partial QoS integration: the SQM page summarizes enabled Suite egress DSCP policies against enabled CAKE queues and selected script behavior. It reports `piece_of_cake.qos` best-effort handling, ingress DSCP-ignore (`squash_ingress`) and wash (`squash_dscp`) on the download/IFB path. This report is read-only; upstream sqm-scripts owns qdisc creation. Full classifier generation, PCC-to-SQM route/rate coupling, policing and counter-driven actions remain outstanding.
+- Partial QoS integration: the SQM page maps enabled PCC logical WANs to SQM queues using netifd `l3_device` and exact Linux-interface matching, reports rates/qdisc, and derives CAKE ingress/egress Diffserv modes from upstream script defaults and final `iqdisc_opts`/`eqdisc_opts` overrides. It reports `piece_of_cake.qos` best-effort handling, ingress DSCP-ignore (`squash_ingress`) and wash (`squash_dscp`) on the download/IFB path. This report is read-only; upstream sqm-scripts owns qdisc creation. Full classifier generation, PCC-to-SQM route/rate coupling, policing and counter-driven actions remain outstanding.
 - Advanced DNAT target pools and maps, automatic port-forward discovery/lifecycle, IPv6 hairpin SNAT, fw4 keys outside the typed allowlists, full VLAN/port-isolation workflows, STP/IGMP/MLD controls, bridge Raw ingress and flow-offload management. Typed transactional fw4 CRUD for Suite-owned zones, forwardings, filter rules, DNAT redirects and SNAT/masquerade is implemented with a LuCI editor; broad unrestricted fw4 option editing is intentionally absent. Explicit bridge-family input/forward MAC/EtherType/VLAN rules do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.

@@ -107,17 +107,18 @@ local dscp_status = validation.dscp_sqm_status(dscp_queues, dscp_policies, dscp_
 expect_ok(#dscp_status == 3, "DSCP/SQM report includes enabled CAKE queues only")
 expect_ok(dscp_status[1].interface == "eth0" and dscp_status[1].matched_egress_dscp_policies == 1,
         "direct egress DSCP policy is associated with the upload CAKE path")
-expect_ok(dscp_status[1].script_mode == "besteffort" and dscp_status[1].egress_dscp_mode == "besteffort",
-        "piece_of_cake forces best-effort on egress")
+expect_ok(dscp_status[1].script_mode == "besteffort" and dscp_status[1].egress_dscp_mode == "besteffort"
+        and dscp_status[1].ingress_diffserv_mode == "besteffort",
+        "piece_of_cake defaults to best-effort in both directions")
 expect_ok(dscp_status[1].ingress_dscp_ignored == true,
         "piece_of_cake uses best-effort ingress classification")
 expect_ok(dscp_status[1].ingress_dscp_washed == true,
         "squash_dscp is reported as ingress CAKE wash")
 expect_ok(dscp_status[2].interface == "pppoe_wan" and dscp_status[2].matched_egress_dscp_policies == 1,
         "static interface-group egress DSCP policy is associated with the CAKE queue")
-expect_ok(dscp_status[2].script_mode == "script_defined"
-        and dscp_status[2].egress_dscp_mode == "script_defined",
-        "layer_cake classification remains script-option controlled")
+expect_ok(dscp_status[2].ingress_diffserv_mode == "diffserv3"
+        and dscp_status[2].egress_diffserv_mode == "diffserv3",
+        "layer_cake defaults to diffserv3 when ingress ignore is disabled")
 expect_ok(dscp_status[2].ingress_dscp_ignored == false and dscp_status[2].ingress_dscp_washed == false,
         "layer_cake ingress preserves configured DSCP behavior when squash flags are disabled")
 expect_ok(dscp_status[3].matched_egress_dscp_policies == 0,
@@ -145,4 +146,61 @@ local unrelated = validation.dscp_sqm_status({
 expect_ok(#unrelated == 1 and unrelated[1].matched_egress_dscp_policies == 0,
         "unrelated egress DSCP policy is not associated with this CAKE queue")
 
+
+local overridden = validation.dscp_sqm_status({
+        { section = "wan_override", enabled = "1", interface = "eth0", qdisc = "cake",
+          script = "piece_of_cake.qos", download = "10000", upload = "2000",
+          squash_dscp = "1", squash_ingress = "1",
+          iqdisc_opts = "diffserv4 wash", eqdisc_opts = "diffserv8 nowash" }
+}, {}, {})
+expect_ok(#overridden == 1
+        and overridden[1].ingress_diffserv_mode == "diffserv4"
+        and overridden[1].egress_diffserv_mode == "diffserv8",
+        "last iqdisc_opts/eqdisc_opts Diffserv token overrides script defaults")
+expect_ok(overridden[1].ingress_dscp_washed == true
+        and overridden[1].egress_dscp_washed == false,
+        "nowash overrides egress wash independently")
+
+local layer_override = validation.dscp_sqm_status({
+        { section = "wan_layer_override", enabled = "1", interface = "eth0", qdisc = "cake",
+          script = "layer_cake.qos", download = "10000", upload = "2000",
+          squash_dscp = "0", squash_ingress = "0",
+          iqdisc_opts = "besteffort wash", eqdisc_opts = "diffserv8" }
+}, {}, {})
+expect_ok(layer_override[1].ingress_diffserv_mode == "besteffort"
+        and layer_override[1].egress_diffserv_mode == "diffserv8"
+        and layer_override[1].ingress_dscp_washed == true,
+        "layer_cake options override ingress and egress independently")
+
+local pcc_map = validation.pcc_sqm_status({
+        { section = "wan_a", enabled = "1", network = "wan", weight = "2" },
+        { section = "wan_b", enabled = "1", network = "wwan", weight = "1" },
+        { section = "wan_off", enabled = "0", network = "lan", weight = "1" }
+}, {
+        wan = "pppoe-wan",
+        wwan = "eth1"
+}, {
+        { section = "sqm_ppp", enabled = "1", interface = "pppoe-wan",
+          qdisc = "cake", download = "50000", upload = "12000" },
+        { section = "sqm_lte", enabled = "1", interface = "eth1",
+          qdisc = "fq_codel", download = "20000", upload = "5000" }
+}, {
+        { section = "sqm_ppp", ingress_diffserv_mode = "diffserv4",
+          egress_diffserv_mode = "diffserv8" }
+})
+expect_ok(#pcc_map == 2 and pcc_map[1].match_status == "matched_cake"
+        and pcc_map[1].device == "pppoe-wan"
+        and pcc_map[1].ingress_diffserv_mode == "diffserv4"
+        and pcc_map[1].egress_diffserv_mode == "diffserv8",
+        "PCC logical WAN maps to SQM by exact runtime l3_device")
+expect_ok(pcc_map[2].match_status == "matched_other_qdisc"
+        and pcc_map[2].qdisc == "fq_codel",
+        "PCC/SQM mapping reports non-CAKE qdiscs")
+local unresolved = validation.pcc_sqm_status({
+        { section = "wan_c", enabled = "1", network = "cellular", weight = "1" }
+}, {}, {
+        { section = "sqm_guess", enabled = "1", interface = "cellular", qdisc = "cake" }
+}, {})
+expect_ok(#unresolved == 1 and unresolved[1].match_status == "unresolved",
+        "logical name is not mistaken for Linux device without runtime l3_device")
 print("SQM validation: PASS")

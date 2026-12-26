@@ -1,5 +1,6 @@
 local fs = require "nixio.fs"
 local sys = require "luci.sys"
+local jsonc = require "luci.jsonc"
 local validation = require "stealth_suite.sqm_validate"
 
 local m = Map("sqm", translate("SQM / Traffic Shaping"),
@@ -116,12 +117,12 @@ advanced.default = "0"
 advanced.rmempty = true
 
 local squash_dscp = queues:option(Flag, "squash_dscp", translate("Squash DSCP"))
-squash_dscp.default = "0"
+squash_dscp.default = "1"
 squash_dscp.rmempty = true
 squash_dscp.description = translate("Enables CAKE wash on the download/IFB shaping path; DSCP can be used for CAKE classification before being cleared from packets.")
 
 local squash_ingress = queues:option(Flag, "squash_ingress", translate("Squash ingress"))
-squash_ingress.default = "0"
+squash_ingress.default = "1"
 squash_ingress.rmempty = true
 squash_ingress.description = translate("Makes the download/IFB CAKE path use best-effort classification, ignoring incoming DSCP for tin selection.")
 
@@ -173,6 +174,34 @@ function queues.parse(self, ...)
 end
 
 
+local pcc_coordination = m:section(SimpleSection)
+pcc_coordination.title = translate("PCC uplink / SQM queue mapping (read-only)")
+local pcc_uplinks = {}
+local pcc_runtime_devices = {}
+m.uci:foreach("stealth-suite", "pcc_uplink", function(section)
+        if section.enabled == "1" and type(section.network) == "string" and section.network ~= "" then
+                pcc_uplinks[#pcc_uplinks + 1] = {
+                        section = section[".name"],
+                        enabled = section.enabled,
+                        network = section.network,
+                        weight = section.weight or "1"
+                }
+                if not pcc_runtime_devices[section.network]
+                        and section.network:match("^[A-Za-z0-9_%-]+$") then
+                        local raw = sys.exec("ubus call network.interface." ..
+                                section.network .. " status 2>/dev/null") or ""
+                        local netifd_status = jsonc.parse(raw)
+                        local device = type(netifd_status) == "table"
+                                and netifd_status.l3_device or nil
+                        if type(device) == "string"
+                                and device:match("^[A-Za-z0-9_.:%-]+$")
+                                and device ~= "lo" then
+                                pcc_runtime_devices[section.network] = device
+                        end
+                end
+        end
+end)
+
 local dscp_coordination = m:section(SimpleSection)
 dscp_coordination.title = translate("DSCP classifier / SQM handling")
 local dscp_policies = {}
@@ -216,8 +245,10 @@ m.uci:foreach("sqm", "queue", function(section)
                 script = section.script or "",
                 download = section.download or "0",
                 upload = section.upload or "0",
-                squash_dscp = section.squash_dscp or "0",
-                squash_ingress = section.squash_ingress or "0"
+                squash_dscp = section.squash_dscp or "1",
+                squash_ingress = section.squash_ingress or "1",
+                iqdisc_opts = section.iqdisc_opts or "",
+                eqdisc_opts = section.eqdisc_opts or ""
         }
 end)
 
@@ -225,18 +256,55 @@ local coordination_lines = {}
 coordination_lines[#coordination_lines + 1] =
         translate("Enabled Suite DSCP marking policies: ") .. tostring(#dscp_policies)
 local dscp_status = validation.dscp_sqm_status(saved_queues, dscp_policies, dscp_groups)
+local pcc_sqm_status = validation.pcc_sqm_status(
+        pcc_uplinks, pcc_runtime_devices, saved_queues, dscp_status)
+local pcc_mapping_lines = {}
+if #pcc_sqm_status == 0 then
+        pcc_mapping_lines[#pcc_mapping_lines + 1] =
+                translate("No enabled PCC uplink is configured.")
+else
+        for _, uplink in ipairs(pcc_sqm_status) do
+                if uplink.match_status == "unresolved" then
+                        pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
+                                "%s (%s, weight %s): runtime l3_device unresolved; no SQM queue match is inferred.",
+                                uplink.section, uplink.network, uplink.weight)
+                elseif uplink.match_status == "no_queue" then
+                        pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
+                                "%s (%s -> %s, weight %s): no enabled SQM queue on this device.",
+                                uplink.section, uplink.network, uplink.device, uplink.weight)
+                elseif uplink.match_status == "matched_cake" then
+                        pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
+                                "%s (%s -> %s, weight %s) matches SQM %s: CAKE download %s kbit/s / upload %s kbit/s; ingress %s, egress %s.",
+                                uplink.section, uplink.network, uplink.device, uplink.weight,
+                                uplink.sqm_section, uplink.download, uplink.upload,
+                                uplink.ingress_diffserv_mode or "unknown",
+                                uplink.egress_diffserv_mode or "unknown")
+                else
+                        pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
+                                "%s (%s -> %s, weight %s) matches SQM %s using qdisc %s (not CAKE).",
+                                uplink.section, uplink.network, uplink.device, uplink.weight,
+                                uplink.sqm_section or "", uplink.qdisc or "unknown")
+                end
+        end
+end
+pcc_mapping_lines[#pcc_mapping_lines + 1] =
+        translate("Mapping uses live netifd l3_device and exact Linux-interface equality. PCC weight is a share of new connections, not measured capacity or an automatic SQM rate; this report changes neither subsystem.")
+pcc_mapping_lines[#pcc_mapping_lines + 1] =
+        translate("Configured matches are not proof that PCC is currently active. CAKE modes are derived from stock script defaults and saved UCI options; custom global overrides in /etc/sqm/sqm.conf can change runtime behavior.")
+pcc_coordination.description = table.concat(pcc_mapping_lines, "\n")
+
 if #dscp_status > 0 then
         for _, queue in ipairs(dscp_status) do
                 coordination_lines[#coordination_lines + 1] = string.format(
-                        "%s on %s (%s): %d matching egress DSCP policy/policies.",
-                        queue.section, queue.interface, queue.script_mode,
-                        queue.matched_egress_dscp_policies)
-                if queue.egress_dscp_mode == "besteffort" and queue.matched_egress_dscp_policies > 0 then
+                        "%s on %s: ingress %s, egress %s; %d matching egress DSCP policy/policies.",
+                        queue.section, queue.interface, queue.ingress_diffserv_mode,
+                        queue.egress_diffserv_mode, queue.matched_egress_dscp_policies)
+                if queue.egress_diffserv_mode == "besteffort" and queue.matched_egress_dscp_policies > 0 then
                         coordination_lines[#coordination_lines + 1] =
-                                translate("piece_of_cake.qos forces best-effort on egress; Suite DSCP marks do not select CAKE tins on this queue.")
+                                translate("Egress is configured best-effort: Suite DSCP marks cannot select separate CAKE tins on this queue.")
                 elseif queue.matched_egress_dscp_policies > 0 then
                         coordination_lines[#coordination_lines + 1] =
-                                translate("Egress DSCP tin selection is controlled by the selected script's CAKE options; inspect the effective diffserv mode.")
+                                translate("Egress CAKE mode uses Diffserv tins; matching Suite DSCP marks can influence CAKE tin selection.")
                 end
                 if queue.possible_logical_group_matches > 0 then
                         coordination_lines[#coordination_lines + 1] =
@@ -248,7 +316,11 @@ if #dscp_status > 0 then
                 end
                 if queue.ingress_dscp_washed then
                         coordination_lines[#coordination_lines + 1] =
-                                translate("squash_dscp adds CAKE wash on the download/IFB path: incoming DSCP can be used for classification first, then cleared from packets.")
+                                translate("Ingress wash is configured: CAKE clears DSCP after classification.")
+                end
+                if queue.egress_dscp_washed then
+                        coordination_lines[#coordination_lines + 1] =
+                                translate("Egress wash is configured: CAKE clears DSCP after classification.")
                 end
         end
 else
