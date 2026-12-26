@@ -106,6 +106,10 @@ unset SS_TEST_PBR SS_TEST_PBR_MASK
 SS_TEST_EXTERNAL_MWAN=1
 ! ss_pcc_mark_plan 2 >/dev/null 2>&1
 unset SS_TEST_EXTERNAL_MWAN
+mkdir -p "$STEALTH_SUITE_SYSTEM_ROOT/etc/config"
+: > "$STEALTH_SUITE_SYSTEM_ROOT/etc/config/mwan3"
+! ss_pcc_mark_plan 2 >/dev/null 2>&1
+rm -f "$STEALTH_SUITE_SYSTEM_ROOT/etc/config/mwan3"
 
 # Declared external ownership entries reserve route tables, priorities and masks.
 cat > "$SS_TEST_UCI_DB" <<'UCI'
