@@ -170,7 +170,7 @@ ss_fmn_redirect_change() {
         esac
 }
 ss_fmn_nat_validate() {
-        _src=$1; _proto=$2; _target=$3; _family=$4; _src_ip=$5; _src_port=$6; _dest_ip=$7; _dest_port=$8; _rewrite_ip=$9; _rewrite_port=10
+        _src=$1; _proto=$2; _target=$3; _family=$4; _src_ip=$5; _src_port=$6; _dest_ip=$7; _dest_port=$8; _rewrite_ip=$9; _rewrite_port=${10}
         ss_fm_valid_zone_name "$_src" && ss_fm_zone_exists "$_src" || { printf 'SNAT source zone is invalid or missing.\n' >&2; return 1; }
         ss_fmn_valid_proto "$_proto" || { printf 'SNAT protocol must be all, tcp, udp or tcpudp.\n' >&2; return 1; }
         case "$_target" in masquerade|snat) : ;; *) printf 'Only masquerade and fixed-address snat targets are supported.\n' >&2; return 1 ;; esac
