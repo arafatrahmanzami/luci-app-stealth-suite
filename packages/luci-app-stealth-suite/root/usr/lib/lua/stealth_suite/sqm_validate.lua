@@ -305,9 +305,21 @@ function M.pcc_sqm_status(uplinks, runtime_devices, queues, cake_status)
         for _, item in ipairs(type(cake_status) == "table" and cake_status or {}) do
                 if type(item) == "table" then cake_by_section[item.section or ""] = item end
         end
+
+        local total_weight = 0
+        local valid_weights = true
+        local all_queues_matched = true
+        local total_upload = 0
+        local total_download = 0
         for _, uplink in ipairs(uplinks) do
                 if type(uplink) == "table" and uplink.enabled == "1"
                         and type(uplink.network) == "string" and uplink.network ~= "" then
+                        local weight = tonumber(uplink.weight or "1")
+                        if not weight or weight ~= math.floor(weight) or weight < 1 or weight > 100 then
+                                valid_weights = false
+                                weight = 0
+                        end
+                        total_weight = total_weight + weight
                         local device = type(runtime_devices) == "table"
                                 and runtime_devices[uplink.network] or nil
                         local row = {
@@ -315,7 +327,8 @@ function M.pcc_sqm_status(uplinks, runtime_devices, queues, cake_status)
                                 network = uplink.network,
                                 weight = uplink.weight or "1",
                                 device = valid_linux_ifname(device) and device or nil,
-                                match_status = "unresolved"
+                                match_status = "unresolved",
+                                _weight_value = weight
                         }
                         if row.device then
                                 row.match_status = "no_queue"
@@ -328,6 +341,16 @@ function M.pcc_sqm_status(uplinks, runtime_devices, queues, cake_status)
                                                 row.qdisc = queue.qdisc or ""
                                                 row.download = queue.download or "0"
                                                 row.upload = queue.upload or "0"
+                                                local upload = tonumber(row.upload)
+                                                local download = tonumber(row.download)
+                                                if not upload or upload < 0 or not download or download < 0 then
+                                                        all_queues_matched = false
+                                                else
+                                                        total_upload = total_upload + upload
+                                                        total_download = total_download + download
+                                                        row._upload_value = upload
+                                                        row._download_value = download
+                                                end
                                                 local cake = cake_by_section[row.sqm_section]
                                                 if cake then
                                                         row.ingress_diffserv_mode = cake.ingress_diffserv_mode
@@ -337,10 +360,33 @@ function M.pcc_sqm_status(uplinks, runtime_devices, queues, cake_status)
                                         end
                                 end
                         end
+                        if row.match_status == "unresolved" or row.match_status == "no_queue" then
+                                all_queues_matched = false
+                        end
                         report[#report + 1] = row
                 end
         end
+
+        local function percentage(value, total)
+                if not total or total <= 0 then return nil end
+                return math.floor((value / total * 100) * 10 + 0.5) / 10
+        end
+        for _, row in ipairs(report) do
+                if valid_weights and total_weight > 0 then
+                        row.pcc_weight_share_pct = percentage(row._weight_value or 0, total_weight)
+                end
+                if all_queues_matched then
+                        row.sqm_upload_share_pct = percentage(row._upload_value or 0, total_upload)
+                        row.sqm_download_share_pct = percentage(row._download_value or 0, total_download)
+                        if row.pcc_weight_share_pct and row.sqm_upload_share_pct then
+                                row.upload_share_gap_pp = math.floor(
+                                        (row.pcc_weight_share_pct - row.sqm_upload_share_pct) * 10 + 0.5) / 10
+                        end
+                end
+                row._weight_value = nil
+                row._upload_value = nil
+                row._download_value = nil
+        end
         return report
 end
-
 return M

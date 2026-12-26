@@ -263,6 +263,9 @@ if #pcc_sqm_status == 0 then
         pcc_mapping_lines[#pcc_mapping_lines + 1] =
                 translate("No enabled PCC uplink is configured.")
 else
+        local function share_text(value)
+                return type(value) == "number" and string.format("%.1f%%", value) or "unavailable"
+        end
         for _, uplink in ipairs(pcc_sqm_status) do
                 if uplink.match_status == "unresolved" then
                         pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
@@ -274,23 +277,29 @@ else
                                 uplink.section, uplink.network, uplink.device, uplink.weight)
                 elseif uplink.match_status == "matched_cake" then
                         pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
-                                "%s (%s -> %s, weight %s) matches SQM %s: CAKE download %s kbit/s / upload %s kbit/s; ingress %s, egress %s.",
+                                "%s (%s -> %s, weight %s) matches SQM %s: CAKE download %s / upload %s kbit/s; PCC share %s, SQM upload share %s, download share %s; ingress %s, egress %s.",
                                 uplink.section, uplink.network, uplink.device, uplink.weight,
                                 uplink.sqm_section, uplink.download, uplink.upload,
+                                share_text(uplink.pcc_weight_share_pct),
+                                share_text(uplink.sqm_upload_share_pct),
+                                share_text(uplink.sqm_download_share_pct),
                                 uplink.ingress_diffserv_mode or "unknown",
                                 uplink.egress_diffserv_mode or "unknown")
                 else
                         pcc_mapping_lines[#pcc_mapping_lines + 1] = string.format(
-                                "%s (%s -> %s, weight %s) matches SQM %s using qdisc %s (not CAKE).",
+                                "%s (%s -> %s, weight %s) matches SQM %s using qdisc %s: PCC share %s, SQM upload share %s, download share %s (not CAKE).",
                                 uplink.section, uplink.network, uplink.device, uplink.weight,
-                                uplink.sqm_section or "", uplink.qdisc or "unknown")
+                                uplink.sqm_section or "", uplink.qdisc or "unknown",
+                                share_text(uplink.pcc_weight_share_pct),
+                                share_text(uplink.sqm_upload_share_pct),
+                                share_text(uplink.sqm_download_share_pct))
                 end
         end
 end
 pcc_mapping_lines[#pcc_mapping_lines + 1] =
         translate("Mapping uses live netifd l3_device and exact Linux-interface equality. PCC weight is a share of new connections, not measured capacity or an automatic SQM rate; this report changes neither subsystem.")
 pcc_mapping_lines[#pcc_mapping_lines + 1] =
-        translate("Configured matches are not proof that PCC is currently active. CAKE modes are derived from stock script defaults and saved UCI options; custom global overrides in /etc/sqm/sqm.conf can change runtime behavior.")
+        translate("Configured matches are not proof that PCC is currently active. PCC share is based on configured weights; SQM shares are based on configured rates and are shown only when every enabled PCC uplink has an exact queue match. CAKE modes are derived from stock script defaults and saved UCI options; custom global overrides in /etc/sqm/sqm.conf can change runtime behavior. No weight or rate is changed.")
 pcc_coordination.description = table.concat(pcc_mapping_lines, "\n")
 
 if #dscp_status > 0 then

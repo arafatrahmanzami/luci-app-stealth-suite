@@ -196,11 +196,19 @@ expect_ok(#pcc_map == 2 and pcc_map[1].match_status == "matched_cake"
 expect_ok(pcc_map[2].match_status == "matched_other_qdisc"
         and pcc_map[2].qdisc == "fq_codel",
         "PCC/SQM mapping reports non-CAKE qdiscs")
+expect_ok(math.abs(pcc_map[1].pcc_weight_share_pct - 66.7) < 0.1
+        and math.abs(pcc_map[2].pcc_weight_share_pct - 33.3) < 0.1,
+        "PCC weight share uses the relative configured 2:1 weights")
+expect_ok(math.abs(pcc_map[1].sqm_upload_share_pct - 70.6) < 0.1
+        and math.abs(pcc_map[1].sqm_download_share_pct - 71.4) < 0.1,
+        "SQM rate shares are calculated independently for upload and download")
 local unresolved = validation.pcc_sqm_status({
         { section = "wan_c", enabled = "1", network = "cellular", weight = "1" }
 }, {}, {
         { section = "sqm_guess", enabled = "1", interface = "cellular", qdisc = "cake" }
 }, {})
-expect_ok(#unresolved == 1 and unresolved[1].match_status == "unresolved",
-        "logical name is not mistaken for Linux device without runtime l3_device")
+expect_ok(#unresolved == 1 and unresolved[1].match_status == "unresolved"
+        and unresolved[1].pcc_weight_share_pct == 100
+        and unresolved[1].sqm_upload_share_pct == nil,
+        "unmatched WAN has a known PCC share but no invented SQM capacity share")
 print("SQM validation: PASS")

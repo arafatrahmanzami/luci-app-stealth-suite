@@ -16,7 +16,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r14` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
 | `stealth-suite-core` | `0.3.0-r71` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r58` | Unified LuCI management interface |
+| `luci-app-stealth-suite` | `0.1.0-r59` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.

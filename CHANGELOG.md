@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-27
 
 ### Added
+- PCC/SQM mapping also compares configured PCC weight shares with enabled SQM upload/download rate shares when every enabled uplink has an exact runtime-device queue match. Missing queue matches suppress capacity percentages; this is a diagnostic only and never rewrites PCC weights or SQM rates.
 - Read-only PCC-to-SQM mapping resolves enabled logical WANs through netifd `l3_device` and joins only an exact Linux-interface match to an enabled SQM queue. It reports queue rates/qdisc without inferring from logical names or coupling PCC weights to capacity.
 - CAKE Diffserv reporting follows upstream sqm-scripts order: script defaults and squash flags first, then final `iqdisc_opts`/`eqdisc_opts` overrides. Ingress/egress modes and `wash`/`nowash` are reported separately.
 - Independent opt-in IPv6 PCC upstream probes per WAN, using strict numeric IPv6 target validation and a separate `ping6` executable/timeout. A failed IPv6 target set excludes only that WAN's IPv6 lane; IPv4 route selection and IPv4 health probes remain independent. If all IPv6 lanes are unavailable, eligible IPv4 lanes continue with IPv4-only classification. Probes stay event/manual-refresh driven and add no polling daemon.
