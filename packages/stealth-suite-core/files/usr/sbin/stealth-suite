@@ -12,6 +12,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
 . "$SS_LIB_DIR/firewall.sh"
+. "$SS_LIB_DIR/pcc.sh"
 . "$SS_LIB_DIR/bridge.sh"
 . "$SS_LIB_DIR/wan-zone.sh"
 . "$SS_LIB_DIR/fw4-manager.sh"
@@ -36,7 +37,7 @@ Usage:
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
-  stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release
+  stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release|pcc status|validate|render|apply|confirm|rollback [TOKEN]|disable
   stealth-suite crowdsec inspect
   stealth-suite routes
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
@@ -105,9 +106,10 @@ main() {
                         ;;
                 multiwan)
                         case "${1:-inspect}" in
-                                inspect) ss_multiwan_inspect; ss_pcc_mark_status ;;
+                                inspect) ss_multiwan_inspect; ss_pcc_mark_status; ss_pcc_status ;;
                                 mark) shift; ss_pcc_mark_dispatch "$@" ;;
-                                *) printf 'multiwan requires inspect or mark {plan|reserve|status|release}\\n' >&2; return 2 ;;
+                                pcc) shift; ss_pcc_dispatch "$@" ;;
+                                *) printf 'multiwan requires inspect, mark or pcc subcommands\n' >&2; return 2 ;;
                         esac
                         ;;
                 crowdsec)
