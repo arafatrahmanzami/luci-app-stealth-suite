@@ -38,7 +38,10 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/etc/hotplug.d/iface/95-stealth-suite-firewall" \
   "$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite" \
   "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite" \
-  "$ROOT/tests/test-presence-eval.sh"; do
+  "$ROOT/tests/test-presence-eval.sh" \\
+  "$ROOT/tests/fw4-manager-acceptance.sh" \\
+  "$ROOT/tests/fw4-manager-watchdog-smoke.sh" \\
+  "$ROOT/tests/fw4-manager-boot-smoke.sh"; do
   sh -n "$file"
   if command -v busybox >/dev/null 2>&1; then busybox ash -n "$file"; fi
 done
