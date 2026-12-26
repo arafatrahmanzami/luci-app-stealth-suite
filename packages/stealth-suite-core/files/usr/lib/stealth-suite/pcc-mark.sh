@@ -19,6 +19,17 @@ ss_pcc_manager_guard() {
                 printf 'PCC reservation refused: an external multi-WAN manager is installed. Use one routing owner; this allocator does not modify mwan3, mwan4 or ISP-Split.\n' >&2
                 return 1
         fi
+        for _ss_pcc_config in /etc/config/mwan3 /etc/config/mwan4 /etc/config/isp_split; do
+                _ss_pcc_config_path=$(ss_system_path "$_ss_pcc_config")
+                if [ -f "$_ss_pcc_config_path" ]; then
+                        printf 'PCC reservation refused: external manager config %s exists.\n' "$_ss_pcc_config" >&2
+                        return 1
+                fi
+        done
+        if ss_has nft && nft list table inet mwan3 >/dev/null 2>&1; then
+                printf 'PCC reservation refused: the external inet mwan3 table exists (mwan3/ISP-Split runtime ownership).\n' >&2
+                return 1
+        fi
 }
 
 ss_pcc_runtime_ip_rule_audit() {
