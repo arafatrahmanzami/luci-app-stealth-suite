@@ -4,9 +4,17 @@
 START=98
 STOP=10
 SS_CORE_CLI=${STEALTH_SUITE_CLI_BIN:-/usr/sbin/stealth-suite}
+SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
+[ -n "$SS_PCC_STATE" ] || SS_PCC_STATE=/etc/stealth-suite/pcc
+SS_PCC_PENDING=$SS_PCC_STATE/pending
+SS_PCC_ACTIVE=$SS_PCC_STATE/active
 SS_FW4_MANAGER_PENDING=${STEALTH_SUITE_FW4_MANAGER_PENDING:-/etc/stealth-suite/fw4-manager/pending}
 
 start() {
+        if [ -r "$SS_PCC_PENDING" ]; then
+                "$SS_CORE_CLI" multiwan pcc rollback >/tmp/stealth-suite-pcc-rollback.log 2>&1 || \\
+                        logger -t stealth-suite "pending PCC rollback failed; inspect rollback log"
+        fi
         if [ -r "$SS_FW4_MANAGER_PENDING" ]; then
                 "$SS_CORE_CLI" fw4-manager boot >/tmp/stealth-suite-fw4-manager-rollback.log 2>&1 || \\
                         logger -t stealth-suite "pending fw4 manager rollback failed; inspect rollback log"
@@ -30,6 +38,10 @@ start() {
         fi
         if [ -r /etc/stealth-suite/bridge-firewall/active ]; then
                 /usr/sbin/stealth-suite bridge boot >/tmp/stealth-suite-bridge-boot.log 2>&1 || logger -t stealth-suite "confirmed bridge policy could not be restored; inspect boot log"
+        fi
+        if [ -r "$SS_PCC_ACTIVE" ]; then
+                "$SS_CORE_CLI" multiwan pcc refresh >/tmp/stealth-suite-pcc-boot.log 2>&1 || \\
+                        logger -t stealth-suite "confirmed PCC restore deferred; inspect boot log"
         fi
         [ "$(uci -q get stealth-suite.tunables.enabled 2>/dev/null)" = "1" ] || return 0
         /usr/sbin/stealth-suite tunables apply-runtime >/tmp/stealth-suite-tunables-boot.log 2>&1 || \
