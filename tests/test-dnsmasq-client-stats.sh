@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -77,25 +77,25 @@ grep -Fx 'per_device_queries=unavailable' "$tmp/disabled.out" >/dev/null
 
 # Periodic snapshots retain only client-IP aggregates and opaque event IDs.
 unset TEST_DNSMASQ_LOGQUERIES
-"$CLI" stats snapshot > "$tmp/snapshot-one.out"
+run_cli stats snapshot > "$tmp/snapshot-one.out"
 history_file="$tmp/data/dnsmasq-client-statistics.tsv"
 [ -s "$history_file" ]
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
 ! grep -E 'ads[.]example|tracker[.]example|example[.]net|ipv6-client' "$history_file" >/dev/null
-"$CLI" stats snapshot > "$tmp/snapshot-repeat.out"
+run_cli stats snapshot > "$tmp/snapshot-repeat.out"
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
 printf '%s\n' 'Dec 25 10:00:04 router dnsmasq[123]: 21 192.168.1.10/43122 query[A] new-domain.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
-"$CLI" stats snapshot > "$tmp/snapshot-two.out"
+run_cli stats snapshot > "$tmp/snapshot-two.out"
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 5 ]
 ! grep -F 'new-domain.example' "$history_file" >/dev/null
-"$CLI" stats > "$tmp/persistent-stats.out"
+run_cli stats > "$tmp/persistent-stats.out"
 grep -Fx 'statistics_adapter=dnsmasq-logread-extra-persistent' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'queries_observed=5' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'client[192.168.1.10].queries=3' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'client[192.168.1.11].queries=1' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'client[fd01::5].queries=1' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'blocked_query_counts=unavailable' "$tmp/persistent-stats.out" >/dev/null
-"$CLI" history stats > "$tmp/persistent-history.out"
+run_cli history stats > "$tmp/persistent-history.out"
 grep -F '192.168.1.10' "$tmp/persistent-history.out" >/dev/null
 grep -F 'domain names are not stored' "$tmp/persistent-history.out" >/dev/null
 
@@ -113,7 +113,7 @@ export TEST_DNSMASQ_DEVICE_IDENTITY
 printf '%s\n' 'Dec 25 10:00:05 router dnsmasq[123]: 22 192.168.1.10/43123 query[A] private-new.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
 printf '%s\n' 'Dec 25 10:00:06 router dnsmasq[123]: 23 192.168.1.11/43211 query[AAAA] private-new.example from 192.168.1.11' >> "$TEST_DNSMASQ_LOG"
 printf '%s\n' 'Dec 25 10:00:07 router dnsmasq[123]: 24 192.168.1.12/43212 query[A] private-new.example from 192.168.1.12' >> "$TEST_DNSMASQ_LOG"
-"$CLI" stats snapshot > "$tmp/snapshot-device-one.out"
+run_cli stats snapshot > "$tmp/snapshot-device-one.out"
 identity_file="$tmp/data/dnsmasq-client-devices.tsv"
 [ -s "$identity_file" ]
 [ "$(wc -l < "$identity_file" | tr -d ' ')" = 2 ]
@@ -121,7 +121,7 @@ identity_file="$tmp/data/dnsmasq-client-devices.tsv"
 grep -F '02:00:00:00:00:10' "$identity_file" >/dev/null
 grep -F 'tablet-1' "$identity_file" >/dev/null
 ! grep -F 'expired-device' "$identity_file" >/dev/null
-"$CLI" stats > "$tmp/device-stats-one.out"
+run_cli stats > "$tmp/device-stats-one.out"
 grep -Fx 'device_identity=dhcp_lease_mac_and_hostname_best_effort_not_authentication' "$tmp/device-stats-one.out" >/dev/null
 grep -Fx 'client_device[02:00:00:00:00:10].hostname=tablet-1' "$tmp/device-stats-one.out" >/dev/null
 grep -Fx 'client_device[02:00:00:00:00:10].queries=1' "$tmp/device-stats-one.out" >/dev/null
@@ -130,16 +130,30 @@ grep -Fx 'client_device[02:00:00:00:00:11].hostname=laptop-1' "$tmp/device-stats
 ! grep -E 'private-new[.]example|ads[.]example|tracker[.]example' "$tmp/device-stats-one.out" >/dev/null
 
 printf '%s\n' 'Dec 25 10:00:08 router dnsmasq[123]: 25 192.168.1.10/43124 query[A] next-private.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
-"$CLI" stats snapshot > "$tmp/snapshot-device-two.out"
-"$CLI" stats > "$tmp/device-stats-two.out"
+run_cli stats snapshot > "$tmp/snapshot-device-two.out"
+run_cli stats > "$tmp/device-stats-two.out"
 grep -Fx 'client_device[02:00:00:00:00:10].queries=2' "$tmp/device-stats-two.out" >/dev/null
 [ "$(wc -l < "$identity_file" | tr -d ' ')" = 3 ]
 
+# Missing DHCP lease data is a soft identity-attribution miss. The regular
+# per-IP statistics snapshot must still succeed and retain its history.
+STEALTH_ADBLOCK_DHCP_LEASE_FILE="$tmp/log/missing.leases"
+export STEALTH_ADBLOCK_DHCP_LEASE_FILE
+printf '%s\n' 'Dec 25 10:00:09 router dnsmasq[123]: 26 192.168.1.10/43125 query[A] no-lease.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
+run_cli stats snapshot > "$tmp/snapshot-no-lease-file.out"
+run_cli stats > "$tmp/stats-no-lease-file.out"
+grep -Fx 'statistics_status=available' "$tmp/stats-no-lease-file.out" >/dev/null
+grep -Fx 'client_device[02:00:00:00:00:10].queries=2' "$tmp/stats-no-lease-file.out" >/dev/null
+! grep -F 'no-lease.example' "$identity_file" >/dev/null
+[ "$(wc -l < "$identity_file" | tr -d ' ')" = 3 ]
+
+STEALTH_ADBLOCK_DHCP_LEASE_FILE="$tmp/log/dhcp.leases"
+export STEALTH_ADBLOCK_DHCP_LEASE_FILE
 TEST_DNSMASQ_DEVICE_IDENTITY=0
 export TEST_DNSMASQ_DEVICE_IDENTITY
-"$CLI" stats snapshot > "$tmp/snapshot-device-disabled.out"
+run_cli stats snapshot > "$tmp/snapshot-device-disabled.out"
 [ ! -e "$identity_file" ]
-"$CLI" stats > "$tmp/device-stats-disabled.out"
+run_cli stats > "$tmp/device-stats-disabled.out"
 grep -Fx 'device_identity=client_ip_only_not_authentication' "$tmp/device-stats-disabled.out" >/dev/null
 grep -Fx 'device_identity_collection=disabled' "$tmp/device-stats-disabled.out" >/dev/null
 

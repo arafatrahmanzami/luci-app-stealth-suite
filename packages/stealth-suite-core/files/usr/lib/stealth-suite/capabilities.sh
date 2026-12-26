@@ -70,6 +70,7 @@ ss_capabilities() {
 SS_CROWDSEC_CONFIG=${STEALTH_SUITE_CROWDSEC_CONFIG:-/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml}
 SS_CROWDSEC_NFT=${STEALTH_SUITE_CROWDSEC_NFT_BIN:-nft}
 SS_CROWDSEC_CLI=${STEALTH_SUITE_CROWDSEC_CLI_BIN:-cscli}
+SS_CROWDSEC_JSONFILTER=${STEALTH_SUITE_CROWDSEC_JSONFILTER_BIN:-jsonfilter}
 
 ss_crowdsec_process_state() {
         _scp_name=$1
@@ -226,6 +227,7 @@ ss_crowdsec_family_inspect() {
 # Read only the local human-readable bouncer registry. Raw/JSON fields are not
 # requested, and only aggregate firewall-bouncer status survives parsing.
 ss_crowdsec_bouncer_registry_inspect() {
+        SS_CROWDSEC_FIREWALL_BOUNCER_NAMES=
         if ! command -v "$SS_CROWDSEC_CLI" >/dev/null 2>&1; then
                 printf 'crowdsec_bouncer_registry=unavailable_no_cscli\n'
                 printf 'crowdsec_firewall_bouncer_registered=unknown\n'
@@ -240,6 +242,12 @@ ss_crowdsec_bouncer_registry_inspect() {
                 printf 'crowdsec_firewall_bouncer_last_api_pull=unknown\n'
                 return 0
         }
+        SS_CROWDSEC_FIREWALL_BOUNCER_NAMES=$(printf '%s\\n' "$_sci_registry" | awk '
+                /crowdsec-firewall-bouncer/ {
+                        name=$1
+                        if (name ~ /^[A-Za-z0-9_.-]+$/) print name
+                }
+        ')
         _sci_summary=$(printf '%s\n' "$_sci_registry" | awk '
                 {
                         if ($0 !~ /crowdsec-firewall-bouncer/) next
@@ -281,6 +289,128 @@ EOF_CROWDSEC_REGISTRY
         fi
 }
 
+
+
+# Read-only CrowdSec telemetry. Bouncer names are local selectors only: never
+# emitted in output, logs, counters or status records.
+ss_crowdsec_numeric_sum_file() {
+        [ -s "$1" ] || return 1
+        awk '
+                /^[[:space:]]*[0-9]+[[:space:]]*$/ {
+                        total += $1
+                        count++
+                }
+                END {
+                        if (count == 0) exit 1
+                        printf "%.0f\n", total
+                }
+        ' "$1"
+}
+
+ss_crowdsec_firewall_metrics_inspect() {
+        if ! command -v "$SS_CROWDSEC_CLI" >/dev/null 2>&1; then
+                printf 'crowdsec_firewall_bouncer_metrics_status=unavailable_no_cscli\n'
+                printf 'crowdsec_firewall_bouncer_dropped_bytes=unknown\n'
+                printf 'crowdsec_firewall_bouncer_dropped_packets=unknown\n'
+                return 0
+        fi
+        if [ -z "$SS_CROWDSEC_FIREWALL_BOUNCER_NAMES" ]; then
+                printf 'crowdsec_firewall_bouncer_metrics_status=unavailable_no_registered_firewall_bouncer\n'
+                printf 'crowdsec_firewall_bouncer_dropped_bytes=unknown\n'
+                printf 'crowdsec_firewall_bouncer_dropped_packets=unknown\n'
+                return 0
+        fi
+        command -v "$SS_CROWDSEC_JSONFILTER" >/dev/null 2>&1 || {
+                printf 'crowdsec_firewall_bouncer_metrics_status=unavailable_no_jsonfilter\n'
+                printf 'crowdsec_firewall_bouncer_dropped_bytes=unknown\n'
+                printf 'crowdsec_firewall_bouncer_dropped_packets=unknown\n'
+                return 0
+        }
+        _scfm_tmp=$(mktemp -d /tmp/stealth-suite-crowdsec-metrics.XXXXXX 2>/dev/null) || {
+                printf 'crowdsec_firewall_bouncer_metrics_status=unavailable_tempfile\n'
+                return 0
+        }
+        chmod 700 "$_scfm_tmp" 2>/dev/null || :
+        if ! "$SS_CROWDSEC_CLI" metrics show bouncers --no-unit --output json \
+                > "$_scfm_tmp/bouncers.json" 2>/dev/null; then
+                rm -rf "$_scfm_tmp"
+                printf 'crowdsec_firewall_bouncer_metrics_status=unavailable_query_failed\n'
+                printf 'crowdsec_firewall_bouncer_dropped_bytes=unknown\n'
+                printf 'crowdsec_firewall_bouncer_dropped_packets=unknown\n'
+                return 0
+        fi
+        : > "$_scfm_tmp/drop-bytes"
+        : > "$_scfm_tmp/drop-packets"
+        for _scfm_name in $SS_CROWDSEC_FIREWALL_BOUNCER_NAMES; do
+                case "$_scfm_name" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+                "$SS_CROWDSEC_JSONFILTER" -i "$_scfm_tmp/bouncers.json" \
+                        -e "@.bouncers[\"$_scfm_name\"].*.dropped.byte" \
+                        >> "$_scfm_tmp/drop-bytes" 2>/dev/null || :
+                "$SS_CROWDSEC_JSONFILTER" -i "$_scfm_tmp/bouncers.json" \
+                        -e "@.bouncers[\"$_scfm_name\"].*.dropped.packet" \
+                        >> "$_scfm_tmp/drop-packets" 2>/dev/null || :
+        done
+        _scfm_bytes=$(ss_crowdsec_numeric_sum_file "$_scfm_tmp/drop-bytes") || _scfm_bytes=unknown
+        _scfm_packets=$(ss_crowdsec_numeric_sum_file "$_scfm_tmp/drop-packets") || _scfm_packets=unknown
+        rm -rf "$_scfm_tmp"
+        if [ "$_scfm_bytes" != unknown ] && [ "$_scfm_packets" != unknown ]; then
+                _scfm_status=available
+        elif [ "$_scfm_bytes" != unknown ] || [ "$_scfm_packets" != unknown ]; then
+                _scfm_status=partial
+        else
+                _scfm_status=not_reported_or_unrecognized
+        fi
+        printf 'crowdsec_firewall_bouncer_metrics_status=%s\n' "$_scfm_status"
+        printf 'crowdsec_firewall_bouncer_dropped_bytes=%s\n' "$_scfm_bytes"
+        printf 'crowdsec_firewall_bouncer_dropped_packets=%s\n' "$_scfm_packets"
+        printf 'crowdsec_firewall_bouncer_metrics_source=cscli_metrics_firewall_bouncer_report\n'
+}
+
+ss_crowdsec_decision_stream_inspect() {
+        if ! command -v "$SS_CROWDSEC_CLI" >/dev/null 2>&1; then
+                printf 'crowdsec_decision_stream_metrics_status=unavailable_no_cscli\n'
+                printf 'crowdsec_decision_stream_get_requests=unknown\n'
+                printf 'crowdsec_decision_stream_head_requests=unknown\n'
+                return 0
+        fi
+        _scds_output=$("$SS_CROWDSEC_CLI" metrics show lapi-bouncer --no-unit --output human 2>/dev/null) || {
+                printf 'crowdsec_decision_stream_metrics_status=unavailable_query_failed\n'
+                printf 'crowdsec_decision_stream_get_requests=unknown\n'
+                printf 'crowdsec_decision_stream_head_requests=unknown\n'
+                return 0
+        }
+        _scds_summary=$(printf '%s\n' "$_scds_output" | sed 's/│/|/g' | awk -F '|' '
+                function trim(value) {
+                        gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+                        return value
+                }
+                NF >= 5 {
+                        route=trim($3)
+                        method=trim($4)
+                        hits=trim($5)
+                        if (route != "/v1/decisions/stream" || hits !~ /^[0-9]+$/) next
+                        if (method == "GET") { get+=hits; found=1 }
+                        else if (method == "HEAD") { head+=hits; found=1 }
+                }
+                END {
+                        if (!found) exit 1
+                        printf "%.0f|%.0f\n", get+0, head+0
+                }
+        ') || {
+                printf 'crowdsec_decision_stream_metrics_status=not_reported_or_unrecognized\n'
+                printf 'crowdsec_decision_stream_get_requests=unknown\n'
+                printf 'crowdsec_decision_stream_head_requests=unknown\n'
+                return 0
+        }
+        IFS='|' read -r _scds_get _scds_head <<EOF_CROWDSEC_DECISION_STREAM
+$_scds_summary
+EOF_CROWDSEC_DECISION_STREAM
+        printf 'crowdsec_decision_stream_metrics_status=available\n'
+        printf 'crowdsec_decision_stream_get_requests=%s\n' "$_scds_get"
+        printf 'crowdsec_decision_stream_head_requests=%s\n' "$_scds_head"
+        printf 'crowdsec_decision_stream_metrics_source=local_api_bouncer_request_counters_all_bouncers\n'
+}
+
 ss_crowdsec_inspect() {
         _sci_agent=absent; _sci_bouncer=absent; _sci_config=absent
         ss_package_installed crowdsec && _sci_agent=installed
@@ -308,6 +438,8 @@ ss_crowdsec_inspect() {
         printf 'crowdsec_bouncer_config=%s\n' "$_sci_config"
         printf 'crowdsec_bouncer_mode=%s\n' "${_sci_mode:-not_explicit}"
         ss_crowdsec_bouncer_registry_inspect
+        ss_crowdsec_firewall_metrics_inspect
+        ss_crowdsec_decision_stream_inspect
         if [ "$_sci_mode" = nftables ]; then
                 ss_crowdsec_family_inspect ip ipv4
                 ss_crowdsec_family_inspect ip6 ipv6

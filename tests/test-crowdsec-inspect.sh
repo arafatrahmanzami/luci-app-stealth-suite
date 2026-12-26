@@ -9,6 +9,8 @@ export STEALTH_SUITE_CROWDSEC_CLI_BIN="$TMP/cscli"
 export SS_TEST_NFT_LOG="$TMP/nft.log"
 export SS_TEST_CLI_LOG="$TMP/cscli.log"
 export SS_TEST_TMP="$TMP"
+mkdir -p "$TMP/bin"
+export STEALTH_SUITE_CROWDSEC_JSONFILTER_BIN="$TMP/bin/jsonfilter"
 
 cat > "$STEALTH_SUITE_CROWDSEC_CONFIG" <<'YAML'
 mode: nftables
@@ -37,6 +39,54 @@ cat > "$TMP/registry.txt" <<'REGISTRY'
 -------------------------------------------------------------------------------------------
 REGISTRY
 
+
+cat > "$TMP/bouncer-metrics.json" <<'JSON'
+{
+  "bouncers": {
+    "fw-edge": {
+      "": {"processed": {"byte": 10000, "packet": 100}},
+      "CAPI": {"dropped": {"byte": 8, "packet": 3}},
+      "crowdsec": {"dropped": {"byte": 5, "packet": 2}}
+    },
+    "web-edge": {
+      "": {"processed": {"byte": 99999, "packet": 999}},
+      "crowdsec": {"dropped": {"byte": 700, "packet": 70}}
+    }
+  }
+}
+JSON
+
+cat > "$TMP/lapi-bouncer-metrics.txt" <<'LAPI'
+╭─────────────────────────────────────────────────────────╮
+│ Local API Bouncers Metrics                              │
+├───────────────────────────────┬──────────────────────┬────────┬──────┤
+│ Bouncer                       │ Route                │ Method │ Hits │
+├───────────────────────────────┼──────────────────────┼────────┼──────┤
+│ private-edge-name             │ /v1/decisions/stream │ GET    │ 25   │
+│ private-edge-name             │ /v1/decisions/stream │ HEAD   │ 4    │
+│ private-edge-name             │ /v1/heartbeat        │ GET    │ 8    │
+╰───────────────────────────────┴──────────────────────┴────────┴──────╯
+LAPI
+
+
+cat > "$STEALTH_SUITE_CROWDSEC_JSONFILTER_BIN" <<'JSONFILTER'
+#!/bin/sh
+expression=
+while [ "$#" -gt 0 ]; do
+        case "$1" in
+                -i) shift 2 ;;
+                -e) expression=$2; shift 2 ;;
+                *) shift ;;
+        esac
+done
+case "$expression" in
+        '@.bouncers["fw-edge"].*.dropped.byte') printf '8\n5\n' ;;
+        '@.bouncers["fw-edge"].*.dropped.packet') printf '3\n2\n' ;;
+        *) exit 1 ;;
+esac
+JSONFILTER
+chmod 755 "$STEALTH_SUITE_CROWDSEC_JSONFILTER_BIN"
+
 cat > "$STEALTH_SUITE_CROWDSEC_NFT_BIN" <<'NFT'
 #!/bin/sh
 printf '%s\n' "$*" >> "$SS_TEST_NFT_LOG"
@@ -58,8 +108,12 @@ chmod 755 "$STEALTH_SUITE_CROWDSEC_NFT_BIN"
 cat > "$STEALTH_SUITE_CROWDSEC_CLI_BIN" <<'CSCLI'
 #!/bin/sh
 printf '%s\n' "$*" >> "$SS_TEST_CLI_LOG"
-[ "$*" = "bouncers list --output human" ] || exit 2
-cat "$SS_TEST_TMP/registry.txt"
+case "$*" in
+        "bouncers list --output human") cat "$SS_TEST_TMP/registry.txt" ;;
+        "metrics show bouncers --no-unit --output json") cat "$SS_TEST_TMP/bouncer-metrics.json" ;;
+        "metrics show lapi-bouncer --no-unit --output human") cat "$SS_TEST_TMP/lapi-bouncer-metrics.txt" ;;
+        *) exit 2 ;;
+esac
 CSCLI
 chmod 755 "$STEALTH_SUITE_CROWDSEC_CLI_BIN"
 
@@ -80,6 +134,15 @@ printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_valid_marked=1' >/
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_pull_evidence=timestamp_recorded' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_last_api_pull=2026-12-26T11:20:00Z' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_policy_activity=not_verified' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_metrics_status=available' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_bytes=13' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_packets=5' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_decision_stream_metrics_status=available' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_decision_stream_get_requests=25' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_decision_stream_head_requests=4' >/dev/null
+! printf '%s\n' "$output" | grep -E 'fw-edge|web-edge|private-edge-name|192[.]0[.]2[.]10' >/dev/null
+grep -Fx 'metrics show bouncers --no-unit --output json' "$SS_TEST_CLI_LOG" >/dev/null
+grep -Fx 'metrics show lapi-bouncer --no-unit --output human' "$SS_TEST_CLI_LOG" >/dev/null
 ! printf '%s\n' "$output" | grep -E 'fw-edge|192\.0\.2\.10|deliberately-not-emitted-test-value|api-key' >/dev/null
 grep -Fx 'bouncers list --output human' "$SS_TEST_CLI_LOG" >/dev/null
 ! grep -E '^(add|delete|flush|insert|replace|destroy|reset) ' "$SS_TEST_NFT_LOG" >/dev/null

@@ -284,6 +284,55 @@ sa_dnsmasq_stats_snapshot() (
         cat "$_sdss_old" "$_sdss_new" > "$_sdss_all" || exit 1
         tail -n 50000 "$_sdss_all" > "$_sdss_capped" || exit 1
         chmod 600 "$_sdss_capped" 2>/dev/null || :
+        if [ "$_sdss_identity_enabled" = 1 ]; then
+                # Correlate only newly observed events with current, unexpired
+                # IPv4 DHCP leases. No DNS domain is ever read from the event
+                # key or written to this separate identity history.
+                awk -F '\t' -v now="$_sdss_now" -v leasefile="$_sdss_lease_file" '
+                        function valid_ipv4(s, a, n, i) {
+                                n=split(s,a,"[.]")
+                                if (n != 4) return 0
+                                for (i=1; i<=4; i++)
+                                        if (a[i] !~ /^[0-9]+$/ || a[i] > 255) return 0
+                                return 1
+                        }
+                        function valid_mac(s, a, n, i) {
+                                n=split(s,a,":")
+                                if (n != 6) return 0
+                                for (i=1; i<=6; i++)
+                                        if (a[i] !~ /^[[:xdigit:]][[:xdigit:]]$/) return 0
+                                return 1
+                        }
+                        BEGIN {
+                                if (leasefile != "") {
+                                        while ((getline lease_line < leasefile) > 0) {
+                                                n=split(lease_line, lease_fields, /[ \t]+/)
+                                                if (n < 5 || lease_fields[1] !~ /^[0-9]+$/) continue
+                                                expiry=lease_fields[1] + 0
+                                                if (expiry != 0 && expiry <= now) continue
+                                                mac=tolower(lease_fields[2])
+                                                ip=lease_fields[3]
+                                                hostname=lease_fields[4]
+                                                if (!valid_ipv4(ip) || !valid_mac(mac)) continue
+                                                if (hostname == "" || hostname == "*" ||
+                                                    length(hostname) > 63 || hostname !~ /^[A-Za-z0-9_.-]+$/)
+                                                        hostname="unknown"
+                                                lease_mac[ip]=mac
+                                                lease_hostname[ip]=hostname
+                                        }
+                                        close(leasefile)
+                                }
+                        }
+                        NF == 3 && $1 ~ /^[0-9]+$/ && valid_ipv4($2) &&
+                        $3 ~ /^[A-Za-z0-9|:./+-]+$/ && lease_mac[$2] != "" {
+                                printf "%s\t%s\t%s\t%s\t%s\n", $1, $2, lease_mac[$2], lease_hostname[$2], $3
+                        }
+                ' "$_sdss_new" > "$_sdss_identity_new" || exit 1
+                cat "$_sdss_identity_old" "$_sdss_identity_new" > "$_sdss_identity_all" || exit 1
+                tail -n 50000 "$_sdss_identity_all" > "$_sdss_identity_capped" || exit 1
+                chmod 600 "$_sdss_identity_capped" 2>/dev/null || :
+                mv -f "$_sdss_identity_capped" "$_sdss_identity_history" || exit 1
+        fi
         mv -f "$_sdss_capped" "$_sdss_history" || exit 1
         _sdss_new_count=$(wc -l < "$_sdss_new" | tr -d ' ')
         _sdss_total=$(wc -l < "$_sdss_history" | tr -d ' ')
