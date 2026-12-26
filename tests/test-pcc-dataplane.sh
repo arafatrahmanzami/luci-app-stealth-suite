@@ -450,6 +450,7 @@ export SS_TEST_WAN_A_UP SS_TEST_WAN_B_UP
 uci_test_set stealth-suite.pcc.ipv6_enabled 0
 
 # A WAN without IPv6 is excluded only from the IPv6 map.
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
 SS_TEST_WAN_B_V6_UP=0
 export SS_TEST_WAN_B_V6_UP
 ss_pcc_build >/dev/null
