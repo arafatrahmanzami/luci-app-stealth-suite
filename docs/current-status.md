@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r48`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r9`; core `0.3.0-r49`; LuCI `0.1.0-r46`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -19,7 +19,7 @@ The work branch preserves the Suite-owned firewall architecture and external rou
 - **Encrypted DNS:** independently opt-in standard TCP/853 and UDP/853 client-ingress and router-output guards, each scoped to explicit interface groups. `firewall stats` now verifies whether each configured guard rule exists in the live owned table and reports its packet/byte counters. They are port matches, not TLS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic remain uncovered.
 - **CrowdSec:** read-only configuration and nftables topology inspection. API credentials and TLS secrets are not read or emitted; the Suite does not manage LAPI authentication, decisions or external bouncer configuration.
 - **Bridge filtering:** a separate `bridge stealth_suite_bridge` table with explicit input/forward rules, sysfs-verified bridge ports, MAC/EtherType/VLAN selectors and timed rollback. Automatic VLAN isolation, STP/IGMP/MLD management and flow-offload control remain outstanding.
-- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 redirect/NAT/rule CRUD and a LuCI manager remain outstanding; a new backend CLI now manages Suite-prefixed zones and named forwardings through guarded UCI transactions.
+- **NAT:** typed DNAT/SNAT address and port ranges plus disabled-by-default, explicitly scoped IPv4 DNAT hairpin SNAT. IPv6 hairpin, arbitrary NAT maps, automatic port-forward lifecycle and general fw4 `config rule` CRUD and a LuCI editor remain outstanding. The backend CLI now manages Suite-prefixed zones, named forwardings, typed DNAT redirects and typed SNAT/masquerade rules through guarded UCI transactions.
 - **dnsmasq statistics:** scheduled snapshots aggregate requester IPs and suppress duplicate log events. Data is bounded by the existing log ring, configured retention and a 50,000-event cap. Client IP is not authenticated device identity and may change. dnsmasq/SmartDNS blocked-query classification remains unavailable.
 
 This status separates implemented code, host-tested behavior, SDK package builds and target-router acceptance. A UCI option, LuCI label or successful package build does not prove runtime enforcement.
@@ -31,6 +31,12 @@ The core package now includes a separate UCI manager exposed as `stealth-suite f
 Each operation checks for staged firewall UCI changes, snapshots `/etc/config/firewall`, validates with `fw4 check`, commits through UCI and reloads fw4. It uses a token-bound confirmation journal, watchdog rollback, boot-time recovery and checksum-based administrator-drift refusal. A failed reload after restoring the original file keeps the journal so a retry can finish safely. This does **not** alter the separate `inet stealth_suite` table, and does not directly write `inet fw4`.
 
 **Scope boundary:** this is a core CLI backend, not a LuCI zone/forwarding editor. It does not yet manage general `config rule`, `config redirect`, NAT pools/hairpin or arbitrary fw4 options. Host mock tests and the official SDK build are the current acceptance gates; target fw4 version and runtime behavior still need explicit device testing.
+
+## Transactional fw4 redirect and SNAT lifecycle (new backend slice)
+
+The existing `stealth-suite fw4-manager` transaction now also accepts `redirect` and `nat` object types. Redirect create/set/delete emits fw4 `config redirect` sections with `target=dnat`, an existing source zone, TCP/UDP/TCP+UDP protocol, validated external port/range, IPv4/IPv6 destination host, optional destination zone/internal port and an explicit reflection flag. SNAT create/set/delete emits fw4 `config nat` sections for source-zone-scoped `masquerade` or fixed-address `snat`, with optional family, IPv4/IPv6 source/destination prefixes, protocol and port matches. Keys outside the allowlists are rejected.
+
+These features share the existing UCI snapshot, timed confirmation, watchdog, boot recovery and drift checks. Target-specific syntax is gated by `fw4 check`, followed by `fw4 reload`. They do not directly alter `inet fw4` nftables objects. Advanced fw4 options, general `config rule` CRUD, NAT maps, pool translation, automated hairpin/loopback and a LuCI editor remain outstanding. Target acceptance is still required.
 
 ## ISP-Split and modemfeed compatibility audit (exact linked-fork runtime-table gate host-tested)
 
