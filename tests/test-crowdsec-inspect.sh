@@ -95,10 +95,30 @@ case "$*" in
         "list table ip6 crowdsec6"|"list set ip6 crowdsec6 crowdsec6-blacklists")
                 exit 0 ;;
         "list chain ip crowdsec crowdsec-chain")
-                printf 'ip saddr @crowdsec-blacklists drop\n'
+                if [ -n "$SS_TEST_CROWDSEC_PREFIX_SET_ONLY" ]; then
+                        printf 'ip saddr @crowdsec-blacklists-extra counter packets 900 bytes 9000 drop\n'
+                elif [ -n "$SS_TEST_CROWDSEC_NO_DROP" ]; then
+                        printf 'ip saddr @crowdsec-blacklists counter packets 7 bytes 700 accept\n'
+                elif [ -n "$SS_TEST_CROWDSEC_NO_COUNTERS" ]; then
+                        printf 'ip saddr @crowdsec-blacklists drop\n'
+                else
+                        printf 'ip saddr @crowdsec-blacklists counter packets 7 bytes 700 drop comment "managed by CrowdSec"\n'
+                        printf 'ip saddr @crowdsec-blacklists counter packets 2 bytes 100 drop\n'
+                        printf 'ip saddr @crowdsec-blacklists counter packets 8 bytes 800 accept\n'
+                        printf 'ip saddr @crowdsec-blacklists-extra counter packets 999 bytes 9999 drop\n'
+                        printf 'ip saddr @unrelated-blacklist counter packets 999 bytes 9999 drop\n'
+                fi
                 exit 0 ;;
         "list chain ip6 crowdsec6 crowdsec6-chain")
-                printf 'ip6 saddr @crowdsec6-blacklists drop\n'
+                if [ -n "$SS_TEST_CROWDSEC_PREFIX_SET_ONLY" ]; then
+                        printf 'ip6 saddr @crowdsec6-blacklists-extra counter packets 900 bytes 9000 drop\n'
+                elif [ -n "$SS_TEST_CROWDSEC_NO_DROP" ]; then
+                        printf 'ip6 saddr @crowdsec6-blacklists counter packets 3 bytes 300 accept\n'
+                elif [ -n "$SS_TEST_CROWDSEC_NO_COUNTERS" ]; then
+                        printf 'ip6 saddr @crowdsec6-blacklists drop\n'
+                else
+                        printf 'ip6 saddr @crowdsec6-blacklists counter packets 3 bytes 300 drop comment "CrowdSec"\n'
+                fi
                 exit 0 ;;
         *) exit 2 ;;
 esac
@@ -134,6 +154,13 @@ printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_valid_marked=1' >/
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_pull_evidence=timestamp_recorded' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_last_api_pull=2026-12-26T11:20:00Z' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_policy_activity=not_verified' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_chain_set_reference=references_configured_set' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=available' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_packets=9' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_bytes=800' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_counter_status=available' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_packets=3' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_bytes=300' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_metrics_status=available' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_bytes=13' >/dev/null
 printf '%s\n' "$output" | grep -Fx 'crowdsec_firewall_bouncer_dropped_packets=5' >/dev/null
@@ -145,6 +172,29 @@ grep -Fx 'metrics show bouncers --no-unit --output json' "$SS_TEST_CLI_LOG" >/de
 grep -Fx 'metrics show lapi-bouncer --no-unit --output human' "$SS_TEST_CLI_LOG" >/dev/null
 ! printf '%s\n' "$output" | grep -E 'fw-edge|192\.0\.2\.10|deliberately-not-emitted-test-value|api-key' >/dev/null
 grep -Fx 'bouncers list --output human' "$SS_TEST_CLI_LOG" >/dev/null
+
+SS_TEST_CROWDSEC_NO_COUNTERS=1
+export SS_TEST_CROWDSEC_NO_COUNTERS
+output=$(ss_crowdsec_inspect)
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=not_instrumented' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_packets=unknown' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_counter_status=not_instrumented' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv6_drop_bytes=unknown' >/dev/null
+unset SS_TEST_CROWDSEC_NO_COUNTERS
+
+SS_TEST_CROWDSEC_NO_DROP=1
+export SS_TEST_CROWDSEC_NO_DROP
+output=$(ss_crowdsec_inspect)
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=no_drop_rule' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_packets=unknown' >/dev/null
+unset SS_TEST_CROWDSEC_NO_DROP
+
+SS_TEST_CROWDSEC_PREFIX_SET_ONLY=1
+export SS_TEST_CROWDSEC_PREFIX_SET_ONLY
+output=$(ss_crowdsec_inspect)
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_chain_set_reference=no_configured_set_reference' >/dev/null
+printf '%s\n' "$output" | grep -Fx 'crowdsec_ipv4_drop_counter_status=no_configured_set_reference' >/dev/null
+unset SS_TEST_CROWDSEC_PREFIX_SET_ONLY
 ! grep -E '^(add|delete|flush|insert|replace|destroy|reset) ' "$SS_TEST_NFT_LOG" >/dev/null
 
 SS_CROWDSEC_CLI="$TMP/not-installed"

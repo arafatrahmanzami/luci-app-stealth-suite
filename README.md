@@ -33,7 +33,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 
 ## Current work-branch candidate
 
-The existing work branch contains the independently scoped router-originated standard-port DoT/DoQ guard, encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology, bouncer-reported drop byte/packet counters and aggregated Local API decision-stream request telemetry, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools and opt-in IPv4 DNAT hairpin SNAT.
+The existing work branch contains the independently scoped router-originated standard-port DoT/DoQ guard, encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology, bouncer-reported drop byte/packet counters, aggregated Local API decision-stream request telemetry and per-family kernel counters on exact configured-set drop rules, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools and opt-in IPv4 DNAT hairpin SNAT.
 
 DNS `r11` adds a separate opt-in DHCP lease correlation history to scheduled dnsmasq client-IP observations. When enabled, newly observed events are matched to current, unexpired IPv4 leases and store timestamp, client IP, MAC address, lease hostname and opaque event ID separately from the base IP-only history. Queried domain names are never stored. This is best-effort correlation, not authentication, and missing/expired leases, IPv6-only clients, MAC randomization and IP reassignment remain limitations. Missing lease files do not interrupt ordinary client-IP statistics.
 
@@ -41,7 +41,7 @@ DNS `r11` adds a separate opt-in DHCP lease correlation history to scheduled dns
 
 The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
 
-The current source package set is DNS `0.1.0-r12`, core `0.3.0-r64`, LuCI `0.1.0-r52`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r12`, core `0.3.0-r65`, LuCI `0.1.0-r52`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|

@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-26
 
 ### Added
+- Read-only CrowdSec per-family kernel drop counters: aggregate numeric nftables `counter packets`/`bytes` only on rules containing the exact configured set token and a `drop` verdict. Comments and similarly named sets are excluded; missing counters report `not_instrumented`, not zero. No CrowdSec tables, sets or decisions are modified.
 - Exercise durable dnsmasq DHCP identity correlation through the BusyBox ash/awk suite as well as POSIX host tests; a missing DHCP lease file is a soft attribution miss, not a failed snapshot.
 - Opt-in dnsmasq DHCP-lease correlation for persistent client statistics: a separate capped history records timestamp, client IP, MAC address, lease hostname and opaque event ID for newly observed queries, without storing queried domain names. Disabling the option removes the separate identity history on the next successful statistics snapshot; missing lease files fail soft and do not interrupt per-IP statistics. Expired leases and invalid MACs are ignored.
 - Read-only CrowdSec firewall-bouncer registry evidence plus firewall-bouncer dropped byte/packet totals and aggregated Local API decision-stream GET/HEAD request counts. Bouncer identities are used only as internal selectors; output omits names/addresses. Metrics remain CrowdSec-reported evidence, not independent packet capture or a decision-sync replacement.

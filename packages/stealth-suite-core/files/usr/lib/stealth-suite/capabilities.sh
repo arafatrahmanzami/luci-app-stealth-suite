@@ -170,8 +170,69 @@ ss_crowdsec_safe_ident() {
         [ "${#1}" -le 64 ]
 }
 
+ss_crowdsec_drop_counter_summary() {
+        _sccs_set=$1
+        awk -v wanted="@$_sccs_set" '
+                {
+                        configured_set=0
+                        comment_at=NF+1
+                        for (i=1; i<=NF; i++) {
+                                if ($i == wanted) configured_set=1
+                                if ($i == "comment") {
+                                        comment_at=i
+                                        break
+                                }
+                        }
+                        if (!configured_set) next
+                        drop_action=0
+                        packets=""
+                        bytes=""
+                        for (i=1; i<comment_at; i++) {
+                                if ($i == "drop") drop_action=1
+                                if ($i == "packets" && i < NF && $(i+1) ~ /^[0-9]+$/)
+                                        packets=$(i+1)
+                                if ($i == "bytes" && i < NF && $(i+1) ~ /^[0-9]+$/)
+                                        bytes=$(i+1)
+                        }
+                        if (!drop_action) next
+                        rules++
+                        if (packets == "" || bytes == "") {
+                                incomplete++
+                                next
+                        }
+                        total_packets += packets
+                        total_bytes += bytes
+                }
+                END {
+                        if (rules == 0) print "no_drop_rule|unknown|unknown"
+                        else if (incomplete > 0) print "not_instrumented|unknown|unknown"
+                        else printf "available|%.0f|%.0f\n", total_packets, total_bytes
+                }
+        '
+}
+
+ss_crowdsec_family_counter_output() {
+        printf 'crowdsec_%s_drop_counter_status=%s\n' "$1" "$2"
+        printf 'crowdsec_%s_drop_packets=%s\n' "$1" "$3"
+        printf 'crowdsec_%s_drop_bytes=%s\n' "$1" "$4"
+}
+
+ss_crowdsec_chain_references_set() {
+        _sccrs_set=$1
+        awk -v wanted="@$_sccrs_set" '
+                {
+                        for (i=1; i<=NF; i++)
+                                if ($i == wanted) found=1
+                }
+                END { if (found) exit 0; exit 1 }
+        '
+}
+
 ss_crowdsec_family_inspect() {
         _family=$1
+        _counter_status=unknown
+        _counter_packets=unknown
+        _counter_bytes=unknown
         case "$2" in
                 ipv4)
                         _word=ipv4; _enabled=$SS_CROWDSEC_IPV4_ENABLED
@@ -189,6 +250,8 @@ ss_crowdsec_family_inspect() {
         printf 'crowdsec_%s_mode=%s\n' "$_word" "$_setonly"
         if [ "$_enabled" = disabled ]; then
                 printf 'crowdsec_%s_table_state=disabled\n' "$_word"
+                _counter_status=disabled
+                ss_crowdsec_family_counter_output "$_word" "$_counter_status" "$_counter_packets" "$_counter_bytes"
                 return 0
         fi
         if [ -z "$_table" ] || [ -z "$_chain" ] || [ -z "$_set" ]; then
@@ -196,14 +259,20 @@ ss_crowdsec_family_inspect() {
                 printf 'crowdsec_%s_chain_state=not_explicit\n' "$_word"
                 printf 'crowdsec_%s_set_state=not_explicit\n' "$_word"
                 printf 'crowdsec_%s_chain_set_reference=not_verified\n' "$_word"
+                _counter_status=not_configured
+                ss_crowdsec_family_counter_output "$_word" "$_counter_status" "$_counter_packets" "$_counter_bytes"
                 return 0
         fi
         if ! ss_crowdsec_safe_ident "$_table" || ! ss_crowdsec_safe_ident "$_chain" || ! ss_crowdsec_safe_ident "$_set"; then
                 printf 'crowdsec_%s_table_state=invalid_config\n' "$_word"
+                _counter_status=invalid_config
+                ss_crowdsec_family_counter_output "$_word" "$_counter_status" "$_counter_packets" "$_counter_bytes"
                 return 1
         fi
         if ! command -v "$SS_CROWDSEC_NFT" >/dev/null 2>&1; then
                 printf 'crowdsec_%s_table_state=unknown_no_nft\n' "$_word"
+                _counter_status=unavailable_no_nft
+                ss_crowdsec_family_counter_output "$_word" "$_counter_status" "$_counter_packets" "$_counter_bytes"
                 return 0
         fi
         "$SS_CROWDSEC_NFT" list table "$_family" "$_table" >/dev/null 2>&1 && _table_state=present || _table_state=absent
@@ -212,7 +281,17 @@ ss_crowdsec_family_inspect() {
         _reference_state=not_verified
         if [ "$_chain_state" = present ] && [ "$_set_state" = present ]; then
                 _rules=$("$SS_CROWDSEC_NFT" list chain "$_family" "$_table" "$_chain" 2>/dev/null) || _rules=
-                printf '%s\n' "$_rules" | grep -F "@$_set" >/dev/null 2>&1 && _reference_state=references_configured_set || _reference_state=no_configured_set_reference
+                printf '%s\n' "$_rules" | ss_crowdsec_chain_references_set "$_set" && _reference_state=references_configured_set || _reference_state=no_configured_set_reference
+                if [ "$_reference_state" = references_configured_set ]; then
+                        _counter_summary=$(printf '%s\n' "$_rules" | ss_crowdsec_drop_counter_summary "$_set")
+                        IFS='|' read -r _counter_status _counter_packets _counter_bytes <<EOF_CROWDSEC_COUNTERS
+$_counter_summary
+EOF_CROWDSEC_COUNTERS
+                else
+                        _counter_status=no_configured_set_reference
+                fi
+        else
+                _counter_status=unavailable_chain_or_set
         fi
         printf 'crowdsec_%s_table=%s\n' "$_word" "$_table"
         printf 'crowdsec_%s_chain=%s\n' "$_word" "$_chain"
@@ -221,6 +300,7 @@ ss_crowdsec_family_inspect() {
         printf 'crowdsec_%s_chain_state=%s\n' "$_word" "$_chain_state"
         printf 'crowdsec_%s_set_state=%s\n' "$_word" "$_set_state"
         printf 'crowdsec_%s_chain_set_reference=%s\n' "$_word" "$_reference_state"
+        ss_crowdsec_family_counter_output "$_word" "$_counter_status" "$_counter_packets" "$_counter_bytes"
 }
 
 
