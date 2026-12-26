@@ -1,5 +1,12 @@
 # Changelog
 
+## Clarify limited encrypted-DNS controls in Network DNS Audit — 2026-12-26
+
+- Corrected the audit-page warning: the separate Firewall & NAT page provides opt-in TCP/853 and UDP/853 port guards for selected routed-client and router-output groups, but these are port matches rather than DNS payload inspection.
+- Explicitly state that HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic remain uncovered, and that the read-only audit reports UCI intent rather than loaded firewall rules or blocked packets.
+- Added UI regression assertions and advanced `luci-app-stealth-suite` to `0.1.0-r45`.
+
+
 ## Privacy-preserving dnsmasq client statistics and scheduler first-run fix — 2026-12-26 (CI verified on `6fe7d20`)
 
 - Added scheduled dnsmasq query-event snapshots when statistics are enabled and `logqueries=1` has already been enabled by the administrator. The Suite does not turn dnsmasq logging on.

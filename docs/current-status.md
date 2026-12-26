@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r8`; core `0.3.0-r46`; LuCI `0.1.0-r44`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r8`; core `0.3.0-r46`; LuCI `0.1.0-r45`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -14,7 +14,7 @@
 
 ## Verified isolated work-branch candidate (2026-12-26, HEAD `6fe7d20`)
 
-The work branch preserves the Suite-owned firewall architecture and external routing-manager ownership boundaries. Its candidate packages are DNS `r8`, core `r46`, LuCI `r44`, and meta `r12`.
+The work branch preserves the Suite-owned firewall architecture and external routing-manager ownership boundaries. Its candidate packages are DNS `r8`, core `r46`, LuCI `r45`, and meta `r12`. LuCI `r45` corrects the Network DNS Audit disclaimer to distinguish its read-only UCI inspection from the separately configured, limited TCP/853 and UDP/853 port guards; a regression check keeps the DoH, alternate-port, VPN and bridge-traffic exclusions explicit.
 
 - **Encrypted DNS:** independently opt-in standard TCP/853 and UDP/853 client-ingress and router-output guards, each scoped to explicit interface groups. They are port matches, not TLS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic remain uncovered.
 - **CrowdSec:** read-only configuration and nftables topology inspection. API credentials and TLS secrets are not read or emitted; the Suite does not manage LAPI authentication, decisions or external bouncer configuration.

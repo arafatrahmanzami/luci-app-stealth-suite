@@ -3,6 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/firewall.lua"
 CORE="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh"
+NETWORK_POLICY_VIEW="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/view/stealth-suite/network-policy.htm"
 grep -q 'nat_proto:value("tcp_udp", translate("TCP + UDP"))' "$PAGE"
 grep -F 'to_addr_end' "$PAGE" >/dev/null
 grep -F 'to_port_end' "$PAGE" >/dev/null
@@ -39,3 +40,8 @@ grep -F 'later fw4 rules may still reject them' "$PAGE" >/dev/null
 grep -F 'portal_protocol:value("tcp_udp"' "$PAGE" >/dev/null
 grep -F 'portal_port.validate' "$PAGE" >/dev/null
 printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'
+
+grep -F 'Optional TCP/853 (DoT) and UDP/853 (DoQ) port guards' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic are not covered' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'does not verify that firewall rules are loaded or packets are blocked' "$NETWORK_POLICY_VIEW" >/dev/null
+printf 'network DNS audit limited-enforcement disclosure: PASS\n'
