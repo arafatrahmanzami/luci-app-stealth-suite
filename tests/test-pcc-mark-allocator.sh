@@ -207,4 +207,7 @@ printf 'table inet foreign { chain forward { ct mark & 0x0f000000 == 0x01000000 
 ss_pcc_mark_release >/dev/null
 [ -z "$(uci -q get stealth-suite.pcc_mark_allocation 2>/dev/null || :)" ]
 
+trap - EXIT HUP INT TERM
+rm -rf "$TMP"
 echo 'PCC mark allocator collision, external-owner, reservation and release tests: PASS'
+exit 0

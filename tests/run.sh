@@ -30,8 +30,10 @@ sh "$ROOT/tests/fw4-manager-boot-smoke.sh"
 "$ROOT/tests/test-mwan4-validation.sh"
 "$ROOT/tests/test-mwan3-validation.sh"
 "$ROOT/tests/test-isp-split-compat.sh"
-sh "$ROOT/tests/test-pcc-mark-allocator.sh"
+sh "$ROOT/tests/test-pcc-mark-allocator.sh" || { echo 'PCC mark allocator test exited non-zero' >&2; exit 1; }
+echo 'Starting PCC dataplane tests.'
 sh "$ROOT/tests/test-pcc-dataplane.sh"
+echo 'PCC dataplane test completed.'
 "$ROOT/tests/test-sqm-validation.sh"
 "$ROOT/tests/test-ownership-validation.sh"
 "$ROOT/tests/test-normalize.sh"
