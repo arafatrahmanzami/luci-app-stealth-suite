@@ -104,8 +104,11 @@ main() {
                         ss_conntrack_inspect
                         ;;
                 multiwan)
-                        [ "${1:-}" = inspect ] || { printf 'multiwan requires inspect\n' >&2; return 2; }
-                        ss_multiwan_inspect
+                        case "${1:-inspect}" in
+                                inspect) ss_multiwan_inspect; ss_pcc_mark_status ;;
+                                mark) shift; ss_pcc_mark_dispatch "$@" ;;
+                                *) printf 'multiwan requires inspect or mark {plan|reserve|status|release}\\n' >&2; return 2 ;;
+                        esac
                         ;;
                 crowdsec)
                         [ "${1:-}" = inspect ] || { printf 'crowdsec requires inspect\n' >&2; return 2; }
