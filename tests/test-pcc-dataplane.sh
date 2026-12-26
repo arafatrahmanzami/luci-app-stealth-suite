@@ -96,7 +96,11 @@ ip() {
                                                         ;;
                                                 table)
                                                         _table=$2
-                                                        awk -F'|' -v t="$_table" '$1=="route" && $2==t {print $3}' "$SS_TEST_IP"
+                                                        if [ "$_table" = main ]; then
+                                                                printf '192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1\\n'
+                                                        else
+                                                                awk -F'|' -v t="$_table" '$1=="route" && $2==t {print $3}' "$SS_TEST_IP"
+                                                        fi
                                                         ;;
                                                 *) return 2 ;;
                                         esac
@@ -198,6 +202,8 @@ ss_pcc_preflight
 ss_pcc_render "$TMP/render.nft"
 grep -F 'numgen random mod 3 map { 0-1 : 0x01000000, 2-2 : 0x02000000 }' "$TMP/render.nft" >/dev/null
 grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
+grep -F 'set ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
+grep -F 'ip daddr != @ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
 if command -v nft >/dev/null 2>&1; then
         nft -c -f "$TMP/render.nft"
 fi
