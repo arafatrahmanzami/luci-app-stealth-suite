@@ -142,6 +142,9 @@ SS_TEST_RULES4='100: from all fwmark 0x01000000/0x0f000000 lookup 200
 32767: from all lookup default'
 ! ss_pcc_mark_release >/dev/null 2>&1
 SS_TEST_RULES4="$SS_TEST_RULES6"
+printf 'table inet foreign { chain forward { ct mark & 0x0f000000 == 0x01000000 } }\\n' > "$SS_TEST_NFT_RULES"
+! ss_pcc_mark_release >/dev/null 2>&1
+: > "$SS_TEST_NFT_RULES"
 ss_pcc_mark_release >/dev/null
 [ -z "$(uci -q get stealth-suite.pcc_mark_allocation 2>/dev/null || :)" ]
 
