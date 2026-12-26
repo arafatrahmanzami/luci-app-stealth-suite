@@ -57,6 +57,7 @@ status() {
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
+        printf '%-27s %-18s\\n' 'fw4 zones/forwardings' 'transactional UCI manager'
         printf '%-27s %-18s\n' 'Bridge/VLAN filtering' 'transactional opt-in'
         printf '%-27s %-18s\n' 'System tunables manager' 'global + interface allowlists'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
@@ -141,6 +142,7 @@ main() {
                         printf '\n[WAN discovery]\n'; ss_wan_discover || :
                         printf '\n[Firewall]\n'; ss_firewall_inspect
                         printf '\n[Bridge firewall]\n'; ss_br_status
+                        printf '\n[fw4 UCI manager]\n'; ss_fm_status
                         printf '\n[Multi-WAN]\n'; ss_multiwan_inspect
                         printf '\n[CrowdSec coexistence]\n'; ss_crowdsec_inspect
                         printf '\n[Conntrack]\n'; ss_conntrack_inspect
