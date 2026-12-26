@@ -8,15 +8,15 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Work-branch head `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed host validation and both OpenWrt MT7620 SDK builds on 2026-12-26 ([host](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304849), [SDK](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51891304886)). This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
+> **Development / release-candidate status.** Pre-change work-branch HEAD `d5df9f5f0e32af303b491e447b1b7b6a827bed18` passed the complete host suite and both OpenWrt MT7620 SDK builds on 2026-12-26 ([host](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51957678691), [SDK](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51957678681)). The optional PCC health-probe change in this candidate requires fresh CI verification. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
 
 ## Package set on the work branch
 
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r14` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r66` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r53` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r67` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r54` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -33,7 +33,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 
 ## Current work-branch candidate
 
-The existing work branch contains the independently scoped router-originated standard-port DoT/DoQ guard, encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology, bouncer-reported drop byte/packet counters, aggregated Local API decision-stream request telemetry and per-family kernel counters on exact configured-set drop rules, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools and opt-in IPv4/IPv6 DNAT hairpin SNAT.
+The existing work branch contains the independently scoped router-originated standard-port DoT/DoQ guard, encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology and counters, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools, opt-in IPv4/IPv6 DNAT hairpin SNAT and a standalone IPv4 PCC dataplane. PCC now has optional interface-bound IPv4 ICMP reachability checks per WAN, evaluated only during manual validation/apply/refresh and matching netifd events; there is no periodic health-monitor process.
 
 DNS `r14` fixes the POSIX AWK expression used by the opt-in IPv6 neighbor-based dnsmasq device attribution to IPv6: IPv4 observations use unexpired DHCPv4 leases and IPv6 observations use current `ip -6 neigh` `lladdr` records. A separate bounded history stores timestamp, requester IP, MAC, best-effort hostname and opaque event ID; queried domains are never stored. Correlation is best-effort, not authentication. Missing/invalid neighbors and leases, MAC randomization and IP reuse can prevent correct matching and do not interrupt ordinary client-IP statistics.
 
@@ -41,7 +41,7 @@ DNS `r14` fixes the POSIX AWK expression used by the opt-in IPv6 neighbor-based 
 
 The previous baseline at commit `6fe7d20259ceaea923fd9fe273e08f578251ea8f` passed the host suite and both official OpenWrt MT7620 SDK builds on 2026-12-26. Those historical runs predate the current PCC dataplane, hotplug refresh, local-destination bypass and later fw4-manager changes; they are **not** verification of the package versions currently listed above.
 
-The current source package set is DNS `0.1.0-r14`, core `0.3.0-r66`, LuCI `0.1.0-r53`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r14`, core `0.3.0-r67`, LuCI `0.1.0-r54`, and meta `0.3.0-r12`. Do not reuse older APK/IPK artifacts as builds of this candidate. The current PCC candidate must pass the latest host suite (including its real `nft -c` rule render, POSIX and BusyBox transaction tests) and both OpenWrt SDK jobs before it is release-ready. A successful official SDK build still does not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|

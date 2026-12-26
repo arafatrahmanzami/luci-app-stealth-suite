@@ -41,7 +41,7 @@ end
 
 local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone IPv4 PCC profile"))
 pcc_runtime.addremove = false
-pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. Confirmed profiles refresh on selected WAN and client-network events; there are no Internet reachability probes. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
+pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. Optional per-uplink ICMP checks exclude an unresponsive WAN during Validate/Apply/Refresh and selected netifd events; checks are not periodic, so a silent upstream outage is not detected until the next refresh. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
 
 local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
 pcc_enabled.default = "0"
@@ -85,6 +85,26 @@ local uplink_weight = pcc_uplinks:option(Value, "weight", translate("Relative we
 uplink_weight.datatype = "range(1,100)"
 uplink_weight.default = "1"
 uplink_weight.rmempty = false
+
+local health_enabled = pcc_uplinks:option(Flag, "health_check_enabled", translate("Enable upstream reachability checks"))
+health_enabled.default = "0"
+health_enabled.rmempty = false
+health_enabled.description = translate("Disabled by default. When enabled, at least one configured numeric IPv4 target must answer through this WAN; an unresponsive WAN is excluded from the next PCC build/refresh. ICMP may be filtered by the target network.")
+local health_target = pcc_uplinks:option(Value, "health_target", translate("Health target IPv4 address"))
+health_target.datatype = "ip4addr"
+health_target.placeholder = "1.1.1.1"
+health_target.rmempty = true
+health_target.description = translate("Optional first numeric IPv4 probe target; no DNS lookup is used.")
+local health_target2 = pcc_uplinks:option(Value, "health_target2", translate("Second health target IPv4 address"))
+health_target2.datatype = "ip4addr"
+health_target2.placeholder = "9.9.9.9"
+health_target2.rmempty = true
+health_target2.description = translate("Optional distinct second target. At least one configured target must answer.")
+local health_timeout = pcc_uplinks:option(Value, "health_timeout", translate("Health probe timeout (seconds)"))
+health_timeout.datatype = "range(1,5)"
+health_timeout.default = "2"
+health_timeout.rmempty = false
+health_timeout.description = translate("One ICMP echo attempt per target. Probes run only during validation, apply, refresh or matching WAN netifd events; there is no periodic monitor.")
 
 local pcc_runtime_status = m:section(SimpleSection)
 pcc_runtime_status.title = translate("PCC runtime status")

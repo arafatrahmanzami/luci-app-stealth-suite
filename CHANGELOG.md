@@ -13,6 +13,7 @@
 - Standalone, opt-in IPv4 weighted PCC using conntrack-persistent connection marks, reserved per-WAN routing tables and RPDB priorities.
 - Separate `inet stealth_suite_pcc` nftables ownership, with timed apply/confirm/rollback, one-shot watchdog, boot rollback for pending changes and boot reconstruction of confirmed profiles.
 - Event-driven PCC reconciliation on selected WAN `ifup`, `ifdown` and `ifupdate` events; no polling daemon.
+- Optional per-uplink IPv4 ICMP reachability checks with one or two literal targets; an unresponsive WAN is excluded during Validate/Apply/Refresh and matching netifd events. Probes are interface-bound, bounded to 1–5 seconds per target and disabled by default. They do not run periodically, so silent upstream outages are detected only at the next refresh.
 - Local-destination bypass set generated from the IPv4 main routing table, merged into non-overlapping intervals before nftables rendering.
 - PCC preflight/release collision checks for PBR marks, configured route-table IDs and rule priorities, live ip rules, nftables/legacy mark expressions, and administrator-declared resources.
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.

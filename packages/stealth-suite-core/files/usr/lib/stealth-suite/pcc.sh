@@ -3,10 +3,12 @@
 # affinity. Owns only reserved marks/tables/priorities and inet stealth_suite_pcc.
 SS_PCC_IP=$(printenv STEALTH_SUITE_PCC_IP_BIN 2>/dev/null) || SS_PCC_IP=
 SS_PCC_NFT=$(printenv STEALTH_SUITE_PCC_NFT_BIN 2>/dev/null) || SS_PCC_NFT=
+SS_PCC_PING=$(printenv STEALTH_SUITE_PCC_PING_BIN 2>/dev/null) || SS_PCC_PING=
 SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null) || SS_PCC_STATE=
 SS_PCC_TMP=$(printenv STEALTH_SUITE_PCC_TMP 2>/dev/null) || SS_PCC_TMP=
 [ -n "$SS_PCC_IP" ] || SS_PCC_IP=ip
 [ -n "$SS_PCC_NFT" ] || SS_PCC_NFT=nft
+[ -n "$SS_PCC_PING" ] || SS_PCC_PING=ping
 [ -n "$SS_PCC_STATE" ] || SS_PCC_STATE=/etc/stealth-suite/pcc
 [ -n "$SS_PCC_TMP" ] || SS_PCC_TMP=/tmp/stealth-suite-pcc
 SS_PCC_PENDING=$SS_PCC_STATE/pending
@@ -154,6 +156,75 @@ ss_pcc_parse_route() {
         SS_PCC_ROUTE_GW=$_gateway; SS_PCC_ROUTE_DEV=$_device
         SS_PCC_ROUTE_SRC=$_source; SS_PCC_ROUTE_METRIC=$_metric
 }
+
+ss_pcc_probe_target_valid() {
+        _probe_ip=$1
+        case "$_probe_ip" in ''|*/*|*[!0-9.]*) return 1 ;; esac
+        printf '%s\n' "$_probe_ip" | awk -F. '
+                BEGIN { valid=1 }
+                NF != 4 { valid=0 }
+                {
+                        for (i=1; i<=4; i++)
+                                if ($i !~ /^[0-9]+$/ || length($i)>3 || $i+0 > 255) valid=0
+                }
+                END { exit !valid }
+        '
+}
+# Probes are event-driven only: validation/apply/refresh and selected netifd
+# events. No timer, cron entry or background poller is created.
+ss_pcc_probe_uplink() {
+        _section=$1; _device=$2
+        _enabled=$(ss_pcc_get "$_section" health_check_enabled 0)
+        case "$_enabled" in
+                0) return 0 ;;
+                1) ;;
+                *) printf 'PCC uplink %s has an invalid health_check_enabled flag.\n' "$_section" >&2; return 1 ;;
+        esac
+        _target1=$(ss_pcc_get "$_section" health_target '')
+        _target2=$(ss_pcc_get "$_section" health_target2 '')
+        _timeout=$(ss_pcc_get "$_section" health_timeout 2)
+        case "$_timeout" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$_timeout" -ge 1 ] && [ "$_timeout" -le 5 ] || {
+                printf 'PCC uplink %s health timeout must be 1-5 seconds.\n' "$_section" >&2
+                return 1
+        }
+        [ -n "$_target1" ] || [ -n "$_target2" ] || {
+                printf 'PCC uplink %s requires at least one numeric IPv4 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target1" ] || ss_pcc_probe_target_valid "$_target1" || {
+                printf 'PCC uplink %s has an invalid IPv4 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target2" ] || ss_pcc_probe_target_valid "$_target2" || {
+                printf 'PCC uplink %s has an invalid second IPv4 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target1" ] || [ -z "$_target2" ] || [ "$_target1" != "$_target2" ] || {
+                printf 'PCC uplink %s health targets must be distinct.\n' "$_section" >&2
+                return 1
+        }
+        ss_has "$SS_PCC_PING" || {
+                printf 'PCC uplink %s enables health checks but ping is unavailable.\n' "$_section" >&2
+                return 1
+        }
+        _target_count=0; _success_count=0
+        for _probe_target in "$_target1" "$_target2"; do
+                [ -n "$_probe_target" ] || continue
+                _target_count=$((_target_count + 1))
+                if "$SS_PCC_PING" -I "$_device" -c 1 -W "$_timeout" "$_probe_target" >/dev/null 2>&1; then
+                        _success_count=$((_success_count + 1))
+                fi
+        done
+        if [ "$_success_count" -gt 0 ]; then
+                printf 'PCC uplink %s (%s): reachability passed (%s/%s target(s)).\n' \
+                        "$_section" "$_device" "$_success_count" "$_target_count"
+                return 0
+        fi
+        printf 'PCC uplink %s (%s): no health target responded; excluding until the next refresh.\n' \
+                "$_section" "$_device" >&2
+        return 2
+}
 ss_pcc_local_destinations() {
         _main_routes=$("$SS_PCC_IP" -4 route show table main 2>/dev/null) || {
                 printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\n' >&2
@@ -277,6 +348,13 @@ EOF_PCC_MEMBERS
                 _route=$("$SS_PCC_IP" -4 route show default dev "$_device" 2>/dev/null) || return 1
                 [ -n "$_route" ] || { printf 'Uplink %s has no IPv4 default route; slot inactive.\n' "$_network"; continue; }
                 ss_pcc_parse_route "$_route" "$_device" || { printf 'Uplink %s route is ambiguous or unsupported.\n' "$_network" >&2; return 1; }
+                if ss_pcc_probe_uplink "$_section" "$_device"; then
+                        :
+                else
+                        _probe_rc=$?
+                        [ "$_probe_rc" -eq 2 ] && continue
+                        return "$_probe_rc"
+                fi
                 _table=$((SS_PCC_TABLE_BASE + _slot - 1))
                 _priority=$((SS_PCC_PRIORITY_BASE + _slot - 1))
                 _mark=$(ss_pcc_mark_for_slot "$_slot") || return 1
@@ -289,7 +367,7 @@ EOF_PCC_MEMBERS
         done
         [ "$_active" -gt 0 ] || {
                 SS_PCC_NO_ACTIVE_ROUTES=1
-                printf 'No enabled PCC WAN has an active IPv4 default route.\n' >&2
+                printf 'No enabled PCC WAN is eligible: no active IPv4 route or all configured health probes failed.\n' >&2
                 return 1
         }
         [ "$_total" -le 255 ] || return 1
@@ -655,6 +733,16 @@ ss_pcc_disable() {
         printf 'Confirmed PCC dataplane disabled.\n'
         ss_pcc_unlock
 }
+ss_pcc_health_probe_mode() {
+        for _section in $(ss_pcc_sections pcc_uplink); do
+                [ "$(ss_pcc_get "$_section" enabled 0)" = 1 ] || continue
+                if [ "$(ss_pcc_get "$_section" health_check_enabled 0)" = 1 ]; then
+                        printf 'event_driven_only\n'
+                        return 0
+                fi
+        done
+        printf 'disabled\n'
+}
 ss_pcc_status() {
         printf 'pcc_profile_enabled=%s\n' "$(ss_pcc_get pcc enabled 0)"
         if [ -r "$SS_PCC_PENDING" ]; then
@@ -673,7 +761,7 @@ ss_pcc_status() {
                 _state=$(ss_pcc_table_state 2>/dev/null) || _state=foreign_or_unavailable
                 printf 'pcc_live_table=%s\n' "$_state"
         fi
-        printf 'pcc_family=IPv4\npcc_affinity=conntrack_mark\npcc_active_health_probes=not_enabled\n'
+        printf 'pcc_family=IPv4\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$(ss_pcc_health_probe_mode)"
 }
 ss_pcc_dispatch() {
         if [ "$#" -gt 0 ]; then _action=$1; shift; else _action=status; fi

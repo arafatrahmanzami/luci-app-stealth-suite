@@ -33,10 +33,18 @@ stealth-suite.uplink_a=pcc_uplink
 stealth-suite.uplink_a.enabled=1
 stealth-suite.uplink_a.network=wan
 stealth-suite.uplink_a.weight=2
+stealth-suite.uplink_a.health_check_enabled=0
+stealth-suite.uplink_a.health_target=
+stealth-suite.uplink_a.health_target2=
+stealth-suite.uplink_a.health_timeout=2
 stealth-suite.uplink_b=pcc_uplink
 stealth-suite.uplink_b.enabled=1
 stealth-suite.uplink_b.network=wwan
 stealth-suite.uplink_b.weight=1
+stealth-suite.uplink_b.health_check_enabled=0
+stealth-suite.uplink_b.health_target=
+stealth-suite.uplink_b.health_target2=
+stealth-suite.uplink_b.health_timeout=2
 network.wan=interface
 network.wwan=interface
 UCI
@@ -46,7 +54,9 @@ UCI
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/routing.sh"
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-mark.sh"
 
-ss_has() { case "$1" in ip|nft|uci) return 0 ;; *) return 1 ;; esac; }
+ss_has() {
+        case "$1" in ip|nft|uci) return 0 ;; *) command -v "$1" >/dev/null 2>&1 ;; esac
+}
 ss_package_installed() { return 1; } # Test fixture has no external PBR/multi-WAN packages.
 ss_pcc_manager_guard() { return 0; }
 ss_pcc_external_mask_audit() { return 0; }
@@ -64,6 +74,17 @@ ss_fw_logical_l3_device() {
                 wwan) printf 'eth1\n' ;;
                 *) return 1 ;;
         esac
+}
+
+uci_test_set() {
+        _key=$1; _value=$2
+        awk -F= -v key="$_key" -v value="$_value" '
+                BEGIN { found=0 }
+                $1 == key { print key "=" value; found=1; next }
+                { print }
+                END { if (!found) print key "=" value }
+        ' "$SS_TEST_UCI" > "$SS_TEST_UCI.tmp" &&
+                mv "$SS_TEST_UCI.tmp" "$SS_TEST_UCI"
 }
 
 uci() {
@@ -179,6 +200,22 @@ ip() {
         esac
 }
 
+SS_TEST_PING_FAILS=
+export SS_TEST_PING_FAILS
+ping() {
+        [ "$1" = -I ] || return 2
+        _probe_dev=$2; shift 2
+        [ "$1" = -c ] && [ "$2" = 1 ] || return 2
+        shift 2
+        [ "$1" = -W ] || return 2
+        _probe_timeout=$2; shift 2
+        [ "$#" -eq 1 ] || return 2
+        _probe_target=$1
+        printf '%s|%s\n' "$_probe_dev" "$_probe_target" >> "$TMP/ping.log"
+        case ",$SS_TEST_PING_FAILS," in *,"$_probe_dev|$_probe_target",*) return 1 ;; esac
+        return 0
+}
+
 nft() {
         case "$1" in
                 list)
@@ -218,6 +255,70 @@ grep -F 'ct mark set (ct mark & 0xf0ffffff) | numgen random mod 3 map {' "$TMP/r
 grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
 grep -F 'ip daddr != @ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
+
+# Probes are opt-in, numeric-IPv4 and interface-bound. No probe runs when disabled.
+: > "$TMP/ping.log"
+ss_pcc_build >/dev/null 2>&1
+[ ! -s "$TMP/ping.log" ]
+uci_test_set stealth-suite.uplink_a.health_check_enabled 1
+uci_test_set stealth-suite.uplink_a.health_target 203.0.113.10
+uci_test_set stealth-suite.uplink_a.health_target2 203.0.113.11
+uci_test_set stealth-suite.uplink_a.health_timeout 2
+uci_test_set stealth-suite.uplink_b.health_check_enabled 1
+uci_test_set stealth-suite.uplink_b.health_target 198.51.100.10
+SS_TEST_PING_FAILS='eth0.2|203.0.113.10'
+export SS_TEST_PING_FAILS
+: > "$TMP/ping.log"
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$TMP/ping.log")" -eq 3 ]
+grep -F '1|200|eth0.2|192.0.2.1|192.0.2.2|10' "$STEALTH_SUITE_PCC_TMP/routes.spec" >/dev/null
+grep -F '2|201|eth1|198.51.100.1|198.51.100.2|20' "$STEALTH_SUITE_PCC_TMP/routes.spec" >/dev/null
+
+SS_TEST_PING_FAILS='eth0.2|203.0.113.10,eth0.2|203.0.113.11'
+export SS_TEST_PING_FAILS
+ss_pcc_build >/dev/null 2>&1
+[ "$(wc -l < "$STEALTH_SUITE_PCC_TMP/routes.spec")" -eq 1 ]
+grep -F '2|201|eth1|198.51.100.1|198.51.100.2|20' "$STEALTH_SUITE_PCC_TMP/routes.spec" >/dev/null
+! grep -F '|200|' "$STEALTH_SUITE_PCC_TMP/routes.spec" >/dev/null
+
+SS_TEST_PING_FAILS='eth0.2|203.0.113.10,eth0.2|203.0.113.11,eth1|198.51.100.10'
+export SS_TEST_PING_FAILS
+if ss_pcc_build >"$TMP/all-probes-failed.log" 2>&1; then
+        echo 'PCC accepted an all-unreachable WAN set' >&2
+        exit 1
+fi
+[ "$SS_PCC_NO_ACTIVE_ROUTES" = 1 ]
+[ ! -s "$STEALTH_SUITE_PCC_TMP/routes.spec" ]
+
+uci_test_set stealth-suite.uplink_a.health_target 203.0.113.10/24
+if ss_pcc_build >/dev/null 2>&1; then
+        echo 'PCC accepted a CIDR probe target' >&2
+        exit 1
+fi
+uci_test_set stealth-suite.uplink_a.health_target 203.0.113.10
+uci_test_set stealth-suite.uplink_a.health_timeout 0
+if ss_pcc_build >/dev/null 2>&1; then
+        echo 'PCC accepted an invalid health timeout' >&2
+        exit 1
+fi
+uci_test_set stealth-suite.uplink_a.health_timeout 2
+SS_PCC_PING=stealth-suite-test-missing-ping
+if ss_pcc_build >/dev/null 2>&1; then
+        echo 'PCC accepted enabled probes without ping' >&2
+        exit 1
+fi
+SS_PCC_PING=ping
+unset SS_TEST_PING_FAILS
+uci_test_set stealth-suite.uplink_a.health_check_enabled 0
+uci_test_set stealth-suite.uplink_b.health_check_enabled 0
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -Fx 'pcc_active_health_probes=disabled' >/dev/null
+printf '%s\n' "$_status" | grep -Fx 'pcc_periodic_health_monitor=disabled' >/dev/null
+uci_test_set stealth-suite.uplink_a.health_check_enabled 1
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -Fx 'pcc_active_health_probes=event_driven_only' >/dev/null
+uci_test_set stealth-suite.uplink_a.health_check_enabled 0
+
 if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
         _native_rc=0
         if [ "$(id -u)" -eq 0 ]; then
@@ -304,4 +405,9 @@ _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
 ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
 ss_pcc_disable >/dev/null
-echo 'PCC weighted render, reserved routes/rules, confirm, disable, rollback and WAN refresh: PASS'
+PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
+grep -F 'health_check_enabled' "$PCC_UI" >/dev/null
+grep -F 'health_target2' "$PCC_UI" >/dev/null
+grep -F 'health_timeout' "$PCC_UI" >/dev/null
+grep -F 'there is no periodic monitor' "$PCC_UI" >/dev/null
+echo 'PCC weighted render, reachability health checks, reserved routes/rules, confirm, disable, rollback and WAN refresh: PASS'
