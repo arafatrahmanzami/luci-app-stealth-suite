@@ -171,12 +171,19 @@ ss_pcc_mark_reserve 2 >/dev/null
 [ "$(uci -q get stealth-suite.pcc_mark_allocation)" = mark_allocation ]
 [ "$(uci -q get stealth-suite.pcc_mark_allocation.mark_mask)" = 0x0f000000 ]
 [ "$(uci -q get stealth-suite.pcc_mark_allocation.lanes)" = 2 ]
-ss_pcc_mark_status | grep -F 'dataplane not installed' >/dev/null
+ss_pcc_mark_status | grep -F 'profile_record_state=inactive' >/dev/null
 mkdir -p "$TMP/state"
 export STEALTH_SUITE_PCC_STATE_DIR="$TMP/state"
 printf 'confirmed\\n' > "$TMP/state/active"
+ss_pcc_mark_status | grep -F 'profile_record_state=confirmed_record' >/dev/null
 ! ss_pcc_mark_release >/dev/null 2>&1
 rm -f "$TMP/state/active"
+: > "$TMP/state/pending"
+ss_pcc_mark_status | grep -F 'profile_record_state=pending_confirmation' >/dev/null
+rm -f "$TMP/state/pending"
+: > "$TMP/state/active.waiting"
+ss_pcc_mark_status | grep -F 'profile_record_state=confirmed_waiting_for_route' >/dev/null
+rm -f "$TMP/state/active.waiting"
 unset STEALTH_SUITE_PCC_STATE_DIR
 ! ss_pcc_mark_reserve 2 >/dev/null 2>&1
 SS_TEST_PCC_TABLE_ACTIVE=1

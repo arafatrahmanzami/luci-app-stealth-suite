@@ -11,6 +11,8 @@
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.
 
 ### Corrected
+- Guard optional PCC state-directory lookup against `set -e` when its environment override is unset.
+- Report inactive, pending, confirmed-record and waiting-for-route PCC record states separately from live nftables status.
 - Defer event-driven PCC refresh while a timed Apply transaction is awaiting administrator confirmation.
 - Exercise the PCC nftables render with the host nft executable rather than the test's nft mock.
 - Run PCC mark-allocation and dataplane suites under BusyBox ash/awk, and isolate the init boot smoke test's PCC state directory.

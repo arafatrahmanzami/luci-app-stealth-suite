@@ -385,7 +385,19 @@ ss_pcc_mark_status() {
                 printf 'Suite PCC mark reservation: not reserved\n'
                 return 0
         }
-        printf 'Suite PCC mark reservation: present (advisory UCI reservation; dataplane not installed)\n'
+        _ss_pcc_state=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null) || _ss_pcc_state=
+        [ -n "$_ss_pcc_state" ] || _ss_pcc_state=/etc/stealth-suite/pcc
+        if [ -r "$_ss_pcc_state/pending" ]; then
+                _ss_pcc_record_state=pending_confirmation
+        elif [ -r "$_ss_pcc_state/active.waiting" ]; then
+                _ss_pcc_record_state=confirmed_waiting_for_route
+        elif [ -r "$_ss_pcc_state/active" ]; then
+                _ss_pcc_record_state=confirmed_record
+        else
+                _ss_pcc_record_state=inactive
+        fi
+        printf 'Suite PCC mark reservation: present (advisory UCI reservation)\n'
+        printf '  profile_record_state=%s (not a live dataplane check; use multiwan pcc status)\n' "$_ss_pcc_record_state"
         for _ss_pcc_key in enabled owner mark_mask table_base priority_base lanes; do
                 _ss_pcc_value=$(uci -q get "$SS_PCC_RESERVATION.$_ss_pcc_key" 2>/dev/null) || _ss_pcc_value=unknown
                 printf '  %s=%s\n' "$_ss_pcc_key" "$_ss_pcc_value"
@@ -438,7 +450,7 @@ ss_pcc_release_route_resource_audit() {
 
 ss_pcc_mark_release() {
         _ss_pcc_type=$(uci -q get "$SS_PCC_RESERVATION" 2>/dev/null) || _ss_pcc_type=
-        _ss_pcc_state=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
+        _ss_pcc_state=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null) || _ss_pcc_state=
         [ -n "$_ss_pcc_state" ] || _ss_pcc_state=/etc/stealth-suite/pcc
         if [ -r "$_ss_pcc_state/active" ] || [ -r "$_ss_pcc_state/pending" ]; then
                 printf 'Refusing to release PCC resources while a confirmed or pending PCC profile record exists. Disable/rollback the profile first.\\n' >&2
