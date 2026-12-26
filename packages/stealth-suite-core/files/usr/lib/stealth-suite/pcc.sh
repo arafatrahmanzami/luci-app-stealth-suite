@@ -159,29 +159,78 @@ ss_pcc_local_destinations() {
                 printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\\n' >&2
                 return 1
         }
-        _local_routes=$("$SS_PCC_IP" -4 route show table local 2>/dev/null) || {
-                printf 'Cannot inspect IPv4 local routes; refusing PCC classification.\\n' >&2
-                return 1
-        }
-        SS_PCC_LOCAL_DESTS=$(printf '%s\\n%s\\n' "$_main_routes" "$_local_routes" | awk '
-                $1 == "default" || $1 == "unreachable" || $1 == "prohibit" ||
-                $1 == "blackhole" || $1 == "throw" { next }
+        SS_PCC_LOCAL_DESTS=$(printf '%s\\n' "$_main_routes" | awk '
+                function ip_number(value, octet, count) {
+                        count=split(value, octet, ".")
+                        if (count != 4) return -1
+                        for (i=1; i<=4; i++)
+                                if (octet[i] !~ /^[0-9]+$/ || octet[i] < 0 || octet[i] > 255) return -1
+                        return (((octet[1]*256)+octet[2])*256+octet[3])*256+octet[4]
+                }
+                function add_prefix(value, parts, count, address, prefix, size, number, first, last) {
+                        count=split(value, parts, "/")
+                        address=parts[1]
+                        prefix=(count == 2 ? parts[2] : 32)
+                        if (prefix !~ /^[0-9]+$/ || prefix < 0 || prefix > 32) return 0
+                        number=ip_number(address)
+                        if (number < 0) return 0
+                        size=2^(32-prefix)
+                        first=int(number/size)*size
+                        last=first+size-1
+                        printf "%.0f|%.0f\\n", first, last
+                        return 1
+                }
                 {
+                        if ($1 == "default" || $1 == "unreachable" || $1 == "prohibit" ||
+                            $1 == "blackhole" || $1 == "throw") next
+                        destination=$1
                         if ($1 == "local" || $1 == "broadcast" || $1 == "multicast" || $1 == "anycast")
                                 destination=$2
-                        else
-                                destination=$1
-                        if (destination !~ /^[0-9.]+(\\/[0-9]+)?$/) next
-                        if (destination !~ /\\//) destination=destination "/32"
-                        if (destination ~ /^0\\.0\\.0\\.0\\/0$/) next
-                        if (!seen[destination]++) print destination
+                        if (destination ~ /^[0-9.]+(\\/[0-9]+)?$/)
+                                if (add_prefix(destination)) main_count++
                 }
-        ' | sort -u | awk 'BEGIN { first=1 } { if (!first) printf ", "; printf "%s", $0; first=0 } END { printf "\\n" }')
+                END {
+                        if (main_count == 0) exit 1
+                        add_prefix("127.0.0.0/8")
+                        add_prefix("169.254.0.0/16")
+                        add_prefix("224.0.0.0/4")
+                        add_prefix("240.0.0.0/4")
+                        add_prefix("255.255.255.255/32")
+                }
+        ' | sort -n -t '|' -k1,1 | awk -F'|' '
+                function ip_text(number, a, b, c, d, rest) {
+                        a=int(number/16777216)
+                        rest=number-a*16777216
+                        b=int(rest/65536)
+                        rest=rest-b*65536
+                        c=int(rest/256)
+                        d=rest-c*256
+                        return a "." b "." c "." d
+                }
+                NR==1 { first=$1; last=$2; next }
+                $1 <= last+1 {
+                        if ($2 > last) last=$2
+                        next
+                }
+                {
+                        value=(first==last ? ip_text(first) : ip_text(first) "-" ip_text(last))
+                        printf "%s%s", separator, value
+                        separator=", "
+                        first=$1; last=$2
+                }
+                END {
+                        if (NR>0) {
+                                value=(first==last ? ip_text(first) : ip_text(first) "-" ip_text(last))
+                                printf "%s%s\\n", separator, value
+                        }
+                }
+        ')
         [ -n "$SS_PCC_LOCAL_DESTS" ] || {
-                printf 'No IPv4 local/connected routes were discovered; refusing PCC classification.\\n' >&2
+                printf 'No IPv4 local/connected destinations were discovered; refusing PCC classification.\\n' >&2
                 return 1
         }
 }
+
 ss_pcc_build() {
         ss_pcc_prepare || return 1
         ss_pcc_local_destinations || return 1
