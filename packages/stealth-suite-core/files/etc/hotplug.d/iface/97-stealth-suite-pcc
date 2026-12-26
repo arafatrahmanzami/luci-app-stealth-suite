@@ -1,0 +1,23 @@
+#!/bin/sh
+# Event-driven PCC WAN reconciliation; no polling process.
+case "$ACTION" in
+        ifup|ifdown|ifupdate) ;;
+        *) exit 0 ;;
+esac
+[ -n "$INTERFACE" ] || exit 0
+[ "$(uci -q get stealth-suite.pcc.enabled 2>/dev/null)" = 1 ] || exit 0
+state=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
+[ -n "$state" ] || state=/etc/stealth-suite/pcc
+[ -r "$state/active" ] || exit 0
+sections=$(uci -q show stealth-suite 2>/dev/null | sed -n 's/^stealth-suite\.\([A-Za-z0-9_][A-Za-z0-9_]*\)=pcc_uplink$/\1/p')
+matched=0
+for section in $sections; do
+        enabled=$(uci -q get "stealth-suite.$section.enabled" 2>/dev/null)
+        network=$(uci -q get "stealth-suite.$section.network" 2>/dev/null)
+        [ "$enabled" = 1 ] && [ "$network" = "$INTERFACE" ] && matched=1
+done
+[ "$matched" = 1 ] || exit 0
+sleep 1
+/usr/sbin/stealth-suite multiwan pcc refresh >/tmp/stealth-suite-pcc-hotplug.log 2>&1 ||
+        logger -t stealth-suite "PCC WAN refresh failed for $INTERFACE; inspect /tmp/stealth-suite-pcc-hotplug.log"
+exit 0
