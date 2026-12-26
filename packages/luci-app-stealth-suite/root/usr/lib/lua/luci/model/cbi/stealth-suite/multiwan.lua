@@ -25,6 +25,98 @@ local function pcc_status()
                 translate("PCC mark reservation status is unavailable.")
 end
 
+local function pcc_runtime_invoke(args)
+        local words = {
+                util.shellquote("/usr/sbin/stealth-suite"),
+                util.shellquote("multiwan"),
+                util.shellquote("pcc")
+        }
+        for _, value in ipairs(args) do
+                words[#words + 1] = util.shellquote(tostring(value))
+        end
+        local command = table.concat(words, " ") .. " >" .. util.shellquote(pcc_log) .. " 2>&1"
+        local rc = sys.call(command)
+        return rc, fs.readfile(pcc_log) or ""
+end
+
+local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone IPv4 PCC profile"))
+pcc_runtime.addremove = false
+pcc_runtime.description = translate("Opt-in IPv4 per-connection weighted balancing. Each new original-direction connection receives a conntrack mark from the configured weight map and is routed through its own reserved routing table. This is independent of the external mwan3/mwan4/ISP-Split dataplane. The initial implementation does not run Internet reachability probes; interface/default-route changes require a manual re-apply, and an unusable WAN can fall back according to the main routing table.")
+
+local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
+pcc_enabled.default = "0"
+pcc_enabled.rmempty = false
+pcc_enabled.description = translate("Configuration only. Use Validate, Apply and Confirm below to activate the runtime dataplane.")
+
+local client_group = pcc_runtime:option(ListValue, "client_group", translate("Client interface group"))
+client_group:value("", translate("-- select --"))
+m.uci:foreach("stealth-suite", "interface_group", function(section)
+        if section.enabled == "1" then
+                client_group:value(section[".name"], section.name or section[".name"])
+        end
+end)
+client_group.rmempty = false
+client_group.description = translate("Forwarded IPv4 clients entering these resolved Linux devices are balanced. Only choose networks you intend to distribute across the configured WANs.")
+
+local router_output = pcc_runtime:option(Flag, "router_output_enabled", translate("Also balance router-originated IPv4 connections"))
+router_output.default = "0"
+router_output.rmempty = false
+router_output.description = translate("Optional output route-chain. This includes router services such as DNS clients; review local-service and source-address requirements before enabling.")
+
+local pcc_timeout = pcc_runtime:option(Value, "confirm_timeout", translate("Apply confirmation timeout (seconds)"))
+pcc_timeout.datatype = "range(30,600)"
+pcc_timeout.default = "90"
+pcc_timeout.rmempty = false
+
+local pcc_uplinks = m:section(TypedSection, "pcc_uplink", translate("PCC uplinks and weights"))
+pcc_uplinks.anonymous = false
+pcc_uplinks.addremove = true
+pcc_uplinks.template = "cbi/tblsection"
+pcc_uplinks.description = translate("Each enabled row is assigned a reserved mark value, IPv4 routing table and RPDB priority. Weight is a relative share of new connections, not a bandwidth measurement. An active logical network must resolve to exactly one IPv4 default route; ambiguous/multipath routes are rejected.")
+local uplink_enabled = pcc_uplinks:option(Flag, "enabled", translate("Enabled"))
+uplink_enabled.default = "0"
+uplink_enabled.rmempty = false
+local uplink_network = pcc_uplinks:option(ListValue, "network", translate("Logical WAN network"))
+m.uci:foreach("network", "interface", function(section)
+        uplink_network:value(section[".name"], section[".name"])
+end)
+uplink_network.rmempty = false
+local uplink_weight = pcc_uplinks:option(Value, "weight", translate("Relative weight"))
+uplink_weight.datatype = "range(1,100)"
+uplink_weight.default = "1"
+uplink_weight.rmempty = false
+
+local pcc_runtime_status = m:section(SimpleSection)
+pcc_runtime_status.title = translate("PCC runtime status")
+pcc_runtime_status.description = sys.exec("/usr/sbin/stealth-suite multiwan pcc status 2>&1") or
+        translate("PCC runtime status is unavailable.")
+
+local pcc_runtime_result = m:section(SimpleSection)
+pcc_runtime_result.title = translate("Last PCC operation")
+pcc_runtime_result.description = translate("No PCC runtime operation has been run from this page.")
+
+local function pcc_runtime_button(option, args, style)
+        option.inputtitle = option.title
+        option.inputstyle = style or "apply"
+        option.write = function(self, section)
+                local rc, output = pcc_runtime_invoke(args)
+                pcc_runtime_result.description = translate("Exit status: ") .. tostring(rc) .. "\n" .. output
+                pcc_runtime_status.description = sys.exec("/usr/sbin/stealth-suite multiwan pcc status 2>&1") or
+                        translate("PCC runtime status is unavailable.")
+        end
+end
+
+local pcc_validate = pcc_runtime:option(Button, "_pcc_validate", translate("Validate PCC profile"))
+pcc_runtime_button(pcc_validate, { "validate" }, "apply")
+local pcc_apply = pcc_runtime:option(Button, "_pcc_apply", translate("Apply with timed rollback"))
+pcc_runtime_button(pcc_apply, { "apply" }, "apply")
+local pcc_confirm = pcc_runtime:option(Button, "_pcc_confirm", translate("Confirm pending PCC change"))
+pcc_runtime_button(pcc_confirm, { "confirm" }, "apply")
+local pcc_rollback = pcc_runtime:option(Button, "_pcc_rollback", translate("Roll back pending PCC change"))
+pcc_runtime_button(pcc_rollback, { "rollback" }, "reset")
+local pcc_disable = pcc_runtime:option(Button, "_pcc_disable", translate("Disable confirmed PCC dataplane"))
+pcc_runtime_button(pcc_disable, { "disable" }, "reset")
+
 local allocation = m:section(NamedSection, "multiwan", "module", translate("Suite PCC resource reservation"))
 allocation.addremove = false
 allocation.description = translate("This is an advisory reservation for a future Suite-owned PCC dataplane. Preflight checks PBR mask separation, active policy-rule selectors, nftables/legacy mark masks, route-table IDs and RPDB priorities. The allocator refuses to compete with installed mwan3, mwan4 or ISP-Split. Plan is read-only; Reserve writes only the Suite UCI reservation record. It does not create routes, ip rules, nftables chains, health probes or traffic balancing.")
