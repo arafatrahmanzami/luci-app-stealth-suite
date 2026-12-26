@@ -89,8 +89,14 @@ ip() {
                                                         shift
                                                         [ "$1" = dev ] || return 2
                                                         case "$2" in
-                                                                eth0.2) printf 'default via 192.0.2.1 dev eth0.2 proto static src 192.0.2.2 metric 10\n' ;;
-                                                                eth1) printf 'default via 198.51.100.1 dev eth1 proto static src 198.51.100.2 metric 20\n' ;;
+                                                                eth0.2)
+                                                                        [ "${SS_TEST_WAN_A_UP:-1}" = 1 ] || return 0
+                                                                        printf 'default via %s dev eth0.2 proto static src 192.0.2.2 metric 10\n' "${SS_TEST_WAN_A_GATEWAY:-192.0.2.1}"
+                                                                        ;;
+                                                                eth1)
+                                                                        [ "${SS_TEST_WAN_B_UP:-1}" = 1 ] || return 0
+                                                                        printf 'default via %s dev eth1 proto static src 198.51.100.2 metric 20\n' "${SS_TEST_WAN_B_GATEWAY:-198.51.100.1}"
+                                                                        ;;
                                                                 *) return 1 ;;
                                                         esac
                                                         ;;
@@ -237,4 +243,23 @@ if grep -Eq 'while[[:space:]].*sleep|cron' "$HOOK"; then
         exit 1
 fi
 
+# Confirmed profile refresh follows changed gateways and safely waits when every WAN is down.
+ss_pcc_apply >/dev/null
+ss_pcc_confirm >/dev/null
+SS_TEST_WAN_A_GATEWAY=203.0.113.1
+ss_pcc_refresh >/dev/null
+ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
+SS_TEST_WAN_A_UP=0
+SS_TEST_WAN_B_UP=0
+ss_pcc_refresh >/dev/null
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed_waiting_for_route' >/dev/null
+[ ! -s "$SS_TEST_NFT" ]
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" {print}' "$SS_TEST_IP")" ]
+SS_TEST_WAN_A_UP=1
+ss_pcc_refresh >/dev/null
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
+ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
+ss_pcc_disable >/dev/null
 echo 'PCC weighted render, reserved routes/rules, confirm, disable, rollback and WAN refresh: PASS'
