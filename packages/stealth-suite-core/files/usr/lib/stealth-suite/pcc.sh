@@ -167,14 +167,18 @@ ss_pcc_local_destinations() {
                                 if (octet[i] !~ /^[0-9]+$/ || octet[i] < 0 || octet[i] > 255) return -1
                         return (((octet[1]*256)+octet[2])*256+octet[3])*256+octet[4]
                 }
-                function add_prefix(value, parts, count, address, prefix, size, number, first, last) {
+                function add_prefix(value, parts, count, address, prefix, size, number, first, last, bit) {
                         count=split(value, parts, "/")
                         address=parts[1]
                         prefix=(count == 2 ? parts[2] : 32)
                         if (prefix !~ /^[0-9]+$/ || prefix < 0 || prefix > 32) return 0
+                        prefix += 0
                         number=ip_number(address)
                         if (number < 0) return 0
-                        size=2^(32-prefix)
+                        # BusyBox awk may be built without exponentiation support.
+                        # Repeated doubling is exact for the 32-bit IPv4 range.
+                        size=1
+                        for (bit=prefix; bit<32; bit++) size*=2
                         first=int(number/size)*size
                         last=first+size-1
                         printf "%.0f|%.0f\n", first, last

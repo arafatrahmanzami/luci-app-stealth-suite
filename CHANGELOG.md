@@ -11,6 +11,7 @@
 - LuCI PCC profile/uplink/weight controls and fixed-subcommand validate/apply/confirm/rollback/disable controls.
 
 ### Corrected
+- Avoid awk exponentiation in IPv4 CIDR interval generation so BusyBox builds without math support can calculate local-route exclusions.
 - Render the weighted `numgen ... map` expression directly in the mark bitwise-OR expression; avoid invalid inner parentheses rejected by nft.
 - Guard all optional PCC tool/path/watchdog and saved transaction environment reads under `set -e`.
 - Exercise confirmed PCC refresh with the optional lock/watchdog overrides unset.
