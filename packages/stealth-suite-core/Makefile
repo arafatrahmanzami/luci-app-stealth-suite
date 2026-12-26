@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=49
+PKG_RELEASE:=50
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -65,6 +65,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/wan-zone-watchdog.sh $(1)/usr/lib/stealth-suite/wan-zone-watchdog.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/fw4-manager.sh $(1)/usr/lib/stealth-suite/fw4-manager.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/fw4-manager-nat.sh $(1)/usr/lib/stealth-suite/fw4-manager-nat.sh
+	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/fw4-manager-rule.sh $(1)/usr/lib/stealth-suite/fw4-manager-rule.sh
 	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/fw4-manager-watchdog.sh $(1)/usr/lib/stealth-suite/fw4-manager-watchdog.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/backup.sh $(1)/usr/lib/stealth-suite/backup.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/recovery.sh $(1)/usr/lib/stealth-suite/recovery.sh

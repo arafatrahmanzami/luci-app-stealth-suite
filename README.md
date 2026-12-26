@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r9` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r49` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r50` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r46` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -29,7 +29,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 - Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
 - Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
 - The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
-- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r49` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
+- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r50` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
 
 ## Current work-branch candidate
 

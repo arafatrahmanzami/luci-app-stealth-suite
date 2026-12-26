@@ -1,5 +1,12 @@
 # Changelog
 
+## Typed fw4 filter-rule lifecycle — 2026-12-26
+
+- Extended the transactional `stealth-suite fw4-manager` with Suite-prefixed `config rule` create/set/delete.
+- Supports standard ACCEPT/REJECT/DROP targets with typed source/destination zone, family, protocol, IP-prefix, port-range and numeric ICMP type/code selectors.
+- Rejects arbitrary `extra`, mark, DSCP, helper, notrack and unsupported fw4 fields. Filter rules share the same UCI snapshot, timed confirmation, watchdog rollback, boot recovery and drift protection as zones, forwardings, DNAT redirects and SNAT.
+- Advanced the core package to `0.3.0-r50`; host/SDK CI and target fw4 acceptance remain required.
+
 ## Live encrypted-DNS guard rule/counter audit — 2026-12-26
 
 - Extended read-only `stealth-suite firewall stats` to verify the exact configured client-forward and router-output TCP/853 and UDP/853 rule selectors in the live Suite-owned table.

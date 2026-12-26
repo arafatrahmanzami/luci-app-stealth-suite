@@ -78,6 +78,7 @@ export STEALTH_SUITE_FW4_MANAGER_LOCK="$TMP/lock"
 export STEALTH_SUITE_FM_DISABLE_WATCHDOG=1
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh"
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-nat.sh"
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-rule.sh"
 before=$(cksum "$TMP/firewall")
 ss_fm_valid_zone_name guest
 ! ss_fm_valid_zone_name 'bad.name'
@@ -237,6 +238,42 @@ ss_fm_restore ''
 ss_fm_section_exists ssn_fixed nat
 ss_fm_apply nat delete fixed >/dev/null
 ss_fm_confirm ''
+
+# fw4 filter rules expose only standard ACCEPT/REJECT/DROP targets and typed selectors.
+ss_fm_apply rule create allow_dns src=lan "dest=*" proto=tcpudp dest_port=53 target=ACCEPT >/dev/null
+ss_fm_section_exists ssrule_allow_dns rule
+[ "$(uci -q get firewall.ssrule_allow_dns.target)" = ACCEPT ]
+[ "$(uci -q get firewall.ssrule_allow_dns.proto)" = tcpudp ]
+ss_fm_confirm ''
+active_record_before=$(cksum "$SS_FM_ACTIVE")
+active_backup_before=$(cksum "$SS_FM_ACTIVE_BACKUP")
+! ss_fm_apply rule set allow_dns target=MARK set_mark=1 >/dev/null 2>&1
+[ "$(cksum "$SS_FM_ACTIVE")" = "$active_record_before" ]
+[ "$(cksum "$SS_FM_ACTIVE_BACKUP")" = "$active_backup_before" ]
+! ss_fm_apply rule set allow_dns proto=icmp dest_port=53 >/dev/null 2>&1
+! ss_fm_apply rule create invalid_port src=lan proto=icmp dest_port=53 target=DROP >/dev/null 2>&1
+! ss_fm_apply rule create invalid_family src=lan family=4 proto=udp dest_ip=2001:db8::1 target=DROP >/dev/null 2>&1
+! ss_fm_apply rule create invalid_zone src=missing proto=tcp target=DROP >/dev/null 2>&1
+ss_fm_apply rule set allow_dns target=DROP dest_port=5353 >/dev/null
+[ "$(uci -q get firewall.ssrule_allow_dns.target)" = DROP ]
+[ "$(uci -q get firewall.ssrule_allow_dns.dest_port)" = 5353 ]
+ss_fm_rollback ''
+[ "$(uci -q get firewall.ssrule_allow_dns.target)" = ACCEPT ]
+[ "$(uci -q get firewall.ssrule_allow_dns.dest_port)" = 53 ]
+ss_fm_apply rule delete allow_dns >/dev/null
+! ss_fm_section_exists ssrule_allow_dns rule
+ss_fm_rollback ''
+ss_fm_section_exists ssrule_allow_dns rule
+ss_fm_apply rule delete allow_dns >/dev/null
+ss_fm_confirm ''
+ss_fm_restore ''
+! ss_fm_section_exists ssrule_allow_dns rule
+
+ss_fm_apply rule create icmp_reject src=wan family=4 proto=icmp icmp_type=3/3 target=REJECT >/dev/null
+ss_fm_section_exists ssrule_icmp_reject rule
+[ "$(uci -q get firewall.ssrule_icmp_reject.icmp_type)" = 3/3 ]
+ss_fm_rollback ''
+! ss_fm_section_exists ssrule_icmp_reject rule
 
 # An administrator edit after apply is preserved; the rollback journal remains.
 ss_fm_apply zone set guest input=REJECT >/dev/null

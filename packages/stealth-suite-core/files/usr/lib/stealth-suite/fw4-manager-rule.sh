@@ -33,7 +33,7 @@ ss_fmr_valid_icmp_type() {
 }
 ss_fmr_rule_validate() {
         _src=$1; _dest=$2; _family=$3; _proto=$4; _src_ip=$5; _dest_ip=$6
-        _src_port=$7; _dest_port=$8; _icmp=$9; _target=10
+        _src_port=$7; _dest_port=$8; _icmp=$9; _target=${10}
         ss_fmr_valid_zone_ref "$_src" || { printf 'Firewall rule source must be * or an existing zone.\n' >&2; return 1; }
         ss_fmr_valid_zone_ref "$_dest" || { printf 'Firewall rule destination must be * or an existing zone.\n' >&2; return 1; }
         [ -n "$_src" ] || [ -n "$_dest" ] || { printf 'Firewall rule needs a source or destination zone selector.\n' >&2; return 1; }
