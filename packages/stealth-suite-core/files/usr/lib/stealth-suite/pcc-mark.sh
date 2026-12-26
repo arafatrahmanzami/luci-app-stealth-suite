@@ -375,7 +375,12 @@ ss_pcc_release_route_resource_audit() {
         _ss_pcc_table_base=$(uci -q get "$SS_PCC_RESERVATION.table_base" 2>/dev/null) || _ss_pcc_table_base=
         _ss_pcc_priority_base=$(uci -q get "$SS_PCC_RESERVATION.priority_base" 2>/dev/null) || _ss_pcc_priority_base=
         ss_pcc_valid_lanes "$_ss_pcc_lanes" || return 1
-        case "$_ss_pcc_table_base:$_ss_pcc_priority_base" in *[!0-9:]*|:*) return 1 ;; esac
+        case "$_ss_pcc_table_base" in ''|*[!0-9]*) return 1 ;; esac
+        case "$_ss_pcc_priority_base" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$_ss_pcc_table_base" -ge "$SS_PCC_TABLE_MIN" ] &&
+                [ "$((_ss_pcc_table_base + _ss_pcc_lanes - 1))" -le "$SS_PCC_TABLE_MAX" ] || return 1
+        [ "$_ss_pcc_priority_base" -ge 1 ] &&
+                [ "$((_ss_pcc_priority_base + _ss_pcc_lanes - 1))" -le "$SS_PCC_PRIORITY_MAX" ] || return 1
         _ss_pcc_rules4=$(ip -4 rule show 2>/dev/null) || return 1
         _ss_pcc_rules6=$(ip -6 rule show 2>/dev/null) || return 1
         _ss_pcc_offset=0
