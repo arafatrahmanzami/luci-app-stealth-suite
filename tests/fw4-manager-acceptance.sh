@@ -38,7 +38,7 @@ case "$cmd" in
  set)
   assignment=$1; key=${assignment%%=*}; value=${assignment#*=}
   awk -v key="$key" 'index($0,key"=")!=1 { print }' "$SS_TEST_FIREWALL" > "$SS_TEST_FIREWALL.tmp"
-  case "$key" in firewall.*) case "$value" in zone|forwarding|rule|redirect|include) :;; *) value="'$value'";; esac;; esac
+  case "$key" in firewall.*) case "$value" in zone|forwarding|rule|redirect|nat|include) :;; *) value="'$value'";; esac;; esac
   printf '%s=%s\n' "$key" "$value" >> "$SS_TEST_FIREWALL.tmp"
   mv "$SS_TEST_FIREWALL.tmp" "$SS_TEST_FIREWALL"
   ;;
@@ -75,6 +75,7 @@ export STEALTH_SUITE_FW4_MANAGER_TMP="$TMP/runtime"
 export STEALTH_SUITE_FW4_MANAGER_LOCK="$TMP/lock"
 export STEALTH_SUITE_FM_DISABLE_WATCHDOG=1
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh"
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-nat.sh"
 before=$(cksum "$TMP/firewall")
 ss_fm_valid_zone_name guest
 ! ss_fm_valid_zone_name 'bad.name'
@@ -141,4 +142,54 @@ printf "firewall.admin_note='manual-change'\n" >> "$TMP/firewall"
 ! ss_fm_rollback '' >/dev/null 2>&1
 grep -F "firewall.admin_note='manual-change'" "$TMP/firewall" >/dev/null
 [ -s "$SS_FM_PENDING" ] && [ -s "$SS_FM_BACKUP" ]
-echo 'fw4 manager zone/forwarding transaction, validation, rollback and drift tests: PASS'
+# fw4 DNAT redirect CRUD uses supported redirect keys and strict protocol/port/IP validation.
+ss_fmn_valid_ipv4 '192.0.2.10'
+ss_fmn_valid_ipv6 '2001:db8::10'
+ss_fmn_valid_ipv6 '::1'
+! ss_fmn_valid_ipv6 '2001:::1'
+! ss_fmn_valid_port '70000'
+! ss_fmn_valid_port '9000-8000'
+ss_fm_apply redirect create web src=wan dest=lan proto=tcp src_dport=443 dest_ip=192.168.1.10 dest_port=8443 reflection=0 >/dev/null
+ss_fm_section_exists ssr_web redirect
+[ "$(uci -q get firewall.ssr_web.target)" = dnat ]
+[ "$(uci -q get firewall.ssr_web.src_dport)" = 443 ]
+[ "$(uci -q get firewall.ssr_web.dest_ip)" = 192.168.1.10 ]
+! ss_fm_apply redirect set web src_dport=bad >/dev/null 2>&1
+ss_fm_confirm ''
+ss_fm_apply redirect set web src_dport=444 dest_ip=192.168.1.11 >/dev/null
+[ "$(uci -q get firewall.ssr_web.src_dport)" = 444 ]
+ss_fm_rollback ''
+[ "$(uci -q get firewall.ssr_web.src_dport)" = 443 ]
+! ss_fm_apply redirect create invalid src=wan proto=icmp src_dport=443 dest_ip=192.168.1.10 >/dev/null 2>&1
+! ss_fm_apply redirect create invalid_ip src=wan src_dport=443 dest_ip=999.1.1.1 >/dev/null 2>&1
+ss_fm_apply redirect delete web >/dev/null
+! ss_fm_section_exists ssr_web redirect
+ss_fm_rollback ''
+ss_fm_section_exists ssr_web redirect
+ss_fm_apply redirect delete web >/dev/null
+ss_fm_confirm ''
+# fw4 config nat supports per-zone masquerade and fixed SNAT with address/port matches.
+ss_fm_apply nat create masquerade src=lan target=masquerade proto=all >/dev/null
+ss_fm_section_exists ssn_masquerade nat
+[ "$(uci -q get firewall.ssn_masquerade.target)" = masquerade ]
+ss_fm_confirm ''
+ss_fm_restore ''
+! ss_fm_section_exists ssn_masquerade nat
+ss_fm_apply nat create fixed src=lan target=snat proto=tcpudp family=4 src_ip=192.168.1.0/24 dest_ip=198.51.100.0/24 src_port=1000-2000 snat_ip=203.0.113.10 snat_port=3000-4000 >/dev/null
+ss_fm_section_exists ssn_fixed nat
+[ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.10 ]
+! ss_fm_apply nat set fixed target=masquerade >/dev/null 2>&1
+ss_fm_confirm ''
+ss_fm_apply nat set fixed snat_ip=203.0.113.11 >/dev/null
+[ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.11 ]
+ss_fm_rollback ''
+[ "$(uci -q get firewall.ssn_fixed.snat_ip)" = 203.0.113.10 ]
+! ss_fm_apply nat create invalid src=lan target=snat proto=tcpudp >/dev/null 2>&1
+! ss_fm_apply nat create invalid_port src=lan target=masquerade proto=icmp src_port=53 >/dev/null 2>&1
+ss_fm_apply nat delete fixed >/dev/null
+! ss_fm_section_exists ssn_fixed nat
+ss_fm_rollback ''
+ss_fm_section_exists ssn_fixed nat
+ss_fm_apply nat delete fixed >/dev/null
+ss_fm_confirm ''
+echo 'fw4 manager zones, forwardings, DNAT redirects, SNAT/masquerade, validation, rollback and drift tests: PASS'
