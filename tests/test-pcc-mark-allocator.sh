@@ -39,7 +39,9 @@ ip() {
         case "$1:$2:$3" in
                 -4:rule:show) printf '%s\n' "$SS_TEST_RULES4" ;;
                 -6:rule:show) printf '%s\n' "$SS_TEST_RULES6" ;;
-                -4:route:show|-6:route:show) : ;;
+                -4:route:show|-6:route:show)
+                        [ "${SS_TEST_ROUTE_TABLE_USED:-}" = "${5:-}" ] && printf 'default dev eth0\\n'
+                        ;;
                 *) return 2 ;;
         esac
 }
@@ -164,6 +166,13 @@ ss_pcc_mark_status | grep -F 'dataplane not installed' >/dev/null
 SS_TEST_PCC_TABLE_ACTIVE=1
 ! ss_pcc_mark_release >/dev/null 2>&1
 SS_TEST_PCC_TABLE_ACTIVE=0
+SS_TEST_ROUTE_TABLE_USED=200
+! ss_pcc_mark_release >/dev/null 2>&1
+unset SS_TEST_ROUTE_TABLE_USED
+SS_TEST_RULES4='1: from all lookup main
+32766: from all lookup main
+32767: from all lookup default'
+! ss_pcc_mark_release >/dev/null 2>&1
 SS_TEST_RULES4='100: from all fwmark 0x01000000/0x0f000000 lookup 200
 32766: from all lookup main
 32767: from all lookup default'
