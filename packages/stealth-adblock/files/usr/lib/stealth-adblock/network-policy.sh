@@ -143,6 +143,21 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_router_originated_doh_https_443=not_covered\n'
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
         sa_network_policy_firewall_dns_audit "$firewall_file"
+        # Supplement UCI intent with counters from the Suite-owned table when
+        # the core CLI is installed. This remains read-only and never applies
+        # or resets firewall policy.
+        _snpr_cli=${STEALTH_SUITE_CLI_BIN:-/usr/sbin/stealth-suite}
+        if [ -x "$_snpr_cli" ]; then
+                printf 'firewall_runtime_audit=available\n'
+                if "$_snpr_cli" firewall stats; then
+                        printf 'firewall_runtime_audit_status=complete\n'
+                else
+                        printf 'firewall_runtime_audit_status=unavailable_or_refused\n'
+                fi
+        else
+                printf 'firewall_runtime_audit=unavailable\n'
+                printf 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing\n'
+        fi
         if [ -z "$network_sections" ]; then
                 printf 'network_inventory=empty-or-unavailable\n'
                 rm -f "$network_file" "$dhcp_file" "$firewall_file"

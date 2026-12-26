@@ -14,9 +14,9 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 | Package | Version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r8` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r46` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r45` | Unified LuCI management interface |
+| `stealth-adblock` | `0.1.0-r9` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
+| `stealth-suite-core` | `0.3.0-r47` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r46` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -29,7 +29,7 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 - Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
 - Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
 - The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
-- The existing development branch `work/resolve-outstanding-20261225` carries the separate DNS `r8` and LuCI `r45` follow-up. This work does not merge those changes into the default branch.
+- The existing development branch `work/resolve-outstanding-20261225` carries the DNS `r9`, core `r47` and LuCI `r46` follow-up. This work does not merge those changes into the default branch.
 
 ## Current work-branch candidate
 
@@ -70,7 +70,7 @@ No tag-triggered GitHub Release has been published. SDK artifacts do not certify
 - Read-only capability, interface, route/rule, firewall, conntrack and PBR/multi-WAN diagnostics, including structured live IPv4/IPv6 ip-rule priorities, effective fwmark selectors, non-main route-table references, `rt_tables` name mappings, explicit nftables/iptables mark masks and per-interface `tc` qdiscs. Raw nft/legacy expressions remain bounded samples where full semantic parsing is unsafe. Discovery never allocates/reserves marks or infers free bits and never mutates network/routing configuration.
 - Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
 - The read-only DNS handoff audit reports configured Stealth Suite port-53 redirects, family, TCP/UDP coverage, input scope and target port. This is configuration evidence only; the audit explicitly does not infer nftables runtime or resolver-listener state.
-- The read-only DNS handoff audit reports both forwarded-client and router-output standard-port guard configuration, including client/egress groups, TCP/853, UDP/853 and action. It marks runtime enforcement unverified and explicitly identifies HTTPS DoH, alternate ports, VPN tunnels and bridged traffic as uncovered; this is configuration evidence, not packet-level acceptance.
+- The read-only DNS handoff audit reports forwarded-client and router-output standard-port guard configuration and, when the core CLI is installed, checks the corresponding live rules in the Suite-owned table. It reports per-transport rule presence and packet/byte counters without resetting or changing the table. HTTPS DoH, alternate ports, VPN tunnels and bridged traffic remain uncovered; counters are not universal bypass detection.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
 - Optional bridge-family filtering in a separately owned `bridge stealth_suite_bridge` table: explicit physical bridge-port ingress/egress, source/destination MAC, EtherType or VLAN ID selectors, with input-to-router and inter-port forward hooks. Backend validation verifies each selected device is a current Linux bridge port through sysfs. It is disabled by default, uses a permissive base-chain policy plus explicit accept/drop rules, and has its own timed validation/confirmation/rollback and boot recovery. It never changes `inet fw4` or `inet stealth_suite`.
 - Optional captive-portal router-service input exceptions: disabled by default, limited to a chosen client interface group, address family, transport and listener port/range. Explicit Suite input filters run first; the exception follows; the Suite WAN-input guard runs afterward. Later fw4 base chains may still reject traffic.

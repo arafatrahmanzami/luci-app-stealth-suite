@@ -117,7 +117,25 @@ OUT
   *) echo "unexpected UCI call: $*" >&2; exit 2;;
 esac
 UCI
-chmod +x "$tmp/bin/uci"
+cat > "$tmp/bin/stealth-suite" <<'CORE'
+#!/bin/sh
+[ "$*" = "firewall stats" ] || exit 2
+printf '%s\n' "$*" >> "$TEST_SUITE_CLI_LOG"
+cat <<'OUT'
+firewall_stats=read_only
+owned_table_state=managed
+encrypted_dns_client_tcp_853_rules=1
+encrypted_dns_client_tcp_853_packets=6
+encrypted_dns_client_tcp_853_runtime=loaded
+encrypted_dns_router_udp_853_rules=1
+encrypted_dns_router_udp_853_packets=3
+encrypted_dns_router_udp_853_runtime=loaded
+OUT
+CORE
+chmod +x "$tmp/bin/uci" "$tmp/bin/stealth-suite"
+export TEST_SUITE_CLI_LOG="$tmp/stealth-suite.log"
+: > "$TEST_SUITE_CLI_LOG"
+export STEALTH_SUITE_CLI_BIN="$tmp/bin/stealth-suite"
 export PATH="$tmp/bin:$PATH"
 CLI="$ROOT/packages/stealth-adblock/files/usr/sbin/stealth-adblock"
 "$CLI" network-policy inspect > "$tmp/audit.txt"
@@ -161,6 +179,14 @@ grep -Fx 'dns_redirect_redirect_dns_transport_coverage=both_tcp_udp' "$tmp/audit
 grep -Fx 'dns_redirect_redirect_dns_input_scope=group:lan_devices' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dns_redirect_redirect_dns_target_port=1053' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_runtime_audit=available' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_stats=read_only' "$tmp/audit.txt" >/dev/null
+grep -Fx 'owned_table_state=managed' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_runtime=loaded' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_packets=6' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_udp_853_runtime=loaded' "$tmp/audit.txt" >/dev/null
+grep -Fx 'firewall_runtime_audit_status=complete' "$tmp/audit.txt" >/dev/null
+[ "$(cat "$TEST_SUITE_CLI_LOG")" = 'firewall stats' ]
 # A UDP-only rule is configuration evidence for one transport only.
 TEST_STEALTH_REDIRECT_PROTOCOL=udp
 export TEST_STEALTH_REDIRECT_PROTOCOL
@@ -201,5 +227,12 @@ export TEST_EMPTY_NETWORK
 "$CLI" network-policy inspect > "$tmp/empty-audit.txt"
 grep -Fx 'network_inventory=empty-or-unavailable' "$tmp/empty-audit.txt" >/dev/null
 [ -z "$(find "$tmp/run" -type f -print -quit)" ]
+
+# The audit still works without the core binary and does not claim runtime verification.
+STEALTH_SUITE_CLI_BIN="$tmp/bin/not-installed"
+export STEALTH_SUITE_CLI_BIN
+"$CLI" network-policy inspect > "$tmp/no-core-audit.txt"
+grep -Fx 'firewall_runtime_audit=unavailable' "$tmp/no-core-audit.txt" >/dev/null
+grep -Fx 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing' "$tmp/no-core-audit.txt" >/dev/null
 
 echo 'network policy read-only audit, empty-topology cleanup and no-mutation checks: PASS'

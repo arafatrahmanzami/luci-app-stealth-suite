@@ -1763,6 +1763,12 @@ table inet stealth_suite {
   iifname @ss_if_lan_devices tcp dport 22 counter packets 12 bytes 1200 drop
   iifname @ss_if_lan_devices udp dport 53 counter packets 8 bytes 640 reject
   oifname @ss_if_wan_devices tcp dport 443 counter packets 20 bytes 3000 accept
+  iifname @ss_if_lan_devices tcp dport 853 counter packets 12 bytes 1200 reject
+  iifname @ss_if_lan_devices udp dport 853 counter packets 8 bytes 640 reject
+ }
+ chain output {
+  oifname @ss_if_wan_devices tcp dport 853 counter packets 20 bytes 3000 reject
+  oifname @ss_if_wan_devices udp dport 853 counter packets 30 bytes 4000 drop
  }
 }
 NFT
@@ -1772,18 +1778,46 @@ export SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
 run_cli firewall stats > "$TMP/firewall-stats"
 grep -Fx 'firewall_stats=read_only' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'owned_table_state=managed' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'counter_rules=3' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'counter_rules=7' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'drop_packets=12' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'drop_bytes=1200' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'reject_packets=8' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'reject_bytes=640' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'blocked_packets=20' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'blocked_bytes=1840' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_packets=90' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_bytes=10680' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_rules=1' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_packets=12' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_bytes=1200' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_udp_853_packets=8' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_udp_853_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_tcp_853_packets=20' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_tcp_853_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_udp_853_packets=30' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_udp_853_bytes=4000' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_udp_853_runtime=loaded' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'accept_packets=20' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'accept_bytes=3000' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'per_device_attribution=not_available' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'dns_query_counts=not_available' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'counter_reset_performed=0' "$TMP/firewall-stats" >/dev/null
+cat > "$TMP/counters-missing.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+ chain forward {
+  iifname @ss_if_old_devices tcp dport 853 counter packets 0 bytes 0 reject
+ }
+ chain output {
+  oifname @ss_if_old_wan tcp dport 853 counter packets 0 bytes 0 reject
+ }
+}
+NFT
+SS_TEST_NFT_STATS_FILE="$TMP/counters-missing.nft"
+export SS_TEST_NFT_STATS_FILE
+run_cli firewall stats > "$TMP/firewall-stats-missing"
+grep -Fx 'encrypted_dns_client_tcp_853_rules=0' "$TMP/firewall-stats-missing" >/dev/null
+grep -Fx 'encrypted_dns_client_tcp_853_runtime=configured_but_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
+grep -Fx 'encrypted_dns_router_tcp_853_runtime=configured_but_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
 unset SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
 grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null

@@ -7,7 +7,7 @@ if f then output = f:read("*a") or output; f:close() end
 %>
 <div class="cbi-section">
         <h3><%:Read-only network topology%></h3>
-        <p class="alert-message warning"><%:This page is a read-only audit. Optional TCP/853 (DoT) and UDP/853 (DoQ) port guards are configured separately on Firewall & NAT for selected routed-client and router-output interface groups; they are port matches, not DNS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic are not covered. This audit reports UCI configuration only; it does not verify that firewall rules are loaded or packets are blocked. No DHCP, router advertisement, firewall or resolver settings are changed by this page.%></p>
+        <p class="alert-message warning"><%:This page is a read-only audit. Optional TCP/853 (DoT) and UDP/853 (DoQ) port guards are configured separately on Firewall & NAT for selected routed-client and router-output interface groups; they are port matches, not DNS payload inspection. HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic are not covered. This audit reports UCI configuration and available Suite-owned rule counters. Counters show only packets matched by those exact rules; zero counters do not prove that no encrypted-DNS bypass exists. No DHCP, router advertisement, firewall or resolver settings are changed by this page.%></p>
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:30em;overflow:auto"><%=util.pcdata(output)%></pre>
 </div>
 <%+footer%>

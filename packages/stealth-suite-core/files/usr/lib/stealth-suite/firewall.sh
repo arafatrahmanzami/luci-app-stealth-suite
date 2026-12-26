@@ -2101,8 +2101,42 @@ ss_fw_stats() {
         ss_fw_prepare_dirs || return 1
         _stats_file="$SS_FW_TMP/stats.nft"
         _state=$(ss_fw_table_state "$_stats_file") || _state=error
+
+        _module_enabled=$(ss_fw_get firewall enabled 0)
+        _client_enabled=$(ss_fw_get firewall encrypted_dns_enabled 0)
+        _client_group=$(ss_fw_get firewall encrypted_dns_group '')
+        _client_tcp=$(ss_fw_get firewall encrypted_dns_block_dot 0)
+        _client_udp=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        _router_enabled=$(ss_fw_get firewall encrypted_dns_router_output_enabled 0)
+        _router_group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
+        ss_fw_valid_id "$_client_group" || _client_group=
+        ss_fw_valid_id "$_router_group" || _router_group=
+        case "$_module_enabled" in 0|1) ;; *) _module_enabled=unknown ;; esac
+        case "$_client_enabled" in 0|1) ;; *) _client_enabled=unknown ;; esac
+        case "$_client_tcp" in 0|1) ;; *) _client_tcp=unknown ;; esac
+        case "$_client_udp" in 0|1) ;; *) _client_udp=unknown ;; esac
+        case "$_router_enabled" in 0|1) ;; *) _router_enabled=unknown ;; esac
+
+        _client_tcp_configured=0
+        _client_udp_configured=0
+        _router_tcp_configured=0
+        _router_udp_configured=0
+        if [ "$_module_enabled" = 1 ] && [ "$_client_enabled" = 1 ] && [ -n "$_client_group" ]; then
+                [ "$_client_tcp" = 1 ] && _client_tcp_configured=1
+                [ "$_client_udp" = 1 ] && _client_udp_configured=1
+        fi
+        if [ "$_module_enabled" = 1 ] && [ "$_router_enabled" = 1 ] && [ -n "$_router_group" ]; then
+                [ "$_client_tcp" = 1 ] && _router_tcp_configured=1
+                [ "$_client_udp" = 1 ] && _router_udp_configured=1
+        fi
+
         printf 'firewall_stats=read_only\n'
         printf 'owned_table_state=%s\n' "$_state"
+        printf 'encrypted_dns_module_enabled=%s\n' "$_module_enabled"
+        printf 'encrypted_dns_client_guard_enabled=%s\n' "$_client_enabled"
+        printf 'encrypted_dns_client_group=%s\n' "${_client_group:-unset}"
+        printf 'encrypted_dns_router_output_enabled=%s\n' "$_router_enabled"
+        printf 'encrypted_dns_router_output_group=%s\n' "${_router_group:-unset}"
         case "$_state" in
                 managed) ;;
                 absent)
@@ -2110,6 +2144,14 @@ ss_fw_stats() {
                         printf 'reason=owned_table_absent\n'
                         printf 'blocked_packets=unknown\nblocked_bytes=unknown\n'
                         printf 'per_device_attribution=not_available\n'
+                        for _direction in client router; do
+                                for _transport in tcp udp; do
+                                        printf 'encrypted_dns_%s_%s_853_rules=unknown\n' "$_direction" "$_transport"
+                                        printf 'encrypted_dns_%s_%s_853_packets=unknown\n' "$_direction" "$_transport"
+                                        printf 'encrypted_dns_%s_%s_853_bytes=unknown\n' "$_direction" "$_transport"
+                                        printf 'encrypted_dns_%s_%s_853_runtime=unavailable\n' "$_direction" "$_transport"
+                                done
+                        done
                         rm -f "$_stats_file"
                         return 0
                         ;;
@@ -2126,7 +2168,35 @@ ss_fw_stats() {
                         return 1
                         ;;
         esac
-        awk '
+        awk \
+                -v client_group="$_client_group" \
+                -v router_group="$_router_group" \
+                -v client_tcp_configured="$_client_tcp_configured" \
+                -v client_udp_configured="$_client_udp_configured" \
+                -v router_tcp_configured="$_router_tcp_configured" \
+                -v router_udp_configured="$_router_udp_configured" '
+                function runtime(configured, rules) {
+                        if (rules > 0 && configured == 1) return "loaded"
+                        if (rules > 0) return "present_while_config_disabled"
+                        if (configured == 1) return "configured_but_not_loaded"
+                        return "not_configured"
+                }
+                /^[[:space:]]*chain[[:space:]]+forward[[:space:]]*\{/ {
+                        current_chain = "forward"
+                        next
+                }
+                /^[[:space:]]*chain[[:space:]]+output[[:space:]]*\{/ {
+                        current_chain = "output"
+                        next
+                }
+                /^[[:space:]]*chain[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/ {
+                        current_chain = "other"
+                        next
+                }
+                /^[[:space:]]*\}/ {
+                        current_chain = ""
+                        next
+                }
                 /counter packets [0-9][0-9]* bytes [0-9][0-9]*/ {
                         sample = $0
                         sub(/^.*counter packets /, "", sample)
@@ -2143,6 +2213,27 @@ ss_fw_stats() {
                                 accept_rules++; accept_packets += packets; accept_bytes += bytes
                         } else {
                                 other_rules++; other_packets += packets; other_bytes += bytes
+                        }
+
+                        if (current_chain == "forward" && client_group != "" &&
+                            index($0, "iifname @ss_if_" client_group " ") > 0 &&
+                            $0 ~ /(^|[[:space:]])(reject|drop)([[:space:]]|$)/) {
+                                if ($0 ~ /(^|[[:space:]])tcp[[:space:]]+dport[[:space:]]+853([[:space:]]|$)/) {
+                                        client_tcp_rules++; client_tcp_packets += packets; client_tcp_bytes += bytes
+                                }
+                                if ($0 ~ /(^|[[:space:]])udp[[:space:]]+dport[[:space:]]+853([[:space:]]|$)/) {
+                                        client_udp_rules++; client_udp_packets += packets; client_udp_bytes += bytes
+                                }
+                        }
+                        if (current_chain == "output" && router_group != "" &&
+                            index($0, "oifname @ss_if_" router_group " ") > 0 &&
+                            $0 ~ /(^|[[:space:]])(reject|drop)([[:space:]]|$)/) {
+                                if ($0 ~ /(^|[[:space:]])tcp[[:space:]]+dport[[:space:]]+853([[:space:]]|$)/) {
+                                        router_tcp_rules++; router_tcp_packets += packets; router_tcp_bytes += bytes
+                                }
+                                if ($0 ~ /(^|[[:space:]])udp[[:space:]]+dport[[:space:]]+853([[:space:]]|$)/) {
+                                        router_udp_rules++; router_udp_packets += packets; router_udp_bytes += bytes
+                                }
                         }
                 }
                 END {
@@ -2163,6 +2254,22 @@ ss_fw_stats() {
                         printf "per_device_attribution=not_available\n"
                         printf "dns_query_counts=not_available\n"
                         printf "counter_reset_performed=0\n"
+                        printf "encrypted_dns_client_tcp_853_rules=%.0f\n", client_tcp_rules
+                        printf "encrypted_dns_client_tcp_853_packets=%.0f\n", client_tcp_packets
+                        printf "encrypted_dns_client_tcp_853_bytes=%.0f\n", client_tcp_bytes
+                        printf "encrypted_dns_client_tcp_853_runtime=%s\n", runtime(client_tcp_configured, client_tcp_rules)
+                        printf "encrypted_dns_client_udp_853_rules=%.0f\n", client_udp_rules
+                        printf "encrypted_dns_client_udp_853_packets=%.0f\n", client_udp_packets
+                        printf "encrypted_dns_client_udp_853_bytes=%.0f\n", client_udp_bytes
+                        printf "encrypted_dns_client_udp_853_runtime=%s\n", runtime(client_udp_configured, client_udp_rules)
+                        printf "encrypted_dns_router_tcp_853_rules=%.0f\n", router_tcp_rules
+                        printf "encrypted_dns_router_tcp_853_packets=%.0f\n", router_tcp_packets
+                        printf "encrypted_dns_router_tcp_853_bytes=%.0f\n", router_tcp_bytes
+                        printf "encrypted_dns_router_tcp_853_runtime=%s\n", runtime(router_tcp_configured, router_tcp_rules)
+                        printf "encrypted_dns_router_udp_853_rules=%.0f\n", router_udp_rules
+                        printf "encrypted_dns_router_udp_853_packets=%.0f\n", router_udp_packets
+                        printf "encrypted_dns_router_udp_853_bytes=%.0f\n", router_udp_bytes
+                        printf "encrypted_dns_router_udp_853_runtime=%s\n", runtime(router_udp_configured, router_udp_rules)
                 }
         ' "$_stats_file"
         _status=$?

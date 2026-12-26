@@ -43,5 +43,6 @@ printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'
 
 grep -F 'Optional TCP/853 (DoT) and UDP/853 (DoQ) port guards' "$NETWORK_POLICY_VIEW" >/dev/null
 grep -F 'HTTPS DoH, arbitrary alternate ports, VPN tunnels and bridged traffic are not covered' "$NETWORK_POLICY_VIEW" >/dev/null
-grep -F 'does not verify that firewall rules are loaded or packets are blocked' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'available Suite-owned rule counters' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'zero counters do not prove that no encrypted-DNS bypass exists' "$NETWORK_POLICY_VIEW" >/dev/null
 printf 'network DNS audit limited-enforcement disclosure: PASS\n'

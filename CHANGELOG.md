@@ -1,5 +1,13 @@
 # Changelog
 
+## Live encrypted-DNS guard rule/counter audit — 2026-12-26
+
+- Extended read-only `stealth-suite firewall stats` to verify the exact configured client-forward and router-output TCP/853 and UDP/853 rule selectors in the live Suite-owned table.
+- Added per-transport rule counts, runtime states and packet/byte counters; distinguishes loaded, configured-but-not-loaded, present-while-config-disabled and unavailable/foreign-table states. Counters are never reset.
+- Wired the counters into the read-only Network DNS Audit when the core CLI is installed; absence of the CLI is reported explicitly. The audit never applies policy or claims universal DoH/VPN detection.
+- Added POSIX/BusyBox-oriented regressions for loaded rules, selector mismatch, missing core CLI and no-UCI-mutation behavior. Advanced DNS to `0.1.0-r9`, core to `0.3.0-r47`, and LuCI to `0.1.0-r46`.
+
+
 ## Clarify limited encrypted-DNS controls in Network DNS Audit — 2026-12-26
 
 - Corrected the audit-page warning: the separate Firewall & NAT page provides opt-in TCP/853 and UDP/853 port guards for selected routed-client and router-output groups, but these are port matches rather than DNS payload inspection.
