@@ -58,7 +58,7 @@ status() {
         printf '%-27s %-18s\n' 'Shared capability core' 'available'
         printf '%-27s %-18s\n' 'DNS AdBlock engine' "$(ss_package_installed stealth-adblock && printf 'installed' || printf 'not installed')"
         printf '%-27s %-18s\n' 'Firewall/network policy' 'transactional opt-in'
-        printf '%-27s %-18s\\n' 'fw4 zones/forwardings' 'transactional UCI manager'
+        printf '%-27s %-18s\n' 'fw4 zones/forwardings' 'transactional UCI manager'
         printf '%-27s %-18s\n' 'Bridge/VLAN filtering' 'transactional opt-in'
         printf '%-27s %-18s\n' 'System tunables manager' 'global + interface allowlists'
         printf '%-27s %-18s\n' 'Conntrack diagnostics' 'read-only'
