@@ -271,8 +271,11 @@ ss_pcc_local_destinations6() {
                         if (valid_prefix(dest) && !seen[dest]++) items[++count]=dest
                 }
                 END {
-                        if (!seen["::/128"]) items[++count]="::/128"
-                        if (!seen["::1/128"]) items[++count]="::1/128"
+                        extras[1]="::/128"
+                        extras[2]="::1/128"
+                        extras[3]="fe80::/10"
+                        extras[4]="ff00::/8"
+                        for (i=1;i<=4;i++) if (!seen[extras[i]]++) items[++count]=extras[i]
                         if (count==0) exit 1
                         for (i=1;i<=count;i++) printf "%s%s", (i==1 ? "" : ", "), items[i]
                         printf "\n"
@@ -520,14 +523,14 @@ EOF_PCC_MEMBERS
                         fi
                 fi
         done
-        [ "$_active4" -gt 0 ] || {
-                SS_PCC_NO_ACTIVE_ROUTES=1
-                printf 'No enabled PCC WAN is eligible for IPv4 PCC.\n' >&2
-                return 1
-        }
-        [ "$_total4" -le 255 ] || return 1
-        if [ "$_active4" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
-        else SS_PCC_MAP_EXPR="numgen random mod $_total4 map { $_map4 }"; fi
+        if [ "$_active4" -gt 0 ]; then
+                [ "$_total4" -le 255 ] || return 1
+                if [ "$_active4" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
+                else SS_PCC_MAP_EXPR="numgen random mod $_total4 map { $_map4 }"; fi
+        else
+                SS_PCC_MAP_EXPR=
+                _total4=0
+        fi
         if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
                 [ "$_active6" -gt 0 ] || {
                         SS_PCC_NO_ACTIVE_ROUTES=1
@@ -541,6 +544,11 @@ EOF_PCC_MEMBERS
                 SS_PCC_MAP_EXPR6=
                 _active6=0; _total6=0
         fi
+        if [ "$_active4" -eq 0 ] && [ "$_active6" -eq 0 ]; then
+                SS_PCC_NO_ACTIVE_ROUTES=1
+                printf 'No enabled PCC WAN has an eligible IPv4 or IPv6 default route.\n' >&2
+                return 1
+        fi
         SS_PCC_ACTIVE_LANES=$_active4; SS_PCC_TOTAL_WEIGHT=$_total4
         SS_PCC_ACTIVE_LANES6=$_active6; SS_PCC_TOTAL_WEIGHT6=$_total6
 }
@@ -549,13 +557,17 @@ ss_pcc_render() {
         {
                 printf 'table inet stealth_suite_pcc {\n comment "%s"\n' "$SS_PCC_OWNER"
                 printf ' set ss_pcc_clients { type ifname; elements = { %s }; }\n' "$SS_PCC_CLIENTS"
-                printf ' set ss_pcc_local_v4 { type ipv4_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS"
+                if [ "$SS_PCC_ACTIVE_LANES" -gt 0 ]; then
+                        printf ' set ss_pcc_local_v4 { type ipv4_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS"
+                fi
                 if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
                         printf ' set ss_pcc_local_v6 { type ipv6_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS6"
                 fi
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
-                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
-                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                if [ "$SS_PCC_ACTIVE_LANES" -gt 0 ]; then
+                        printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                        printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                fi
                 if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
                         printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR6"
                         printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
@@ -563,8 +575,10 @@ ss_pcc_render() {
                 printf ' }\n'
                 if [ "$SS_PCC_ROUTER_OUTPUT" = 1 ]; then
                         printf ' chain output { type route hook output priority mangle; policy accept;\n'
-                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
-                        printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                        if [ "$SS_PCC_ACTIVE_LANES" -gt 0 ]; then
+                                printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
+                                printf '  meta nfproto ipv4 ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
+                        fi
                         if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
                                 printf '  meta nfproto ipv6 ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR6"
                                 printf '  meta nfproto ipv6 ip6 daddr != @ss_pcc_local_v6 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"

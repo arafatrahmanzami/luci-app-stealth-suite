@@ -1,6 +1,6 @@
 **Snapshot:** 2026-12-26 (development branch `work/resolve-outstanding-20261225`).
 
-**Work-branch package set:** DNS `0.1.0-r14`; core `0.3.0-r68`; LuCI `0.1.0-r55`; meta `0.3.0-r12`.
+**Work-branch package set:** DNS `0.1.0-r14`; core `0.3.0-r69`; LuCI `0.1.0-r55`; meta `0.3.0-r12`.
 
 **Default branch:** `dev/initial-core` at `f97f8f9ddbfd786c561e6dad616ceffcc7ddddcf`, tree `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. This merge commit includes `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent and has the same tracked tree. It contains the full prior implementation, not a blank scaffold: DNS `r7`, core `r46`, LuCI `r43`, meta `r12`. There is no `main` branch. The current follow-up does not modify the default branch.
 
@@ -115,7 +115,7 @@ The work branch now includes an opt-in, Suite-owned IPv4 per-connection load bal
 
 The dataplane is isolated in `inet stealth_suite_pcc`, independent of the existing `inet stealth_suite` policy table and fw4's `inet fw4` table. Apply requires a prior collision-checked mark/table/priority reservation, a generated `nft -c` check, and a token-bound timed confirmation. A one-shot watchdog and boot hook roll back pending/unconfirmed changes. Confirmed profiles are rebuilt after boot and refreshed on netifd `ifup`, `ifdown` and `ifupdate` events for configured PCC uplinks. No polling daemon is introduced.
 
-**Limitations:** IPv6 PCC is opt-in and disabled by default. When enabled, each active IPv6 WAN receives its own route and RPDB rule in the same reserved per-WAN table/mark namespace, with separate IPv6 nftables classification and route/rule snapshots for confirmation and rollback. At least one configured WAN must have an IPv6 default route; IPv6 health probes are not implemented. IPv4 ICMP probes remain optional, disabled by default and event/manual-refresh only; they do not detect silent outages between refreshes. Existing conntrack flows keep their assigned mark and are not rebalanced. The module refuses to compete with installed/configured mwan3, mwan4 or ISP-Split; PBR is allowed only with a disjoint mark mask. Live target-router/X-WRT/MIR3 acceptance remains outstanding. The IPv6 candidate must pass fresh host/BusyBox and both MT7620 SDK matrices before release.
+**Limitations:** IPv6 PCC is opt-in and disabled by default. When enabled, each IPv6 WAN with an unambiguous IPv6 default route receives its own family-specific route and RPDB rule in the reserved per-WAN table/mark namespace; an IPv6-only WAN can participate without producing empty IPv4 rules. Separate IPv6 nftables classification and route/rule snapshots are used for confirmation and rollback. Unspecified, loopback, link-local and multicast IPv6 destinations bypass classification. IPv6 health probes are not implemented. IPv4 ICMP probes remain optional, disabled by default and event/manual-refresh only; they do not detect silent outages between refreshes. Existing conntrack flows keep their assigned mark and are not rebalanced. The module refuses to compete with installed/configured mwan3, mwan4 or ISP-Split; PBR is allowed only with a disjoint mark mask. Live target-router/X-WRT/MIR3 acceptance remains outstanding. The IPv6 candidate must pass fresh host/BusyBox and both MT7620 SDK matrices before release.
 
 ## Not implemented yet
 

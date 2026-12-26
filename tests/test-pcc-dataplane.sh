@@ -380,6 +380,8 @@ uci_test_set stealth-suite.pcc.ipv6_enabled 1
 ss_pcc_build >/dev/null
 [ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
 [ "$(wc -l < "$SS_PCC_TMP/rules6.spec")" -eq 2 ]
+case "$SS_PCC_LOCAL_DESTS6" in *"fe80::/10"*) ;; *) echo 'Missing IPv6 link-local bypass prefix' >&2; exit 1 ;; esac
+case "$SS_PCC_LOCAL_DESTS6" in *"ff00::/8"*) ;; *) echo 'Missing IPv6 multicast bypass prefix' >&2; exit 1 ;; esac
 grep -F '1|200|eth0.2|2001:db8:0:1::1|2001:db8:0:1::2|10' "$SS_PCC_TMP/routes6.spec" >/dev/null
 grep -F '2|201|eth1|2001:db8:0:2::1|2001:db8:0:2::2|20' "$SS_PCC_TMP/routes6.spec" >/dev/null
 ss_pcc_render "$TMP/render-dual.nft"
@@ -415,6 +417,37 @@ ss_pcc_confirm >/dev/null
 ss_pcc_disable >/dev/null
 [ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
 [ ! -s "$SS_TEST_NFT" ]
+
+
+# IPv6-only routed WANs remain usable when IPv6 PCC is explicitly enabled.
+SS_TEST_WAN_A_UP=0
+SS_TEST_WAN_B_UP=0
+export SS_TEST_WAN_A_UP SS_TEST_WAN_B_UP
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+ss_pcc_build >/dev/null
+[ ! -s "$SS_PCC_TMP/routes.spec" ]
+[ ! -s "$SS_PCC_TMP/rules.spec" ]
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
+ss_pcc_render "$TMP/render-v6-only.nft"
+! grep -F 'ss_pcc_local_v4' "$TMP/render-v6-only.nft" >/dev/null
+grep -F 'ss_pcc_local_v6' "$TMP/render-v6-only.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_pcc_clients' "$TMP/render-v6-only.nft" >/dev/null
+if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
+        "$SS_TEST_NATIVE_NFT_BIN" -c -f "$TMP/render-v6-only.nft" >"$TMP/native-v6-only.log" 2>&1 || {
+                if ! grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-v6-only.log"; then
+                        cat "$TMP/native-v6-only.log" >&2
+                        exit 1
+                fi
+        }
+fi
+ss_pcc_apply >/dev/null
+ss_pcc_confirm >/dev/null
+ss_pcc_disable >/dev/null
+[ -z "$(awk -F'|' '$1=="route" || $1=="rule" || $1=="route6" || $1=="rule6" {print}' "$SS_TEST_IP")" ]
+SS_TEST_WAN_A_UP=1
+SS_TEST_WAN_B_UP=1
+export SS_TEST_WAN_A_UP SS_TEST_WAN_B_UP
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
 
 # A WAN without IPv6 is excluded only from the IPv6 map.
 SS_TEST_WAN_B_V6_UP=0
