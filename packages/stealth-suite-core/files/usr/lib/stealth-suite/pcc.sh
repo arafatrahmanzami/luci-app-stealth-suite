@@ -1,14 +1,16 @@
 #!/bin/sh
-# IPv4 PCC dataplane: weighted new-connection classification with conntrack
+# Dual-stack PCC dataplane: weighted new-connection classification with conntrack
 # affinity. Owns only reserved marks/tables/priorities and inet stealth_suite_pcc.
 SS_PCC_IP=$(printenv STEALTH_SUITE_PCC_IP_BIN 2>/dev/null) || SS_PCC_IP=
 SS_PCC_NFT=$(printenv STEALTH_SUITE_PCC_NFT_BIN 2>/dev/null) || SS_PCC_NFT=
 SS_PCC_PING=$(printenv STEALTH_SUITE_PCC_PING_BIN 2>/dev/null) || SS_PCC_PING=
+SS_PCC_PING6=$(printenv STEALTH_SUITE_PCC_PING6_BIN 2>/dev/null) || SS_PCC_PING6=
 SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null) || SS_PCC_STATE=
 SS_PCC_TMP=$(printenv STEALTH_SUITE_PCC_TMP 2>/dev/null) || SS_PCC_TMP=
 [ -n "$SS_PCC_IP" ] || SS_PCC_IP=ip
 [ -n "$SS_PCC_NFT" ] || SS_PCC_NFT=nft
 [ -n "$SS_PCC_PING" ] || SS_PCC_PING=ping
+[ -n "$SS_PCC_PING6" ] || SS_PCC_PING6=ping6
 [ -n "$SS_PCC_STATE" ] || SS_PCC_STATE=/etc/stealth-suite/pcc
 [ -n "$SS_PCC_TMP" ] || SS_PCC_TMP=/tmp/stealth-suite-pcc
 SS_PCC_PENDING=$SS_PCC_STATE/pending
@@ -354,6 +356,61 @@ ss_pcc_probe_uplink() {
                 "$_section" "$_device" >&2
         return 2
 }
+# IPv6 probes are independent from IPv4. An IPv6 failure excludes only
+# that WAN's IPv6 lane; IPv4 classification/health remains unaffected.
+ss_pcc_probe_uplink6() {
+        _section=$1; _device=$2
+        _enabled=$(ss_pcc_get "$_section" health_ipv6_enabled 0)
+        case "$_enabled" in
+                0) return 0 ;;
+                1) ;;
+                *) printf 'PCC uplink %s has an invalid health_ipv6_enabled flag.\n' "$_section" >&2; return 1 ;;
+        esac
+        _target1=$(ss_pcc_get "$_section" health_ipv6_target '')
+        _target2=$(ss_pcc_get "$_section" health_ipv6_target2 '')
+        _timeout=$(ss_pcc_get "$_section" health_ipv6_timeout 2)
+        case "$_timeout" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$_timeout" -ge 1 ] && [ "$_timeout" -le 5 ] || {
+                printf 'PCC uplink %s IPv6 health timeout must be 1-5 seconds.\n' "$_section" >&2
+                return 1
+        }
+        [ -n "$_target1" ] || [ -n "$_target2" ] || {
+                printf 'PCC uplink %s requires at least one numeric IPv6 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target1" ] || ss_pcc_valid_ipv6_address "$_target1" || {
+                printf 'PCC uplink %s has an invalid numeric IPv6 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target2" ] || ss_pcc_valid_ipv6_address "$_target2" || {
+                printf 'PCC uplink %s has an invalid second IPv6 health target.\n' "$_section" >&2
+                return 1
+        }
+        [ -z "$_target1" ] || [ -z "$_target2" ] || [ "$_target1" != "$_target2" ] || {
+                printf 'PCC uplink %s IPv6 health targets must be distinct.\n' "$_section" >&2
+                return 1
+        }
+        ss_has "$SS_PCC_PING6" || {
+                printf 'PCC uplink %s enables IPv6 health checks but ping6 is unavailable.\n' "$_section" >&2
+                return 1
+        }
+        _target_count=0; _success_count=0
+        for _probe_target in "$_target1" "$_target2"; do
+                [ -n "$_probe_target" ] || continue
+                _target_count=$((_target_count + 1))
+                if "$SS_PCC_PING6" -I "$_device" -c 1 -W "$_timeout" "$_probe_target" >/dev/null 2>&1; then
+                        _success_count=$((_success_count + 1))
+                fi
+        done
+        if [ "$_success_count" -gt 0 ]; then
+                printf 'PCC uplink %s (%s): IPv6 reachability passed (%s/%s target(s)).\n' \
+                        "$_section" "$_device" "$_success_count" "$_target_count"
+                return 0
+        fi
+        printf 'PCC uplink %s (%s): no IPv6 health target responded; excluding only its IPv6 lane until the next refresh.\n' \
+                "$_section" "$_device" >&2
+        return 2
+}
 ss_pcc_local_destinations() {
         _main_routes=$("$SS_PCC_IP" -4 route show table main 2>/dev/null) || {
                 printf 'Cannot inspect IPv4 main routes; refusing PCC classification.\n' >&2
@@ -513,11 +570,16 @@ EOF_PCC_MEMBERS
                                         printf 'Uplink %s IPv6 route is ambiguous or unsupported.\n' "$_network" >&2
                                         return 1
                                 }
-                                printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE6_DEV" "$SS_PCC_ROUTE6_GW" "$SS_PCC_ROUTE6_SRC" "$SS_PCC_ROUTE6_METRIC" >> "$SS_PCC_TMP/routes6.spec" || return 1
-                                printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules6.spec" || return 1
-                                if [ -n "$_map6" ]; then _map6="$_map6, "; fi
-                                _map6="$_map6$_total6-$((_total6 + _weight - 1)) : $_mark"
-                                _total6=$((_total6 + _weight)); _active6=$((_active6 + 1))
+                                if ss_pcc_probe_uplink6 "$_section" "$_device"; then
+                                        printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE6_DEV" "$SS_PCC_ROUTE6_GW" "$SS_PCC_ROUTE6_SRC" "$SS_PCC_ROUTE6_METRIC" >> "$SS_PCC_TMP/routes6.spec" || return 1
+                                        printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules6.spec" || return 1
+                                        if [ -n "$_map6" ]; then _map6="$_map6, "; fi
+                                        _map6="$_map6$_total6-$((_total6 + _weight - 1)) : $_mark"
+                                        _total6=$((_total6 + _weight)); _active6=$((_active6 + 1))
+                                else
+                                        _probe6_rc=$?
+                                        [ "$_probe6_rc" -eq 2 ] || return "$_probe6_rc"
+                                fi
                         else
                                 printf 'Uplink %s has no IPv6 default route; IPv6 slot inactive.\n' "$_network"
                         fi
@@ -1037,7 +1099,20 @@ ss_pcc_disable() {
 ss_pcc_health_probe_mode() {
         for _section in $(ss_pcc_sections pcc_uplink); do
                 [ "$(ss_pcc_get "$_section" enabled 0)" = 1 ] || continue
-                if [ "$(ss_pcc_get "$_section" health_check_enabled 0)" = 1 ]; then
+                if [ "$(ss_pcc_get "$_section" health_check_enabled 0)" = 1 ] ||
+                        { [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] &&
+                          [ "$(ss_pcc_get "$_section" health_ipv6_enabled 0)" = 1 ]; }; then
+                        printf 'event_driven_only\n'
+                        return 0
+                fi
+        done
+        printf 'disabled\n'
+}
+ss_pcc_ipv6_health_probe_mode() {
+        for _section in $(ss_pcc_sections pcc_uplink); do
+                [ "$(ss_pcc_get "$_section" enabled 0)" = 1 ] || continue
+                if [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] &&
+                        [ "$(ss_pcc_get "$_section" health_ipv6_enabled 0)" = 1 ]; then
                         printf 'event_driven_only\n'
                         return 0
                 fi
@@ -1064,7 +1139,7 @@ ss_pcc_status() {
         fi
         _family=IPv4
         [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] && _family=IPv4+IPv6
-        printf 'pcc_family=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_health_probe_mode)"
+        printf 'pcc_family=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_ipv6_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_health_probe_mode)" "$(ss_pcc_ipv6_health_probe_mode)"
 }
 ss_pcc_dispatch() {
         if [ "$#" -gt 0 ]; then _action=$1; shift; else _action=status; fi

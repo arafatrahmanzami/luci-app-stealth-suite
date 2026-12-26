@@ -41,7 +41,7 @@ end
 
 local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone weighted PCC profile"))
 pcc_runtime.addremove = false
-pcc_runtime.description = translate("IPv4 weighted per-connection balancing with optional IPv6 balancing. Each family uses independent nftables classification and family-specific routes/rules while sharing the reserved per-WAN marks and table IDs. Optional IPv4 ICMP checks run only during Validate/Apply/Refresh and selected netifd events; they are not periodic. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
+pcc_runtime.description = translate("IPv4 weighted per-connection balancing with optional IPv6 balancing. Each family uses independent nftables classification and family-specific routes/rules while sharing the reserved per-WAN marks and table IDs. Optional per-family ICMP checks are independent and run only during Validate/Apply/Refresh and selected netifd events; they are not periodic. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
 
 local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
 pcc_enabled.default = "0"
@@ -65,7 +65,7 @@ router_output.description = translate("Optional output route-chain for IPv4 and,
 local pcc_ipv6 = pcc_runtime:option(Flag, "ipv6_enabled", translate("Enable IPv6 PCC"))
 pcc_ipv6.default = "0"
 pcc_ipv6.rmempty = false
-pcc_ipv6.description = translate("Disabled by default. At least one enabled uplink must have a valid IPv6 default route. IPv6 uses its own weighted map, route/rule snapshots and rollback path; a WAN without IPv6 is excluded from the IPv6 map. Health probes remain IPv4-only.")
+pcc_ipv6.description = translate("Disabled by default. At least one enabled uplink must have a valid IPv6 default route. IPv6 uses its own weighted map, route/rule snapshots and rollback path; a WAN without IPv6 is excluded from the IPv6 map. Optional IPv6 health checks are configured independently per WAN below.")
 
 local pcc_timeout = pcc_runtime:option(Value, "confirm_timeout", translate("Apply confirmation timeout (seconds)"))
 pcc_timeout.datatype = "range(30,600)"
@@ -108,7 +108,29 @@ local health_timeout = pcc_uplinks:option(Value, "health_timeout", translate("He
 health_timeout.datatype = "range(1,5)"
 health_timeout.default = "2"
 health_timeout.rmempty = false
-health_timeout.description = translate("One ICMP echo attempt per target. Probes run only during validation, apply, refresh or matching WAN netifd events; there is no periodic monitor.")
+health_timeout.description = translate("One IPv4 ICMP echo attempt per target. Probes run only during validation, apply, refresh or matching WAN netifd events; there is no periodic monitor.")
+local health_ipv6_enabled = pcc_uplinks:option(Flag, "health_ipv6_enabled", translate("Enable IPv6 upstream reachability checks"))
+health_ipv6_enabled.default = "0"
+health_ipv6_enabled.rmempty = false
+health_ipv6_enabled.description = translate("Independent of IPv4 health. A failed IPv6 probe set excludes only this WAN's IPv6 lane; the IPv4 route can remain eligible. Requires the ping6 command provided by the firmware's BusyBox package.")
+local health_ipv6_target = pcc_uplinks:option(Value, "health_ipv6_target", translate("Health target IPv6 address"))
+health_ipv6_target.datatype = "ip6addr"
+health_ipv6_target.placeholder = "2001:4860:4860::8888"
+health_ipv6_target.rmempty = true
+health_ipv6_target:depends("health_ipv6_enabled", "1")
+health_ipv6_target.description = translate("Optional numeric IPv6 address without a prefix or hostname.")
+local health_ipv6_target2 = pcc_uplinks:option(Value, "health_ipv6_target2", translate("Second health target IPv6 address"))
+health_ipv6_target2.datatype = "ip6addr"
+health_ipv6_target2.placeholder = "2606:4700:4700::1111"
+health_ipv6_target2.rmempty = true
+health_ipv6_target2:depends("health_ipv6_enabled", "1")
+health_ipv6_target2.description = translate("Optional distinct second IPv6 address. At least one configured target must answer.")
+local health_ipv6_timeout = pcc_uplinks:option(Value, "health_ipv6_timeout", translate("IPv6 health probe timeout (seconds)"))
+health_ipv6_timeout.datatype = "range(1,5)"
+health_ipv6_timeout.default = "2"
+health_ipv6_timeout.rmempty = false
+health_ipv6_timeout:depends("health_ipv6_enabled", "1")
+health_ipv6_timeout.description = translate("One ping6 attempt per target, bound to the WAN device. Checks run only during validation/apply/refresh and matching netifd events; no periodic monitor is started.")
 
 local pcc_runtime_status = m:section(SimpleSection)
 pcc_runtime_status.title = translate("PCC runtime status")
@@ -145,7 +167,7 @@ pcc_runtime_button(pcc_disable, { "disable" }, "reset")
 
 local allocation = m:section(NamedSection, "multiwan", "module", translate("Suite PCC resource reservation"))
 allocation.addremove = false
-allocation.description = translate("This reservation action only records the Suite-owned mark slice, route-table range and RPDB priority range after collision checks. It does not itself create routes, ip rules, nftables chains, health probes or traffic balancing. The standalone IPv4 PCC profile above consumes the reservation through its separate timed Apply/Confirm transaction. The allocator refuses to compete with installed mwan3, mwan4 or ISP-Split.")
+allocation.description = translate("This reservation action only records the Suite-owned mark slice, route-table range and RPDB priority range after collision checks. It does not itself create routes, ip rules, nftables chains, health probes or traffic balancing. The standalone weighted PCC profile above consumes the reservation through its separate timed Apply/Confirm transaction. The allocator refuses to compete with installed mwan3, mwan4 or ISP-Split.")
 
 local function transient(option)
         option.rmempty = true

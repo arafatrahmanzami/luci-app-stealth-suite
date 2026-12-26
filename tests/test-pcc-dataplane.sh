@@ -38,6 +38,10 @@ stealth-suite.uplink_a.health_check_enabled=0
 stealth-suite.uplink_a.health_target=
 stealth-suite.uplink_a.health_target2=
 stealth-suite.uplink_a.health_timeout=2
+stealth-suite.uplink_a.health_ipv6_enabled=0
+stealth-suite.uplink_a.health_ipv6_target=
+stealth-suite.uplink_a.health_ipv6_target2=
+stealth-suite.uplink_a.health_ipv6_timeout=2
 stealth-suite.uplink_b=pcc_uplink
 stealth-suite.uplink_b.enabled=1
 stealth-suite.uplink_b.network=wwan
@@ -46,6 +50,10 @@ stealth-suite.uplink_b.health_check_enabled=0
 stealth-suite.uplink_b.health_target=
 stealth-suite.uplink_b.health_target2=
 stealth-suite.uplink_b.health_timeout=2
+stealth-suite.uplink_b.health_ipv6_enabled=0
+stealth-suite.uplink_b.health_ipv6_target=
+stealth-suite.uplink_b.health_ipv6_target2=
+stealth-suite.uplink_b.health_ipv6_timeout=2
 network.wan=interface
 network.wwan=interface
 UCI
@@ -255,6 +263,21 @@ ping() {
         return 0
 }
 
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING6_FAILS
+ping6() {
+        [ "$1" = -I ] || return 2
+        _probe_dev=$2; shift 2
+        [ "$1" = -c ] && [ "$2" = 1 ] || return 2
+        shift 2
+        [ "$1" = -W ] || return 2
+        _probe_timeout=$2; shift 2
+        [ "$#" -eq 1 ] || return 2
+        _probe_target=$1
+        printf '%s|%s\n' "$_probe_dev" "$_probe_target" >> "$TMP/ping6.log"
+        case ",$SS_TEST_PING6_FAILS," in *,"$_probe_dev|$_probe_target",*) return 1 ;; esac
+        return 0
+}
 nft() {
         case "$1" in
                 list)
@@ -358,6 +381,74 @@ _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -Fx 'pcc_active_health_probes=event_driven_only' >/dev/null
 uci_test_set stealth-suite.uplink_a.health_check_enabled 0
 
+
+
+# IPv6 health checks are disabled by default and use independent probe state.
+: > "$TMP/ping6.log"
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+ss_pcc_build >/dev/null
+[ ! -s "$TMP/ping6.log" ]
+uci_test_set stealth-suite.uplink_a.health_ipv6_enabled 1
+uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8:0:1::10
+uci_test_set stealth-suite.uplink_a.health_ipv6_target2 2001:db8:0:1::11
+uci_test_set stealth-suite.uplink_a.health_ipv6_timeout 2
+uci_test_set stealth-suite.uplink_b.health_ipv6_enabled 1
+uci_test_set stealth-suite.uplink_b.health_ipv6_target 2001:db8:0:2::10
+uci_test_set stealth-suite.uplink_b.health_ipv6_timeout 2
+SS_TEST_PING6_FAILS='eth0.2|2001:db8:0:1::10'
+export SS_TEST_PING6_FAILS
+: > "$TMP/ping6.log"
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$TMP/ping6.log")" -eq 3 ]
+[ "$(wc -l < "$SS_PCC_TMP/routes.spec")" -eq 2 ]
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
+
+# IPv6 A fails all targets: only its IPv6 lane disappears; IPv4 remains intact.
+SS_TEST_PING6_FAILS='eth0.2|2001:db8:0:1::10,eth0.2|2001:db8:0:1::11'
+export SS_TEST_PING6_FAILS
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$SS_PCC_TMP/routes.spec")" -eq 2 ]
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 1 ]
+! grep -F '|200|' "$SS_PCC_TMP/routes6.spec" >/dev/null
+grep -F '|200|' "$SS_PCC_TMP/routes.spec" >/dev/null
+grep -F '|201|' "$SS_PCC_TMP/routes6.spec" >/dev/null
+
+# Conversely, IPv4 A health failure leaves its healthy IPv6 lane active.
+uci_test_set stealth-suite.uplink_a.health_check_enabled 1
+SS_TEST_PING_FAILS='eth0.2|203.0.113.10,eth0.2|203.0.113.11'
+export SS_TEST_PING_FAILS
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING6_FAILS
+ss_pcc_build >/dev/null
+[ "$(wc -l < "$SS_PCC_TMP/routes.spec")" -eq 1 ]
+[ "$(wc -l < "$SS_PCC_TMP/routes6.spec")" -eq 2 ]
+uci_test_set stealth-suite.uplink_a.health_check_enabled 0
+
+# Invalid IPv6 targets, duplicate targets, timeout and missing ping6 fail closed.
+uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8::1/64
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted an IPv6 CIDR health target' >&2; exit 1; fi
+uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8:0:1::10
+uci_test_set stealth-suite.uplink_a.health_ipv6_timeout 0
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted invalid IPv6 health timeout' >&2; exit 1; fi
+uci_test_set stealth-suite.uplink_a.health_ipv6_timeout 2
+uci_test_set stealth-suite.uplink_a.health_ipv6_target2 2001:db8:0:1::10
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted duplicate IPv6 health targets' >&2; exit 1; fi
+uci_test_set stealth-suite.uplink_a.health_ipv6_target2 2001:db8:0:1::11
+SS_PCC_PING6=stealth-suite-test-missing-ping6
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted enabled IPv6 probes without ping6' >&2; exit 1; fi
+SS_PCC_PING6=ping6
+SS_TEST_PING_FAILS=
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING_FAILS SS_TEST_PING6_FAILS
+uci_test_set stealth-suite.uplink_a.health_ipv6_enabled 0
+uci_test_set stealth-suite.uplink_b.health_ipv6_enabled 0
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -Fx 'pcc_ipv6_active_health_probes=disabled' >/dev/null
+uci_test_set stealth-suite.uplink_a.health_ipv6_enabled 1
+_status=$(ss_pcc_status)
+printf '%s\n' "$_status" | grep -Fx 'pcc_ipv6_active_health_probes=event_driven_only' >/dev/null
+uci_test_set stealth-suite.uplink_a.health_ipv6_enabled 0
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
 
 # The default profile remains IPv4-only and must not create IPv6 route state.
 uci_test_set stealth-suite.pcc.ipv6_enabled 0
@@ -549,7 +640,10 @@ PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/st
 grep -F 'health_check_enabled' "$PCC_UI" >/dev/null
 grep -F 'health_target2' "$PCC_UI" >/dev/null
 grep -F 'health_timeout' "$PCC_UI" >/dev/null
+grep -F 'health_ipv6_enabled' "$PCC_UI" >/dev/null
+grep -F 'health_ipv6_target2' "$PCC_UI" >/dev/null
+grep -F 'health_ipv6_timeout' "$PCC_UI" >/dev/null
 grep -F 'ipv6_enabled' "$PCC_UI" >/dev/null
 grep -F 'Enable IPv6 PCC' "$PCC_UI" >/dev/null
 grep -F 'there is no periodic monitor' "$PCC_UI" >/dev/null
-echo 'PCC IPv4/IPv6 weighted render, family-specific route/rule transactions and rollback, reachability health checks, confirm, disable and WAN refresh: PASS'
+echo 'PCC IPv4/IPv6 weighted render, independent family health probes, family-specific route/rule transactions and rollback, confirm, disable and WAN refresh: PASS'
