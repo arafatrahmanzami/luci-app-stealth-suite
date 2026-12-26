@@ -40,7 +40,10 @@ ip() {
                 -4:rule:show) printf '%s\n' "$SS_TEST_RULES4" ;;
                 -6:rule:show) printf '%s\n' "$SS_TEST_RULES6" ;;
                 -4:route:show|-6:route:show)
-                        [ "${SS_TEST_ROUTE_TABLE_USED:-}" = "${5:-}" ] && printf 'default dev eth0\\n'
+                        if [ "${SS_TEST_ROUTE_TABLE_USED:-}" = "${5:-}" ]; then
+                                printf 'default dev eth0\\n'
+                        fi
+                        return 0
                         ;;
                 *) return 2 ;;
         esac
