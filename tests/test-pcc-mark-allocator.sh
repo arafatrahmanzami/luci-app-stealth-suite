@@ -172,6 +172,12 @@ ss_pcc_mark_reserve 2 >/dev/null
 [ "$(uci -q get stealth-suite.pcc_mark_allocation.mark_mask)" = 0x0f000000 ]
 [ "$(uci -q get stealth-suite.pcc_mark_allocation.lanes)" = 2 ]
 ss_pcc_mark_status | grep -F 'dataplane not installed' >/dev/null
+mkdir -p "$TMP/state"
+export STEALTH_SUITE_PCC_STATE_DIR="$TMP/state"
+printf 'confirmed\\n' > "$TMP/state/active"
+! ss_pcc_mark_release >/dev/null 2>&1
+rm -f "$TMP/state/active"
+unset STEALTH_SUITE_PCC_STATE_DIR
 ! ss_pcc_mark_reserve 2 >/dev/null 2>&1
 SS_TEST_PCC_TABLE_ACTIVE=1
 ! ss_pcc_mark_release >/dev/null 2>&1
