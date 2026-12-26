@@ -192,17 +192,46 @@ ss_pcc_external_mask_audit() {
         fi
 }
 
+ss_pcc_declared_resource_conflict() {
+        _ss_pcc_resource=$1
+        _ss_pcc_candidate=$2
+        ss_has uci || return 1
+        _ss_pcc_show=$(uci -q show stealth-suite 2>/dev/null) || _ss_pcc_show=
+        _ss_pcc_sections=$(printf '%s\n' "$_ss_pcc_show" | sed -n 's/^stealth-suite\.\([^.=]*\)=backend_ownership$/\1/p')
+        for _ss_pcc_section in $_ss_pcc_sections; do
+                [ "$(uci -q get "stealth-suite.$_ss_pcc_section.enabled" 2>/dev/null)" = 1 ] || continue
+                [ "$(uci -q get "stealth-suite.$_ss_pcc_section.resource" 2>/dev/null)" = "$_ss_pcc_resource" ] || continue
+                _ss_pcc_value=$(uci -q get "stealth-suite.$_ss_pcc_section.value" 2>/dev/null) || _ss_pcc_value=
+                case "$_ss_pcc_resource" in
+                        fwmark_mask)
+                                ss_mark_hex_mask_valid "$_ss_pcc_value" || return 0
+                                _ss_pcc_overlap=$(ss_mark_masks_overlap "$_ss_pcc_candidate" "$_ss_pcc_value" 2>/dev/null) || _ss_pcc_overlap=unknown
+                                [ "$_ss_pcc_overlap" = no ] || return 0
+                                ;;
+                        routing_table|rule_priority)
+                                [ "$_ss_pcc_value" = "$_ss_pcc_candidate" ] && return 0
+                                ;;
+                esac
+        done
+        return 1
+}
+
 ss_pcc_find_table_range() {
         _ss_pcc_lanes=$1
         _ss_pcc_rt_file=$(ss_system_path /etc/iproute2/rt_tables)
+        _ss_pcc_rt_dir=$(ss_system_path /etc/iproute2/rt_tables.d)
         for _ss_pcc_base in $(awk -v first="$SS_PCC_TABLE_MIN" -v last="$SS_PCC_TABLE_MAX" -v lanes="$_ss_pcc_lanes" 'BEGIN { for (i=first; i+lanes-1<=last; i++) print i }'); do
                 _ss_pcc_free=1
                 _ss_pcc_offset=0
                 while [ "$_ss_pcc_offset" -lt "$_ss_pcc_lanes" ]; do
                         _ss_pcc_id=$((_ss_pcc_base + _ss_pcc_offset))
-                        if [ -f "$_ss_pcc_rt_file" ] && awk -v id="$_ss_pcc_id" '$1 == id { found=1 } END { exit !found }' "$_ss_pcc_rt_file"; then
-                                _ss_pcc_free=0
-                        fi
+                        for _ss_pcc_map_file in "$_ss_pcc_rt_file" "$_ss_pcc_rt_dir"/*.conf; do
+                                [ -f "$_ss_pcc_map_file" ] || continue
+                                if awk -v id="$_ss_pcc_id" '$1 == id { found=1 } END { exit !found }' "$_ss_pcc_map_file"; then
+                                        _ss_pcc_free=0
+                                fi
+                        done
+                        ss_pcc_declared_resource_conflict routing_table "$_ss_pcc_id" && _ss_pcc_free=0
                         for _ss_pcc_family in 4 6; do
                                 _ss_pcc_routes=$(ip "-$_ss_pcc_family" route show table "$_ss_pcc_id" 2>/dev/null) || return 1
                                 [ -z "$_ss_pcc_routes" ] || _ss_pcc_free=0
@@ -229,11 +258,31 @@ ss_pcc_find_priority_base() {
                 END { print (max + 1) }
         ')
         case "$_ss_pcc_max" in ''|*[!0-9]*) return 1 ;; esac
-        [ "$((_ss_pcc_max + $1 - 1))" -le "$SS_PCC_PRIORITY_MAX" ] || {
-                printf 'No contiguous RPDB priority range remains after existing IPv4/IPv6 rules.\n' >&2
-                return 1
-        }
-        printf '%s\n' "$_ss_pcc_max"
+        # Preserve PBR precedence even when its service is stopped and its
+        # runtime rules are temporarily absent.
+        if ss_package_installed pbr; then
+                _ss_pcc_pbr_priority=$(ss_mark_read_setting pbr.config.rule_priority 30000) || _ss_pcc_pbr_priority=
+                case "$_ss_pcc_pbr_priority" in ''|*[!0-9]*)
+                        printf 'PCC reservation refused: PBR rule_priority is invalid or unavailable.\n' >&2
+                        return 1
+                        ;;
+                esac
+                [ "$_ss_pcc_pbr_priority" -le "$SS_PCC_PRIORITY_MAX" ] || return 1
+                [ "$_ss_pcc_max" -gt "$_ss_pcc_pbr_priority" ] || _ss_pcc_max=$((_ss_pcc_pbr_priority + 1))
+        fi
+        while [ "$((_ss_pcc_max + $1 - 1))" -le "$SS_PCC_PRIORITY_MAX" ]; do
+                _ss_pcc_free=1
+                _ss_pcc_offset=0
+                while [ "$_ss_pcc_offset" -lt "$1" ]; do
+                        _ss_pcc_candidate=$((_ss_pcc_max + _ss_pcc_offset))
+                        ss_pcc_declared_resource_conflict rule_priority "$_ss_pcc_candidate" && _ss_pcc_free=0
+                        _ss_pcc_offset=$((_ss_pcc_offset + 1))
+                done
+                [ "$_ss_pcc_free" = 1 ] && { printf '%s\n' "$_ss_pcc_max"; return 0; }
+                _ss_pcc_max=$((_ss_pcc_max + 1))
+        done
+        printf 'No contiguous RPDB priority range remains after existing IPv4/IPv6 rules and declared owners.\n' >&2
+        return 1
 }
 
 ss_pcc_mark_plan() {
