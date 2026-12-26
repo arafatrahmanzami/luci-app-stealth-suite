@@ -234,6 +234,7 @@ ss_pcc_local_destinations() {
 ss_pcc_build() {
         ss_pcc_prepare || return 1
         ss_pcc_local_destinations || return 1
+        SS_PCC_NO_ACTIVE_ROUTES=0
         [ "$(ss_pcc_get pcc enabled 0)" = 1 ] || { printf 'PCC profile is disabled.\n' >&2; return 1; }
         SS_PCC_GROUP=$(ss_pcc_get pcc client_group '')
         ss_fw_find_interface_group "$SS_PCC_GROUP" || return 1
@@ -282,7 +283,11 @@ EOF_PCC_MEMBERS
                 _map="$_map$_start-$_end : $_mark"
                 _total=$((_total + _weight)); _active=$((_active + 1))
         done
-        [ "$_active" -gt 0 ] || { printf 'No enabled PCC WAN has an active IPv4 default route.\n' >&2; return 1; }
+        [ "$_active" -gt 0 ] || {
+                SS_PCC_NO_ACTIVE_ROUTES=1
+                printf 'No enabled PCC WAN has an active IPv4 default route.\n' >&2
+                return 1
+        }
         [ "$_total" -le 255 ] || return 1
         if [ "$_active" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
         else SS_PCC_MAP_EXPR="numgen random mod $_total map { $_map }"; fi
@@ -293,6 +298,7 @@ ss_pcc_render() {
         {
                 printf 'table inet stealth_suite_pcc {\n comment "%s"\n' "$SS_PCC_OWNER"
                 printf ' set ss_pcc_clients { type ifname; elements = { %s }; }\n' "$SS_PCC_CLIENTS"
+                printf ' set ss_pcc_local_v4 { type ipv4_addr; flags interval; elements = { %s }; }\n' "$SS_PCC_LOCAL_DESTS"
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
                 printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | (%s)\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                 printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
@@ -519,10 +525,119 @@ ss_pcc_rollback() {
         ss_pcc_rollback_locked "$_expected"
         _rc=$?; ss_pcc_unlock; return "$_rc"
 }
+ss_pcc_waiting_write() {
+        _wait_token=$1; _wait_config=$2; _wait_at=$3
+        printf '%s|%s|%s\n' "$_wait_token" "$_wait_config" "$_wait_at" > "$SS_PCC_ACTIVE.tmp" || return 1
+        chmod 600 "$SS_PCC_ACTIVE.tmp" || return 1
+        mv "$SS_PCC_ACTIVE.tmp" "$SS_PCC_ACTIVE" || return 1
+        : > "$SS_PCC_STATE/active.waiting" || return 1
+        chmod 600 "$SS_PCC_STATE/active.waiting"
+}
+ss_pcc_refresh() {
+        ss_pcc_prepare && ss_pcc_lock || return 1
+        if [ -r "$SS_PCC_PENDING" ]; then
+                ss_pcc_rollback_locked "" || { ss_pcc_unlock; return 1; }
+        fi
+        [ -r "$SS_PCC_ACTIVE" ] || {
+                printf 'No confirmed PCC profile exists; use Apply first.\n' >&2
+                ss_pcc_unlock
+                return 1
+        }
+        IFS='|' read -r _refresh_token _refresh_config _refresh_at < "$SS_PCC_ACTIVE"
+
+        _refresh_old_lock=$(printenv STEALTH_SUITE_PCC_DISABLE_LOCK 2>/dev/null)
+        _refresh_old_watchdog=$(printenv STEALTH_SUITE_PCC_DISABLE_WATCHDOG 2>/dev/null)
+        STEALTH_SUITE_PCC_DISABLE_LOCK=1
+        STEALTH_SUITE_PCC_DISABLE_WATCHDOG=1
+        export STEALTH_SUITE_PCC_DISABLE_LOCK STEALTH_SUITE_PCC_DISABLE_WATCHDOG
+
+        if [ "$(ss_pcc_get pcc enabled 0)" != 1 ]; then
+                ss_pcc_disable
+                _refresh_rc=$?
+                if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                ss_pcc_unlock
+                return "$_refresh_rc"
+        fi
+
+        _refresh_current=$(ss_pcc_config_sum "$SS_PCC_TMP/refresh.export") || {
+                if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                ss_pcc_unlock
+                return 1
+        }
+        [ "$_refresh_current" = "$_refresh_config" ] || {
+                printf 'PCC configuration changed since confirmation; disable and apply it manually.\n' >&2
+                if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                ss_pcc_unlock
+                return 1
+        }
+        ss_pcc_reservation || {
+                if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                ss_pcc_unlock
+                return 1
+        }
+        if ss_pcc_build; then
+                _refresh_has_routes=1
+        else
+                _refresh_build_rc=$?
+                if [ "$SS_PCC_NO_ACTIVE_ROUTES" = 1 ]; then
+                        _refresh_has_routes=0
+                else
+                        if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                        if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                        ss_pcc_unlock
+                        return "$_refresh_build_rc"
+                fi
+        fi
+
+        # The old dataplane is removed only through its checksum-verified owned
+        # snapshot. Re-apply is auto-confirmed only for the unchanged profile.
+        ss_pcc_disable || {
+                if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+                if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+                ss_pcc_unlock
+                return 1
+        }
+
+        if [ "$_refresh_has_routes" = 1 ]; then
+                if ss_pcc_apply && ss_pcc_confirm; then
+                        _refresh_rc=0
+                        printf 'Confirmed PCC profile refreshed from current WAN routes.\n'
+                else
+                        _refresh_rc=1
+                        if [ -r "$SS_PCC_PENDING" ]; then
+                                ss_pcc_rollback_locked "" || _refresh_rc=2
+                        fi
+                        if [ "$_refresh_rc" = 1 ] && [ ! -r "$SS_PCC_PENDING" ] && [ ! -r "$SS_PCC_ACTIVE" ]; then
+                                ss_pcc_waiting_write "$_refresh_token" "$_refresh_config" "$_refresh_at" || _refresh_rc=2
+                        fi
+                fi
+        else
+                ss_pcc_waiting_write "$_refresh_token" "$_refresh_config" "$_refresh_at" || _refresh_rc=2
+                if [ "$_refresh_rc" != 2 ]; then
+                        _refresh_rc=0
+                        printf 'Confirmed PCC profile retained; waiting for an enabled WAN IPv4 default route.\n'
+                fi
+        fi
+
+        if [ -n "$_refresh_old_lock" ]; then STEALTH_SUITE_PCC_DISABLE_LOCK=$_refresh_old_lock; export STEALTH_SUITE_PCC_DISABLE_LOCK; else unset STEALTH_SUITE_PCC_DISABLE_LOCK; fi
+        if [ -n "$_refresh_old_watchdog" ]; then STEALTH_SUITE_PCC_DISABLE_WATCHDOG=$_refresh_old_watchdog; export STEALTH_SUITE_PCC_DISABLE_WATCHDOG; else unset STEALTH_SUITE_PCC_DISABLE_WATCHDOG; fi
+        ss_pcc_unlock
+        return "$_refresh_rc"
+}
 ss_pcc_disable() {
         ss_pcc_prepare && ss_pcc_lock || return 1
         [ ! -e "$SS_PCC_PENDING" ] || { ss_pcc_unlock; return 1; }
         [ -r "$SS_PCC_ACTIVE" ] || { printf 'No confirmed PCC dataplane is active.\n'; ss_pcc_unlock; return 0; }
+        if [ -r "$SS_PCC_STATE/active.waiting" ]; then
+                rm -f "$SS_PCC_ACTIVE" "$SS_PCC_STATE"/active.* || { ss_pcc_unlock; return 1; }
+                printf 'Waiting PCC profile disabled.\n'
+                ss_pcc_unlock
+                return 0
+        fi
         for _file in nft routes rules live.nft live.routes live.rules; do
                 cp "$SS_PCC_STATE/active.$_file" "$SS_PCC_STATE/pending.$_file" || { ss_pcc_unlock; return 1; }
         done
@@ -539,7 +654,11 @@ ss_pcc_status() {
                 IFS='|' read -r _token _phase _timeout _config < "$SS_PCC_PENDING"
                 printf 'pcc_state=pending_confirmation\npcc_phase=%s\npcc_timeout=%s\n' "$_phase" "$_timeout"
         elif [ -r "$SS_PCC_ACTIVE" ]; then
-                printf 'pcc_state=confirmed\n'
+                if [ -r "$SS_PCC_STATE/active.waiting" ]; then
+                        printf 'pcc_state=confirmed_waiting_for_route\n'
+                else
+                        printf 'pcc_state=confirmed\n'
+                fi
                 _state=$(ss_pcc_table_state 2>/dev/null) || _state=foreign_or_unavailable
                 printf 'pcc_live_table=%s\n' "$_state"
         else
@@ -565,6 +684,7 @@ ss_pcc_dispatch() {
                 confirm) ss_pcc_confirm ;;
                 rollback) ss_pcc_rollback "$@" ;;
                 disable) ss_pcc_disable ;;
-                *) printf 'multiwan pcc requires status, validate, render, apply, confirm, rollback or disable.\n' >&2; return 2 ;;
+                refresh) ss_pcc_refresh ;;
+                *) printf 'multiwan pcc requires status, validate, render, apply, confirm, rollback, disable or refresh.\n' >&2; return 2 ;;
         esac
 }
