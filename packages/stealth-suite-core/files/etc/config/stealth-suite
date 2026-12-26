@@ -64,6 +64,25 @@ config module 'tunables'
 config module 'multiwan'
         option enabled '0'
 
+# Standalone IPv4 PCC profile. Disabled by default; requires a prior explicit
+# PCC mark/table/priority reservation and a timed apply/confirm transaction.
+config pcc 'main'
+        option enabled '0'
+        option client_group ''
+        option router_output_enabled '0'
+        option confirm_timeout '90'
+
+# Example slots are inert until explicitly enabled and configured by an admin.
+config pcc_uplink 'example_pcc_wan'
+        option enabled '0'
+        option network 'wan'
+        option weight '1'
+
+config pcc_uplink 'example_pcc_wwan'
+        option enabled '0'
+        option network 'wwan'
+        option weight '1'
+
 config tunable 'tcp_syncookies'
         option name 'net.ipv4.tcp_syncookies'
         option enabled '0'
