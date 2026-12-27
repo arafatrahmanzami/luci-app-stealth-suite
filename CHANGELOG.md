@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-27
 
 ### Added
+- Encrypted-DNS port guards now accept up to 16 additional distinct TCP and UDP destination ports per client-ingress and/or router-output scope. Ports 53 and 853 are reserved for the existing standard controls. This remains broad port matching, not payload inspection; TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3.
 - Optional PCC weight source can remain manual (default) or derive per-WAN weights from the exact enabled SQM queue's upload/download rate on the live netifd device. Family maps normalize only healthy, routed lanes with a bounded largest-remainder allocator (total 255); rates outside 1–8000000 kbit/s and missing, duplicate or zero-rate SQM matches fail closed. This is read-only and never edits SQM config, rates or qdiscs.
 - PCC/SQM mapping also compares configured PCC weight shares with enabled SQM upload/download rate shares when every enabled uplink has an exact runtime-device queue match. Missing queue matches suppress capacity percentages; this is a diagnostic only and never rewrites PCC weights or SQM rates.
 - Read-only PCC-to-SQM mapping resolves enabled logical WANs through netifd `l3_device` and joins only an exact Linux-interface match to an enabled SQM queue. It reports queue rates/qdisc without inferring from logical names or coupling PCC weights to capacity.

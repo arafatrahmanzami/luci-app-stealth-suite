@@ -1055,6 +1055,54 @@ ss_fw_render_wan_input_policies() {
 # Optional client-side encrypted-DNS standard-port guard. This is a
 # port/protocol filter for routed traffic only, not DNS payload inspection.
 # It owns no resources outside the suite's inet table and is disabled by default.
+# Parse a bounded comma-separated list of extra destination ports.
+# These guards match ports only and never inspect encrypted payloads.
+ss_fw_parse_encrypted_dns_ports() {
+        _edns_raw=$1
+        _edns_proto=$2
+        SS_FW_ENCRYPTED_DNS_PORT_LIST=
+        [ -n "$_edns_raw" ] || return 0
+        SS_FW_ENCRYPTED_DNS_PORT_LIST=$(printf '%s\n' "$_edns_raw" | awk -F, '
+                {
+                        if (length($0) > 96 || NF < 1 || NF > 16) bad=1
+                        count=NF
+                        for (i=1; i<=NF; i++) {
+                                value=$i
+                                if (value !~ /^[1-9][0-9]*$/ || length(value) > 5) {
+                                        bad=1
+                                        continue
+                                }
+                                number=value+0
+                                if (number < 1 || number > 65535 || number == 53 || number == 853)
+                                        bad=1
+                                if (seen[value]++) bad=1
+                                port[i]=value
+                        }
+                }
+                END {
+                        if (bad) exit 1
+                        for (i=1; i<=count; i++) {
+                                printf "%s%s", separator, port[i]
+                                separator=", "
+                        }
+                        if (count > 0) printf "\n"
+                }
+        ') || {
+                printf 'Extra encrypted-DNS %s port list is invalid: use up to 16 distinct decimal ports (1-65535), excluding reserved ports 53 and 853.\n' \
+                        "$_edns_proto" >&2
+                return 1
+        }
+}
+
+ss_fw_validate_encrypted_dns_extra_ports() {
+        _edns_tcp=$(ss_fw_get firewall encrypted_dns_extra_tcp_ports '')
+        _edns_udp=$(ss_fw_get firewall encrypted_dns_extra_udp_ports '')
+        ss_fw_parse_encrypted_dns_ports "$_edns_tcp" tcp || return 1
+        SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS=$SS_FW_ENCRYPTED_DNS_PORT_LIST
+        ss_fw_parse_encrypted_dns_ports "$_edns_udp" udp || return 1
+        SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS=$SS_FW_ENCRYPTED_DNS_PORT_LIST
+}
+
 ss_fw_validate_encrypted_dns_guard() {
         _enabled=$(ss_fw_get firewall encrypted_dns_enabled 0)
         case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'Encrypted-DNS guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
@@ -1062,8 +1110,11 @@ ss_fw_validate_encrypted_dns_guard() {
         _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
         case "$_dot" in 0|1) ;; *) printf 'Encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_doq" in 0|1) ;; *) printf 'Encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
-        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || {
-                printf 'Encrypted-DNS guard must enable TCP/853 and/or UDP/853.\n' >&2
+        ss_fw_validate_encrypted_dns_extra_ports || return 1
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] ||
+                [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
+                [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] || {
+                printf 'Encrypted-DNS guard must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port.\n' >&2
                 return 1
         }
         _group=$(ss_fw_get firewall encrypted_dns_group '')
@@ -1095,6 +1146,10 @@ ss_fw_render_encrypted_dns_guard() {
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
                 printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
+        [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
+                printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
+        [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
+                printf '  %s udp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
 }
 
 # Independently scoped standard-port guard for DNS traffic originated by the
@@ -1107,8 +1162,11 @@ ss_fw_validate_encrypted_dns_router_output() {
         _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
         case "$_dot" in 0|1) ;; *) printf 'Router-output encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_doq" in 0|1) ;; *) printf 'Router-output encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
-        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || {
-                printf 'Router-output encrypted-DNS guard must enable TCP/853 and/or UDP/853.\n' >&2
+        ss_fw_validate_encrypted_dns_extra_ports || return 1
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] ||
+                [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
+                [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] || {
+                printf 'Router-output encrypted-DNS guard must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port.\n' >&2
                 return 1
         }
         _group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
@@ -1140,6 +1198,10 @@ ss_fw_render_encrypted_dns_router_output() {
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
                 printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
+        [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
+                printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
+        [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
+                printf '  %s udp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
 }
 
 ss_fw_render_file() {

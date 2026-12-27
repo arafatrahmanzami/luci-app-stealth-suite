@@ -32,8 +32,11 @@ grep -F 'module:option(Flag, "encrypted_dns_enabled"' "$PAGE" >/dev/null
 grep -F 'add_group_selector(module, "encrypted_dns_group"' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_extra_tcp_ports' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_extra_udp_ports' "$PAGE" >/dev/null
+grep -F 'TCP/443 blocks all ordinary HTTPS websites/apps' "$PAGE" >/dev/null
+grep -F 'UDP/443 blocks all QUIC/HTTP/3 traffic' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
-grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_router_output_enabled' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_router_output_group' "$PAGE" >/dev/null
 grep -F 'Independent opt-in rule in the router output hook' "$PAGE" >/dev/null

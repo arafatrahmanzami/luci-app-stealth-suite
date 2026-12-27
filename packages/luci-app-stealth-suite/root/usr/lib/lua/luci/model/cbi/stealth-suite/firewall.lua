@@ -72,7 +72,7 @@ end
 local encrypted_dns_enabled = module:option(Flag, "encrypted_dns_enabled", translate("Enable standard encrypted-DNS port guard"))
 encrypted_dns_enabled.default = "0"
 encrypted_dns_enabled.rmempty = false
-encrypted_dns_enabled.description = translate("Disabled by default. When enabled, blocks only the selected TCP/853 and/or UDP/853 destination ports for routed clients entering the selected interface group. This is a protocol/port match, not DNS payload inspection; other applications using port 853 are also matched. It does not block HTTPS-based DoH, alternate ports, VPN tunnels or traffic bridged without routing. Apply through the normal timed-confirmation transaction.")
+encrypted_dns_enabled.description = translate("Disabled by default. Blocks TCP/853 and/or UDP/853 plus any explicit extra ports below for routed clients entering the selected group. These are broad protocol/port matches, not DNS payload inspection. VPN tunnels and bridged traffic are not covered. Apply through the normal timed-confirmation transaction.")
 
 local encrypted_dns_group = add_group_selector(module, "encrypted_dns_group", translate("Encrypted-DNS client ingress interface group"))
 encrypted_dns_group.description = translate("Choose a reusable group containing the client-facing Linux devices or logical networks. This guard affects forwarded packets entering these devices; it does not affect router-originated DNS traffic.")
@@ -80,7 +80,7 @@ encrypted_dns_group.description = translate("Choose a reusable group containing 
 local encrypted_dns_router_output = module:option(Flag, "encrypted_dns_router_output_enabled", translate("Also guard router-originated DoT/DoQ"))
 encrypted_dns_router_output.default = "0"
 encrypted_dns_router_output.rmempty = false
-encrypted_dns_router_output.description = translate("Independent opt-in rule in the router output hook. Blocks only the selected TCP/853 and/or UDP/853 transports when the router sends traffic through the selected egress group. It does not identify HTTPS DoH, arbitrary alternate ports or VPN tunnels.")
+encrypted_dns_router_output.description = translate("Independent opt-in rule in the router output hook. Applies selected standard and additional TCP/UDP destination ports when router traffic leaves through the selected egress group. It does not inspect encrypted payloads or identify VPN tunnels.")
 local encrypted_dns_router_group = add_group_selector(module, "encrypted_dns_router_output_group", translate("Router encrypted-DNS egress interface group"))
 encrypted_dns_router_group.description = translate("Required when the router-output guard is enabled. Select the logical or physical uplink group used by router-originated requests.")
 
@@ -91,7 +91,16 @@ encrypted_dns_dot.rmempty = false
 local encrypted_dns_doq = module:option(Flag, "encrypted_dns_block_doq", translate("Block UDP destination port 853 (DoQ default port)"))
 encrypted_dns_doq.default = "0"
 encrypted_dns_doq.rmempty = false
-encrypted_dns_doq.description = translate("This transport selection is shared by the client-ingress and optional router-output standard-port guards.")
+encrypted_dns_doq.description = translate("This transport selection is shared by the client-ingress and optional router-output guards. Extra TCP/UDP port lists below are also shared.")
+local encrypted_dns_extra_tcp_ports = module:option(Value, "encrypted_dns_extra_tcp_ports", translate("Additional TCP destination ports"))
+encrypted_dns_extra_tcp_ports.rmempty = true
+encrypted_dns_extra_tcp_ports.placeholder = "5443,8443"
+encrypted_dns_extra_tcp_ports.description = translate("Optional comma-separated list of up to 16 distinct extra TCP ports. Ports 53 and 853 are reserved for standard controls. TCP/443 blocks all ordinary HTTPS websites/apps as well as HTTPS-based DoH; this is not a DNS-only match.")
+local encrypted_dns_extra_udp_ports = module:option(Value, "encrypted_dns_extra_udp_ports", translate("Additional UDP destination ports"))
+encrypted_dns_extra_udp_ports.rmempty = true
+encrypted_dns_extra_udp_ports.placeholder = "784,9443"
+encrypted_dns_extra_udp_ports.description = translate("Optional comma-separated list of up to 16 distinct extra UDP ports. Ports 53 and 853 are reserved for standard controls. UDP/443 blocks all QUIC/HTTP/3 traffic (ordinary websites/apps too), not just DoH/DoQ.")
+
 
 local encrypted_dns_action = module:option(ListValue, "encrypted_dns_action", translate("Encrypted-DNS port guard action"))
 encrypted_dns_action:value("reject", translate("Reject"))

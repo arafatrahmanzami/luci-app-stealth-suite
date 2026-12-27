@@ -16,6 +16,8 @@ config module 'firewall'
         option encrypted_dns_router_output_group ''
         option encrypted_dns_block_dot '0'
         option encrypted_dns_block_doq '0'
+        option encrypted_dns_extra_tcp_ports ''
+        option encrypted_dns_extra_udp_ports ''
         option encrypted_dns_action 'reject'
 
 # Bridge-family filtering owns a separate bridge stealth_suite_bridge table.
