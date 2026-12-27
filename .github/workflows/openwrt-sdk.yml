@@ -144,11 +144,32 @@ jobs:
           # downloads remain pinned and mirror-hash verified by those recipes.
           OPENWRT_SOURCE_REV=9b2171e9c4934faed2e074f9075c26686b55b505
           OPENWRT_SOURCE_BASE="https://raw.githubusercontent.com/openwrt/openwrt/${OPENWRT_SOURCE_REV}/package"
+          # raw.githubusercontent.com occasionally returns transient 5xx errors
+          # from Actions runners. Fall back to the GitHub Contents API for the
+          # exact same pinned commit, decode its base64 payload, and retain the
+          # downstream blob/content checks as the integrity gate.
+          fetch_openwrt_file() {
+            local relative="$1" destination="$2" api_json
+            mkdir -p "$(dirname "$destination")"
+            if curl --fail --location --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 120 \
+              "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"; then
+              return 0
+            fi
+            rm -f "$destination"
+            api_json="${destination}.github-api.json"
+            curl --fail --location --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 120 \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/openwrt/openwrt/contents/package/${relative}?ref=${OPENWRT_SOURCE_REV}" \
+              --output "$api_json"
+            jq -er 'select(.encoding == "base64") | .content' "$api_json" |
+              tr -d '\r\n' | base64 --decode > "$destination"
+            rm -f "$api_json"
+            test -s "$destination"
+          }
           restore_package_recipe() {
             local relative="$1" source_version="$2" mirror_hash="$3" header_rule="$4"
             local destination="package/${relative}"
-            mkdir -p "$(dirname "$destination")"
-            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "${OPENWRT_SOURCE_BASE}/${relative}" --output "$destination"
+            fetch_openwrt_file "$relative" "$destination"
             grep -Fq "PKG_SOURCE_VERSION:=${source_version}" "$destination"
             grep -Fq "PKG_MIRROR_HASH:=${mirror_hash}" "$destination"
             grep -Fq "$header_rule" "$destination"
@@ -165,9 +186,7 @@ jobs:
           # SDK omits this core recipe too, so restore the pinned upstream recipe
           # and stage both host and target development metadata first.
           mkdir -p package/libs/libjson-c
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            "${OPENWRT_SOURCE_BASE}/libs/libjson-c/Makefile" \
-            --output package/libs/libjson-c/Makefile
+          fetch_openwrt_file libs/libjson-c/Makefile package/libs/libjson-c/Makefile
           grep -Fq 'PKG_NAME:=json-c' package/libs/libjson-c/Makefile
           grep -Fq 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
           grep -Fq 'PKG_HASH:=602cdefc1d2aab8318fc0814b7ce7d59e72514d4276ca3eff92f35f86cf1c160' package/libs/libjson-c/Makefile
@@ -203,9 +222,7 @@ jobs:
           # omitted from the binary SDK. Restore and stage its pinned upstream
           # release so the digest module's headers/pkg-config metadata are present.
           mkdir -p package/libs/libmd
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            "${OPENWRT_SOURCE_BASE}/libs/libmd/Makefile" \
-            --output package/libs/libmd/Makefile
+          fetch_openwrt_file libs/libmd/Makefile package/libs/libmd/Makefile
           grep -Fq 'PKG_NAME:=libmd' package/libs/libmd/Makefile
           grep -Fq 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
           grep -Fq 'PKG_HASH:=1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332' package/libs/libmd/Makefile
@@ -270,9 +287,7 @@ jobs:
           # script directory. Restore the single tracked file from the same
           # pinned OpenWrt revision and verify its Git blob identity.
           mkdir -p package/system/uci/files/lib/config
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            "${OPENWRT_SOURCE_BASE}/system/uci/files/lib/config/uci.sh" \
-            --output package/system/uci/files/lib/config/uci.sh
+          fetch_openwrt_file system/uci/files/lib/config/uci.sh package/system/uci/files/lib/config/uci.sh
           test "$(git hash-object package/system/uci/files/lib/config/uci.sh)" = "6ebfb73ae440195a61f22b0f1e861231d87bffaf"
           make -j1 V=s package/system/uci/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/uci.h
@@ -304,9 +319,7 @@ jobs:
           grep -Fq 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' package/system/rpcd/Makefile
           mkdir -p package/system/rpcd/files
           for file in 50-migrate-rpcd-ubus-sock.sh rpcd.config rpcd.init; do
-            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-              "${OPENWRT_SOURCE_BASE}/system/rpcd/files/${file}" \
-              --output "package/system/rpcd/files/${file}"
+            fetch_openwrt_file "system/rpcd/files/${file}" "package/system/rpcd/files/${file}"
           done
           test "$(git hash-object package/system/rpcd/files/50-migrate-rpcd-ubus-sock.sh)" = "609b0f98353de541860c6f5589b66d134583b28e"
           test "$(git hash-object package/system/rpcd/files/rpcd.config)" = "176c643f17284e34652897dd4cdd62d0103f1ca4"
