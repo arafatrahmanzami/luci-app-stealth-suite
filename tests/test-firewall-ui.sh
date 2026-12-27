@@ -32,6 +32,8 @@ grep -F 'module:option(Flag, "encrypted_dns_enabled"' "$PAGE" >/dev/null
 grep -F 'add_group_selector(module, "encrypted_dns_group"' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_doq_alt' "$PAGE" >/dev/null
+grep -F 'common alternate DoQ UDP ports 784 and 8853' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_extra_tcp_ports' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_extra_udp_ports' "$PAGE" >/dev/null
 grep -F 'TCP/443 blocks all ordinary HTTPS websites/apps' "$PAGE" >/dev/null
