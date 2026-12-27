@@ -32,6 +32,7 @@ config module 'firewall'
         option encrypted_dns_router_output_group '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}'
         option encrypted_dns_block_dot '${SS_TEST_ENCRYPTED_DNS_DOT:-0}'
         option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
+        option encrypted_dns_block_doq_alt '${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}'
         option encrypted_dns_extra_tcp_ports '${SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS:-}'
         option encrypted_dns_extra_udp_ports '${SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS:-}'
         option encrypted_dns_action '${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}'
@@ -128,6 +129,7 @@ CONFIG
       stealth-suite.firewall.encrypted_dns_router_output_group) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}" ;;
       stealth-suite.firewall.encrypted_dns_block_dot) echo "${SS_TEST_ENCRYPTED_DNS_DOT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_block_doq_alt) echo "${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_extra_tcp_ports) echo "${SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS:-}" ;;
       stealth-suite.firewall.encrypted_dns_extra_udp_ports) echo "${SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS:-}" ;;
       stealth-suite.firewall.encrypted_dns_action) echo "${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}" ;;
@@ -1955,6 +1957,7 @@ SS_TEST_ENCRYPTED_DNS_ENABLED=1
 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices
 SS_TEST_ENCRYPTED_DNS_DOT=1
 SS_TEST_ENCRYPTED_DNS_DOQ=1
+SS_TEST_ENCRYPTED_DNS_DOQ_ALT=1
 SS_TEST_ENCRYPTED_DNS_ACTION=reject
 SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=1
 SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP=wan_devices
@@ -1962,7 +1965,7 @@ SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS='5443,8443'
 SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS='784,9443'
 export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
-export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_ACTION
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT SS_TEST_ENCRYPTED_DNS_ACTION
 export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
 run_cli firewall apply > "$TMP/encrypted-dns-apply.log"
 # Read the current owned table's inline counters without changing firewall state.
@@ -2033,6 +2036,8 @@ grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/appl
 grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'oifname @ss_if_wan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport { 784, 8853 } counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices udp dport { 784, 8853 } counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport { 5443, 8443 } counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport { 784, 9443 } counter reject' "$TMP/run/apply.nft" >/dev/null
 grep -F 'oifname @ss_if_wan_devices tcp dport { 5443, 8443 } counter reject' "$TMP/run/apply.nft" >/dev/null
