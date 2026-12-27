@@ -39,7 +39,7 @@ Usage:
   stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite sqm status
-  stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release|pcc status|validate|render|apply|confirm|rollback [TOKEN]|disable|refresh
+  stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release|pcc status|validate|render|apply|confirm|rollback [TOKEN]|disable|refresh|health-check
   stealth-suite crowdsec inspect
   stealth-suite routes
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=78
+PKG_RELEASE:=79
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -37,6 +37,8 @@ define Package/stealth-suite-core/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 [ -x /etc/init.d/stealth-suite ] && /etc/init.d/stealth-suite enable >/dev/null 2>&1 || :
+[ -x /etc/init.d/stealth-suite-pcc-health ] && /etc/init.d/stealth-suite-pcc-health enable >/dev/null 2>&1 || :
+[ -x /etc/init.d/stealth-suite-pcc-health ] && /etc/init.d/stealth-suite-pcc-health start >/dev/null 2>&1 || :
 exit 0
 endef
 
@@ -45,6 +47,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_CONF) ./files/etc/config/stealth-suite $(1)/etc/config/stealth-suite
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/stealth-suite $(1)/etc/init.d/stealth-suite
+	$(INSTALL_BIN) ./files/etc/init.d/stealth-suite-pcc-health $(1)/etc/init.d/stealth-suite-pcc-health
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/usr/sbin/stealth-suite $(1)/usr/sbin/stealth-suite
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
@@ -61,6 +64,7 @@ define Package/stealth-suite-core/install
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/pcc-mark.sh $(1)/usr/lib/stealth-suite/pcc-mark.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/pcc.sh $(1)/usr/lib/stealth-suite/pcc.sh
 	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/pcc-watchdog.sh $(1)/usr/lib/stealth-suite/pcc-watchdog.sh
+	$(INSTALL_BIN) ./files/usr/lib/stealth-suite/pcc-healthd.sh $(1)/usr/lib/stealth-suite/pcc-healthd.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/tunables.sh $(1)/usr/lib/stealth-suite/tunables.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/conntrack.sh $(1)/usr/lib/stealth-suite/conntrack.sh
 	$(INSTALL_DATA) ./files/usr/lib/stealth-suite/firewall.sh $(1)/usr/lib/stealth-suite/firewall.sh

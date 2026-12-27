@@ -41,7 +41,7 @@ end
 
 local pcc_runtime = m:section(NamedSection, "main", "pcc", translate("Standalone weighted PCC profile"))
 pcc_runtime.addremove = false
-pcc_runtime.description = translate("IPv4 weighted per-connection balancing with optional IPv6 balancing. Each family uses independent nftables classification and family-specific routes/rules while sharing the reserved per-WAN marks and table IDs. Optional per-family ICMP checks are independent and run only during Validate/Apply/Refresh and selected netifd events; they are not periodic. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
+pcc_runtime.description = translate("IPv4 weighted per-connection balancing with optional IPv6 balancing. Each family uses independent nftables classification and family-specific routes/rules while sharing the reserved per-WAN marks and table IDs. Optional per-family ICMP checks are independent and run only during Validate/Apply/Refresh and selected netifd events; they are event-driven by default; optional periodic monitoring can be enabled separately. Configure masquerading/return routing in each required fw4 WAN zone separately: PCC does not create NAT or edit fw4.")
 
 local pcc_enabled = pcc_runtime:option(Flag, "enabled", translate("Enable PCC profile"))
 pcc_enabled.default = "0"
@@ -80,6 +80,17 @@ pcc_timeout.datatype = "range(30,600)"
 pcc_timeout.default = "90"
 pcc_timeout.rmempty = false
 
+local pcc_health_monitor = pcc_runtime:option(Flag, "health_monitor_enabled", translate("Enable automatic upstream health monitoring"))
+pcc_health_monitor.default = "0"
+pcc_health_monitor.rmempty = false
+pcc_health_monitor.description = translate("Disabled by default. When enabled, a lightweight procd service checks configured IPv4/IPv6 targets at the interval below. It refreshes only when the eligible WAN route set changes; unchanged cycles do not rewrite routes or nftables. Enable only when one or more per-WAN health checks are configured.")
+local pcc_health_interval = pcc_runtime:option(Value, "health_monitor_interval", translate("Health-monitor interval (seconds)"))
+pcc_health_interval.datatype = "range(15,3600)"
+pcc_health_interval.default = "60"
+pcc_health_interval.rmempty = false
+pcc_health_interval:depends("health_monitor_enabled", "1")
+pcc_health_interval.description = translate("Delay after each complete probe cycle. Allowed range: 15–3600 seconds; this is not a strict deadline when probes take longer.")
+
 local pcc_uplinks = m:section(TypedSection, "pcc_uplink", translate("PCC uplinks and weights"))
 pcc_uplinks.anonymous = false
 pcc_uplinks.addremove = true
@@ -116,7 +127,7 @@ local health_timeout = pcc_uplinks:option(Value, "health_timeout", translate("He
 health_timeout.datatype = "range(1,5)"
 health_timeout.default = "2"
 health_timeout.rmempty = false
-health_timeout.description = translate("One IPv4 ICMP echo attempt per target. Probes run only during validation, apply, refresh or matching WAN netifd events; there is no periodic monitor.")
+health_timeout.description = translate("One IPv4 ICMP echo attempt per target. Probes run only during validation, apply, refresh or matching WAN netifd events; the optional PCC health monitor can repeat checks at its configured interval.")
 local health_ipv6_enabled = pcc_uplinks:option(Flag, "health_ipv6_enabled", translate("Enable IPv6 upstream reachability checks"))
 health_ipv6_enabled.default = "0"
 health_ipv6_enabled.rmempty = false
@@ -138,7 +149,7 @@ health_ipv6_timeout.datatype = "range(1,5)"
 health_ipv6_timeout.default = "2"
 health_ipv6_timeout.rmempty = false
 health_ipv6_timeout:depends("health_ipv6_enabled", "1")
-health_ipv6_timeout.description = translate("One ping6 attempt per target, bound to the WAN device. Checks run only during validation/apply/refresh and matching netifd events; no periodic monitor is started.")
+health_ipv6_timeout.description = translate("One ping6 attempt per target, bound to the WAN device. Checks run only during validation/apply/refresh and matching netifd events; the optional PCC health monitor can repeat checks at its configured interval.")
 
 local pcc_runtime_status = m:section(SimpleSection)
 pcc_runtime_status.title = translate("PCC runtime status")

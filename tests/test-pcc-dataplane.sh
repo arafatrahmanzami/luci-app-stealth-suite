@@ -29,6 +29,8 @@ stealth-suite.pcc.router_output_enabled=0
 stealth-suite.pcc.confirm_timeout=90
 stealth-suite.pcc.ipv6_enabled=0
 stealth-suite.pcc.weight_mode=manual
+stealth-suite.pcc.health_monitor_enabled=0
+stealth-suite.pcc.health_monitor_interval=60
 stealth-suite.clients=interface_group
 stealth-suite.clients.enabled=1
 stealth-suite.uplink_a=pcc_uplink
@@ -722,6 +724,58 @@ _status=$(ss_pcc_status)
 printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
 ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
 ss_pcc_disable >/dev/null
+
+# The opt-in monitor detects upstream loss while netifd keeps the interface up,
+# reconciles only the affected family route set, and restores it on recovery.
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+uci_test_set stealth-suite.pcc.health_monitor_enabled 1
+uci_test_set stealth-suite.pcc.health_monitor_interval 30
+uci_test_set stealth-suite.uplink_a.health_check_enabled 1
+uci_test_set stealth-suite.uplink_a.health_target 203.0.113.10
+uci_test_set stealth-suite.uplink_a.health_target2 203.0.113.11
+uci_test_set stealth-suite.uplink_b.health_check_enabled 1
+uci_test_set stealth-suite.uplink_b.health_target 198.51.100.10
+uci_test_set stealth-suite.uplink_a.health_ipv6_enabled 1
+uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8:0:1::10
+uci_test_set stealth-suite.uplink_a.health_ipv6_target2 2001:db8:0:1::11
+uci_test_set stealth-suite.uplink_b.health_ipv6_enabled 1
+uci_test_set stealth-suite.uplink_b.health_ipv6_target 2001:db8:0:2::10
+SS_TEST_PING_FAILS=
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING_FAILS SS_TEST_PING6_FAILS
+ss_pcc_apply >/dev/null
+ss_pcc_confirm >/dev/null
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+_status=$(ss_pcc_status)
+printf '%s
+' "$_status" | grep -Fx 'pcc_periodic_health_monitor=enabled' >/dev/null
+
+# Loss on WAN A's IPv6 probe removes only its IPv6 lane.
+SS_TEST_PING6_FAILS='eth0.2|2001:db8:0:1::10,eth0.2|2001:db8:0:1::11'
+export SS_TEST_PING6_FAILS
+ss_pcc_health_check >"$TMP/health-v6-down.log"
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 1 ]
+ss_pcc_health_check >"$TMP/health-v6-stable.log"
+grep -F 'unchanged; active dataplane left untouched' "$TMP/health-v6-stable.log" >/dev/null
+
+# Restore IPv6, then independently fail and restore IPv4 on WAN A.
+SS_TEST_PING6_FAILS=
+export SS_TEST_PING6_FAILS
+ss_pcc_health_check >"$TMP/health-v6-recovered.log"
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+SS_TEST_PING_FAILS='eth0.2|203.0.113.10,eth0.2|203.0.113.11'
+export SS_TEST_PING_FAILS
+ss_pcc_health_check >"$TMP/health-v4-down.log"
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 1 ]
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+SS_TEST_PING_FAILS=
+export SS_TEST_PING_FAILS
+ss_pcc_health_check >"$TMP/health-v4-recovered.log"
+[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
+ss_pcc_disable >/dev/null
+
 PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
 grep -F 'weight_mode' "$PCC_UI" >/dev/null
 grep -F 'sqm_upload' "$PCC_UI" >/dev/null
@@ -734,5 +788,10 @@ grep -F 'health_ipv6_target2' "$PCC_UI" >/dev/null
 grep -F 'health_ipv6_timeout' "$PCC_UI" >/dev/null
 grep -F 'ipv6_enabled' "$PCC_UI" >/dev/null
 grep -F 'Enable IPv6 PCC' "$PCC_UI" >/dev/null
-grep -F 'there is no periodic monitor' "$PCC_UI" >/dev/null
-echo 'PCC IPv4/IPv6 weighted render, independent family health probes, family-specific route/rule transactions and rollback, confirm, disable and WAN refresh: PASS'
+grep -F 'health_monitor_enabled' "$PCC_UI" >/dev/null
+grep -F 'health_monitor_interval' "$PCC_UI" >/dev/null
+HEALTHD="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-healthd.sh"
+HEALTH_INIT="$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite-pcc-health"
+grep -F 'procd_add_reload_trigger' "$HEALTH_INIT" >/dev/null
+grep -F 'pcc health-check' "$HEALTHD" >/dev/null
+echo 'PCC IPv4/IPv6 weighted dataplane, independent probes, transactional refresh and opt-in periodic health failover/recovery: PASS'

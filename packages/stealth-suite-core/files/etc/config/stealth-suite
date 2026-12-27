@@ -76,6 +76,8 @@ config pcc 'main'
         option confirm_timeout '90'
         option ipv6_enabled '0'
         option weight_mode 'manual'
+        option health_monitor_enabled '0'
+        option health_monitor_interval '60'
 
 # Example slots are inert until explicitly enabled and configured by an admin.
 config pcc_uplink 'example_pcc_wan'
