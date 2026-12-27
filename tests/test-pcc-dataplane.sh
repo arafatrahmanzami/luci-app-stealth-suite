@@ -67,6 +67,11 @@ sqm.queue_wwan.enabled=1
 sqm.queue_wwan.interface=eth1
 sqm.queue_wwan.upload=10000
 sqm.queue_wwan.download=30000
+sqm.@queue[0]=queue
+sqm.@queue[0].enabled=1
+sqm.@queue[0].interface=eth9
+sqm.@queue[0].upload=5000
+sqm.@queue[0].download=5000
 UCI
 : > "$SS_TEST_IP"
 : > "$SS_TEST_NFT"

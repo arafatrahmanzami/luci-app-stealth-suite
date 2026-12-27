@@ -494,25 +494,27 @@ ss_pcc_local_destinations() {
 
 # Resolve the unique enabled sqm-scripts queue for a Linux uplink device.
 # The selected rate is in kbit/s; this reads UCI only and never changes SQM.
+# Resolve the unique enabled sqm-scripts queue for a Linux uplink device.
+# The selected rate is in kbit/s; this reads UCI only and never changes SQM.
 ss_pcc_sqm_rate_for_device() {
         _sqm_device=$1
         _sqm_direction=$2
         case "$_sqm_direction" in upload|download) ;; *) return 1 ;; esac
         _sqm_config=$(uci -q show sqm 2>/dev/null) || _sqm_config=
         [ -n "$_sqm_config" ] || {
-                printf 'PCC rate-derived weighting requires an available SQM configuration.\\n' >&2
+                printf 'PCC rate-derived weighting requires an available SQM configuration.\n' >&2
                 return 1
         }
-        _sqm_sections=$(printf '%s\\n' "$_sqm_config" | awk -F= '
+        _sqm_sections=$(printf '%s\n' "$_sqm_config" | awk -F= '
                 $2 == "queue" {
                         id=$1
-                        sub(/^sqm\\./, "", id)
-                        if (id ~ /^@queue\\[[0-9]+\\]$/ || id ~ /^[A-Za-z0-9_-]+$/)
+                        sub(/^sqm\./, "", id)
+                        if (id ~ /^@queue\[[0-9]+\]$/ || id ~ /^[A-Za-z0-9_-]+$/)
                                 print id
                 }
         ')
         [ -n "$_sqm_sections" ] || {
-                printf 'PCC rate-derived weighting found no SQM queue sections.\\n' >&2
+                printf 'PCC rate-derived weighting found no SQM queue sections.\n' >&2
                 return 1
         }
         _sqm_matches=0
@@ -526,13 +528,13 @@ ss_pcc_sqm_rate_for_device() {
                 _sqm_rate=$(uci -q get "sqm.$_sqm_section.$_sqm_direction" 2>/dev/null) || _sqm_rate=
         done
         [ "$_sqm_matches" -eq 1 ] || {
-                printf 'PCC rate-derived weighting requires exactly one enabled SQM queue on %s; found %s.\\n' \
+                printf 'PCC rate-derived weighting requires exactly one enabled SQM queue on %s; found %s.\n' \
                         "$_sqm_device" "$_sqm_matches" >&2
                 return 1
         }
         case "$_sqm_rate" in ''|*[!0-9]*) return 1 ;; esac
         [ "$_sqm_rate" -ge 1 ] && [ "$_sqm_rate" -le 8000000 ] || {
-                printf 'SQM %s rate for %s must be between 1 and 10000000 kbit/s.\\n' \
+                printf 'SQM %s rate for %s must be between 1 and 8000000 kbit/s.\n' \
                         "$_sqm_direction" "$_sqm_device" >&2
                 return 1
         }
@@ -540,7 +542,7 @@ ss_pcc_sqm_rate_for_device() {
 }
 
 # Allocate the 255 nft-map slots proportionally using largest remainder.
-# Every active lane gets at least one slot; v4 and v6 are normalized separately.
+# Every active lane gets at least one slot; IPv4 and IPv6 normalize separately.
 ss_pcc_normalize_sqm_weights() {
         _sqm_input=$1
         _sqm_output=$2
@@ -579,7 +581,7 @@ ss_pcc_normalize_sqm_weights() {
                                 awarded[best]=1
                         }
                         for (i=1; i<=n; i++)
-                                printf "%s|%d\\n", slot[i], weight[i]
+                                printf "%s|%d\n", slot[i], weight[i]
                 }
         ' "$_sqm_input" > "$_sqm_output" || return 1
         [ -s "$_sqm_output" ]
@@ -601,7 +603,7 @@ ss_pcc_build_weighted_map() {
                 [ "$_pcc_weight" -ge 1 ] && [ "$_pcc_weight" -le 255 ] || return 1
                 _pcc_next_total=$((_pcc_map_total + _pcc_weight))
                 [ "$_pcc_next_total" -le 255 ] || {
-                        printf 'PCC map weights exceed the 255-slot classifier range.\\n' >&2
+                        printf 'PCC map weights exceed the 255-slot classifier range.\n' >&2
                         return 1
                 }
                 if [ -n "$_pcc_map_text" ]; then _pcc_map_text="$_pcc_map_text, "; fi
