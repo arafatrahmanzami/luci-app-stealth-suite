@@ -18,6 +18,7 @@ stealth-suite.firewall.encrypted_dns_enabled='1'
 stealth-suite.firewall.encrypted_dns_group='lan_devices'
 stealth-suite.firewall.encrypted_dns_block_dot='1'
 stealth-suite.firewall.encrypted_dns_block_doq='1'
+stealth-suite.firewall.encrypted_dns_block_doq_alt='1'
 stealth-suite.firewall.encrypted_dns_extra_tcp_ports='5443,443'
 stealth-suite.firewall.encrypted_dns_extra_udp_ports='784,443'
 stealth-suite.firewall.encrypted_dns_action='reject'
@@ -92,6 +93,7 @@ OUT
   '-q get stealth-suite.firewall.encrypted_dns_group') echo "${TEST_STEALTH_ENCRYPTED_DNS_GROUP:-lan_devices}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_dot') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOT:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_doq') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_block_doq_alt') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ_ALT:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_extra_tcp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_TCP_PORTS:-5443,443}";;
   '-q get stealth-suite.firewall.encrypted_dns_extra_udp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_UDP_PORTS:-784,443}";;
   '-q get stealth-suite.firewall.encrypted_dns_action') echo "${TEST_STEALTH_ENCRYPTED_DNS_ACTION:-reject}";;
@@ -222,6 +224,7 @@ grep -Fx 'encrypted_dns_guard_configured=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_client_group=lan_devices' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_tcp_853=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_udp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_alternate_doq_udp_784_8853=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_extra_tcp_ports=5443,443' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_extra_udp_ports=784,443' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_extra_port_lists_configured=1' "$tmp/audit.txt" >/dev/null
