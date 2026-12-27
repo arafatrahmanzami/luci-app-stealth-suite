@@ -2080,9 +2080,10 @@ rm -f "$SS_TEST_NFT_STATE"
 # Invalid transport selection and an unknown client group fail before nft checks/writes.
 SS_TEST_ENCRYPTED_DNS_DOT=0
 SS_TEST_ENCRYPTED_DNS_DOQ=0
+SS_TEST_ENCRYPTED_DNS_DOQ_ALT=0
 SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS=
 SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS=
-export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT
 export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 : > "$SS_TEST_NFT_LOG"
 if run_cli firewall apply > "$TMP/encrypted-dns-no-transport.log" 2>&1; then
@@ -2092,6 +2093,22 @@ fi
 grep -F 'must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port' "$TMP/encrypted-dns-no-transport.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+
+# Invalid alternate-DoQ flags must fail closed before nft validation.
+SS_TEST_ENCRYPTED_DNS_DOT=0
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+SS_TEST_ENCRYPTED_DNS_DOQ_ALT=2
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-invalid-alternate-doq.log" 2>&1; then
+  echo 'encrypted-DNS guard accepted an invalid alternate-DoQ flag' >&2
+  exit 1
+fi
+grep -F 'alternate DoQ UDP/784,8853 flag must be 0 or 1' "$TMP/encrypted-dns-invalid-alternate-doq.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+SS_TEST_ENCRYPTED_DNS_DOQ_ALT=0
+export SS_TEST_ENCRYPTED_DNS_DOQ_ALT
 
 SS_TEST_ENCRYPTED_DNS_DOT=1
 SS_TEST_ENCRYPTED_DNS_GROUP=unknown_group
