@@ -162,7 +162,6 @@ ss_fw_valid_ipv6_range() {
 }
 
 ss_fw_valid_u8() {
-ss_fw_valid_u8() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 3 || value + 0 > 255) exit 1
         }'
