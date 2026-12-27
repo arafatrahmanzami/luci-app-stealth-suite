@@ -1203,7 +1203,7 @@ ss_fw_validate_encrypted_dns_guard() {
         [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_doq_alt" = 1 ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] || {
-                printf 'Encrypted-DNS guard must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port.\n' >&2
+                printf 'Encrypted-DNS guard must select TCP/853, UDP/853, alternate DoQ UDP/784 or 8853, or an explicit extra TCP/UDP destination port.\n' >&2
                 return 1
         }
         _group=$(ss_fw_get firewall encrypted_dns_group '')
@@ -1260,7 +1260,7 @@ ss_fw_validate_encrypted_dns_router_output() {
         [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_doq_alt" = 1 ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] || {
-                printf 'Router-output encrypted-DNS guard must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port.\n' >&2
+                printf 'Router-output encrypted-DNS guard must select TCP/853, UDP/853, alternate DoQ UDP/784 or 8853, or an explicit extra TCP/UDP destination port.\n' >&2
                 return 1
         }
         _group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
