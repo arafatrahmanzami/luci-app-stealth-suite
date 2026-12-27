@@ -34,6 +34,8 @@ ss_pcc_config_sum() {
         awk '
                 /^[[:space:]]*option health_monitor_enabled[[:space:]]/ { next }
                 /^[[:space:]]*option health_monitor_interval[[:space:]]/ { next }
+                /^stealth-suite[.]pcc[.]health_monitor_enabled=/ { next }
+                /^stealth-suite[.]pcc[.]health_monitor_interval=/ { next }
                 { print }
         ' "$_export_raw" > "$1" || {
                 rm -f "$_export_raw" "$1"
