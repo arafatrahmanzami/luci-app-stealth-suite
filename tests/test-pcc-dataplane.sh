@@ -28,6 +28,7 @@ stealth-suite.pcc.client_group=clients
 stealth-suite.pcc.router_output_enabled=0
 stealth-suite.pcc.confirm_timeout=90
 stealth-suite.pcc.ipv6_enabled=0
+stealth-suite.pcc.weight_mode=manual
 stealth-suite.clients=interface_group
 stealth-suite.clients.enabled=1
 stealth-suite.uplink_a=pcc_uplink
@@ -56,6 +57,16 @@ stealth-suite.uplink_b.health_ipv6_target2=
 stealth-suite.uplink_b.health_ipv6_timeout=2
 network.wan=interface
 network.wwan=interface
+sqm.queue_wan=queue
+sqm.queue_wan.enabled=1
+sqm.queue_wan.interface=eth0.2
+sqm.queue_wan.upload=30000
+sqm.queue_wan.download=90000
+sqm.queue_wwan=queue
+sqm.queue_wwan.enabled=1
+sqm.queue_wwan.interface=eth1
+sqm.queue_wwan.upload=10000
+sqm.queue_wwan.download=30000
 UCI
 : > "$SS_TEST_IP"
 : > "$SS_TEST_NFT"
@@ -317,6 +328,60 @@ grep -F 'ct mark set (ct mark & 0xf0ffffff) | numgen random mod 3 map {' "$TMP/r
 grep -F 'ct mark set' "$TMP/render.nft" >/dev/null
 grep -F 'set ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
 grep -F 'ip daddr != @ss_pcc_local_v4' "$TMP/render.nft" >/dev/null
+
+# Rate-derived mode follows the unique enabled SQM queue on each live WAN device.
+uci_test_set stealth-suite.pcc.weight_mode sqm_upload
+ss_pcc_build >/dev/null
+[ "$SS_PCC_TOTAL_WEIGHT" -eq 255 ]
+[ "$(wc -l < "$SS_PCC_TMP/weights4.spec")" -eq 2 ]
+grep -Fx '1|191' "$SS_PCC_TMP/weights4.spec" >/dev/null
+grep -Fx '2|64' "$SS_PCC_TMP/weights4.spec" >/dev/null
+case "$SS_PCC_MAP_EXPR" in "numgen random mod 255 map {"*) ;; *) echo 'PCC did not use normalized SQM upload rates' >&2; exit 1 ;; esac
+
+# Download shaping rates are selected independently from upload rates.
+uci_test_set sqm.queue_wan.download 60000
+uci_test_set sqm.queue_wwan.download 60000
+uci_test_set stealth-suite.pcc.weight_mode sqm_download
+ss_pcc_build >/dev/null
+grep -Fx '1|128' "$SS_PCC_TMP/weights4.spec" >/dev/null
+grep -Fx '2|127' "$SS_PCC_TMP/weights4.spec" >/dev/null
+
+# Family weights use only active, healthy routes in that address family.
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+SS_TEST_WAN_B_V6_UP=0
+export SS_TEST_WAN_B_V6_UP
+ss_pcc_build >/dev/null
+[ "$SS_PCC_TOTAL_WEIGHT" -eq 255 ]
+[ "$SS_PCC_TOTAL_WEIGHT6" -eq 255 ]
+[ "$(wc -l < "$SS_PCC_TMP/weights6.spec")" -eq 1 ]
+grep -Fx '1|255' "$SS_PCC_TMP/weights6.spec" >/dev/null
+unset SS_TEST_WAN_B_V6_UP
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
+
+# Missing, duplicate and zero-rate SQM matches fail closed.
+uci_test_set sqm.queue_wwan.enabled 0
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted a WAN without an enabled SQM queue' >&2; exit 1; fi
+uci_test_set sqm.queue_wwan.enabled 1
+uci_test_set sqm.queue_duplicate queue
+uci_test_set sqm.queue_duplicate.enabled 1
+uci_test_set sqm.queue_duplicate.interface eth0.2
+uci_test_set sqm.queue_duplicate.upload 20000
+uci_test_set sqm.queue_duplicate.download 20000
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted duplicate enabled SQM queues' >&2; exit 1; fi
+uci_test_set sqm.queue_duplicate.enabled 0
+uci_test_set sqm.queue_wan.upload 0
+uci_test_set stealth-suite.pcc.weight_mode sqm_upload
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted a zero SQM upload rate' >&2; exit 1; fi
+uci_test_set sqm.queue_wan.upload 8000001
+if ss_pcc_build >/dev/null 2>&1; then echo 'PCC accepted an SQM rate above the supported bound' >&2; exit 1; fi
+uci_test_set sqm.queue_wan.upload 30000
+uci_test_set stealth-suite.pcc.weight_mode manual
+uci_test_set sqm.queue_wan.enabled 0
+uci_test_set sqm.queue_wwan.enabled 0
+ss_pcc_build >/dev/null
+uci_test_set sqm.queue_wan.enabled 1
+uci_test_set sqm.queue_wwan.enabled 1
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
 
 # Probes are opt-in, numeric-IPv4 and interface-bound. No probe runs when disabled.
 : > "$TMP/ping.log"
@@ -653,6 +718,9 @@ printf '%s\n' "$_status" | grep -F 'pcc_state=confirmed' >/dev/null
 ip -4 route show table 200 | grep -F 'via 203.0.113.1' >/dev/null
 ss_pcc_disable >/dev/null
 PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
+grep -F 'weight_mode' "$PCC_UI" >/dev/null
+grep -F 'sqm_upload' "$PCC_UI" >/dev/null
+grep -F 'sqm_download' "$PCC_UI" >/dev/null
 grep -F 'health_check_enabled' "$PCC_UI" >/dev/null
 grep -F 'health_target2' "$PCC_UI" >/dev/null
 grep -F 'health_timeout' "$PCC_UI" >/dev/null

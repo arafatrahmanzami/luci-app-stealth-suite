@@ -20,6 +20,12 @@ grep -F 'sys.exec("/usr/sbin/stealth-suite sqm status 2>&1")' "$PAGE" >/dev/null
 grep -F 'Live qdisc / class / filter statistics (read-only)' "$PAGE" >/dev/null
 grep -F 'DSCP classifier / SQM handling' "$PAGE" >/dev/null
 grep -F 'validation.dscp_sqm_status(saved_queues, dscp_policies, dscp_groups)' "$PAGE" >/dev/null
-grep -F 'piece_of_cake.qos forces best-effort on egress' "$PAGE" >/dev/null
-grep -F 'squash_dscp adds CAKE wash on the download/IFB path' "$PAGE" >/dev/null
+grep -F 'Egress is configured best-effort' "$PAGE" >/dev/null
+grep -F 'Ingress wash is configured' "$PAGE" >/dev/null
+grep -F 'Egress wash is configured' "$PAGE" >/dev/null
+grep -F 'PCC uplink / SQM queue mapping (read-only)' "$PAGE" >/dev/null
+grep -F 'live netifd l3_device' "$PAGE" >/dev/null
+grep -F 'PCC weight source' "$PAGE" >/dev/null
+grep -F 'sqm_upload' "$PAGE" >/dev/null
+grep -F 'sqm_download' "$PAGE" >/dev/null
 printf 'SQM LuCI integration: PASS\n'

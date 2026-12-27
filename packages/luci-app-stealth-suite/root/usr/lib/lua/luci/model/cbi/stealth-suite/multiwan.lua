@@ -67,6 +67,14 @@ pcc_ipv6.default = "0"
 pcc_ipv6.rmempty = false
 pcc_ipv6.description = translate("Disabled by default. IPv6 uses its own weighted map, route/rule snapshots and rollback path. IPv6-less or unhealthy IPv6 WANs are excluded independently; when no IPv6 lane remains, healthy IPv4 lanes can continue as an IPv4-only map. Optional IPv6 health checks are configured independently per WAN below.")
 
+local pcc_weight_mode = pcc_runtime:option(ListValue, "weight_mode", translate("PCC weight source"))
+pcc_weight_mode:value("manual", translate("Manual per-WAN weights"))
+pcc_weight_mode:value("sqm_upload", translate("Derive from SQM upload rates"))
+pcc_weight_mode:value("sqm_download", translate("Derive from SQM download rates"))
+pcc_weight_mode.default = "manual"
+pcc_weight_mode.rmempty = false
+pcc_weight_mode.description = translate("Manual is the default. Rate-derived modes require exactly one enabled SQM queue on each up logical WAN, matched to its live netifd l3_device, with a positive integer rate up to 8000000 kbit/s in the selected direction. Family weights are normalized independently over WANs with valid routes and health checks. PCC reads /etc/config/sqm only; it does not change SQM settings or qdiscs, and recalculates only during validation/apply/refresh or existing interface events.")
+
 local pcc_timeout = pcc_runtime:option(Value, "confirm_timeout", translate("Apply confirmation timeout (seconds)"))
 pcc_timeout.datatype = "range(30,600)"
 pcc_timeout.default = "90"
@@ -76,7 +84,7 @@ local pcc_uplinks = m:section(TypedSection, "pcc_uplink", translate("PCC uplinks
 pcc_uplinks.anonymous = false
 pcc_uplinks.addremove = true
 pcc_uplinks.template = "cbi/tblsection"
-pcc_uplinks.description = translate("Each enabled row is assigned a reserved mark value and table/priority shared across the independent IPv4 and optional IPv6 routing namespaces. Weight is a relative share of new connections, not a bandwidth measurement. Each active family requires exactly one default route per WAN; ambiguous/multipath routes are rejected.")
+pcc_uplinks.description = translate("Each enabled row is assigned a reserved mark value and table/priority shared across the independent IPv4 and optional IPv6 routing namespaces. Manual weights are relative shares of new connections; SQM-derived mode scales shares from configured shaping rates. Each active family requires exactly one default route per WAN; ambiguous/multipath routes are rejected.")
 local uplink_enabled = pcc_uplinks:option(Flag, "enabled", translate("Enabled"))
 uplink_enabled.default = "0"
 uplink_enabled.rmempty = false

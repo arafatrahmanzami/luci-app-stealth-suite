@@ -492,6 +492,131 @@ ss_pcc_local_destinations() {
         }
 }
 
+# Resolve the unique enabled sqm-scripts queue for a Linux uplink device.
+# The selected rate is in kbit/s; this reads UCI only and never changes SQM.
+ss_pcc_sqm_rate_for_device() {
+        _sqm_device=$1
+        _sqm_direction=$2
+        case "$_sqm_direction" in upload|download) ;; *) return 1 ;; esac
+        _sqm_config=$(uci -q show sqm 2>/dev/null) || _sqm_config=
+        [ -n "$_sqm_config" ] || {
+                printf 'PCC rate-derived weighting requires an available SQM configuration.\\n' >&2
+                return 1
+        }
+        _sqm_sections=$(printf '%s\\n' "$_sqm_config" | awk -F= '
+                $2 == "queue" {
+                        id=$1
+                        sub(/^sqm\\./, "", id)
+                        if (id ~ /^@queue\\[[0-9]+\\]$/ || id ~ /^[A-Za-z0-9_-]+$/)
+                                print id
+                }
+        ')
+        [ -n "$_sqm_sections" ] || {
+                printf 'PCC rate-derived weighting found no SQM queue sections.\\n' >&2
+                return 1
+        }
+        _sqm_matches=0
+        _sqm_rate=
+        for _sqm_section in $_sqm_sections; do
+                _sqm_enabled=$(uci -q get "sqm.$_sqm_section.enabled" 2>/dev/null) || _sqm_enabled=
+                [ "$_sqm_enabled" = 1 ] || continue
+                _sqm_iface=$(uci -q get "sqm.$_sqm_section.interface" 2>/dev/null) || _sqm_iface=
+                [ "$_sqm_iface" = "$_sqm_device" ] || continue
+                _sqm_matches=$((_sqm_matches + 1))
+                _sqm_rate=$(uci -q get "sqm.$_sqm_section.$_sqm_direction" 2>/dev/null) || _sqm_rate=
+        done
+        [ "$_sqm_matches" -eq 1 ] || {
+                printf 'PCC rate-derived weighting requires exactly one enabled SQM queue on %s; found %s.\\n' \
+                        "$_sqm_device" "$_sqm_matches" >&2
+                return 1
+        }
+        case "$_sqm_rate" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$_sqm_rate" -ge 1 ] && [ "$_sqm_rate" -le 8000000 ] || {
+                printf 'SQM %s rate for %s must be between 1 and 10000000 kbit/s.\\n' \
+                        "$_sqm_direction" "$_sqm_device" >&2
+                return 1
+        }
+        SS_PCC_SQM_RATE=$_sqm_rate
+}
+
+# Allocate the 255 nft-map slots proportionally using largest remainder.
+# Every active lane gets at least one slot; v4 and v6 are normalized separately.
+ss_pcc_normalize_sqm_weights() {
+        _sqm_input=$1
+        _sqm_output=$2
+        awk -F'|' '
+                {
+                        if (NF != 2 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ ||
+                            $2 < 1 || $2 > 8000000) {
+                                bad=1
+                                next
+                        }
+                        n++
+                        slot[n]=$1
+                        rate[n]=$2
+                        total+=rate[n]
+                }
+                END {
+                        if (bad || n < 1 || n > 4 || total <= 0) exit 1
+                        budget=255-n
+                        used=0
+                        for (i=1; i<=n; i++) {
+                                quota=budget*rate[i]/total
+                                whole=int(quota)
+                                weight[i]=1+whole
+                                fraction[i]=quota-whole
+                                used+=weight[i]
+                        }
+                        remain=255-used
+                        for (j=1; j<=remain; j++) {
+                                best=0
+                                for (i=1; i<=n; i++)
+                                        if (!awarded[i] &&
+                                            (best==0 || fraction[i]>fraction[best]))
+                                                best=i
+                                if (best==0) exit 1
+                                weight[best]++
+                                awarded[best]=1
+                        }
+                        for (i=1; i<=n; i++)
+                                printf "%s|%d\\n", slot[i], weight[i]
+                }
+        ' "$_sqm_input" > "$_sqm_output" || return 1
+        [ -s "$_sqm_output" ]
+}
+
+ss_pcc_build_weighted_map() {
+        _pcc_rules_file=$1
+        _pcc_weights_file=$2
+        _pcc_map_text=
+        _pcc_map_total=0
+        _pcc_map_lanes=0
+        while IFS='|' read -r _pcc_slot _pcc_table _pcc_priority _pcc_mark; do
+                [ -n "$_pcc_slot" ] || continue
+                _pcc_weight=$(awk -F'|' -v slot="$_pcc_slot" '
+                        $1 == slot { count++; value=$2 }
+                        END { if (count != 1) exit 1; print value }
+                ' "$_pcc_weights_file") || return 1
+                case "$_pcc_weight" in ''|*[!0-9]*) return 1 ;; esac
+                [ "$_pcc_weight" -ge 1 ] && [ "$_pcc_weight" -le 255 ] || return 1
+                _pcc_next_total=$((_pcc_map_total + _pcc_weight))
+                [ "$_pcc_next_total" -le 255 ] || {
+                        printf 'PCC map weights exceed the 255-slot classifier range.\\n' >&2
+                        return 1
+                }
+                if [ -n "$_pcc_map_text" ]; then _pcc_map_text="$_pcc_map_text, "; fi
+                _pcc_map_text="$_pcc_map_text$_pcc_map_total-$((_pcc_next_total - 1)) : $_pcc_mark"
+                _pcc_map_total=$_pcc_next_total
+                _pcc_map_lanes=$((_pcc_map_lanes + 1))
+        done < "$_pcc_rules_file"
+        [ "$_pcc_map_lanes" -gt 0 ] || return 1
+        if [ "$_pcc_map_lanes" -eq 1 ]; then
+                SS_PCC_MAP_RESULT=$(awk -F'|' 'NR == 1 { print $4; exit }' "$_pcc_rules_file")
+        else
+                SS_PCC_MAP_RESULT="numgen random mod $_pcc_map_total map { $_pcc_map_text }"
+        fi
+        SS_PCC_MAP_TOTAL=$_pcc_map_total
+}
 ss_pcc_build() {
         ss_pcc_prepare || return 1
         ss_pcc_local_destinations || return 1
@@ -502,6 +627,11 @@ ss_pcc_build() {
                 0) ;;
                 1) ss_pcc_local_destinations6 || return 1 ;;
                 *) printf 'Invalid IPv6 PCC enable flag.\n' >&2; return 1 ;;
+        esac
+        SS_PCC_WEIGHT_MODE=$(ss_pcc_get pcc weight_mode manual)
+        case "$SS_PCC_WEIGHT_MODE" in
+                manual|sqm_upload|sqm_download) ;;
+                *) printf 'Invalid PCC weight mode.\n' >&2; return 1 ;;
         esac
         SS_PCC_GROUP=$(ss_pcc_get pcc client_group '')
         ss_fw_find_interface_group "$SS_PCC_GROUP" || return 1
@@ -525,6 +655,8 @@ EOF_PCC_MEMBERS
         : > "$SS_PCC_TMP/rules.spec" || return 1
         : > "$SS_PCC_TMP/routes6.spec" || return 1
         : > "$SS_PCC_TMP/rules6.spec" || return 1
+        : > "$SS_PCC_TMP/weights4.input" || return 1
+        : > "$SS_PCC_TMP/weights6.input" || return 1
         _slot=0; _active4=0; _total4=0; _map4=; _active6=0; _total6=0; _map6=
         for _section in $(ss_pcc_sections pcc_uplink); do
                 ss_fw_valid_id "$_section" || return 1
@@ -539,6 +671,17 @@ EOF_PCC_MEMBERS
                 [ "$_weight" -ge 1 ] && [ "$_weight" -le 100 ] || return 1
                 _device=$(ss_fw_logical_l3_device "$_network") || return 1
                 [ -n "$_device" ] || { printf 'Uplink %s is down; both family slots inactive.\n' "$_network"; continue; }
+                _lane_weight=$_weight
+                case "$SS_PCC_WEIGHT_MODE" in
+                        sqm_upload)
+                                ss_pcc_sqm_rate_for_device "$_device" upload || return 1
+                                _lane_weight=$SS_PCC_SQM_RATE
+                                ;;
+                        sqm_download)
+                                ss_pcc_sqm_rate_for_device "$_device" download || return 1
+                                _lane_weight=$SS_PCC_SQM_RATE
+                                ;;
+                esac
                 _table=$((SS_PCC_TABLE_BASE + _slot - 1))
                 _priority=$((SS_PCC_PRIORITY_BASE + _slot - 1))
                 _mark=$(ss_pcc_mark_for_slot "$_slot") || return 1
@@ -552,9 +695,8 @@ EOF_PCC_MEMBERS
                         if ss_pcc_probe_uplink "$_section" "$_device"; then
                                 printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE_DEV" "$SS_PCC_ROUTE_GW" "$SS_PCC_ROUTE_SRC" "$SS_PCC_ROUTE_METRIC" >> "$SS_PCC_TMP/routes.spec" || return 1
                                 printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules.spec" || return 1
-                                if [ -n "$_map4" ]; then _map4="$_map4, "; fi
-                                _map4="$_map4$_total4-$((_total4 + _weight - 1)) : $_mark"
-                                _total4=$((_total4 + _weight)); _active4=$((_active4 + 1))
+                                printf '%s|%s\n' "$_slot" "$_lane_weight" >> "$SS_PCC_TMP/weights4.input" || return 1
+                                _active4=$((_active4 + 1))
                         else
                                 _probe_rc=$?
                                 [ "$_probe_rc" -eq 2 ] || return "$_probe_rc"
@@ -573,9 +715,8 @@ EOF_PCC_MEMBERS
                                 if ss_pcc_probe_uplink6 "$_section" "$_device"; then
                                         printf '%s|%s|%s|%s|%s|%s\n' "$_slot" "$_table" "$SS_PCC_ROUTE6_DEV" "$SS_PCC_ROUTE6_GW" "$SS_PCC_ROUTE6_SRC" "$SS_PCC_ROUTE6_METRIC" >> "$SS_PCC_TMP/routes6.spec" || return 1
                                         printf '%s|%s|%s|%s\n' "$_slot" "$_table" "$_priority" "$_mark" >> "$SS_PCC_TMP/rules6.spec" || return 1
-                                        if [ -n "$_map6" ]; then _map6="$_map6, "; fi
-                                        _map6="$_map6$_total6-$((_total6 + _weight - 1)) : $_mark"
-                                        _total6=$((_total6 + _weight)); _active6=$((_active6 + 1))
+                                        printf '%s|%s\n' "$_slot" "$_lane_weight" >> "$SS_PCC_TMP/weights6.input" || return 1
+                                        _active6=$((_active6 + 1))
                                 else
                                         _probe6_rc=$?
                                         [ "$_probe6_rc" -eq 2 ] || return "$_probe6_rc"
@@ -585,18 +726,29 @@ EOF_PCC_MEMBERS
                         fi
                 fi
         done
+        if [ "$SS_PCC_WEIGHT_MODE" = manual ]; then
+                cp "$SS_PCC_TMP/weights4.input" "$SS_PCC_TMP/weights4.spec" || return 1
+                cp "$SS_PCC_TMP/weights6.input" "$SS_PCC_TMP/weights6.spec" || return 1
+        else
+                if [ -s "$SS_PCC_TMP/weights4.input" ]; then
+                        ss_pcc_normalize_sqm_weights "$SS_PCC_TMP/weights4.input" "$SS_PCC_TMP/weights4.spec" || return 1
+                else : > "$SS_PCC_TMP/weights4.spec" || return 1; fi
+                if [ -s "$SS_PCC_TMP/weights6.input" ]; then
+                        ss_pcc_normalize_sqm_weights "$SS_PCC_TMP/weights6.input" "$SS_PCC_TMP/weights6.spec" || return 1
+                else : > "$SS_PCC_TMP/weights6.spec" || return 1; fi
+        fi
         if [ "$_active4" -gt 0 ]; then
-                [ "$_total4" -le 255 ] || return 1
-                if [ "$_active4" -eq 1 ]; then SS_PCC_MAP_EXPR=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules.spec")
-                else SS_PCC_MAP_EXPR="numgen random mod $_total4 map { $_map4 }"; fi
+                ss_pcc_build_weighted_map "$SS_PCC_TMP/rules.spec" "$SS_PCC_TMP/weights4.spec" || return 1
+                SS_PCC_MAP_EXPR=$SS_PCC_MAP_RESULT
+                _total4=$SS_PCC_MAP_TOTAL
         else
                 SS_PCC_MAP_EXPR=
                 _total4=0
         fi
         if [ "$SS_PCC_IPV6_ENABLED" = 1 ] && [ "$_active6" -gt 0 ]; then
-                [ "$_total6" -le 255 ] || return 1
-                if [ "$_active6" -eq 1 ]; then SS_PCC_MAP_EXPR6=$(awk -F'|' '{print $4}' "$SS_PCC_TMP/rules6.spec")
-                else SS_PCC_MAP_EXPR6="numgen random mod $_total6 map { $_map6 }"; fi
+                ss_pcc_build_weighted_map "$SS_PCC_TMP/rules6.spec" "$SS_PCC_TMP/weights6.spec" || return 1
+                SS_PCC_MAP_EXPR6=$SS_PCC_MAP_RESULT
+                _total6=$SS_PCC_MAP_TOTAL
         else
                 if [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
                         printf 'IPv6 PCC has no eligible IPv6 WAN; continuing with IPv4-only classification if an IPv4 WAN is available.\n' >&2
@@ -1137,7 +1289,7 @@ ss_pcc_status() {
         fi
         _family=IPv4
         [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] && _family=IPv4+IPv6
-        printf 'pcc_family=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_ipv6_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_health_probe_mode)" "$(ss_pcc_ipv6_health_probe_mode)"
+        printf 'pcc_family=%s\npcc_weight_mode=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_ipv6_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_get pcc weight_mode manual)" "$(ss_pcc_health_probe_mode)" "$(ss_pcc_ipv6_health_probe_mode)"
 }
 ss_pcc_dispatch() {
         if [ "$#" -gt 0 ]; then _action=$1; shift; else _action=status; fi

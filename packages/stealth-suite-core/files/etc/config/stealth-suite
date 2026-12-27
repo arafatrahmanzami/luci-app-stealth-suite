@@ -72,6 +72,7 @@ config pcc 'main'
         option router_output_enabled '0'
         option confirm_timeout '90'
         option ipv6_enabled '0'
+        option weight_mode 'manual'
 
 # Example slots are inert until explicitly enabled and configured by an admin.
 config pcc_uplink 'example_pcc_wan'
