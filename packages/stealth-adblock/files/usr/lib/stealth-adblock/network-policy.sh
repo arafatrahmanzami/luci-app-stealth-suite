@@ -65,18 +65,116 @@ sa_network_policy_firewall_dns_audit() {
         printf 'dns_redirect_runtime_state=not_verified\n'
 }
 
+sa_network_policy_port_spec_valid() {
+        awk -v spec="$1" 'BEGIN {
+                if (spec ~ /^[0-9]+$/) exit !(spec + 0 >= 1 && spec + 0 <= 65535)
+                if (spec ~ /^[0-9]+-[0-9]+$/) {
+                        split(spec, bounds, "-")
+                        exit !(bounds[1] + 0 >= 1 && bounds[1] + 0 <= 65535 &&
+                               bounds[2] + 0 >= 1 && bounds[2] + 0 <= 65535 &&
+                               bounds[1] + 0 <= bounds[2] + 0)
+                }
+                exit 1
+        }'
+}
+
+sa_network_policy_port_contains() {
+        awk -v spec="$1" -v port="$2" 'BEGIN {
+                if (port !~ /^[0-9]+$/) exit 1
+                if (spec ~ /^[0-9]+$/) exit !(spec + 0 == port + 0)
+                if (spec ~ /^[0-9]+-[0-9]+$/) {
+                        split(spec, bounds, "-")
+                        exit !(bounds[1] + 0 <= port + 0 && port + 0 <= bounds[2] + 0)
+                }
+                exit 1
+        }'
+}
+
+# Configuration evidence only: explicit bridge-forward drop rules for TCP/UDP
+# destination ports. Does not inspect DNS/TLS/QUIC payloads or infer coverage
+# for arbitrary bridged traffic.
+sa_network_policy_bridge_dns_audit() {
+        _snpb_file=$1
+        _snpb_enabled=$(sa_network_policy_get stealth-suite.bridge_firewall.enabled)
+        case "$_snpb_enabled" in 0|1) ;; *) _snpb_enabled=unknown ;; esac
+        printf 'encrypted_dns_bridge_firewall_enabled=%s\n' "$_snpb_enabled"
+        _snpb_rule_sections=$(sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=bridge_rule$/\1/p' "$_snpb_file")
+        _snpb_configured=0
+        _snpb_selected=0
+        _snpb_tcp853=not_selected
+        _snpb_udp853=not_selected
+        _snpb_tcp443=not_selected
+        _snpb_udp443=not_selected
+        _snpb_custom=0
+        for _snpb_id in $_snpb_rule_sections; do
+                sa_valid_id "$_snpb_id" || continue
+                [ "$(sa_network_policy_get "stealth-suite.$_snpb_id.enabled")" = 1 ] || continue
+                _snpb_action=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.action")")
+                _snpb_protocol=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.protocol")")
+                _snpb_dport=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.dport")")
+                _snpb_chain=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.chain")")
+                _snpb_iif=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.iifname")")
+                _snpb_oif=$(sa_network_policy_clean "$(sa_network_policy_get "stealth-suite.$_snpb_id.oifname")")
+                [ "$_snpb_action" = drop ] || continue
+                [ "$_snpb_chain" = forward ] || continue
+                case "$_snpb_protocol" in tcp|udp|tcp_udp) ;; *) continue ;; esac
+                sa_network_policy_port_spec_valid "$_snpb_dport" || continue
+                [ -n "$_snpb_iif" ] || continue
+                _snpb_configured=$((_snpb_configured + 1))
+                if [ "$_snpb_enabled" = 1 ]; then
+                        _snpb_selected=$((_snpb_selected + 1))
+                        if sa_network_policy_port_contains "$_snpb_dport" 853; then
+                                case "$_snpb_protocol" in tcp|tcp_udp) _snpb_tcp853=configured ;; esac
+                                case "$_snpb_protocol" in udp|tcp_udp) _snpb_udp853=configured ;; esac
+                        fi
+                        if sa_network_policy_port_contains "$_snpb_dport" 443; then
+                                case "$_snpb_protocol" in tcp|tcp_udp) _snpb_tcp443=configured ;; esac
+                                case "$_snpb_protocol" in udp|tcp_udp) _snpb_udp443=configured ;; esac
+                        fi
+                        if ! sa_network_policy_port_contains "$_snpb_dport" 53 &&
+                           ! sa_network_policy_port_contains "$_snpb_dport" 853 &&
+                           ! sa_network_policy_port_contains "$_snpb_dport" 443; then
+                                _snpb_custom=$((_snpb_custom + 1))
+                        fi
+                fi
+                [ -n "$_snpb_oif" ] || _snpb_oif=any
+                printf 'encrypted_dns_bridge_rule_%s_protocol=%s\n' "$_snpb_id" "$_snpb_protocol"
+                printf 'encrypted_dns_bridge_rule_%s_dport=%s\n' "$_snpb_id" "$_snpb_dport"
+                printf 'encrypted_dns_bridge_rule_%s_iifname=%s\n' "$_snpb_id" "$_snpb_iif"
+                printf 'encrypted_dns_bridge_rule_%s_oifname=%s\n' "$_snpb_id" "$_snpb_oif"
+        done
+        printf 'encrypted_dns_bridge_port_rules_configured=%s\n' "$_snpb_configured"
+        printf 'encrypted_dns_bridge_port_rules_selected=%s\n' "$_snpb_selected"
+        printf 'encrypted_dns_bridge_tcp_853=%s\n' "$_snpb_tcp853"
+        printf 'encrypted_dns_bridge_udp_853=%s\n' "$_snpb_udp853"
+        printf 'encrypted_dns_bridge_tcp_443=%s\n' "$_snpb_tcp443"
+        printf 'encrypted_dns_bridge_udp_443=%s\n' "$_snpb_udp443"
+        printf 'encrypted_dns_bridge_custom_port_rule_count=%s\n' "$_snpb_custom"
+        case "$_snpb_enabled" in
+                0) _snpb_coverage=disabled ;;
+                unknown) _snpb_coverage=unknown ;;
+                1) [ "$_snpb_selected" -gt 0 ] && _snpb_coverage=selected_bridge_port_guards || _snpb_coverage=not_covered ;;
+        esac
+        printf 'encrypted_dns_bridged_traffic=%s\n' "$_snpb_coverage"
+        printf 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only\n'
+        printf 'encrypted_dns_bridge_https_doh_payload_detection=not_available\n'
+        printf 'encrypted_dns_bridge_unlisted_alternate_ports=not_covered\n'
+        printf 'encrypted_dns_bridge_vpn_tunnels=not_covered\n'
+}
+
 sa_cmd_network_policy_inspect() {
         sa_mkdirs || return 1
         network_file="$SA_RUNTIME_DIR/network-policy-network.$$"
         dhcp_file="$SA_RUNTIME_DIR/network-policy-dhcp.$$"
         firewall_file="$SA_RUNTIME_DIR/network-policy-firewall.$$"
+        bridge_file="$SA_RUNTIME_DIR/network-policy-bridge.$$"
         if ! uci -q show network > "$network_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file" "$firewall_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
                 sa_err 'Cannot read the OpenWrt network UCI configuration'
                 return 1
         fi
         if ! uci -q show dhcp > "$dhcp_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file" "$firewall_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
                 sa_err 'Cannot read the OpenWrt DHCP UCI configuration'
                 return 1
         fi
@@ -157,7 +255,7 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         printf 'encrypted_dns_vpn_tunnels=not_covered\n'
-        printf 'encrypted_dns_bridged_traffic=not_covered\n'
+        sa_network_policy_bridge_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
         else
@@ -177,13 +275,20 @@ sa_cmd_network_policy_inspect() {
                 else
                         printf 'firewall_runtime_audit_status=unavailable_or_refused\n'
                 fi
+                if "$_snpr_cli" bridge stats > "$bridge_file" 2>/dev/null; then
+                        sed 's/^bridge_/encrypted_dns_bridge_/' "$bridge_file"
+                        printf 'encrypted_dns_bridge_runtime_audit_status=complete\n'
+                else
+                        printf 'encrypted_dns_bridge_runtime_audit_status=unavailable_or_refused\n'
+                fi
         else
                 printf 'firewall_runtime_audit=unavailable\n'
                 printf 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing\n'
+                printf 'encrypted_dns_bridge_runtime_audit_status=unavailable\n'
         fi
         if [ -z "$network_sections" ]; then
                 printf 'network_inventory=empty-or-unavailable\n'
-                rm -f "$network_file" "$dhcp_file" "$firewall_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
                 return 0
         fi
         for iface in $network_sections; do
@@ -240,5 +345,5 @@ sa_cmd_network_policy_inspect() {
         done
         printf 'profile_status=read_only_topology_audit_only\n'
         printf 'policy_note=Separate profiles require verified per-network resolver instances and client DNS handoff; no traffic policy was changed.\n'
-        rm -f "$network_file" "$dhcp_file" "$firewall_file"
+        rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
 }

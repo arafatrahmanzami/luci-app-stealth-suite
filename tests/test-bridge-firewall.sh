@@ -225,6 +225,22 @@ run_cli confirm > "$TMP/confirm.out"
 run_cli status > "$TMP/status.out"
 grep -F 'Bridge-family table: managed' "$TMP/status.out" >/dev/null
 grep -F 'Transaction: confirmed' "$TMP/status.out" >/dev/null
+
+# Bridge stats are read-only and only report exact Suite-owned rule markers.
+sed 's/counter drop/counter packets 17 bytes 1024 drop/; s/counter accept/counter packets 2 bytes 128 accept/' \
+        "$SS_TEST_NFT_STATE" > "$TMP/state-counters.nft"
+mv "$TMP/state-counters.nft" "$SS_TEST_NFT_STATE"
+: > "$SS_TEST_NFT_LOG"
+run_cli stats > "$TMP/stats.out"
+grep -Fx 'bridge_stats=read_only' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_table_state=managed' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_rule_guest_to_iot_runtime_state=loaded' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_rule_guest_to_iot_action=drop' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_rule_guest_to_iot_packets=17' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_rule_guest_to_iot_bytes=1024' "$TMP/stats.out" >/dev/null
+grep -Fx 'bridge_firewall_modified=0' "$TMP/stats.out" >/dev/null
+! grep -E ' -f | -c -f ' "$SS_TEST_NFT_LOG" >/dev/null
+
 run_cli restore > "$TMP/restore.out"
 [ ! -e "$SS_TEST_NFT_STATE" ]
 [ ! -e "$STEALTH_SUITE_BRIDGE_ACTIVE" ]

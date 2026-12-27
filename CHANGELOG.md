@@ -3,6 +3,8 @@
 ## Unreleased — 2026-12-27
 
 ### Added
+- Read-only bridge statistics report the owned `bridge stealth_suite_bridge` table state and exact Suite-owned rule action/instrumentation/packet/byte counters without creating, deleting or resetting bridge rules.
+- Network DNS Audit counts enabled forward-chain bridge drop rules with explicit TCP/UDP/TCP+UDP destination ports, reports selected DoT/DoQ/HTTPS/QUIC/alternate ports, and joins that UCI evidence to read-only owner-marked bridge table counters. Payload-level DoH recognition, VPN inspection and universal bridged DNS enforcement remain unavailable.
 - Bridge firewall rules now support optional TCP, UDP and combined TCP+UDP destination-port/range selectors in input/forward bridge hooks. This allows explicit bridged DNS, DoT and DoQ port guards using the existing per-rule port, ingress-port, action and timed transaction controls. It remains a port match, not DNS/TLS/QUIC payload inspection; HTTPS DoH and VPN tunnel contents are not identified.
 - Network DNS Audit now reports configured custom TCP/UDP guard port lists and separately indicates whether TCP/443 or UDP/443 is selected. It continues to mark payload-level DoH/DoQ recognition as unavailable and does not infer that configured rules are live or effective.
 - Encrypted-DNS port guards now accept up to 16 additional distinct TCP and UDP destination ports per client-ingress and/or router-output scope. Ports 53 and 853 are reserved for the existing standard controls. This remains broad port matching, not payload inspection; TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3.

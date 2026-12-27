@@ -8,14 +8,14 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Verified parent `b4323743be1abd088b7bc37a4133a5a88d3fbcfb` passed host run [587](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51988584876) and SDK run [587](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51988584904) on 2026-12-27. Host, SmartDNS, Unbound, BusyBox and both MT7620 SDK matrices passed; all four packages built as 24.10.8 IPK and 25.12.7 APK. The newer SQM/PCC coordination candidate requires fresh CI on its exact commit. This is not complete SafeShield, RouterOS or pfSense parity. Live target-router acceptance remains separate. Do not install an official OpenWrt SDK artifact on X-WRT/MIR3 until that exact firmware/package ABI is verified.
+> **Development / release-candidate status.** Verified parent `355a4851a98ba1332dae63458c2c39657b2d7f47` passed host run [52057328551](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52057328551) and SDK run [52057328567](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52057328567) on 2026-12-27. Host, SmartDNS, Unbound, BusyBox and both MT7620 SDK matrices passed; all four packages built for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK. Source bundle artifact `17955028881`, IPK artifact `17954938152`, APK artifact `17955131527`. The bridge stats/audit addition is a new candidate and needs exact-commit CI. Not complete SafeShield/RouterOS/pfSense parity; live target-router acceptance remains separate. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the firmware/package ABI is matched.
 
 ## Package set on the work branch
 
 | Package | Version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r15` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r73` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `stealth-adblock` | `0.1.0-r16` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
+| `stealth-suite-core` | `0.3.0-r75` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r61` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -101,17 +101,17 @@ No tag-triggered GitHub Release has been published. Do not install older artifac
 The following are **not implemented or not target-verified**. They must not be interpreted as working controls merely because the UI has diagnostics or a related configuration field:
 
 - Mark ownership remains conservative rather than omniscient: the PCC allocator checks configured PBR masks, the administrator ownership ledger, live ip-rule selectors, nftables/legacy mark expressions, route-table mappings and RPDB priorities. Arbitrary handwritten or dynamically generated expressions that cannot be parsed cause a refusal or may remain undiscovered; this is not proof that every mark resource on the router is exclusively known.
-- PCC is currently IPv4 only and detects WAN changes from netifd interface events and current default routes. It does not run active Internet/gateway reachability probes, automatically rebalance existing conntrack entries, or provide IPv6 balancing. If a WAN's link and default route remain present while upstream connectivity is broken, the Suite does not detect that failure. The external PBR/mwan3/mwan4/ISP-Split managers remain separate owners and are not operated by this PCC module.
+- PCC supports IPv4 and opt-in IPv6 with independent weighted maps, routes, RPDB rules, conntrack affinity and rollback. Optional per-WAN IPv4/IPv6 ICMP checks exclude only the failed family lane and run on validation/apply/refresh and matching netifd events, not periodically. Existing conntrack entries are not rebalanced. Manual weights remain default; optional SQM upload/download-derived weights require one exact enabled queue on the live netifd device and never change SQM rates/qdiscs. External PBR/mwan3/mwan4/ISP-Split remain separate owners.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- Partial QoS integration: the SQM page maps enabled PCC logical WANs to SQM queues using netifd `l3_device` and exact Linux-interface matching, reports rates/qdisc, and derives CAKE ingress/egress Diffserv modes from upstream script defaults and final `iqdisc_opts`/`eqdisc_opts` overrides. It reports `piece_of_cake.qos` best-effort handling, ingress DSCP-ignore (`squash_ingress`) and wash (`squash_dscp`) on the download/IFB path. This report is read-only; upstream sqm-scripts owns qdisc creation. Full classifier generation, PCC-to-SQM route/rate coupling, policing and counter-driven actions remain outstanding.
-- Advanced DNAT target pools and maps, automatic port-forward discovery/lifecycle, IPv6 hairpin SNAT, fw4 keys outside the typed allowlists, full VLAN/port-isolation workflows, STP/IGMP/MLD controls, bridge Raw ingress and flow-offload management. Typed transactional fw4 CRUD for Suite-owned zones, forwardings, filter rules, DNAT redirects and SNAT/masquerade is implemented with a LuCI editor; broad unrestricted fw4 option editing is intentionally absent. Explicit bridge-family input/forward MAC/EtherType/VLAN rules do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
+- Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. Full traffic-classifier generation, policing and counter-driven actions remain outstanding.
+- Advanced DNAT pools/maps, automatic port-forward discovery/lifecycle, IPv6 DNAT address pools, unrestricted fw4 options, automatic VLAN/port isolation, STP/IGMP/MLD, bridge Raw ingress and flow-offload remain unimplemented. Explicit bridge input/forward MAC/EtherType/VLAN and TCP/UDP port selectors do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
 - Presence anchors are advisory only and do not authenticate devices or enforce access policy. Same-bridge/VLAN and port isolation remain unimplemented; static MAC-group matching is limited to routed forward firewall rules.
-- Per-network/per-device DNS profiles, HTTPS-based DoH and general encrypted-DNS bypass enforcement. The optional guards cover standard TCP/853 and UDP/853 plus administrator-selected extra TCP/UDP destination ports on selected forwarded-client ingress and router-output egress groups. They remain broad port matches, not payload inspection or comprehensive bypass controls. TCP/443 blocks ordinary HTTPS; UDP/443 blocks all QUIC/HTTP/3.
-- Durable per-device DNS history, dnsmasq/SmartDNS blocked-query classification, browser URL/cosmetic filtering and HTTPS interception. dnsmasq can provide current-log-buffer requester-IP observations only when `logqueries=1` is already enabled; this is not long-term device identity or a blocked-query counter. Unbound RPZ policy-action counters are available when exposed by its control interface. dnsmasq and SmartDNS still do not inspect recursively followed CNAME targets; only the constrained Unbound RPZ adapter currently provides that behavior.
-- CrowdSec decision synchronization remains owned by the installed CrowdSec firewall bouncer. The read-only `stealth-suite crowdsec inspect` parses non-secret backend/family/table/chain/set settings, checks the configured nftables objects and chain-to-set reference, and—when `cscli` is available—reports aggregate firewall-bouncer registry counts and the latest recorded `Last API Pull` timestamp. It discards registry rows and does not emit names, IP addresses, auth metadata, API keys, TLS secrets or decision contents. A recorded pull is not proof of active packet blocking; the Suite does not query LAPI decision endpoints, manage decisions or alter CrowdSec config/sets/tables.
+- Per-network/per-device DNS profiles, HTTPS DoH payload detection and universal encrypted-DNS/VPN bypass enforcement remain unimplemented. Routed ingress/router-output guards support TCP/853, UDP/853 and selected extra TCP/UDP ports; separate bridge-forward rules match explicit TCP/UDP ports on selected bridge ports. Network DNS Audit reports UCI selections and exact Suite-owned bridge counters when available. These are broad port matches, not payload inspection: TCP/443 also blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3; unlisted ports and VPN tunnels remain uncovered.
+- DNS blocked-query classification for dnsmasq/SmartDNS, browser URL/cosmetic filtering and HTTPS interception remain unimplemented. Optional dnsmasq requester history stores IP, best-effort MAC/hostname and opaque event IDs with bounded retention when statistics and `logqueries=1` are enabled; queried domains are never stored, and this is not authentication-grade identity. Unbound RPZ action counters remain available when its control interface exposes them.
+- CrowdSec decision synchronization/lifecycle remain owned by the installed bouncer. The read-only inspector reports non-secret topology, bouncer registry/last-pull evidence, bouncer-reported drop totals, aggregate Local API request counts and per-family nft counters on exact configured-set drop rules. Missing instrumentation is unknown, not zero. The Suite does not consume decision contents, manage decisions or alter CrowdSec configuration, sets or tables.
 - Coordinated DNS/core configuration recovery: validates both component archives before writes, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, and supports rollback after a partial failure. It restores configuration only; the currently active firewall table, tunables runtime, resolver fragments and external package configuration are deliberately preserved rather than imported.
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
 
@@ -126,15 +126,15 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
-2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
+2. Download all four APKs and `SHA256SUMS` from Actions artifact `17955131527` for verified commit `355a485`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
 3. Copy the four APK files to the router, for example with `scp`.
 4. Install the packages from the local files:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r40.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r39.apk
+  /tmp/stealth-adblock-0.1.0-r15.apk \
+  /tmp/stealth-suite-core-0.3.0-r74.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r62.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -147,16 +147,16 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
 
-These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for commit `a1464c8` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `17791348507`. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
+These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for verified commit `355a485` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `17954938152`. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r40_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r39_all.ipk
+  /tmp/stealth-adblock_0.1.0-r15_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r74_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r62_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:

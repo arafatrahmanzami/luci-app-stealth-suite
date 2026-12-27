@@ -31,6 +31,36 @@ stealth-suite.redirect_dns.protocol='tcp_udp'
 stealth-suite.redirect_dns.dport='53'
 stealth-suite.redirect_dns.iif_group='lan_devices'
 stealth-suite.redirect_dns.to_port='1053'
+stealth-suite.bridge_firewall=module
+stealth-suite.bridge_firewall.enabled='1'
+stealth-suite.bridge_dot_doq=bridge_rule
+stealth-suite.bridge_dot_doq.enabled='1'
+stealth-suite.bridge_dot_doq.chain='forward'
+stealth-suite.bridge_dot_doq.iifname='lan2'
+stealth-suite.bridge_dot_doq.protocol='tcp_udp'
+stealth-suite.bridge_dot_doq.dport='853'
+stealth-suite.bridge_dot_doq.action='drop'
+stealth-suite.bridge_https=bridge_rule
+stealth-suite.bridge_https.enabled='1'
+stealth-suite.bridge_https.chain='forward'
+stealth-suite.bridge_https.iifname='lan3'
+stealth-suite.bridge_https.protocol='tcp'
+stealth-suite.bridge_https.dport='443'
+stealth-suite.bridge_https.action='drop'
+stealth-suite.bridge_quic=bridge_rule
+stealth-suite.bridge_quic.enabled='1'
+stealth-suite.bridge_quic.chain='forward'
+stealth-suite.bridge_quic.iifname='lan3'
+stealth-suite.bridge_quic.protocol='udp'
+stealth-suite.bridge_quic.dport='443'
+stealth-suite.bridge_quic.action='drop'
+stealth-suite.bridge_alt=bridge_rule
+stealth-suite.bridge_alt.enabled='1'
+stealth-suite.bridge_alt.chain='forward'
+stealth-suite.bridge_alt.iifname='lan3'
+stealth-suite.bridge_alt.protocol='udp'
+stealth-suite.bridge_alt.dport='784'
+stealth-suite.bridge_alt.action='drop'
 STEALTH
 cat > "$tmp/bin/uci" <<'UCI'
 #!/bin/sh
@@ -72,6 +102,11 @@ OUT
   '-q get stealth-suite.redirect_dns.family') echo ipv4;;
   '-q get stealth-suite.redirect_dns.protocol') echo "${TEST_STEALTH_REDIRECT_PROTOCOL:-tcp_udp}";;
   '-q get stealth-suite.redirect_dns.to_port') echo 1053;;
+  '-q get stealth-suite.bridge_firewall.enabled') echo "${TEST_STEALTH_BRIDGE_FIREWALL_ENABLED:-1}";;
+  '-q get stealth-suite.bridge_'*)
+    _key=$3
+    awk -F= -v key="$_key" '$1 == key { value=$2; gsub(/[\047"]/, "", value); print value; found=1; exit } END { if (!found) exit 1 }' "$TEST_STEALTH_SUITE_UCI"
+    ;;
   '-q show dhcp')
     cat <<'OUT'
 dhcp.cfg001=dnsmasq
@@ -123,8 +158,9 @@ esac
 UCI
 cat > "$tmp/bin/stealth-suite" <<'CORE'
 #!/bin/sh
-[ "$*" = "firewall stats" ] || exit 2
+case "$*" in "firewall stats"|"bridge stats") ;; *) exit 2 ;; esac
 printf '%s\n' "$*" >> "$TEST_SUITE_CLI_LOG"
+if [ "$*" = "firewall stats" ]; then
 cat <<'OUT'
 firewall_stats=read_only
 owned_table_state=managed
@@ -135,6 +171,18 @@ encrypted_dns_router_udp_853_rules=1
 encrypted_dns_router_udp_853_packets=3
 encrypted_dns_router_udp_853_runtime=loaded
 OUT
+else
+cat <<'OUT'
+bridge_stats=read_only
+bridge_table_state=managed
+bridge_rules_enabled_count=4
+bridge_rules_live_count=4
+bridge_rule_bridge_dot_doq_runtime_state=loaded
+bridge_rule_bridge_dot_doq_action=drop
+bridge_rule_bridge_dot_doq_packets=12
+bridge_rule_bridge_dot_doq_bytes=720
+OUT
+fi
 CORE
 chmod +x "$tmp/bin/uci" "$tmp/bin/stealth-suite"
 export TEST_SUITE_CLI_LOG="$tmp/stealth-suite.log"
@@ -177,7 +225,22 @@ grep -Fx 'encrypted_dns_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_quic_udp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_unlisted_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_bridged_traffic=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_firewall_enabled=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_port_rules_configured=4' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_port_rules_selected=4' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_tcp_853=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_853=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_tcp_443=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_443=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_custom_port_rule_count=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridged_traffic=selected_bridge_port_guards' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_https_doh_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_table_state=managed' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_runtime_state=loaded' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_packets=12' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_audit_status=complete' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_router_originated_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dhcp_modified=0' "$tmp/audit.txt" >/dev/null
@@ -198,7 +261,8 @@ grep -Fx 'encrypted_dns_client_tcp_853_runtime=loaded' "$tmp/audit.txt" >/dev/nu
 grep -Fx 'encrypted_dns_client_tcp_853_packets=6' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_router_udp_853_runtime=loaded' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall_runtime_audit_status=complete' "$tmp/audit.txt" >/dev/null
-[ "$(cat "$TEST_SUITE_CLI_LOG")" = 'firewall stats' ]
+grep -Fx 'firewall stats' "$TEST_SUITE_CLI_LOG" >/dev/null
+grep -Fx 'bridge stats' "$TEST_SUITE_CLI_LOG" >/dev/null
 # A UDP-only rule is configuration evidence for one transport only.
 TEST_STEALTH_REDIRECT_PROTOCOL=udp
 export TEST_STEALTH_REDIRECT_PROTOCOL
@@ -216,6 +280,14 @@ grep -Fx 'encrypted_dns_enforcement=disabled' "$tmp/firewall-disabled-audit.txt"
 grep -Fx 'encrypted_dns_router_originated_traffic=disabled' "$tmp/firewall-disabled-audit.txt" >/dev/null
 grep -Fx 'dns_redirect_runtime_state=not_verified' "$tmp/firewall-disabled-audit.txt" >/dev/null
 unset TEST_STEALTH_FIREWALL_ENABLED
+
+# Disabling the bridge feature must remove its configuration-only coverage claim.
+TEST_STEALTH_BRIDGE_FIREWALL_ENABLED=0
+export TEST_STEALTH_BRIDGE_FIREWALL_ENABLED
+"$CLI" network-policy inspect > "$tmp/bridge-disabled-audit.txt"
+grep -Fx 'encrypted_dns_bridge_firewall_enabled=0' "$tmp/bridge-disabled-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridged_traffic=disabled' "$tmp/bridge-disabled-audit.txt" >/dev/null
+unset TEST_STEALTH_BRIDGE_FIREWALL_ENABLED
 
 # A guard configured off is not reported as enforcement even with the module on.
 TEST_STEALTH_ENCRYPTED_DNS_ENABLED=0

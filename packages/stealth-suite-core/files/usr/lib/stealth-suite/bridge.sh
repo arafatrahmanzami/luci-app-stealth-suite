@@ -516,10 +516,98 @@ ss_br_status() {
         fi
 }
 
+# Read-only bridge-family rule counters. Only the exact Suite owner marker is read;
+# this command never creates, deletes, resets or reloads bridge rules.
+ss_br_stats() {
+        ss_br_prepare || return 1
+        _state=$(ss_br_table_state "$SS_BR_TMP/stats.nft") || _state=error
+        printf 'bridge_stats=read_only\n'
+        printf 'bridge_table_state=%s\n' "$_state"
+        _configured=0
+        for _id in $(ss_br_ids); do
+                ss_br_valid_id "$_id" || continue
+                [ "$(ss_br_get "$_id" enabled 0)" = 1 ] || continue
+                _configured=$((_configured + 1))
+        done
+        printf 'bridge_rules_enabled_count=%s\n' "$_configured"
+        : > "$SS_BR_TMP/stats.parsed" || return 1
+        if [ "$_state" = managed ]; then
+                awk '
+                        {
+                                marker = "comment \"stealth-suite-bridge-rule:"
+                                pos = index($0, marker)
+                                if (!pos) next
+                                rest = substr($0, pos + length(marker))
+                                ending = index(rest, "\"")
+                                if (!ending) next
+                                id = substr(rest, 1, ending - 1)
+                                if (id !~ /^[A-Za-z0-9_-]+$/) next
+                                seen[id]++
+                                if (seen[id] > 1) {
+                                        state[id] = "ambiguous"
+                                        action[id] = "unknown"
+                                        packets[id] = "unknown"
+                                        bytes[id] = "unknown"
+                                        next
+                                }
+                                before = substr($0, 1, pos - 1)
+                                sub(/[[:space:]]+$/, "", before)
+                                words = split(before, fields, /[[:space:]]+/)
+                                action[id] = words > 0 ? fields[words] : "unknown"
+                                if (action[id] != "drop" && action[id] != "accept")
+                                        action[id] = "unknown"
+                                counters = $0
+                                if (counters ~ /counter packets [0-9][0-9]* bytes [0-9][0-9]*/) {
+                                        sub(/^.*counter packets /, "", counters)
+                                        packets[id] = counters
+                                        sub(/[^0-9].*$/, "", packets[id])
+                                        sub(/^.* bytes /, "", counters)
+                                        bytes[id] = counters
+                                        sub(/[^0-9].*$/, "", bytes[id])
+                                        state[id] = "loaded"
+                                } else {
+                                        packets[id] = "unknown"
+                                        bytes[id] = "unknown"
+                                        state[id] = "not_instrumented"
+                                }
+                        }
+                        END {
+                                for (id in seen)
+                                        printf "%s|%s|%s|%s|%s\n", id, action[id], state[id], packets[id], bytes[id]
+                        }
+                ' "$SS_BR_TMP/stats.nft" > "$SS_BR_TMP/stats.parsed" || return 1
+        fi
+        _live=$(awk 'END { print NR + 0 }' "$SS_BR_TMP/stats.parsed")
+        printf 'bridge_rules_live_count=%s\n' "$_live"
+        for _id in $(ss_br_ids); do
+                ss_br_valid_id "$_id" || continue
+                [ "$(ss_br_get "$_id" enabled 0)" = 1 ] || continue
+                _line=$(awk -F'|' -v id="$_id" '$1 == id { print; found=1; exit } END { if (!found) exit 1 }' \
+                        "$SS_BR_TMP/stats.parsed" 2>/dev/null) || _line=
+                if [ -n "$_line" ]; then
+                        _action=$(printf '%s\n' "$_line" | cut -d'|' -f2)
+                        _rule_state=$(printf '%s\n' "$_line" | cut -d'|' -f3)
+                        _packets=$(printf '%s\n' "$_line" | cut -d'|' -f4)
+                        _bytes=$(printf '%s\n' "$_line" | cut -d'|' -f5)
+                else
+                        _action=unknown
+                        _packets=unknown
+                        _bytes=unknown
+                        case "$_state" in absent) _rule_state=not_loaded ;; foreign|error) _rule_state=unknown ;; *) _rule_state=not_loaded ;; esac
+                fi
+                printf 'bridge_rule_%s_runtime_state=%s\n' "$_id" "$_rule_state"
+                printf 'bridge_rule_%s_action=%s\n' "$_id" "$_action"
+                printf 'bridge_rule_%s_packets=%s\n' "$_id" "$_packets"
+                printf 'bridge_rule_%s_bytes=%s\n' "$_id" "$_bytes"
+        done
+        printf 'bridge_firewall_modified=0\n'
+}
+
 ss_br_dispatch() {
         _cmd=${1:-status}; shift 2>/dev/null || :
         case "$_cmd" in
                 status) ss_br_status ;;
+                stats) ss_br_stats ;;
                 render) ss_br_prepare || return 1; ss_br_render_file "$SS_BR_TMP/render.nft" || return 1; cat "$SS_BR_TMP/render.nft" ;;
                 validate) ss_br_validate ;;
                 apply) ss_br_apply ;;
@@ -528,6 +616,6 @@ ss_br_dispatch() {
                 restore) ss_br_restore "${1:-}" ;;
                 boot) ss_br_boot ;;
                 disable) ss_br_disable ;;
-                *) printf 'bridge requires status, render, validate, apply, confirm, rollback, restore, boot or disable\n' >&2; return 2 ;;
+                *) printf 'bridge requires status, stats, render, validate, apply, confirm, rollback, restore, boot or disable\n' >&2; return 2 ;;
         esac
 }
