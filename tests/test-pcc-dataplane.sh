@@ -740,6 +740,10 @@ uci_test_set stealth-suite.uplink_a.health_ipv6_target 2001:db8:0:1::10
 uci_test_set stealth-suite.uplink_a.health_ipv6_target2 2001:db8:0:1::11
 uci_test_set stealth-suite.uplink_b.health_ipv6_enabled 1
 uci_test_set stealth-suite.uplink_b.health_ipv6_target 2001:db8:0:2::10
+# The one-shot rollback watchdog is exercised with its stub earlier in this
+# test. Keep this monitor-specific transaction on the direct test path.
+STEALTH_SUITE_PCC_DISABLE_WATCHDOG=1
+export STEALTH_SUITE_PCC_DISABLE_WATCHDOG
 SS_TEST_PING_FAILS=
 SS_TEST_PING6_FAILS=
 export SS_TEST_PING_FAILS SS_TEST_PING6_FAILS
