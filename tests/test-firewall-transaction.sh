@@ -2090,7 +2090,7 @@ if run_cli firewall apply > "$TMP/encrypted-dns-no-transport.log" 2>&1; then
   echo 'encrypted-DNS guard accepted with no transport selected' >&2
   exit 1
 fi
-grep -F 'must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port' "$TMP/encrypted-dns-no-transport.log" >/dev/null
+grep -F 'must select TCP/853, UDP/853, alternate DoQ UDP/784 or 8853, or an explicit extra TCP/UDP destination port' "$TMP/encrypted-dns-no-transport.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 
