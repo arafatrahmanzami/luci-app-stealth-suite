@@ -727,6 +727,12 @@ ss_pcc_disable >/dev/null
 
 # The opt-in monitor detects upstream loss while netifd keeps the interface up,
 # reconciles only the affected family route set, and restores it on recovery.
+# Reset the simulated link state after the previous all-WANs-down recovery case.
+SS_TEST_WAN_A_UP=1
+SS_TEST_WAN_B_UP=1
+SS_TEST_WAN_A_V6_UP=1
+SS_TEST_WAN_B_V6_UP=1
+export SS_TEST_WAN_A_UP SS_TEST_WAN_B_UP SS_TEST_WAN_A_V6_UP SS_TEST_WAN_B_V6_UP
 uci_test_set stealth-suite.pcc.ipv6_enabled 1
 uci_test_set stealth-suite.pcc.health_monitor_enabled 1
 uci_test_set stealth-suite.pcc.health_monitor_interval 30
