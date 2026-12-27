@@ -631,6 +631,114 @@ ss_pcc_build_weighted_map() {
         fi
         SS_PCC_MAP_TOTAL=$_pcc_map_total
 }
+ss_pcc_valid_policy_mac() {
+        awk -v value="$1" 'BEGIN {
+                value = tolower(value)
+                n = split(value, octets, ":")
+                if (n != 6) exit 1
+                for (i = 1; i <= 6; i++)
+                        if (length(octets[i]) != 2 || octets[i] !~ /^[[:xdigit:]][[:xdigit:]]$/)
+                                exit 1
+                if (substr(octets[1], 2, 1) ~ /^[13579bdf]$/) exit 1
+                if (value == "00:00:00:00:00:00" || value == "ff:ff:ff:ff:ff:ff") exit 1
+        }'
+}
+ss_pcc_policy_uplink_slot() {
+        _policy_wanted_uplink=$1
+        _policy_slot=0
+        for _policy_uplink in $(ss_pcc_sections pcc_uplink); do
+                [ "$(ss_pcc_get "$_policy_uplink" enabled 0)" = 1 ] || continue
+                _policy_slot=$((_policy_slot + 1))
+                if [ "$_policy_uplink" = "$_policy_wanted_uplink" ]; then
+                        printf '%s\n' "$_policy_slot"
+                        return 0
+                fi
+        done
+        return 1
+}
+ss_pcc_policy_mark_for_uplink() {
+        _policy_uplink=$1
+        _policy_family=$2
+        _policy_slot=$(ss_pcc_policy_uplink_slot "$_policy_uplink") || return 1
+        case "$_policy_family" in
+                ipv4) _policy_rules_file=$SS_PCC_TMP/rules.spec ;;
+                ipv6) _policy_rules_file=$SS_PCC_TMP/rules6.spec ;;
+                *) return 1 ;;
+        esac
+        _policy_mark=$(awk -F'|' -v slot="$_policy_slot" '
+                $1 == slot { print $4; found=1; exit }
+                END { if (!found) exit 1 }
+        ' "$_policy_rules_file" 2>/dev/null) || return 2
+        printf '%s\n' "$_policy_mark"
+}
+ss_pcc_policy_append() {
+        _policy_mac=$1
+        _policy_mark=$2
+        _policy_file=$3
+        if awk -F'|' -v mac="$_policy_mac" '$1 == mac { found=1 } END { exit !found }' "$_policy_file"; then
+                printf 'Duplicate PCC source MAC policy for %s in one address family.\n' "$_policy_mac" >&2
+                return 1
+        fi
+        printf '%s|%s\n' "$_policy_mac" "$_policy_mark" >> "$_policy_file"
+}
+ss_pcc_build_device_policies() {
+        : > "$SS_PCC_TMP/policies4.spec" || return 1
+        : > "$SS_PCC_TMP/policies6.spec" || return 1
+        for _policy_section in $(ss_pcc_sections pcc_policy); do
+                ss_fw_valid_id "$_policy_section" || return 1
+                _policy_enabled=$(ss_pcc_get "$_policy_section" enabled 0)
+                case "$_policy_enabled" in
+                        0) continue ;;
+                        1) ;;
+                        *) printf 'PCC device policy %s has an invalid enabled flag.\n' "$_policy_section" >&2; return 1 ;;
+                esac
+                _policy_mac=$(ss_pcc_get "$_policy_section" source_mac '')
+                _policy_mac=$(printf '%s' "$_policy_mac" | tr 'A-F' 'a-f')
+                ss_pcc_valid_policy_mac "$_policy_mac" || {
+                        printf 'PCC device policy %s requires a valid unicast source MAC.\n' "$_policy_section" >&2
+                        return 1
+                }
+                _policy_uplink=$(ss_pcc_get "$_policy_section" uplink '')
+                case "$_policy_uplink" in ''|*[!A-Za-z0-9_]*) printf 'PCC device policy %s has an invalid uplink section ID.\n' "$_policy_section" >&2; return 1 ;; esac
+                _policy_family=$(ss_pcc_get "$_policy_section" family ipv4)
+                case "$_policy_family" in
+                        ipv4) _policy_ipv4=1; _policy_ipv6=0 ;;
+                        ipv6)
+                                [ "$SS_PCC_IPV6_ENABLED" = 1 ] || {
+                                        printf 'PCC device policy %s selects IPv6 while IPv6 PCC is disabled.\n' "$_policy_section" >&2
+                                        return 1
+                                }
+                                _policy_ipv4=0; _policy_ipv6=1
+                                ;;
+                        both) _policy_ipv4=1; _policy_ipv6=1 ;;
+                        *) printf 'PCC device policy %s has an invalid address family.\n' "$_policy_section" >&2; return 1 ;;
+                esac
+                ss_pcc_policy_uplink_slot "$_policy_uplink" >/dev/null || {
+                        printf 'PCC device policy %s must reference an enabled PCC uplink section.\n' "$_policy_section" >&2
+                        return 1
+                }
+                if [ "$_policy_ipv4" = 1 ]; then
+                        if _policy_mark=$(ss_pcc_policy_mark_for_uplink "$_policy_uplink" ipv4); then
+                                ss_pcc_policy_append "$_policy_mac" "$_policy_mark" "$SS_PCC_TMP/policies4.spec" || return 1
+                        else
+                                _policy_rc=$?
+                                [ "$_policy_rc" -eq 2 ] || return 1
+                                printf 'PCC device policy %s temporarily falls back to weighted IPv4 lanes; its selected uplink has no eligible IPv4 route.\n' "$_policy_section" >&2
+                        fi
+                fi
+                if [ "$_policy_ipv6" = 1 ] && [ "$SS_PCC_IPV6_ENABLED" = 1 ]; then
+                        if _policy_mark=$(ss_pcc_policy_mark_for_uplink "$_policy_uplink" ipv6); then
+                                ss_pcc_policy_append "$_policy_mac" "$_policy_mark" "$SS_PCC_TMP/policies6.spec" || return 1
+                        else
+                                _policy_rc=$?
+                                [ "$_policy_rc" -eq 2 ] || return 1
+                                printf 'PCC device policy %s temporarily falls back to weighted IPv6 lanes; its selected uplink has no eligible IPv6 route.\n' "$_policy_section" >&2
+                        fi
+                elif [ "$_policy_ipv6" = 1 ] && [ "$SS_PCC_IPV6_ENABLED" = 0 ]; then
+                        printf 'PCC device policy %s has no IPv6 rule because IPv6 PCC is disabled.\n' "$_policy_section" >&2
+                fi
+        done
+}
 ss_pcc_build() {
         ss_pcc_prepare || return 1
         ss_pcc_local_destinations || return 1
@@ -777,6 +885,7 @@ EOF_PCC_MEMBERS
         fi
         SS_PCC_ACTIVE_LANES=$_active4; SS_PCC_TOTAL_WEIGHT=$_total4
         SS_PCC_ACTIVE_LANES6=$_active6; SS_PCC_TOTAL_WEIGHT6=$_total6
+        ss_pcc_build_device_policies || return 1
 }
 ss_pcc_render() {
         _out=$1
@@ -791,10 +900,18 @@ ss_pcc_render() {
                 fi
                 printf ' chain prerouting { type filter hook prerouting priority -151; policy accept;\n'
                 if [ "$SS_PCC_ACTIVE_LANES" -gt 0 ]; then
+                        while IFS='|' read -r _policy_mac _policy_mark; do
+                                [ -n "$_policy_mac" ] && [ -n "$_policy_mark" ] || continue
+                                printf '  meta nfproto ipv4 iifname @ss_pcc_clients ether saddr %s ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$_policy_mac" "$SS_PCC_MASK" "$_policy_mark"
+                        done < "$SS_PCC_TMP/policies4.spec"
                         printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR"
                         printf '  meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                 fi
                 if [ "$SS_PCC_ACTIVE_LANES6" -gt 0 ]; then
+                        while IFS='|' read -r _policy_mac _policy_mark; do
+                                [ -n "$_policy_mac" ] && [ -n "$_policy_mark" ] || continue
+                                printf '  meta nfproto ipv6 iifname @ss_pcc_clients ether saddr %s ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$_policy_mac" "$SS_PCC_MASK" "$_policy_mark"
+                        done < "$SS_PCC_TMP/policies6.spec"
                         printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & %s == 0 ct mark set (ct mark & 0xf0ffffff) | %s\n' "$SS_PCC_MASK" "$SS_PCC_MAP_EXPR6"
                         printf '  meta nfproto ipv6 iifname @ss_pcc_clients ip6 daddr != @ss_pcc_local_v6 ct direction original ct mark & %s != 0 meta mark set (meta mark & 0xf0ffffff) | (ct mark & %s)\n' "$SS_PCC_MASK" "$SS_PCC_MASK"
                 fi

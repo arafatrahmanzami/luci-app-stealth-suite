@@ -106,6 +106,14 @@ config pcc_uplink 'example_pcc_wwan'
         option health_ipv6_target2 ''
         option health_ipv6_timeout '2'
 
+# Optional per-device WAN pinning. Disabled by default; new routed
+# connections from this MAC use the selected PCC uplink while it is healthy.
+config pcc_policy 'example_device_policy'
+        option enabled '0'
+        option source_mac ''
+        option uplink ''
+        option family 'ipv4'
+
 config tunable 'tcp_syncookies'
         option name 'net.ipv4.tcp_syncookies'
         option enabled '0'

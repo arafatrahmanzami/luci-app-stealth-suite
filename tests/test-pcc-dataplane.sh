@@ -57,6 +57,16 @@ stealth-suite.uplink_b.health_ipv6_enabled=0
 stealth-suite.uplink_b.health_ipv6_target=
 stealth-suite.uplink_b.health_ipv6_target2=
 stealth-suite.uplink_b.health_ipv6_timeout=2
+stealth-suite.device_pin_a=pcc_policy
+stealth-suite.device_pin_a.enabled=0
+stealth-suite.device_pin_a.source_mac=02:00:00:00:00:20
+stealth-suite.device_pin_a.uplink=uplink_a
+stealth-suite.device_pin_a.family=both
+stealth-suite.device_pin_b=pcc_policy
+stealth-suite.device_pin_b.enabled=0
+stealth-suite.device_pin_b.source_mac=02:00:00:00:00:21
+stealth-suite.device_pin_b.uplink=uplink_b
+stealth-suite.device_pin_b.family=ipv4
 network.wan=interface
 network.wwan=interface
 sqm.queue_wan=queue
@@ -786,6 +796,103 @@ ss_pcc_health_check >"$TMP/health-v4-recovered.log"
 [ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes")" -eq 2 ]
 ss_pcc_disable >/dev/null
 
+# Per-device PCC policies pin only new forwarded connections to a selected,
+# enabled uplink. Existing conntrack affinity and unrelated mark bits persist.
+uci_test_set stealth-suite.device_pin_a.enabled 1
+uci_test_set stealth-suite.device_pin_a.source_mac 02:00:00:00:00:20
+uci_test_set stealth-suite.device_pin_a.uplink uplink_a
+uci_test_set stealth-suite.device_pin_a.family both
+ss_pcc_build >/dev/null
+ss_pcc_render "$TMP/render-device-policy.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_pcc_clients ether saddr 02:00:00:00:00:20 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & 0x0f000000 == 0 ct mark set (ct mark & 0xf0ffffff) | 0x01000000' "$TMP/render-device-policy.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_pcc_clients ether saddr 02:00:00:00:00:20 ip6 daddr != @ss_pcc_local_v6 ct state new ct direction original ct mark & 0x0f000000 == 0 ct mark set (ct mark & 0xf0ffffff) | 0x01000000' "$TMP/render-device-policy.nft" >/dev/null
+grep -F 'meta nfproto ipv4 iifname @ss_pcc_clients ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & 0x0f000000 == 0 ct mark set (ct mark & 0xf0ffffff) | numgen random' "$TMP/render-device-policy.nft" >/dev/null
+
+# The actual nft parser validates explicit MAC rules in both address families.
+if [ -n "$SS_TEST_NATIVE_NFT_BIN" ] && [ -x "$SS_TEST_NATIVE_NFT_BIN" ]; then
+        "$SS_TEST_NATIVE_NFT_BIN" -c -f "$TMP/render-device-policy.nft" >"$TMP/native-device-policy.log" 2>&1 || {
+                if ! grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-device-policy.log"; then
+                        cat "$TMP/native-device-policy.log" >&2
+                        exit 1
+                fi
+        }
+fi
+
+# Selecting another WAN writes that lane's reserved mark; invalid and disabled
+# references fail closed before any nftables operation.
+uci_test_set stealth-suite.device_pin_a.family ipv4
+uci_test_set stealth-suite.device_pin_a.uplink uplink_b
+ss_pcc_build >/dev/null
+ss_pcc_render "$TMP/render-device-policy-b.nft"
+grep -F 'ether saddr 02:00:00:00:00:20 ip daddr != @ss_pcc_local_v4 ct state new ct direction original ct mark & 0x0f000000 == 0 ct mark set (ct mark & 0xf0ffffff) | 0x02000000' "$TMP/render-device-policy-b.nft" >/dev/null
+
+uci_test_set stealth-suite.device_pin_a.source_mac 02:00:00:00:00:zz
+if ss_pcc_build >"$TMP/bad-device-policy-mac.log" 2>&1; then
+        echo 'PCC accepted an invalid device-policy source MAC' >&2
+        exit 1
+fi
+grep -F 'requires a valid unicast source MAC' "$TMP/bad-device-policy-mac.log" >/dev/null
+uci_test_set stealth-suite.device_pin_a.source_mac 02:00:00:00:00:20
+
+for _bad_mac in 01:00:5e:00:00:01 ff:ff:ff:ff:ff:ff 00:00:00:00:00:00; do
+        uci_test_set stealth-suite.device_pin_a.source_mac "$_bad_mac"
+        if ss_pcc_build >"$TMP/bad-device-policy-unicast.log" 2>&1; then
+                echo "PCC accepted a non-unicast device-policy MAC ($_bad_mac)" >&2
+                exit 1
+        fi
+        grep -F 'requires a valid unicast source MAC' "$TMP/bad-device-policy-unicast.log" >/dev/null
+done
+uci_test_set stealth-suite.device_pin_a.source_mac 02:00:00:00:00:20
+
+uci_test_set stealth-suite.device_pin_a.uplink missing_uplink
+if ss_pcc_build >"$TMP/bad-device-policy-uplink.log" 2>&1; then
+        echo 'PCC accepted an unknown device-policy uplink' >&2
+        exit 1
+fi
+grep -F 'must reference an enabled PCC uplink section' "$TMP/bad-device-policy-uplink.log" >/dev/null
+uci_test_set stealth-suite.device_pin_a.uplink uplink_b
+uci_test_set stealth-suite.uplink_b.enabled 0
+if ss_pcc_build >"$TMP/disabled-device-policy-uplink.log" 2>&1; then
+        echo 'PCC accepted a disabled pinned uplink' >&2
+        exit 1
+fi
+grep -F 'must reference an enabled PCC uplink section' "$TMP/disabled-device-policy-uplink.log" >/dev/null
+uci_test_set stealth-suite.uplink_b.enabled 1
+
+# Duplicate MAC policies in the same family are rejected rather than relying
+# on undefined rule order.
+uci_test_set stealth-suite.device_pin_a.family ipv4
+uci_test_set stealth-suite.device_pin_b.enabled 1
+uci_test_set stealth-suite.device_pin_b.source_mac 02:00:00:00:00:20
+if ss_pcc_build >"$TMP/duplicate-device-policy.log" 2>&1; then
+        echo 'PCC accepted duplicate source MAC policies' >&2
+        exit 1
+fi
+grep -F 'Duplicate PCC source MAC policy' "$TMP/duplicate-device-policy.log" >/dev/null
+uci_test_set stealth-suite.device_pin_b.enabled 0
+
+# A temporarily unavailable pinned uplink falls back to the normal healthy
+# weighted lane instead of leaving a policy pointed at a missing route.
+SS_TEST_WAN_B_UP=0
+export SS_TEST_WAN_B_UP
+ss_pcc_build >"$TMP/device-policy-wan-down.log" 2>&1
+ss_pcc_render "$TMP/render-device-policy-fallback.nft"
+! grep -F 'ether saddr 02:00:00:00:00:20' "$TMP/render-device-policy-fallback.nft" >/dev/null
+grep -F 'temporarily falls back to weighted IPv4 lanes' "$TMP/device-policy-wan-down.log" >/dev/null
+SS_TEST_WAN_B_UP=1
+export SS_TEST_WAN_B_UP
+
+# IPv6-only policy selection cannot be enabled while the IPv6 PCC dataplane is off.
+uci_test_set stealth-suite.pcc.ipv6_enabled 0
+uci_test_set stealth-suite.device_pin_a.family ipv6
+if ss_pcc_build >"$TMP/device-policy-ipv6-disabled.log" 2>&1; then
+        echo 'PCC accepted IPv6-only device policy while IPv6 PCC was disabled' >&2
+        exit 1
+fi
+grep -F 'selects IPv6 while IPv6 PCC is disabled' "$TMP/device-policy-ipv6-disabled.log" >/dev/null
+uci_test_set stealth-suite.device_pin_a.enabled 0
+uci_test_set stealth-suite.pcc.ipv6_enabled 1
+
 PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
 grep -F 'weight_mode' "$PCC_UI" >/dev/null
 grep -F 'sqm_upload' "$PCC_UI" >/dev/null
@@ -800,6 +907,10 @@ grep -F 'ipv6_enabled' "$PCC_UI" >/dev/null
 grep -F 'Enable IPv6 PCC' "$PCC_UI" >/dev/null
 grep -F 'health_monitor_enabled' "$PCC_UI" >/dev/null
 grep -F 'health_monitor_interval' "$PCC_UI" >/dev/null
+grep -F 'TypedSection, "pcc_policy"' "$PCC_UI" >/dev/null
+grep -F 'source_mac' "$PCC_UI" >/dev/null
+grep -F 'Pinned PCC uplink' "$PCC_UI" >/dev/null
+grep -F 'Use a non-zero unicast MAC address' "$PCC_UI" >/dev/null
 HEALTHD="$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/pcc-healthd.sh"
 HEALTH_INIT="$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite-pcc-health"
 grep -F 'procd_add_reload_trigger' "$HEALTH_INIT" >/dev/null

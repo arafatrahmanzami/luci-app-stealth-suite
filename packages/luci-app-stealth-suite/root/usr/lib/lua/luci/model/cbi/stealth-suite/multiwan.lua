@@ -151,6 +151,43 @@ health_ipv6_timeout.rmempty = false
 health_ipv6_timeout:depends("health_ipv6_enabled", "1")
 health_ipv6_timeout.description = translate("One ping6 attempt per target, bound to the WAN device. Checks run only during validation/apply/refresh and matching netifd events; the optional PCC health monitor can repeat checks at its configured interval.")
 
+local pcc_policies = m:section(TypedSection, "pcc_policy", translate("Per-device WAN pinning"))
+pcc_policies.anonymous = false
+pcc_policies.addremove = true
+pcc_policies.template = "cbi/tblsection"
+pcc_policies.description = translate("Optional static source-MAC policies for new forwarded connections. A matching device is pinned to one configured PCC uplink using the Suite-reserved mark for that WAN; existing conntrack entries keep their current mark. If that WAN has no eligible route in a family, that family's policy is omitted and the device falls back to the normal weighted lanes. MAC randomization/spoofing is not authenticated identity. Policies are disabled by default and still require PCC Validate, Apply and Confirm.")
+local pcc_policy_enabled = pcc_policies:option(Flag, "enabled", translate("Enabled"))
+pcc_policy_enabled.default = "0"
+pcc_policy_enabled.rmempty = false
+local pcc_policy_mac = pcc_policies:option(Value, "source_mac", translate("Device source MAC"))
+pcc_policy_mac.rmempty = false
+pcc_policy_mac.placeholder = "02:00:00:00:00:20"
+function pcc_policy_mac.validate(self, value)
+        if value == nil or value == "" or not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                return nil, translate("Enter a MAC address as six two-digit hexadecimal octets.")
+        end
+        value = value:lower()
+        local first_octet = tonumber(value:sub(2, 2), 16)
+        if first_octet == nil or first_octet % 2 ~= 0 or
+           value == "00:00:00:00:00:00" or value == "ff:ff:ff:ff:ff:ff" then
+                return nil, translate("Use a non-zero unicast MAC address.")
+        end
+        return value
+end
+local pcc_policy_uplink = pcc_policies:option(ListValue, "uplink", translate("Pinned PCC uplink"))
+pcc_policy_uplink.rmempty = false
+m.uci:foreach("stealth-suite", "pcc_uplink", function(section)
+        if section.enabled == "1" then
+                pcc_policy_uplink:value(section[".name"], section.name or section.network or section[".name"])
+        end
+end)
+local pcc_policy_family = pcc_policies:option(ListValue, "family", translate("Address family"))
+pcc_policy_family:value("ipv4", "IPv4")
+pcc_policy_family:value("ipv6", "IPv6")
+pcc_policy_family:value("both", translate("IPv4 + IPv6"))
+pcc_policy_family.default = "ipv4"
+pcc_policy_family.rmempty = false
+
 local pcc_runtime_status = m:section(SimpleSection)
 pcc_runtime_status.title = translate("PCC runtime status")
 pcc_runtime_status.description = sys.exec("/usr/sbin/stealth-suite multiwan pcc status 2>&1") or
