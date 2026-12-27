@@ -1195,10 +1195,12 @@ ss_fw_validate_encrypted_dns_guard() {
         case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'Encrypted-DNS guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
         _dot=$(ss_fw_get firewall encrypted_dns_block_dot 0)
         _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        _doq_alt=$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)
         case "$_dot" in 0|1) ;; *) printf 'Encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_doq" in 0|1) ;; *) printf 'Encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        case "$_doq_alt" in 0|1) ;; *) printf 'Encrypted-DNS alternate DoQ UDP/784,8853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         ss_fw_validate_encrypted_dns_extra_ports || return 1
-        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] ||
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_doq_alt" = 1 ] || [ "$_doq_alt" = 1 ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] || {
                 printf 'Encrypted-DNS guard must select TCP/853, UDP/853 or an explicit extra TCP/UDP destination port.\n' >&2
@@ -1233,6 +1235,12 @@ ss_fw_render_encrypted_dns_guard() {
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
                 printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
+        if [ "$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)" = 1 ]; then
+                printf '  %s udp dport { 784, 8853 } counter %s\n' "$_prefix" "$_action"
+        fi
+        if [ "$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)" = 1 ]; then
+                printf '  %s udp dport { 784, 8853 } counter %s\n' "$_prefix" "$_action"
+        fi
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
                 printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
@@ -1247,8 +1255,10 @@ ss_fw_validate_encrypted_dns_router_output() {
         case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'Router-output encrypted-DNS guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
         _dot=$(ss_fw_get firewall encrypted_dns_block_dot 0)
         _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        _doq_alt=$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)
         case "$_dot" in 0|1) ;; *) printf 'Router-output encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_doq" in 0|1) ;; *) printf 'Router-output encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        case "$_doq_alt" in 0|1) ;; *) printf 'Router-output alternate DoQ UDP/784,8853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         ss_fw_validate_encrypted_dns_extra_ports || return 1
         [ "$_dot" = 1 ] || [ "$_doq" = 1 ] ||
                 [ -n "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
