@@ -279,6 +279,7 @@ sa_cmd_network_policy_inspect() {
         _snpf_enc_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_group)")
         _snpf_enc_dot=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_dot)
         _snpf_enc_doq=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq)
+        _snpf_enc_doq_alt=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq_alt)
         _snpf_enc_action=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_action)
         _snpf_enc_extra_tcp=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_extra_tcp_ports)")
         _snpf_enc_extra_udp=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_extra_udp_ports)")
@@ -290,6 +291,7 @@ sa_cmd_network_policy_inspect() {
         case "$_snpf_router_enabled" in 0|1) ;; *) _snpf_router_enabled=unknown ;; esac
         case "$_snpf_enc_dot" in 0|1) ;; *) _snpf_enc_dot=unknown ;; esac
         case "$_snpf_enc_doq" in 0|1) ;; *) _snpf_enc_doq=unknown ;; esac
+        case "$_snpf_enc_doq_alt" in 0|1) ;; *) _snpf_enc_doq_alt=unknown ;; esac
         case "$_snpf_enc_action" in reject|drop) ;; *) _snpf_enc_action=unknown ;; esac
         [ -n "$_snpf_enc_group" ] || _snpf_enc_group=unset
         [ -n "$_snpf_router_group" ] || _snpf_router_group=unset
@@ -299,13 +301,14 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_guard_client_group=%s\n' "$_snpf_enc_group"
         printf 'encrypted_dns_guard_tcp_853=%s\n' "$_snpf_enc_dot"
         printf 'encrypted_dns_guard_udp_853=%s\n' "$_snpf_enc_doq"
+        printf 'encrypted_dns_guard_alternate_doq_udp_784_8853=%s\n' "$_snpf_enc_doq_alt"
         printf 'encrypted_dns_guard_extra_tcp_ports=%s\n' "$_snpf_enc_extra_tcp"
         printf 'encrypted_dns_guard_extra_udp_ports=%s\n' "$_snpf_enc_extra_udp"
         printf 'encrypted_dns_guard_action=%s\n' "$_snpf_enc_action"
         printf 'encrypted_dns_router_output_configured=%s\n' "$_snpf_router_enabled"
         printf 'encrypted_dns_router_output_group=%s\n' "$_snpf_router_group"
         _snpf_has_ports=0
-        if [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ] ||
+        if [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ] || [ "$_snpf_enc_doq_alt" = 1 ] ||
            [ "$_snpf_enc_extra_tcp" != none ] || [ "$_snpf_enc_extra_udp" != none ]; then
                 _snpf_has_ports=1
         fi
