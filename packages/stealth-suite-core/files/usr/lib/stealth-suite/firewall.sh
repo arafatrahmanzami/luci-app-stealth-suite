@@ -794,6 +794,10 @@ ss_fw_render_nat_rules_for_chain() {
                                                                 printf 'DNAT IPv6 pool start must be lower than its end in %s.\n' "$_rule" >&2
                                                                 return 1
                                                         }
+                                                        [ -z "$_to_port_end" ] || {
+                                                                printf 'IPv6 DNAT address pools support a single target port only in %s.\n' "$_rule" >&2
+                                                                return 1
+                                                        }
                                                 fi
                                                 ;;
                                 esac
