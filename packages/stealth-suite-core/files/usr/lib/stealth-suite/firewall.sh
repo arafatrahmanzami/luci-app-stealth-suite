@@ -1440,8 +1440,9 @@ ss_fw_render_ttl_rules_for_chain() {
         done
 }
 
-# Optional per-interface DSCP rewrite and TCP SYN MSS adjustment. These are
-# separate from the TTL/Hop Limit family and run at mangle + 1 (-149).
+# Optional per-interface DSCP rewrite, forward-only device MAC classification,
+# aggregate class policing and TCP SYN MSS adjustment. TTL/Hop Limit remain
+# independent and run at their existing mangle priority.
 ss_fw_render_mangle_rules_for_chain() {
         _wanted_chain=$1
         _ordered_rules=$(ss_fw_ordered_sections mangle_rule "$_wanted_chain") || return 1
@@ -1480,6 +1481,37 @@ ss_fw_render_mangle_rules_for_chain() {
                 _action=$(ss_fw_get "$_rule" action '')
                 _protocol=$(ss_fw_get "$_rule" protocol all)
                 ss_fw_rule_match "$_rule" || return 1
+                _src_mac=$(ss_fw_get "$_rule" src_mac '')
+                _src_mac_group=$(ss_fw_get "$_rule" src_mac_group '')
+                if [ -n "$_src_mac" ] || [ -n "$_src_mac_group" ]; then
+                        case "$_action" in
+                                set_dscp|police_dscp) ;;
+                                *) printf 'Source-MAC selectors are supported only for DSCP marking/policing rules (%s).\\n' "$_rule" >&2; return 1 ;;
+                        esac
+                        [ "$_wanted_chain" = forward ] || {
+                                printf 'Source-MAC selectors are supported only in forward mangle rules (%s).\\n' "$_rule" >&2
+                                return 1
+                        }
+                        [ -z "$_src_mac" ] || [ -z "$_src_mac_group" ] || {
+                                printf 'Mangle rule %s cannot select both an explicit source MAC and a MAC group.\\n' "$_rule" >&2
+                                return 1
+                        }
+                        if [ -n "$_src_mac" ]; then
+                                _src_mac=$(printf '%s' "$_src_mac" | tr 'A-F' 'a-f')
+                                ss_fw_valid_mac "$_src_mac" || {
+                                        printf 'Invalid source MAC address in mangle rule %s.\\n' "$_rule" >&2
+                                        return 1
+                                }
+                                SS_FW_MATCH="$SS_FW_MATCH ether saddr $_src_mac"
+                        fi
+                        if [ -n "$_src_mac_group" ]; then
+                                ss_fw_find_mac_group "$_src_mac_group" || {
+                                        printf 'Unknown, disabled or invalid source MAC group in mangle rule %s.\\n' "$_rule" >&2
+                                        return 1
+                                }
+                                SS_FW_MATCH="$SS_FW_MATCH ether saddr @ss_mac_$_src_mac_group"
+                        fi
+                fi
                 _value=$(ss_fw_get "$_rule" value '')
                 case "$_action" in
                         set_dscp)

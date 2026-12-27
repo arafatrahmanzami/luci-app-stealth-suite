@@ -406,7 +406,7 @@ local mangle_rules = m:section(TypedSection, "mangle_rule", translate("DSCP / TC
 mangle_rules.anonymous = false
 mangle_rules.addremove = true
 mangle_rules.template = "cbi/tblsection"
-mangle_rules.description = translate("Optional per-interface DSCP marking, aggregate DSCP-class policing and TCP SYN MSS ceiling at mangle + 1 priority. DSCP is 0-63. A policer drops traffic above one shared token-bucket rate for every packet matching that rule; it is not per-device fairness and does not replace CAKE shaping. Set DSCP in a lower-numbered rule before policing that class. Use `stealth-suite firewall stats` for read-only per-rule policer counters; missing or mismatched markers are reported as unknown. MSS ceiling is 536-65535 and only lowers larger TCP SYN MSS values. Rules are disabled by default and use the timed confirmation/rollback workflow.")
+mangle_rules.description = translate("Optional per-interface DSCP marking, forward-only source-MAC classification, aggregate DSCP-class policing and TCP SYN MSS ceiling at mangle + 1 priority. DSCP is 0-63. A source MAC or static MAC-group selector can classify a routed forwarded Ethernet client into a DSCP class; same-bridge switching traffic uses the separate Bridge & VLAN Filtering page. MAC randomization/spoofing means this is not authenticated identity. A policer drops traffic above one shared token-bucket rate for every packet matching that rule; it is not per-device fairness and does not replace CAKE shaping. Set DSCP in a lower-numbered rule before policing that class. Use `stealth-suite firewall stats` for read-only per-rule policer counters; missing or mismatched markers are reported as unknown. MSS ceiling is 536-65535 and only lowers larger TCP SYN MSS values. Rules are disabled by default and use the timed confirmation/rollback workflow.")
 local mangle_name = mangle_rules:option(Value, "name", translate("Name"))
 mangle_name.rmempty = false
 local mangle_enabled = mangle_rules:option(Flag, "enabled", translate("Enabled"))
@@ -437,6 +437,28 @@ mangle_oif.placeholder = "eth0.2"
 mangle_oif.rmempty = true
 add_group_selector(mangle_rules, "iif_group", translate("Input interface-group ID"))
 add_group_selector(mangle_rules, "oif_group", translate("Output interface-group ID"))
+local mangle_src_mac = mangle_rules:option(Value, "src_mac", translate("Source MAC (forward DSCP rules only)"))
+mangle_src_mac.rmempty = true
+mangle_src_mac:depends("chain", "forward")
+mangle_src_mac.description = translate("Matches the source Ethernet MAC on routed forwarded packets. Same-bridge traffic is handled separately by bridge-family rules.")
+function mangle_src_mac.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                return nil, translate("Enter a MAC address as six two-digit hexadecimal octets.")
+        end
+        return value:lower()
+end
+local mangle_src_mac_group = mangle_rules:option(Value, "src_mac_group", translate("Source MAC group ID (forward DSCP rules only)"))
+mangle_src_mac_group.rmempty = true
+mangle_src_mac_group:depends("chain", "forward")
+mangle_src_mac_group.description = translate("Selects an enabled static MAC group. This is packet classification only, not authentication or protection from MAC randomization/spoofing.")
+function mangle_src_mac_group.validate(self, value)
+        if value == nil or value == "" then return value end
+        if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                return nil, translate("Use a MAC-group section ID containing only letters, digits and underscores.")
+        end
+        return value
+end
 local mangle_src = mangle_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
 mangle_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 mangle_src.rmempty = true

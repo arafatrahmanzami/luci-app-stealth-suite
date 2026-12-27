@@ -71,6 +71,7 @@ stealth-suite.ttl_v6=ttl_rule
 stealth-suite.dscp_egress=mangle_rule
 stealth-suite.mss_egress=mangle_rule
 stealth-suite.police_voice=mangle_rule
+stealth-suite.dscp_device_class=mangle_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -503,6 +504,30 @@ CONFIG
       stealth-suite.police_voice.value) echo "${SS_TEST_POLICE_VALUE:-46}" ;;
       stealth-suite.police_voice.police_rate_kbytes) echo "${SS_TEST_POLICE_RATE:-256}" ;;
       stealth-suite.police_voice.police_burst_kbytes) echo "${SS_TEST_POLICE_BURST:-128}" ;;
+      stealth-suite.dscp_device_class.enabled) echo "${SS_TEST_DSCP_DEVICE_ENABLED:-0}" ;;
+      stealth-suite.dscp_device_class.order) echo "${SS_TEST_DSCP_DEVICE_ORDER:-5}" ;;
+      stealth-suite.dscp_device_class.chain) echo "${SS_TEST_DSCP_DEVICE_CHAIN:-forward}" ;;
+      stealth-suite.dscp_device_class.family) echo ipv4 ;;
+      stealth-suite.dscp_device_class.iifname) echo '' ;;
+      stealth-suite.dscp_device_class.iif_group) echo lan_devices ;;
+      stealth-suite.dscp_device_class.oifname) echo '' ;;
+      stealth-suite.dscp_device_class.oif_group)
+        case "${SS_TEST_DSCP_DEVICE_CHAIN:-forward}" in prerouting|input) echo '' ;; *) echo wan_devices ;; esac
+        ;;
+      stealth-suite.dscp_device_class.src_mac) echo "${SS_TEST_DSCP_DEVICE_SRC_MAC:-}" ;;
+      stealth-suite.dscp_device_class.src_mac_group) echo "${SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP:-}" ;;
+      stealth-suite.dscp_device_class.src_addr) echo '' ;;
+      stealth-suite.dscp_device_class.dst_addr) echo '' ;;
+      stealth-suite.dscp_device_class.src_list) echo '' ;;
+      stealth-suite.dscp_device_class.dst_list) echo '' ;;
+      stealth-suite.dscp_device_class.protocol) echo udp ;;
+      stealth-suite.dscp_device_class.sport) echo '' ;;
+      stealth-suite.dscp_device_class.dport) echo 5060 ;;
+      stealth-suite.dscp_device_class.ct_state) echo '' ;;
+      stealth-suite.dscp_device_class.action) echo "${SS_TEST_DSCP_DEVICE_ACTION:-set_dscp}" ;;
+      stealth-suite.dscp_device_class.value) echo "${SS_TEST_DSCP_DEVICE_VALUE:-34}" ;;
+      stealth-suite.dscp_device_class.police_rate_kbytes) echo 128 ;;
+      stealth-suite.dscp_device_class.police_burst_kbytes) echo 64 ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -853,6 +878,78 @@ grep -F 'chain action_mangle_forward { type filter hook forward priority -149; p
 grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip dscp set 46' "$TMP/ttl-render.nft" >/dev/null
 SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_FAMILY=ipv6 run_cli firewall render > "$TMP/dscp-v6-render.nft"
 grep -F 'meta nfproto ipv6 iifname "br-lan" oifname "eth0.2" meta l4proto udp udp dport 5060 counter ip6 dscp set 46' "$TMP/dscp-v6-render.nft" >/dev/null
+
+# Forward DSCP classification may target one explicit source MAC or a
+# previously configured, enabled static MAC group.
+SS_TEST_DSCP_DEVICE_ENABLED=1
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=trusted_devices
+export SS_TEST_DSCP_DEVICE_ENABLED SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP
+run_cli firewall render > "$TMP/dscp-device-mac-group.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices oifname @ss_if_wan_devices meta l4proto udp udp dport 5060 ether saddr @ss_mac_trusted_devices counter ip dscp set 34' "$TMP/dscp-device-mac-group.nft" >/dev/null
+
+SS_TEST_DSCP_DEVICE_SRC_MAC=02:00:00:00:00:10
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=
+export SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP
+run_cli firewall render > "$TMP/dscp-device-explicit-mac.nft"
+grep -F 'ether saddr 02:00:00:00:00:10 counter ip dscp set 34' "$TMP/dscp-device-explicit-mac.nft" >/dev/null
+
+# The MAC selector also scopes the shared DSCP-class policer; this is not
+# individual per-device bandwidth fairness.
+SS_TEST_DSCP_DEVICE_SRC_MAC=
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=trusted_devices
+SS_TEST_DSCP_DEVICE_ACTION=police_dscp
+export SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP SS_TEST_DSCP_DEVICE_ACTION
+run_cli firewall render > "$TMP/dscp-device-police.nft"
+grep -F 'ether saddr @ss_mac_trusted_devices ip dscp 34 limit rate over 128 kbytes/second burst 64 kbytes counter drop comment "stealth-suite-policer:dscp_device_class"' "$TMP/dscp-device-police.nft" >/dev/null
+SS_TEST_DSCP_DEVICE_ACTION=set_dscp
+
+# Conflicting, invalid, unknown and non-forward selectors fail closed.
+SS_TEST_DSCP_DEVICE_SRC_MAC=02:00:00:00:00:10
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=trusted_devices
+export SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP
+if run_cli firewall render > "$TMP/dscp-device-ambiguous.log" 2>&1; then
+        echo 'DSCP classifier accepted both explicit MAC and MAC-group selectors' >&2
+        exit 1
+fi
+grep -F 'cannot select both an explicit source MAC and a MAC group' "$TMP/dscp-device-ambiguous.log" >/dev/null
+
+SS_TEST_DSCP_DEVICE_SRC_MAC=02:00:00:00:00:zz
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=
+export SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP
+if run_cli firewall render > "$TMP/dscp-device-invalid-mac.log" 2>&1; then
+        echo 'DSCP classifier accepted an invalid source MAC' >&2
+        exit 1
+fi
+grep -F 'Invalid source MAC address in mangle rule' "$TMP/dscp-device-invalid-mac.log" >/dev/null
+
+SS_TEST_DSCP_DEVICE_SRC_MAC=
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=missing_devices
+export SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP
+if run_cli firewall render > "$TMP/dscp-device-unknown-group.log" 2>&1; then
+        echo 'DSCP classifier accepted an unknown MAC group' >&2
+        exit 1
+fi
+grep -F 'Unknown, disabled or invalid source MAC group' "$TMP/dscp-device-unknown-group.log" >/dev/null
+
+SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=trusted_devices
+SS_TEST_DSCP_DEVICE_CHAIN=input
+export SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP SS_TEST_DSCP_DEVICE_CHAIN
+if run_cli firewall render > "$TMP/dscp-device-input.log" 2>&1; then
+        echo 'DSCP classifier accepted a source MAC selector outside forward' >&2
+        exit 1
+fi
+grep -F 'supported only in forward mangle rules' "$TMP/dscp-device-input.log" >/dev/null
+
+SS_TEST_DSCP_DEVICE_ACTION=clamp_mss
+SS_TEST_DSCP_DEVICE_CHAIN=forward
+export SS_TEST_DSCP_DEVICE_ACTION SS_TEST_DSCP_DEVICE_CHAIN
+if run_cli firewall render > "$TMP/dscp-device-mss.log" 2>&1; then
+        echo 'TCP MSS rule accepted a source-MAC selector' >&2
+        exit 1
+fi
+grep -F 'supported only for DSCP marking/policing' "$TMP/dscp-device-mss.log" >/dev/null
+
+unset SS_TEST_DSCP_DEVICE_ENABLED SS_TEST_DSCP_DEVICE_SRC_MAC SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP SS_TEST_DSCP_DEVICE_ACTION SS_TEST_DSCP_DEVICE_CHAIN
 grep -F 'meta nfproto ipv4 iifname "br-lan" oifname "eth0.2" meta l4proto tcp tcp dport 443 tcp flags syn tcp option maxseg size > 1360 counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" >/dev/null
 _dscp_line=$(grep -nF 'counter ip dscp set 46' "$TMP/ttl-render.nft" | cut -d: -f1)
 _mss_line=$(grep -nF 'tcp option maxseg size > 1360 counter tcp option maxseg size set 1360' "$TMP/ttl-render.nft" | cut -d: -f1)
@@ -1570,6 +1667,27 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
     echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
     exit 1
   fi
+  # Validate a generated forward DSCP rule which references the static MAC set.
+  SS_TEST_DSCP_DEVICE_ENABLED=1 SS_TEST_DSCP_DEVICE_SRC_MAC_GROUP=trusted_devices run_cli firewall render > "$TMP/dscp-device-mac-native.nft"
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dscp-device-mac-native.nft" >"$TMP/native-dscp-device-mac.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dscp-device-mac-native.nft" >"$TMP/native-dscp-device-mac.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-dscp-device-mac.log"
+  fi
+  if [ "$_native_rc" -eq 0 ]; then
+    echo 'native forward DSCP source-MAC nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-dscp-device-mac.log"; then
+    echo 'native forward DSCP source-MAC nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-dscp-device-mac.log" >&2
+    echo 'native forward DSCP source-MAC nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+
   # Validate the opt-in WAN router-input guard, including DHCPv4/v6,
   # ICMPv4/v6 control traffic, optional echo, drop/reject and rate-limited log.
   _native_rc=0

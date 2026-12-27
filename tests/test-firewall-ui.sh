@@ -64,4 +64,9 @@ grep -F 'police_dscp' "$PAGE" >/dev/null
 grep -F 'police_rate_kbytes' "$PAGE" >/dev/null
 grep -F 'police_burst_kbytes' "$PAGE" >/dev/null
 grep -F 'One shared token bucket' "$PAGE" >/dev/null
-printf 'DSCP-class aggregate policer UI wiring and disclosure: PASS\n'
+grep -F 'mangle_src_mac = mangle_rules:option(Value, "src_mac"' "$PAGE" >/dev/null
+grep -F 'mangle_src_mac:depends("chain", "forward")' "$PAGE" >/dev/null
+grep -F 'mangle_src_mac_group = mangle_rules:option(Value, "src_mac_group"' "$PAGE" >/dev/null
+grep -F 'same-bridge switching traffic uses the separate Bridge & VLAN Filtering page' "$PAGE" >/dev/null
+grep -F 'MAC randomization/spoofing means this is not authenticated identity' "$PAGE" >/dev/null
+printf 'DSCP-class aggregate policer and forward-only MAC classifier UI wiring and disclosure: PASS\n'
