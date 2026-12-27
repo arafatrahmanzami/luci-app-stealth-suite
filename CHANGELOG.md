@@ -2,6 +2,9 @@
 
 ## Unreleased — 2026-12-27
 
+### Fixed
+- Corrected the DSCP policer counter audit to validate the live family/class/rate/burst independently of `counter packets/bytes`; matching rules without inline counters now report `not_instrumented` instead of a false configuration mismatch.
+
 ### Added
 - DSCP-class aggregate per-rule policing in the existing Suite-owned mangle transaction. Rules match IPv4/IPv6 DSCP plus ordinary interface/address/protocol/port selectors and drop traffic above a bounded token-bucket rate/burst. A lower-order `set_dscp` rule can classify traffic before a later policer. Stable owner markers let read-only `firewall stats` report packet/byte counts only when the live rule's family, DSCP class, rate and burst match current UCI; missing, ambiguous, uninstrumented or mismatched markers remain unknown. This is aggregate policing, not per-client fairness or hierarchical shaping, and does not manage CAKE/SQM.
 

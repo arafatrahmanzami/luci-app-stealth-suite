@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r18` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r77` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r78` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r65` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -41,7 +41,7 @@ DNS `r18` includes the privacy-preserving dnsmasq requester history and the Netw
 
 Verified parent `1922734bf73a22257f8e0f7902553f5780ce3cda` passed host run `52103868311` and both OpenWrt MT7620 SDK jobs in run `52103868296` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The DSCP-class aggregate policer and per-rule counter audit are a new candidate and require exact-commit host/native-nftables and both MT7620 SDK checks.
 
-The current source package set is DNS `0.1.0-r18`, core `0.3.0-r77`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r18`, core `0.3.0-r78`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
@@ -104,7 +104,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - PCC supports IPv4 and opt-in IPv6 with independent weighted maps, routes, RPDB rules, conntrack affinity and rollback. Optional per-WAN IPv4/IPv6 ICMP checks exclude only the failed family lane and run on validation/apply/refresh and matching netifd events, not periodically. Existing conntrack entries are not rebalanced. Manual weights remain default; optional SQM upload/download-derived weights require one exact enabled queue on the live netifd device and never change SQM rates/qdiscs. External PBR/mwan3/mwan4/ISP-Split remain separate owners.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. DSCP-class aggregate per-rule token-bucket policing and read-only matching counters are implemented. Per-device/per-client fairness, hierarchical shaping, counter-triggered QoS actions and automatic qdisc management remain outstanding.
+- Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. DSCP-class aggregate per-rule token-bucket policing and read-only matching counters are implemented; the counter audit now distinguishes a matching uninstrumented rule from an actual config mismatch. Per-device/per-client fairness, hierarchical shaping, counter-triggered QoS actions and automatic qdisc management remain outstanding.
 - Advanced NAT maps, automatic port-forward discovery/lifecycle, unrestricted fw4 options, automatic VLAN/port isolation, STP/IGMP/MLD, bridge Raw ingress and flow-offload remain unimplemented. Typed IPv4/IPv6 DNAT and SNAT address ranges are supported. IPv6 DNAT address pools allow one translated target port but reject target-port ranges; actual NAT behavior still depends on the target kernel's nftables capabilities. Explicit bridge input/forward MAC/EtherType/VLAN and TCP/UDP port selectors do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
@@ -133,7 +133,7 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r18.apk \
-  /tmp/stealth-suite-core-0.3.0-r77.apk \
+  /tmp/stealth-suite-core-0.3.0-r78.apk \
   /tmp/luci-app-stealth-suite-0.1.0-r65.apk
 ```
 
@@ -155,7 +155,7 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r18_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r77_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r78_all.ipk \
   /tmp/luci-app-stealth-suite_0.1.0-r65_all.ipk
 ```
 

@@ -2320,7 +2320,7 @@ ss_fw_stats_policers() {
                         *) _dscp_expr= ;;
                 esac
                 if [ -z "$_dscp_expr" ] || [ -z "$_class" ] || [ -z "$_rate" ] || [ -z "$_burst" ] ||
-                        ! printf '%s\n' "$_lines" | grep -F "$_dscp_expr $_class limit rate over $_rate kbytes/second burst $_burst kbytes counter" >/dev/null; then
+                        ! printf '%s\n' "$_lines" | grep -F "$_dscp_expr $_class limit rate over $_rate kbytes/second burst $_burst kbytes" >/dev/null; then
                         printf '%s_runtime=marker_config_mismatch\n' "$_prefix"
                         printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
                         continue
