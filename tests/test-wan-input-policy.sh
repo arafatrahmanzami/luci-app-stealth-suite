@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh"
 SS_FW_TMP=$(mktemp -d)
