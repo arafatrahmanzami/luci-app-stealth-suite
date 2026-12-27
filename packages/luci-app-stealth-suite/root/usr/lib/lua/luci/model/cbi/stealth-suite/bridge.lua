@@ -43,7 +43,7 @@ local rules = m:section(TypedSection, "bridge_rule", translate("Explicit bridge 
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Each enabled rule must name an ingress bridge port and at least one MAC, EtherType or VLAN selector. This conservative first version supports accept/drop and does not create a bridge-wide default-drop policy.")
+rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Each enabled rule must name an ingress bridge port and at least one MAC, EtherType, VLAN or TCP/UDP destination-port selector. Transport selectors match ports only; they do not inspect TLS/QUIC payloads. This supports explicit bridged DNS/DoT/DoQ port guards without creating a bridge-wide default-drop policy.")
 
 local rule_name = rules:option(Value, "name", translate("Display name"))
 rule_name.rmempty = true
@@ -113,6 +113,35 @@ ethertype:value("ipv6", "IPv6")
 ethertype:value("arp", "ARP")
 ethertype.rmempty = true
 
+local protocol = rules:option(ListValue, "protocol", translate("Transport protocol (optional)"))
+protocol:value("", translate("(any transport)"))
+protocol:value("tcp", "TCP")
+protocol:value("udp", "UDP")
+protocol:value("tcp_udp", translate("TCP + UDP"))
+protocol.rmempty = true
+
+local dport = rules:option(Value, "dport", translate("Transport destination port/range"))
+dport.placeholder = "53, 853 or 10000-10100"
+dport.rmempty = true
+local function valid_port_range(value)
+        if type(value) ~= "string" then return false end
+        local first, last = value:match("^(%d+)%-(%d+)$")
+        if first then
+                first, last = tonumber(first), tonumber(last)
+                return first and last and first >= 1 and first <= last and last <= 65535
+        end
+        local port = tonumber(value)
+        return value:match("^%d+$") ~= nil and port ~= nil
+                and port >= 1 and port <= 65535 and port == math.floor(port)
+end
+function dport.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not valid_port_range(value) then
+                return nil, translate("Use one port from 1 to 65535 or an ascending range such as 10000-10100.")
+        end
+        return value
+end
+
 local vlan = rules:option(Value, "vlan_id", translate("802.1Q VLAN ID"))
 vlan.datatype = "uinteger"
 vlan.rmempty = true
@@ -144,6 +173,8 @@ function rules.parse(self, ...)
                         local dst = m.uci:get("stealth-suite", section, "dst_mac") or ""
                         local ether = m.uci:get("stealth-suite", section, "ethertype") or ""
                         local vid = m.uci:get("stealth-suite", section, "vlan_id") or ""
+                        local proto = m.uci:get("stealth-suite", section, "protocol") or ""
+                        local port = m.uci:get("stealth-suite", section, "dport") or ""
                         if hook ~= "input" and hook ~= "forward" then
                                 chain:add_error(section, "invalid", translate("Select input or forward."))
                         end
@@ -153,8 +184,16 @@ function rules.parse(self, ...)
                         if hook == "input" and oif ~= "" then
                                 egress:add_error(section, "invalid", translate("Input rules cannot select an egress port."))
                         end
-                        if src == "" and dst == "" and ether == "" and vid == "" then
-                                src_mac:add_error(section, "invalid", translate("Add at least one MAC, EtherType or VLAN match."))
+                        if (proto == "") ~= (port == "") then
+                                protocol:add_error(section, "invalid", translate("Choose TCP/UDP and a destination port/range together."))
+                        elseif proto ~= "" and not valid_port_range(port) then
+                                dport:add_error(section, "invalid", translate("Choose a valid destination port/range."))
+                        end
+                        if proto ~= "" and ether == "arp" then
+                                protocol:add_error(section, "invalid", translate("TCP/UDP port selectors cannot be combined with ARP."))
+                        end
+                        if src == "" and dst == "" and ether == "" and vid == "" and proto == "" then
+                                src_mac:add_error(section, "invalid", translate("Add at least one MAC, EtherType, VLAN or transport-port match."))
                         end
                         if ether ~= "" and vid ~= "" then
                                 vlan:add_error(section, "invalid", translate("Choose VLAN ID or EtherType in one rule, not both."))

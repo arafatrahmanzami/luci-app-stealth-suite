@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-27
 
 ### Added
+- Bridge firewall rules now support optional TCP, UDP and combined TCP+UDP destination-port/range selectors in input/forward bridge hooks. This allows explicit bridged DNS, DoT and DoQ port guards using the existing per-rule port, ingress-port, action and timed transaction controls. It remains a port match, not DNS/TLS/QUIC payload inspection; HTTPS DoH and VPN tunnel contents are not identified.
 - Network DNS Audit now reports configured custom TCP/UDP guard port lists and separately indicates whether TCP/443 or UDP/443 is selected. It continues to mark payload-level DoH/DoQ recognition as unavailable and does not infer that configured rules are live or effective.
 - Encrypted-DNS port guards now accept up to 16 additional distinct TCP and UDP destination ports per client-ingress and/or router-output scope. Ports 53 and 853 are reserved for the existing standard controls. This remains broad port matching, not payload inspection; TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3.
 - Optional PCC weight source can remain manual (default) or derive per-WAN weights from the exact enabled SQM queue's upload/download rate on the live netifd device. Family maps normalize only healthy, routed lanes with a bounded largest-remainder allocator (total 255); rates outside 1–8000000 kbit/s and missing, duplicate or zero-rate SQM matches fail closed. This is read-only and never edits SQM config, rates or qdiscs.

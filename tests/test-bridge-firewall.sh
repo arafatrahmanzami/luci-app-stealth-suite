@@ -33,7 +33,9 @@ case "${1:-}" in
       stealth-suite.guest_to_iot.src_mac) echo "${SS_TEST_BRIDGE_SRC_MAC:-02:00:00:00:00:10}" ;;
       stealth-suite.guest_to_iot.dst_mac) echo '' ;;
       stealth-suite.guest_to_iot.ethertype) echo '' ;;
-      stealth-suite.guest_to_iot.vlan_id) echo "${SS_TEST_BRIDGE_VLAN:-22}" ;;
+      stealth-suite.guest_to_iot.vlan_id) echo "${SS_TEST_BRIDGE_VLAN-22}" ;;
+      stealth-suite.guest_to_iot.protocol) echo "${SS_TEST_BRIDGE_PROTOCOL:-}" ;;
+      stealth-suite.guest_to_iot.dport) echo "${SS_TEST_BRIDGE_DPORT:-}" ;;
       stealth-suite.guest_to_iot.action) echo drop ;;
       stealth-suite.guest_to_iot.order) echo 100 ;;
       stealth-suite.router_ipv6.enabled) echo "${SS_TEST_BRIDGE_INPUT_ENABLED:-1}" ;;
@@ -44,6 +46,8 @@ case "${1:-}" in
       stealth-suite.router_ipv6.dst_mac) echo 02:00:00:00:00:20 ;;
       stealth-suite.router_ipv6.ethertype) echo ipv6 ;;
       stealth-suite.router_ipv6.vlan_id) echo '' ;;
+      stealth-suite.router_ipv6.protocol) echo '' ;;
+      stealth-suite.router_ipv6.dport) echo '' ;;
       stealth-suite.router_ipv6.action) echo accept ;;
       stealth-suite.router_ipv6.order) echo 200 ;;
       *) exit 1 ;;
@@ -117,6 +121,100 @@ grep -F 'type filter hook forward priority -200; policy accept;' "$TMP/render.nf
 grep -F 'iifname "lan2" oifname "lan3" ether saddr 02:00:00:00:00:10 vlan id 22 counter drop' "$TMP/render.nft" >/dev/null
 grep -F 'iifname "lan2" ether daddr 02:00:00:00:00:20 ether type ip6 counter accept' "$TMP/render.nft" >/dev/null
 ! grep -E '^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# Bridge-family L4 selectors support bridged DNS and encrypted-DNS ports.
+SS_TEST_BRIDGE_PROTOCOL=tcp_udp
+SS_TEST_BRIDGE_DPORT=53
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+run_cli validate > "$TMP/port-validate.out"
+run_cli render > "$TMP/port-dns.nft"
+grep -F 'vlan id 22 vlan type { ip, ip6 } meta l4proto { tcp, udp } th dport 53 counter drop' "$TMP/port-dns.nft" >/dev/null
+
+SS_TEST_BRIDGE_PROTOCOL=tcp
+SS_TEST_BRIDGE_DPORT=853
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+run_cli render > "$TMP/port-dot.nft"
+grep -F 'vlan id 22 vlan type { ip, ip6 } meta l4proto tcp tcp dport 853 counter drop' "$TMP/port-dot.nft" >/dev/null
+
+SS_TEST_BRIDGE_PROTOCOL=udp
+SS_TEST_BRIDGE_DPORT=853
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+run_cli render > "$TMP/port-doq.nft"
+grep -F 'vlan id 22 vlan type { ip, ip6 } meta l4proto udp udp dport 853 counter drop' "$TMP/port-doq.nft" >/dev/null
+unset SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+
+# Untagged frames need an explicit Ethernet EtherType dependency.
+SS_TEST_BRIDGE_VLAN=
+export SS_TEST_BRIDGE_VLAN
+SS_TEST_BRIDGE_PROTOCOL=tcp
+SS_TEST_BRIDGE_DPORT=853
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+run_cli render > "$TMP/port-untagged.nft"
+grep -F 'ether type { ip, ip6 } meta l4proto tcp tcp dport 853 counter drop' "$TMP/port-untagged.nft" >/dev/null
+unset SS_TEST_BRIDGE_VLAN SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+
+# Validate bridge-family L4 and VLAN-header expressions with the real nft parser
+# where available. An EPERM after parsing only skips the kernel capability part.
+_REAL_NFT=
+if [ -x /usr/sbin/nft ]; then _REAL_NFT=/usr/sbin/nft
+else _REAL_NFT=$(command -v nft 2>/dev/null || :)
+fi
+if [ -n "$_REAL_NFT" ]; then
+        for _nft_file in "$TMP/port-dns.nft" "$TMP/port-dot.nft" "$TMP/port-doq.nft" "$TMP/port-untagged.nft"; do
+                if "$_REAL_NFT" -c -f "$_nft_file" > "$TMP/native-bridge-nft.log" 2>&1; then
+                        :
+                elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-bridge-nft.log"; then
+                        echo 'Native bridge nft parser reached kernel permission boundary; capability check skipped.'
+                        break
+                else
+                        cat "$TMP/native-bridge-nft.log" >&2
+                        exit 1
+                fi
+        done
+fi
+
+SS_TEST_BRIDGE_PROTOCOL=icmp
+SS_TEST_BRIDGE_DPORT=53
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+if run_cli validate > "$TMP/bad-protocol.out" 2>&1; then
+  echo 'bridge firewall accepted an unsupported L4 protocol' >&2
+  exit 1
+fi
+grep -F 'requires TCP, UDP or TCP+UDP' "$TMP/bad-protocol.out" >/dev/null
+
+SS_TEST_BRIDGE_PROTOCOL=tcp
+SS_TEST_BRIDGE_DPORT=
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+if run_cli validate > "$TMP/missing-port.out" 2>&1; then
+  echo 'bridge firewall accepted a protocol without a destination port' >&2
+  exit 1
+fi
+grep -F 'requires a destination port/range' "$TMP/missing-port.out" >/dev/null
+
+SS_TEST_BRIDGE_PROTOCOL=
+SS_TEST_BRIDGE_DPORT=53
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+if run_cli validate > "$TMP/stray-port.out" 2>&1; then
+  echo 'bridge firewall accepted a port without a protocol' >&2
+  exit 1
+fi
+SS_TEST_BRIDGE_PROTOCOL=tcp_udp
+SS_TEST_BRIDGE_DPORT=65536
+export SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+if run_cli validate > "$TMP/bad-port.out" 2>&1; then
+  echo 'bridge firewall accepted an out-of-range destination port' >&2
+  exit 1
+fi
+SS_TEST_BRIDGE_DPORT=853-53
+export SS_TEST_BRIDGE_DPORT
+if run_cli validate > "$TMP/reversed-range.out" 2>&1; then
+  echo 'bridge firewall accepted a reversed destination-port range' >&2
+  exit 1
+fi
+SS_TEST_BRIDGE_DPORT=853-854
+export SS_TEST_BRIDGE_DPORT
+run_cli validate > "$TMP/valid-range.out"
+unset SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
 
 # Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
 run_cli apply > "$TMP/apply.out"

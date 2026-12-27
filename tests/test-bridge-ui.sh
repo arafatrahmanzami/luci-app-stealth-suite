@@ -8,6 +8,10 @@ CORE="$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite"
 grep -F 'bridge_firewall' "$PAGE" >/dev/null
 grep -F 'bridge_rule' "$PAGE" >/dev/null
 grep -F 'physical ingress port' "$PAGE" >/dev/null
+grep -F 'Transport protocol (optional)' "$PAGE" >/dev/null
+grep -F 'Transport destination port/range' "$PAGE" >/dev/null
+grep -F 'valid_port_range' "$PAGE" >/dev/null
+grep -F 'do not inspect TLS/QUIC payloads' "$PAGE" >/dev/null
 grep -F 'VLAN ID from 1 to 4094' "$PAGE" >/dev/null
 grep -F 'do not replace routed inet firewall rules' "$PAGE" >/dev/null
 grep -F '"bridge"' "$CONTROLLER" >/dev/null

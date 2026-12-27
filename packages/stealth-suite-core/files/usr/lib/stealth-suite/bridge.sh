@@ -60,6 +60,24 @@ ss_br_valid_uint() {
         awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit (v < lo || v > hi || v != int(v)) }'
 }
 
+ss_br_valid_port_range() {
+        _range=$1
+        case "$_range" in ''|*[!0-9-]*) return 1 ;; esac
+        case "$_range" in
+                *-*)
+                        _range_start=${_range%%-*}
+                        _range_end=${_range#*-}
+                        case "$_range_end" in *-*) return 1 ;; esac
+                        ss_br_valid_uint "$_range_start" 1 65535 || return 1
+                        ss_br_valid_uint "$_range_end" 1 65535 || return 1
+                        [ "$_range_start" -le "$_range_end" ]
+                        ;;
+                *)
+                        ss_br_valid_uint "$_range" 1 65535
+                        ;;
+        esac
+}
+
 ss_br_monotonic() {
         if [ -r /proc/uptime ]; then awk '{ printf "%d\n", $1 }' /proc/uptime
         else date +%s
@@ -131,6 +149,8 @@ ss_br_validate_rules() {
                 _dst=$(ss_br_get "$_id" dst_mac '')
                 _type=$(ss_br_get "$_id" ethertype '')
                 _vlan=$(ss_br_get "$_id" vlan_id '')
+                _protocol=$(ss_br_get "$_id" protocol '')
+                _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
                 _order=$(ss_br_get "$_id" order 1000)
                 case "$_chain" in input|forward) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
@@ -151,8 +171,23 @@ ss_br_validate_rules() {
                         printf 'Bridge rule %s must select either a VLAN ID or an EtherType; combining these selectors is not supported.\n' "$_id" >&2
                         return 1
                 }
-                [ -n "$_src" ] || [ -n "$_dst" ] || [ -n "$_type" ] || [ -n "$_vlan" ] || {
-                        printf 'Bridge rule %s needs a MAC, EtherType or VLAN match in addition to its ingress device.\n' "$_id" >&2
+                if [ -n "$_protocol" ] || [ -n "$_dport" ]; then
+                        case "$_protocol" in tcp|udp|tcp_udp) ;; *)
+                                printf 'Bridge rule %s requires TCP, UDP or TCP+UDP when a destination port is set.\n' "$_id" >&2
+                                return 1 ;;
+                        esac
+                        ss_br_valid_port_range "$_dport" || {
+                                printf 'Bridge rule %s requires a destination port/range from 1-65535.\n' "$_id" >&2
+                                return 1
+                        }
+                        [ "$_type" != arp ] || {
+                                printf 'Bridge rule %s cannot combine an ARP EtherType with a TCP/UDP port selector.\n' "$_id" >&2
+                                return 1
+                        }
+                fi
+                [ -n "$_src" ] || [ -n "$_dst" ] || [ -n "$_type" ] ||
+                        [ -n "$_vlan" ] || [ -n "$_protocol" ] || {
+                        printf 'Bridge rule %s needs a MAC, EtherType, VLAN or TCP/UDP destination-port match in addition to its ingress device.\n' "$_id" >&2
                         return 1
                 }
                 case "$_action" in accept|drop) ;; *) printf 'Bridge rule %s action must be accept or drop.\n' "$_id" >&2; return 1 ;; esac
@@ -180,6 +215,8 @@ ss_br_emit_chain() {
                 _dst=$(ss_br_get "$_id" dst_mac '')
                 _type=$(ss_br_get "$_id" ethertype '')
                 _vlan=$(ss_br_get "$_id" vlan_id '')
+                _protocol=$(ss_br_get "$_id" protocol '')
+                _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
                 printf '    iifname "%s"' "$_iif"
                 [ -z "$_oif" ] || printf ' oifname "%s"' "$_oif"
@@ -187,6 +224,18 @@ ss_br_emit_chain() {
                 [ -z "$_dst" ] || printf ' ether daddr %s' "$_dst"
                 case "$_type" in ipv4) printf ' ether type ip' ;; ipv6) printf ' ether type ip6' ;; arp) printf ' ether type arp' ;; esac
                 [ -z "$_vlan" ] || printf ' vlan id %s' "$_vlan"
+                if [ -n "$_protocol" ]; then
+                        if [ -n "$_vlan" ]; then
+                                printf ' vlan type { ip, ip6 }'
+                        elif [ -z "$_type" ]; then
+                                printf ' ether type { ip, ip6 }'
+                        fi
+                fi
+                case "$_protocol" in
+                        tcp) printf ' meta l4proto tcp tcp dport %s' "$_dport" ;;
+                        udp) printf ' meta l4proto udp udp dport %s' "$_dport" ;;
+                        tcp_udp) printf ' meta l4proto { tcp, udp } th dport %s' "$_dport" ;;
+                esac
                 printf ' counter %s comment "stealth-suite-bridge-rule:%s"\n' "$_action" "$_id"
         done
         printf '  }\n'
