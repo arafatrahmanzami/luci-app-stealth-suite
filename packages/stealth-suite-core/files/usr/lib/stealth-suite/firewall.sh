@@ -189,6 +189,15 @@ ss_fw_valid_mss_value() {
         }'
 }
 
+# Aggregate per-rule DSCP policers use bounded kbyte/s rates and kbyte bursts.
+ss_fw_valid_police_rate() {
+        awk -v value="$1" 'BEGIN { if (value !~ /^[1-9][0-9]*$/ || length(value) > 7 || value + 0 > 1000000) exit 1 }'
+}
+
+ss_fw_valid_police_burst() {
+        awk -v value="$1" 'BEGIN { if (value !~ /^[1-9][0-9]*$/ || length(value) > 5 || value + 0 > 65536) exit 1 }'
+}
+
 ss_fw_valid_rule_order() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 5 || value + 0 > 65535) exit 1
@@ -1472,6 +1481,20 @@ ss_fw_render_mangle_rules_for_chain() {
                                 esac
                                 printf '  %s counter %s set %s\n' "$SS_FW_MATCH" "$_dscp_expr" "$_value"
                                 ;;
+                        police_dscp)
+                                ss_fw_valid_dscp_value "$_value" || { printf 'Invalid DSCP class in policer %s (expected an integer from 0 to 63).\n' "$_rule" >&2; return 1; }
+                                _rate=$(ss_fw_get "$_rule" police_rate_kbytes '')
+                                _burst=$(ss_fw_get "$_rule" police_burst_kbytes '')
+                                ss_fw_valid_police_rate "$_rate" || { printf 'Invalid aggregate policer rate in %s (expected 1-1000000 kbytes/second).\n' "$_rule" >&2; return 1; }
+                                ss_fw_valid_police_burst "$_burst" || { printf 'Invalid policer burst in %s (expected 1-65536 kbytes).\n' "$_rule" >&2; return 1; }
+                                case "$_family" in
+                                        ipv4) _dscp_expr='ip dscp' ;;
+                                        ipv6) _dscp_expr='ip6 dscp' ;;
+                                        *) printf 'Unsupported address family in policer %s.\n' "$_rule" >&2; return 1 ;;
+                                esac
+                                printf '  %s %s %s limit rate over %s kbytes/second burst %s kbytes counter drop comment "stealth-suite-policer:%s"\n' \
+                                        "$SS_FW_MATCH" "$_dscp_expr" "$_value" "$_rate" "$_burst" "$_rule"
+                                ;;
                         clamp_mss)
                                 [ "$_protocol" = tcp ] || { printf 'TCP MSS clamp rule %s must select protocol tcp.\n' "$_rule" >&2; return 1; }
                                 case "$_wanted_chain" in
@@ -1481,7 +1504,7 @@ ss_fw_render_mangle_rules_for_chain() {
                                 ss_fw_valid_mss_value "$_value" || { printf 'Invalid TCP MSS value in %s (expected an integer from 536 to 65535).\n' "$_rule" >&2; return 1; }
                                 printf '  %s tcp flags syn tcp option maxseg size > %s counter tcp option maxseg size set %s\n' "$SS_FW_MATCH" "$_value" "$_value"
                                 ;;
-                        *) printf 'Unsupported mangle action in %s (use set_dscp or clamp_mss).\n' "$_rule" >&2; return 1 ;;
+                        *) printf 'Unsupported mangle action in %s (use set_dscp, police_dscp or clamp_mss).\n' "$_rule" >&2; return 1 ;;
                 esac
         done
 }
@@ -2260,6 +2283,82 @@ ss_fw_status() {
         ss_fw_group_status
 }
 
+# Read only stable owner-marked policer counters from the live Suite table.
+# Missing instrumentation and ambiguous markers remain unknown, never zero.
+ss_fw_stats_policers() {
+        _dump=$1
+        for _section in $(ss_fw_sections mangle_rule); do
+                [ "$(ss_fw_get "$_section" action '')" = police_dscp ] || continue
+                ss_fw_valid_id "$_section" || continue
+                _enabled=$(ss_fw_get "$_section" enabled 0)
+                case "$_enabled" in 0|1) ;; *) _enabled=unknown ;; esac
+                _marker="comment \"stealth-suite-policer:$_section\""
+                _lines=$(grep -F "$_marker" "$_dump" 2>/dev/null || :)
+                _matches=$(printf '%s\n' "$_lines" | awk 'NF { count++ } END { print count + 0 }')
+                _prefix="dscp_policer_$_section"
+                if [ "$_matches" -eq 0 ]; then
+                        if [ "$_enabled" = 1 ]; then _runtime=configured_but_not_loaded
+                        elif [ "$_enabled" = 0 ]; then _runtime=disabled
+                        else _runtime=unknown
+                        fi
+                        printf '%s_runtime=%s\n' "$_prefix" "$_runtime"
+                        printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
+                        continue
+                fi
+                if [ "$_matches" -ne 1 ]; then
+                        printf '%s_runtime=ambiguous_marker\n' "$_prefix"
+                        printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
+                        continue
+                fi
+                _family=$(ss_fw_get "$_section" family ipv4)
+                _class=$(ss_fw_get "$_section" value '')
+                _rate=$(ss_fw_get "$_section" police_rate_kbytes '')
+                _burst=$(ss_fw_get "$_section" police_burst_kbytes '')
+                case "$_family" in
+                        ipv4) _dscp_expr='ip dscp' ;;
+                        ipv6) _dscp_expr='ip6 dscp' ;;
+                        *) _dscp_expr= ;;
+                esac
+                if [ -z "$_dscp_expr" ] || [ -z "$_class" ] || [ -z "$_rate" ] || [ -z "$_burst" ] ||
+                        ! printf '%s\n' "$_lines" | grep -F "$_dscp_expr $_class limit rate over $_rate kbytes/second burst $_burst kbytes counter" >/dev/null; then
+                        printf '%s_runtime=marker_config_mismatch\n' "$_prefix"
+                        printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
+                        continue
+                fi
+                _counts=$(printf '%s\n' "$_lines" | awk '
+                        {
+                                if (match($0, /counter packets [0-9]+ bytes [0-9]+/)) {
+                                        sample = substr($0, RSTART, RLENGTH)
+                                        sub(/^counter packets /, "", sample)
+                                        sub(/ bytes /, " ", sample)
+                                        split(sample, values, /[[:space:]]+/)
+                                        if (values[1] ~ /^[0-9]+$/ && values[2] ~ /^[0-9]+$/)
+                                                print values[1], values[2]
+                                }
+                        }
+                ')
+                if [ -z "$_counts" ]; then
+                        if [ "$_enabled" = 0 ]; then _runtime=present_while_config_disabled
+                        else _runtime=not_instrumented
+                        fi
+                        printf '%s_runtime=%s\n' "$_prefix" "$_runtime"
+                        printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
+                        continue
+                fi
+                set -- $_counts
+                if [ "$#" -ne 2 ]; then
+                        printf '%s_runtime=ambiguous_counter\n' "$_prefix"
+                        printf '%s_packets=unknown\n%s_bytes=unknown\n' "$_prefix" "$_prefix"
+                        continue
+                fi
+                if [ "$_enabled" = 0 ]; then _runtime=present_while_config_disabled
+                else _runtime=loaded
+                fi
+                printf '%s_runtime=%s\n' "$_prefix" "$_runtime"
+                printf '%s_packets=%s\n%s_bytes=%s\n' "$_prefix" "$1" "$_prefix" "$2"
+        done
+}
+
 ss_fw_stats() {
         ss_fw_prepare_dirs || return 1
         _stats_file="$SS_FW_TMP/stats.nft"
@@ -2436,6 +2535,9 @@ ss_fw_stats() {
                 }
         ' "$_stats_file"
         _status=$?
+        if [ "$_status" -eq 0 ]; then
+                ss_fw_stats_policers "$_stats_file" || _status=$?
+        fi
         rm -f "$_stats_file"
         return "$_status"
 }

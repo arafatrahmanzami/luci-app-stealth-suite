@@ -56,3 +56,10 @@ grep -F 'Bridged TCP/UDP destination-port guards can be configured separately on
 grep -F 'live Suite-owned per-rule counters when available' "$NETWORK_POLICY_VIEW" >/dev/null
 grep -F 'zero counters do not prove that no encrypted-DNS bypass exists' "$NETWORK_POLICY_VIEW" >/dev/null
 printf 'network DNS audit limited-enforcement disclosure: PASS\n'
+
+# The firewall mangle page exposes the bounded DSCP-class aggregate policer.
+grep -F 'police_dscp' "$PAGE" >/dev/null
+grep -F 'police_rate_kbytes' "$PAGE" >/dev/null
+grep -F 'police_burst_kbytes' "$PAGE" >/dev/null
+grep -F 'One shared token bucket' "$PAGE" >/dev/null
+printf 'DSCP-class aggregate policer UI wiring and disclosure: PASS\n'

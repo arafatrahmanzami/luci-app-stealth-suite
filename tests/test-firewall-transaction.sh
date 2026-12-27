@@ -69,6 +69,7 @@ stealth-suite.ttl_v4=ttl_rule
 stealth-suite.ttl_v6=ttl_rule
 stealth-suite.dscp_egress=mangle_rule
 stealth-suite.mss_egress=mangle_rule
+stealth-suite.police_voice=mangle_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -480,6 +481,26 @@ CONFIG
       stealth-suite.mss_egress.ct_state) echo '' ;;
       stealth-suite.mss_egress.action) echo clamp_mss ;;
       stealth-suite.mss_egress.value) echo "${SS_TEST_MSS_VALUE:-1360}" ;;
+      stealth-suite.police_voice.enabled) echo "${SS_TEST_POLICE_ENABLED:-0}" ;;
+      stealth-suite.police_voice.order) echo "${SS_TEST_POLICE_ORDER:-30}" ;;
+      stealth-suite.police_voice.chain) echo "${SS_TEST_POLICE_CHAIN:-forward}" ;;
+      stealth-suite.police_voice.family) echo "${SS_TEST_POLICE_FAMILY:-ipv4}" ;;
+      stealth-suite.police_voice.iifname) echo '' ;;
+      stealth-suite.police_voice.iif_group) [ "${SS_TEST_POLICE_NO_INTERFACES:-0}" = 1 ] && echo '' || echo lan_devices ;;
+      stealth-suite.police_voice.oifname) echo '' ;;
+      stealth-suite.police_voice.oif_group) [ "${SS_TEST_POLICE_NO_INTERFACES:-0}" = 1 ] && echo '' || echo wan_devices ;;
+      stealth-suite.police_voice.src_addr) echo '' ;;
+      stealth-suite.police_voice.dst_addr) echo '' ;;
+      stealth-suite.police_voice.src_list) echo '' ;;
+      stealth-suite.police_voice.dst_list) echo '' ;;
+      stealth-suite.police_voice.protocol) echo udp ;;
+      stealth-suite.police_voice.sport) echo '' ;;
+      stealth-suite.police_voice.dport) echo 5060 ;;
+      stealth-suite.police_voice.ct_state) echo '' ;;
+      stealth-suite.police_voice.action) echo police_dscp ;;
+      stealth-suite.police_voice.value) echo "${SS_TEST_POLICE_VALUE:-46}" ;;
+      stealth-suite.police_voice.police_rate_kbytes) echo "${SS_TEST_POLICE_RATE:-256}" ;;
+      stealth-suite.police_voice.police_burst_kbytes) echo "${SS_TEST_POLICE_BURST:-128}" ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -790,6 +811,8 @@ grep -F 'Ports require TCP, UDP or TCP+UDP in redirect_dns.' "$TMP/redirect-inva
 ! grep -F 'ip6 hoplimit set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'dscp set ' "$TMP/render.nft" >/dev/null
 ! grep -F 'maxseg size set ' "$TMP/render.nft" >/dev/null
+! grep -F 'limit rate over ' "$TMP/render.nft" >/dev/null
+! grep -F 'limit rate over ' "$TMP/render.nft" >/dev/null
 # WAN input protection is opt-in, group-scoped and placed after explicit
 # input rules so user-added service exceptions remain possible.
 SS_TEST_WAN_POLICY_ENABLED=1 run_cli firewall render > "$TMP/wan-input.nft"
@@ -1095,6 +1118,59 @@ if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_NO_INTERFACES=1 run_cli firewall render >
 fi
 grep -F 'must select at least one interface or interface group' "$TMP/dscp-no-interface.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# DSCP-class aggregate policers are disabled by default, dual-stack and
+# ordered in the same Suite-owned mangle transaction as set-DSCP classifiers.
+SS_TEST_POLICE_ENABLED=1
+export SS_TEST_POLICE_ENABLED
+run_cli firewall render > "$TMP/police-v4.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices oifname @ss_if_wan_devices meta l4proto udp udp dport 5060 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes counter drop' "$TMP/police-v4.nft" >/dev/null
+SS_TEST_POLICE_FAMILY=ipv6
+export SS_TEST_POLICE_FAMILY
+run_cli firewall render > "$TMP/police-v6.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices oifname @ss_if_wan_devices meta l4proto udp udp dport 5060 ip6 dscp 46 limit rate over 256 kbytes/second burst 128 kbytes counter drop' "$TMP/police-v6.nft" >/dev/null
+
+# A lower-numbered set-DSCP rule is evaluated before the later policer.
+SS_TEST_POLICE_FAMILY=ipv4
+SS_TEST_DSCP_ENABLED=1
+SS_TEST_DSCP_CHAIN=forward
+export SS_TEST_DSCP_ENABLED SS_TEST_DSCP_CHAIN
+run_cli firewall render > "$TMP/police-order.nft"
+_classifier_line=$(grep -nF 'counter ip dscp set 46' "$TMP/police-order.nft" | cut -d: -f1)
+_policer_line=$(grep -nF 'limit rate over 256 kbytes/second burst 128 kbytes counter drop' "$TMP/police-order.nft" | cut -d: -f1)
+[ -n "$_classifier_line" ] && [ -n "$_policer_line" ] && [ "$_classifier_line" -lt "$_policer_line" ]
+unset SS_TEST_DSCP_ENABLED SS_TEST_DSCP_CHAIN
+
+# Invalid DSCP, rate and burst values are rejected before nft -c or apply.
+for _bad_value in 64 01 -1 '46;drop'; do
+        if SS_TEST_POLICE_ENABLED=1 SS_TEST_POLICE_VALUE="$_bad_value" run_cli firewall render > "$TMP/police-class.log" 2>&1; then
+                echo "DSCP policer accepted invalid class ($_bad_value)" >&2
+                exit 1
+        fi
+        grep -F 'Invalid DSCP class in policer' "$TMP/police-class.log" >/dev/null
+done
+for _bad_rate in 0 01 -1 1000001 '256;drop'; do
+        if SS_TEST_POLICE_ENABLED=1 SS_TEST_POLICE_RATE="$_bad_rate" run_cli firewall render > "$TMP/police-rate.log" 2>&1; then
+                echo "DSCP policer accepted invalid rate ($_bad_rate)" >&2
+                exit 1
+        fi
+        grep -F 'Invalid aggregate policer rate' "$TMP/police-rate.log" >/dev/null
+done
+for _bad_burst in 0 01 -1 65537 '128;drop'; do
+        if SS_TEST_POLICE_ENABLED=1 SS_TEST_POLICE_BURST="$_bad_burst" run_cli firewall render > "$TMP/police-burst.log" 2>&1; then
+                echo "DSCP policer accepted invalid burst ($_bad_burst)" >&2
+                exit 1
+        fi
+        grep -F 'Invalid policer burst' "$TMP/police-burst.log" >/dev/null
+done
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_POLICE_ENABLED=1 SS_TEST_POLICE_NO_INTERFACES=1 run_cli firewall render > "$TMP/police-no-interface.log" 2>&1; then
+        echo 'DSCP policer accepted without an interface selector' >&2
+        exit 1
+fi
+grep -F 'must select at least one interface or interface group' "$TMP/police-no-interface.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_POLICE_ENABLED SS_TEST_POLICE_FAMILY
 
 # DSCP rules use the same explicit per-hook order validation.
 : > "$SS_TEST_NFT_LOG"
@@ -2107,6 +2183,74 @@ unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_
 unset SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
 unset SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 unset STEALTH_SUITE_FW_DISABLE_WATCHDOG
+
+# Read-only firewall stats join the exact policer section marker to
+# nft's live packet/byte counter. Missing or duplicate markers are unknown.
+cat > "$SS_TEST_NFT_STATE" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+}
+NFT
+cat > "$TMP/policer-stats.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+ chain action_mangle_forward {
+  meta nfproto ipv4 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes counter packets 17 bytes 1700 drop comment "stealth-suite-policer:police_voice"
+ }
+}
+NFT
+SS_TEST_POLICE_ENABLED=1
+SS_TEST_NFT_STATS=1
+SS_TEST_NFT_STATS_FILE="$TMP/policer-stats.nft"
+export SS_TEST_POLICE_ENABLED SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
+: > "$SS_TEST_NFT_LOG"
+run_cli firewall stats > "$TMP/policer-stats-loaded.out"
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+grep -Fx 'dscp_policer_police_voice_runtime=loaded' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_packets=17' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_bytes=1700' "$TMP/policer-stats-loaded.out" >/dev/null
+
+cat > "$TMP/policer-stats.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+}
+NFT
+run_cli firewall stats > "$TMP/policer-stats-missing.out"
+grep -Fx 'dscp_policer_police_voice_runtime=configured_but_not_loaded' "$TMP/policer-stats-missing.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_packets=unknown' "$TMP/policer-stats-missing.out" >/dev/null
+
+cat > "$TMP/policer-stats.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+ chain action_mangle_forward {
+  meta nfproto ipv4 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes drop comment "stealth-suite-policer:police_voice"
+ }
+}
+NFT
+run_cli firewall stats > "$TMP/policer-stats-uninstrumented.out"
+grep -Fx 'dscp_policer_police_voice_runtime=not_instrumented' "$TMP/policer-stats-uninstrumented.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_bytes=unknown' "$TMP/policer-stats-uninstrumented.out" >/dev/null
+
+cat >> "$TMP/policer-stats.nft" <<'NFT'
+ chain action_mangle_postrouting {
+  meta nfproto ipv4 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes counter packets 3 bytes 300 drop comment "stealth-suite-policer:police_voice"
+ }
+NFT
+run_cli firewall stats > "$TMP/policer-stats-ambiguous.out"
+grep -Fx 'dscp_policer_police_voice_runtime=ambiguous_marker' "$TMP/policer-stats-ambiguous.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_packets=unknown' "$TMP/policer-stats-ambiguous.out" >/dev/null
+
+unset SS_TEST_POLICE_ENABLED SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
+rm -f "$SS_TEST_NFT_STATE"
+
+
+# A retained owner marker whose current configured rate differs from UCI is unknown.
+SS_TEST_POLICE_RATE=512
+export SS_TEST_POLICE_RATE
+run_cli firewall stats > "$TMP/policer-stats-mismatch.out"
+grep -Fx 'dscp_policer_police_voice_runtime=marker_config_mismatch' "$TMP/policer-stats-mismatch.out" >/dev/null
+grep -Fx 'dscp_policer_police_voice_packets=unknown' "$TMP/policer-stats-mismatch.out" >/dev/null
+unset SS_TEST_POLICE_RATE
 
 # The only table touched by the generated transaction is the dedicated table.
 ! grep -F 'delete table inet fw4' "$SS_TEST_NFT_LOG" >/dev/null

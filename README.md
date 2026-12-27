@@ -8,15 +8,15 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Work-branch HEAD `872a5458288f044b2a46ca3ef972d3fec10e7356` passed host run [52094401630](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52094401630) and SDK run [52094401632](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52094401632) on 2026-12-27. Host checks passed native nftables, POSIX shell/Lua/feed, SmartDNS, Unbound, BusyBox and offline-bundle verification. The SDK jobs built and verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Artifacts: source bundle `17970441504`, IPK `17969404103`, APK `17970096846`. This is host/SDK verification only, not complete SafeShield/RouterOS/pfSense parity or live router acceptance. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
+> **Development / release-candidate status.** Verified parent `1922734bf73a22257f8e0f7902553f5780ce3cda` passed host run [52103868311](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52103868311) and SDK run [52103868296](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52103868296) on 2026-12-27. Host checks passed native nftables, POSIX shell/Lua/feed, SmartDNS, Unbound, BusyBox and offline-bundle verification. The SDK jobs built and verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. This is host/SDK verification only, not complete SafeShield/RouterOS/pfSense parity or live router acceptance. The new DSCP-class aggregate policer and per-rule counter audit require fresh exact-commit checks. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
 
 ## Package set on the work branch
 
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r18` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r76` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r64` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r77` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r65` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -39,14 +39,14 @@ DNS `r18` includes the privacy-preserving dnsmasq requester history and the Netw
 
 ## Build and verification status
 
-Verified parent `872a5458288f044b2a46ca3ef972d3fec10e7356` passed host run `52094401630` and both OpenWrt MT7620 SDK jobs in run `52094401632` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The IPv6 DNAT address-pool increment is a new candidate and requires its own exact-commit checks.
+Verified parent `1922734bf73a22257f8e0f7902553f5780ce3cda` passed host run `52103868311` and both OpenWrt MT7620 SDK jobs in run `52103868296` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The DSCP-class aggregate policer and per-rule counter audit are a new candidate and require exact-commit host/native-nftables and both MT7620 SDK checks.
 
-The current source package set is DNS `0.1.0-r18`, core `0.3.0-r76`, LuCI `0.1.0-r64`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r18`, core `0.3.0-r77`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on exact work-branch HEAD `872a545` in SDK run `52094401632`; artifact `17970096846`. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on exact work-branch HEAD `872a545` in SDK run `52094401632`; artifact `17969404103`. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on verified parent `1922734` in SDK run `52103868296`; artifact `17970096846`. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on verified parent `1922734` in SDK run `52103868296`; artifact `17969404103`. |
 | X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
 | Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
@@ -83,7 +83,7 @@ No tag-triggered GitHub Release has been published. Do not install older artifac
 - Optional, disabled-by-default encrypted-DNS standard-port guard: reject/drop TCP/853 (DoT default port per [RFC 7858](https://www.rfc-editor.org/rfc/rfc7858)) and/or UDP/853 (DoQ default port per [RFC 9250](https://www.rfc-editor.org/rfc/rfc9250)) for forwarded clients entering one selected interface group, plus an independently enabled router-output guard scoped to a selected egress interface group. Both are dual-stack in the owned `inet stealth_suite` table and use the normal timed-apply/rollback flow. They are port matches only (and can match non-DNS applications on those ports); they do not block HTTPS-based DoH, alternate ports, VPN tunnels or traffic bridged without routing.
 - Forward-only source-MAC matching and static MAC device groups in the suite-owned Filter policy. This is a network selector, not authentication; MAC randomization/spoofing and same-bridge switching are outside its guarantee.
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
-- Read-only `stealth-suite firewall stats` summarizes inline packet/byte counters for the Suite-owned `inet stealth_suite` rules, separating drop/reject from accept actions. It refuses same-named tables without the Suite ownership marker and never resets counters. These are rule-level firewall counters, not DNS-query totals or reliable per-device attribution.
+- Read-only `stealth-suite firewall stats` summarizes inline packet/byte counters for the Suite-owned `inet stealth_suite` rules, separating drop/reject from accept actions. DSCP policers expose per-rule counters only when the live rule's family, class, rate and burst match UCI; missing, ambiguous, uninstrumented and mismatched rule markers are unknown. It refuses same-named tables without the Suite ownership marker and never resets counters. These are rule-level firewall counters, not DNS-query totals or per-device attribution.
 - Unbound statistics use `unbound-control stats_noreset`. When the installed Unbound exposes all RPZ action counters, the adapter reports per-action counts and a blocked-query total equal only to RPZ `NXDOMAIN` + `NODATA` + `DROP`; ordinary NXDOMAIN responses are not misclassified as blocks. Per-device DNS attribution remains unavailable.
 - dnsmasq per-client observations are available only when the administrator has already enabled OpenWrt `logqueries=1` (`--log-queries=extra`). The read-only stats command aggregates query records by requester IP from the current syslog ring buffer, emits only IP/count pairs, and never outputs or stores query domain names. It is not durable history, stable device identity or a complete lifetime counter; log-buffer truncation and IP changes affect coverage. Logging is not enabled or changed by Stealth Suite ([dnsmasq logging reference](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html), [OpenWrt UCI mapping](https://git.openwrt.org/openwrt/staging/hauke/tree/?path=package%2Fnetwork%2Fservices%2Fdnsmasq%2Ffiles%2Fdnsmasq.init)).
 - Separate optional fw4 zone-default input transaction for one existing zone (`DROP`/`REJECT` only), with `fw4 check`, staged-UCI refusal, timed rollback, boot recovery, confirmed restore and drift protection.
@@ -104,7 +104,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - PCC supports IPv4 and opt-in IPv6 with independent weighted maps, routes, RPDB rules, conntrack affinity and rollback. Optional per-WAN IPv4/IPv6 ICMP checks exclude only the failed family lane and run on validation/apply/refresh and matching netifd events, not periodically. Existing conntrack entries are not rebalanced. Manual weights remain default; optional SQM upload/download-derived weights require one exact enabled queue on the live netifd device and never change SQM rates/qdiscs. External PBR/mwan3/mwan4/ISP-Split remain separate owners.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. Full traffic-classifier generation, policing and counter-driven actions remain outstanding.
+- Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. DSCP-class aggregate per-rule token-bucket policing and read-only matching counters are implemented. Per-device/per-client fairness, hierarchical shaping, counter-triggered QoS actions and automatic qdisc management remain outstanding.
 - Advanced NAT maps, automatic port-forward discovery/lifecycle, unrestricted fw4 options, automatic VLAN/port isolation, STP/IGMP/MLD, bridge Raw ingress and flow-offload remain unimplemented. Typed IPv4/IPv6 DNAT and SNAT address ranges are supported. IPv6 DNAT address pools allow one translated target port but reject target-port ranges; actual NAT behavior still depends on the target kernel's nftables capabilities. Explicit bridge input/forward MAC/EtherType/VLAN and TCP/UDP port selectors do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
@@ -133,8 +133,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r18.apk \
-  /tmp/stealth-suite-core-0.3.0-r76.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r64.apk
+  /tmp/stealth-suite-core-0.3.0-r77.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r65.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -155,8 +155,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r18_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r76_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r64_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r77_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r65_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:
