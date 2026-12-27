@@ -1221,6 +1221,74 @@ ss_pcc_refresh() {
         ss_pcc_unlock
         return "$_refresh_rc"
 }
+
+# A periodic health cycle is opt-in. It only refreshes after the generated
+# IPv4/IPv6 eligible-route sets differ from the last confirmed dataplane.
+# A waiting profile is unchanged while both generated families remain empty.
+ss_pcc_health_check() {
+        ss_pcc_prepare && ss_pcc_lock || return 1
+        case "$(ss_pcc_get pcc health_monitor_enabled 0)" in
+                0) printf 'PCC periodic health monitor is disabled.\n'; ss_pcc_unlock; return 0 ;;
+                1) ;;
+                *) printf 'Invalid PCC periodic health monitor flag.\n' >&2; ss_pcc_unlock; return 1 ;;
+        esac
+        [ "$(ss_pcc_health_probe_mode)" != disabled ] || {
+                printf 'PCC periodic health monitor is enabled but no family health targets are configured.\n'
+                ss_pcc_unlock
+                return 0
+        }
+        if [ -r "$SS_PCC_PENDING" ]; then
+                printf 'PCC transaction is pending; health check deferred.\n'
+                ss_pcc_unlock
+                return 0
+        fi
+        [ -r "$SS_PCC_ACTIVE" ] || {
+                printf 'No confirmed PCC profile; health monitor idle.\n'
+                ss_pcc_unlock
+                return 0
+        }
+        IFS='|' read -r _health_token _health_config _health_at < "$SS_PCC_ACTIVE"
+        _health_current=$(ss_pcc_config_sum "$SS_PCC_TMP/health.export") || {
+                ss_pcc_unlock
+                return 1
+        }
+        [ "$_health_current" = "$_health_config" ] || {
+                printf 'PCC configuration changed since confirmation; health refresh is paused until Apply/Confirm.\n' >&2
+                ss_pcc_unlock
+                return 0
+        }
+        ss_pcc_reservation || {
+                ss_pcc_unlock
+                return 1
+        }
+        if ss_pcc_build; then
+                :
+        else
+                _health_build_rc=$?
+                if [ "$SS_PCC_NO_ACTIVE_ROUTES" != 1 ]; then
+                        ss_pcc_unlock
+                        return "$_health_build_rc"
+                fi
+        fi
+        _health_changed=0
+        if [ -r "$SS_PCC_STATE/active.waiting" ]; then
+                [ ! -s "$SS_PCC_TMP/routes.spec" ] && [ ! -s "$SS_PCC_TMP/routes6.spec" ] || _health_changed=1
+        else
+                for _health_family in routes routes6; do
+                        [ -r "$SS_PCC_STATE/active.$_health_family" ] &&
+                                cmp -s "$SS_PCC_TMP/$_health_family.spec" "$SS_PCC_STATE/active.$_health_family" ||
+                                _health_changed=1
+                done
+        fi
+        ss_pcc_unlock
+        if [ "$_health_changed" = 1 ]; then
+                printf 'PCC upstream health changed; reconciling IPv4/IPv6 eligible WAN routes.\n'
+                ss_pcc_refresh
+        else
+                printf 'PCC upstream health unchanged; active dataplane left untouched.\n'
+        fi
+}
+
 ss_pcc_disable() {
         ss_pcc_prepare && ss_pcc_lock || return 1
         [ ! -e "$SS_PCC_PENDING" ] || { ss_pcc_unlock; return 1; }
@@ -1291,7 +1359,16 @@ ss_pcc_status() {
         fi
         _family=IPv4
         [ "$(ss_pcc_get pcc ipv6_enabled 0)" = 1 ] && _family=IPv4+IPv6
-        printf 'pcc_family=%s\npcc_weight_mode=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_ipv6_active_health_probes=%s\npcc_periodic_health_monitor=disabled\n' "$_family" "$(ss_pcc_get pcc weight_mode manual)" "$(ss_pcc_health_probe_mode)" "$(ss_pcc_ipv6_health_probe_mode)"
+        _monitor_flag=$(ss_pcc_get pcc health_monitor_enabled 0)
+        _monitor_mode=disabled
+        case "$_monitor_flag" in
+                1) _monitor_mode=enabled
+                   [ "$(ss_pcc_health_probe_mode)" != disabled ] || _monitor_mode=enabled_no_targets ;;
+                0) ;;
+                *) _monitor_mode=invalid ;;
+        esac
+        printf 'pcc_family=%s\npcc_weight_mode=%s\npcc_affinity=conntrack_mark\npcc_active_health_probes=%s\npcc_ipv6_active_health_probes=%s\npcc_periodic_health_monitor=%s\npcc_health_monitor_interval=%s\n' \
+                "$_family" "$(ss_pcc_get pcc weight_mode manual)" "$(ss_pcc_health_probe_mode)" "$(ss_pcc_ipv6_health_probe_mode)" "$_monitor_mode" "$(ss_pcc_get pcc health_monitor_interval 60)"
 }
 ss_pcc_dispatch() {
         if [ "$#" -gt 0 ]; then _action=$1; shift; else _action=status; fi
@@ -1310,6 +1387,7 @@ ss_pcc_dispatch() {
                 rollback) ss_pcc_rollback "$@" ;;
                 disable) ss_pcc_disable ;;
                 refresh) ss_pcc_refresh ;;
-                *) printf 'multiwan pcc requires status, validate, render, apply, confirm, rollback, disable or refresh.\n' >&2; return 2 ;;
+                health-check) ss_pcc_health_check ;;
+                *) printf 'multiwan pcc requires status, validate, render, apply, confirm, rollback, disable or refresh, health-check.\n' >&2; return 2 ;;
         esac
 }
