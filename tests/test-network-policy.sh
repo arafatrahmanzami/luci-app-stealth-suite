@@ -83,7 +83,10 @@ network.guest.device='br-guest'
 network.guest.ipaddr='192.168.20.1'
 OUT
     ;;
-  '-q show stealth-suite') cat "$TEST_STEALTH_SUITE_UCI";;
+  '-q show stealth-suite')
+    [ "${TEST_STEALTH_SUITE_SHOW_FAIL:-0}" = 0 ] || exit 1
+    cat "$TEST_STEALTH_SUITE_UCI"
+    ;;
   '-q get stealth-suite.firewall.enabled') echo "${TEST_STEALTH_FIREWALL_ENABLED:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_enabled') echo "${TEST_STEALTH_ENCRYPTED_DNS_ENABLED:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_group') echo "${TEST_STEALTH_ENCRYPTED_DNS_GROUP:-lan_devices}";;
@@ -288,6 +291,16 @@ export TEST_STEALTH_BRIDGE_FIREWALL_ENABLED
 grep -Fx 'encrypted_dns_bridge_firewall_enabled=0' "$tmp/bridge-disabled-audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridged_traffic=disabled' "$tmp/bridge-disabled-audit.txt" >/dev/null
 unset TEST_STEALTH_BRIDGE_FIREWALL_ENABLED
+
+# A missing Suite UCI snapshot must leave bridge coverage unknown, not abort.
+TEST_STEALTH_SUITE_SHOW_FAIL=1
+export TEST_STEALTH_SUITE_SHOW_FAIL
+"$CLI" network-policy inspect > "$tmp/suite-uci-unavailable.txt"
+grep -Fx 'suite_firewall_config=unavailable' "$tmp/suite-uci-unavailable.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_firewall_enabled=unknown' "$tmp/suite-uci-unavailable.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_port_rules_configured=0' "$tmp/suite-uci-unavailable.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridged_traffic=unknown' "$tmp/suite-uci-unavailable.txt" >/dev/null
+unset TEST_STEALTH_SUITE_SHOW_FAIL
 
 # A guard configured off is not reported as enforcement even with the module on.
 TEST_STEALTH_ENCRYPTED_DNS_ENABLED=0

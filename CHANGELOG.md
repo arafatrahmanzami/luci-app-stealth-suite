@@ -2,6 +2,9 @@
 
 ## Unreleased — 2026-12-27
 
+### Fixed
+- Network DNS Audit now populates the Suite UCI snapshot before bridge-rule parsing; failed UCI reads yield an empty snapshot and explicit unknown coverage rather than a missing-file error.
+
 ### Added
 - Read-only bridge statistics report the owned `bridge stealth_suite_bridge` table state and exact Suite-owned rule action/instrumentation/packet/byte counters without creating, deleting or resetting bridge rules.
 - Network DNS Audit counts enabled forward-chain bridge drop rules with explicit TCP/UDP/TCP+UDP destination ports, reports selected DoT/DoQ/HTTPS/QUIC/alternate ports, and joins that UCI evidence to read-only owner-marked bridge table counters. Payload-level DoH recognition, VPN inspection and universal bridged DNS enforcement remain unavailable.

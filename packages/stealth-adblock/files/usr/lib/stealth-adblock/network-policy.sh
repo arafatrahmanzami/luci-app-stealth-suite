@@ -15,6 +15,7 @@ sa_network_policy_clean() {
 sa_network_policy_firewall_dns_audit() {
         _snpf_file=$1
         if ! uci -q show stealth-suite > "$_snpf_file" 2>/dev/null; then
+                : > "$_snpf_file" 2>/dev/null || :
                 printf 'suite_firewall_config=unavailable\n'
                 printf 'dns_redirect_configured_count=0\n'
                 printf 'dns_redirect_runtime_state=not_verified\n'
@@ -95,8 +96,12 @@ sa_network_policy_port_contains() {
 # for arbitrary bridged traffic.
 sa_network_policy_bridge_dns_audit() {
         _snpb_file=$1
-        _snpb_enabled=$(sa_network_policy_get stealth-suite.bridge_firewall.enabled)
-        case "$_snpb_enabled" in 0|1) ;; *) _snpb_enabled=unknown ;; esac
+        if [ -s "$_snpb_file" ]; then
+                _snpb_enabled=$(sa_network_policy_get stealth-suite.bridge_firewall.enabled)
+                case "$_snpb_enabled" in 0|1) ;; *) _snpb_enabled=unknown ;; esac
+        else
+                _snpb_enabled=unknown
+        fi
         printf 'encrypted_dns_bridge_firewall_enabled=%s\n' "$_snpb_enabled"
         _snpb_rule_sections=$(sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=bridge_rule$/\1/p' "$_snpb_file")
         _snpb_configured=0
@@ -255,6 +260,7 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+        sa_network_policy_firewall_dns_audit "$firewall_file"
         sa_network_policy_bridge_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
@@ -263,7 +269,6 @@ sa_cmd_network_policy_inspect() {
         fi
         printf 'encrypted_dns_router_originated_doh_https_443=%s\n' "$_snpf_router_tcp443"
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
-        sa_network_policy_firewall_dns_audit "$firewall_file"
         # Supplement UCI intent with counters from the Suite-owned table when
         # the core CLI is installed. This remains read-only and never applies
         # or resets firewall policy.
