@@ -18,6 +18,8 @@ stealth-suite.firewall.encrypted_dns_enabled='1'
 stealth-suite.firewall.encrypted_dns_group='lan_devices'
 stealth-suite.firewall.encrypted_dns_block_dot='1'
 stealth-suite.firewall.encrypted_dns_block_doq='1'
+stealth-suite.firewall.encrypted_dns_extra_tcp_ports='5443,443'
+stealth-suite.firewall.encrypted_dns_extra_udp_ports='784,443'
 stealth-suite.firewall.encrypted_dns_action='reject'
 stealth-suite.firewall.encrypted_dns_router_output_enabled='1'
 stealth-suite.firewall.encrypted_dns_router_output_group='wan_devices'
@@ -57,6 +59,8 @@ OUT
   '-q get stealth-suite.firewall.encrypted_dns_group') echo "${TEST_STEALTH_ENCRYPTED_DNS_GROUP:-lan_devices}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_dot') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOT:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_doq') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ:-1}";;
+  '-q get stealth-suite.firewall.encrypted_dns_extra_tcp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_TCP_PORTS:-5443,443}";;
+  '-q get stealth-suite.firewall.encrypted_dns_extra_udp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_UDP_PORTS:-784,443}";;
   '-q get stealth-suite.firewall.encrypted_dns_action') echo "${TEST_STEALTH_ENCRYPTED_DNS_ACTION:-reject}";;
   '-q get stealth-suite.firewall.encrypted_dns_router_output_enabled') echo "${TEST_STEALTH_ROUTER_OUTPUT_ENABLED:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_router_output_group') echo "${TEST_STEALTH_ROUTER_OUTPUT_GROUP:-wan_devices}";;
@@ -155,14 +159,21 @@ grep -Fx 'encrypted_dns_guard_configured=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_client_group=lan_devices' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_tcp_853=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_udp_853=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_extra_tcp_ports=5443,443' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_guard_extra_udp_ports=784,443' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_extra_port_lists_configured=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tcp_443_extra_port=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_udp_443_extra_port=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_https_doh_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_unlisted_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_guard_action=reject' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_router_output_configured=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_router_output_group=wan_devices' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_router_originated_traffic=standard_ports_only_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_router_originated_traffic=selected_ports_configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_router_output_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_enforcement=standard_ports_only_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_enforcement=selected_ports_configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_doh_https_443=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridged_traffic=not_covered' "$tmp/audit.txt" >/dev/null

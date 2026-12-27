@@ -98,8 +98,8 @@ sa_cmd_network_policy_inspect() {
         _snpf_enc_dot=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_dot)
         _snpf_enc_doq=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_block_doq)
         _snpf_enc_action=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_action)
-        # Read module state before using it in the DNS summary; the detailed
-        # redirect audit below reports the same setting independently.
+        _snpf_enc_extra_tcp=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_extra_tcp_ports)")
+        _snpf_enc_extra_udp=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_extra_udp_ports)")
         _snpf_module=$(sa_network_policy_get stealth-suite.firewall.enabled)
         case "$_snpf_module" in 0|1) ;; *) _snpf_module=unknown ;; esac
         _snpf_router_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_enabled)
@@ -110,37 +110,60 @@ sa_cmd_network_policy_inspect() {
         case "$_snpf_enc_doq" in 0|1) ;; *) _snpf_enc_doq=unknown ;; esac
         case "$_snpf_enc_action" in reject|drop) ;; *) _snpf_enc_action=unknown ;; esac
         [ -n "$_snpf_enc_group" ] || _snpf_enc_group=unset
+        [ -n "$_snpf_router_group" ] || _snpf_router_group=unset
+        [ -n "$_snpf_enc_extra_tcp" ] || _snpf_enc_extra_tcp=none
+        [ -n "$_snpf_enc_extra_udp" ] || _snpf_enc_extra_udp=none
         printf 'encrypted_dns_guard_configured=%s\n' "$_snpf_enc_enabled"
         printf 'encrypted_dns_guard_client_group=%s\n' "$_snpf_enc_group"
         printf 'encrypted_dns_guard_tcp_853=%s\n' "$_snpf_enc_dot"
         printf 'encrypted_dns_guard_udp_853=%s\n' "$_snpf_enc_doq"
+        printf 'encrypted_dns_guard_extra_tcp_ports=%s\n' "$_snpf_enc_extra_tcp"
+        printf 'encrypted_dns_guard_extra_udp_ports=%s\n' "$_snpf_enc_extra_udp"
         printf 'encrypted_dns_guard_action=%s\n' "$_snpf_enc_action"
-        [ -n "$_snpf_router_group" ] || _snpf_router_group=unset
         printf 'encrypted_dns_router_output_configured=%s\n' "$_snpf_router_enabled"
         printf 'encrypted_dns_router_output_group=%s\n' "$_snpf_router_group"
-        if [ "$_snpf_module" = 1 ] && [ "$_snpf_router_enabled" = 1 ] &&
-           { [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ]; }; then
-                printf 'encrypted_dns_router_originated_traffic=standard_ports_only_configured\n'
+        _snpf_has_ports=0
+        if [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ] ||
+           [ "$_snpf_enc_extra_tcp" != none ] || [ "$_snpf_enc_extra_udp" != none ]; then
+                _snpf_has_ports=1
+        fi
+        case ",$_snpf_enc_extra_tcp," in *,443,*) _snpf_tcp443=configured ;; *) _snpf_tcp443=not_selected ;; esac
+        case ",$_snpf_enc_extra_udp," in *,443,*) _snpf_udp443=configured ;; *) _snpf_udp443=not_selected ;; esac
+        _snpf_extra_lists=0
+        if [ "$_snpf_enc_extra_tcp" != none ] || [ "$_snpf_enc_extra_udp" != none ]; then
+                _snpf_extra_lists=1
+        fi
+        printf 'encrypted_dns_extra_port_lists_configured=%s\n' "$_snpf_extra_lists"
+        printf 'encrypted_dns_tcp_443_extra_port=%s\n' "$_snpf_tcp443"
+        printf 'encrypted_dns_udp_443_extra_port=%s\n' "$_snpf_udp443"
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ]; then
+                printf 'encrypted_dns_router_originated_traffic=selected_ports_configured\n'
         elif [ "$_snpf_module" = 0 ] || [ "$_snpf_router_enabled" = 0 ]; then
                 printf 'encrypted_dns_router_originated_traffic=disabled\n'
         else
                 printf 'encrypted_dns_router_originated_traffic=not_configured_or_unknown\n'
         fi
         printf 'encrypted_dns_router_output_runtime_state=not_verified\n'
-        if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] &&
-           { [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ]; }; then
-                printf 'encrypted_dns_enforcement=standard_ports_only_configured\n'
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ]; then
+                printf 'encrypted_dns_enforcement=selected_ports_configured\n'
         elif [ "$_snpf_module" = 0 ] || [ "$_snpf_enc_enabled" = 0 ]; then
                 printf 'encrypted_dns_enforcement=disabled\n'
         else
                 printf 'encrypted_dns_enforcement=not_configured_or_unknown\n'
         fi
         printf 'encrypted_dns_runtime_state=not_verified\n'
-        printf 'encrypted_dns_doh_https_443=not_covered\n'
-        printf 'encrypted_dns_alternate_ports=not_covered\n'
+        printf 'encrypted_dns_doh_https_443=%s\n' "$_snpf_tcp443"
+        printf 'encrypted_dns_quic_udp_443=%s\n' "$_snpf_udp443"
+        printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
+        printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         printf 'encrypted_dns_vpn_tunnels=not_covered\n'
         printf 'encrypted_dns_bridged_traffic=not_covered\n'
-        printf 'encrypted_dns_router_originated_doh_https_443=not_covered\n'
+        if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
+                _snpf_router_tcp443=configured
+        else
+                _snpf_router_tcp443=not_selected
+        fi
+        printf 'encrypted_dns_router_originated_doh_https_443=%s\n' "$_snpf_router_tcp443"
         printf 'firewall_modified=0\ndhcp_modified=0\nra_modified=0\n'
         sa_network_policy_firewall_dns_audit "$firewall_file"
         # Supplement UCI intent with counters from the Suite-owned table when

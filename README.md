@@ -14,7 +14,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 | Package | Version | Purpose |
 |---|---:|---|
-| `stealth-adblock` | `0.1.0-r14` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
+| `stealth-adblock` | `0.1.0-r15` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
 | `stealth-suite-core` | `0.3.0-r73` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r61` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
