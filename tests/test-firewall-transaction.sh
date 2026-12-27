@@ -884,14 +884,14 @@ SS_TEST_DNAT_POOL_ADDR_END=2001:db8::20
 SS_TEST_DNAT_POOL_PORT_END=8444
 export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_POOL_ADDR_END SS_TEST_DNAT_POOL_PORT_END
 run_cli firewall render > "$TMP/dnat-pool-v6.nft"
-grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10-2001:db8::20]:8443-8444' "$TMP/dnat-pool-v6.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to 2001:db8::10-2001:db8::20:8443-8444' "$TMP/dnat-pool-v6.nft" >/dev/null
 
 SS_TEST_DNAT_HAIRPIN=1
 SS_TEST_HAIRPIN_IIF_GROUP=lan_devices
 SS_TEST_HAIRPIN_OIF_GROUP=lan_devices
 export SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
 run_cli firewall render > "$TMP/dnat-pool-v6-hairpin.nft"
-grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10-2001:db8::20]:8443-8444' "$TMP/dnat-pool-v6-hairpin.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to 2001:db8::10-2001:db8::20:8443-8444' "$TMP/dnat-pool-v6-hairpin.nft" >/dev/null
 grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices oifname @ss_if_lan_devices ct status dnat ip6 daddr 2001:db8::10-2001:db8::20 counter masquerade' "$TMP/dnat-pool-v6-hairpin.nft" >/dev/null
 
 SS_TEST_DNAT_HAIRPIN=0

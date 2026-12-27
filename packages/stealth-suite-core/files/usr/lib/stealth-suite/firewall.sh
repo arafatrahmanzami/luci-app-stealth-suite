@@ -815,7 +815,7 @@ ss_fw_render_nat_rules_for_chain() {
                                         ss_fw_valid_single_port "$_to_port" || { printf 'Invalid DNAT target port in %s.\n' "$_rule" >&2; return 1; }
                                         _target_port=":$_to_port"
                                 fi
-                                if [ "$_family" = ipv6 ] && [ -n "$_target_port" ]; then
+                                if [ "$_family" = ipv6 ] && [ -n "$_target_port" ] && [ -z "$_to_addr_end" ]; then
                                         _target="[$_target_addr]$_target_port"
                                 else
                                         _target="$_target_addr$_target_port"
