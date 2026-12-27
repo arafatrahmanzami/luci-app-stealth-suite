@@ -728,8 +728,8 @@ ss_pcc_disable >/dev/null
 # The opt-in monitor detects upstream loss while netifd keeps the interface up,
 # reconciles only the affected family route set, and restores it on recovery.
 uci_test_set stealth-suite.pcc.ipv6_enabled 1
-uci_test_set stealth-suite.pcc.health_monitor_enabled 1
-uci_test_set stealth-suite.pcc.health_monitor_interval 30
+uci_test_set stealth-suite.pcc.health_monitor_enabled 0
+uci_test_set stealth-suite.pcc.health_monitor_interval 60
 uci_test_set stealth-suite.uplink_a.health_check_enabled 1
 uci_test_set stealth-suite.uplink_a.health_target 203.0.113.10
 uci_test_set stealth-suite.uplink_a.health_target2 203.0.113.11
@@ -745,6 +745,10 @@ SS_TEST_PING6_FAILS=
 export SS_TEST_PING_FAILS SS_TEST_PING6_FAILS
 ss_pcc_apply >/dev/null
 ss_pcc_confirm >/dev/null
+# Enabling the monitor and changing its interval must not invalidate the
+# confirmed data-plane policy or pause health checks.
+uci_test_set stealth-suite.pcc.health_monitor_enabled 1
+uci_test_set stealth-suite.pcc.health_monitor_interval 30
 [ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
 [ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
 _status=$(ss_pcc_status)

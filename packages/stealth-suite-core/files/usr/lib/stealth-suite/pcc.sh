@@ -29,7 +29,17 @@ ss_pcc_sections() {
 }
 ss_pcc_sum() { cksum "$1" | awk '{print $1 ":" $2}'; }
 ss_pcc_config_sum() {
-        uci -q export stealth-suite > "$1" || return 1
+        _export_raw="$1.raw"
+        uci -q export stealth-suite > "$_export_raw" || return 1
+        awk '
+                /^[[:space:]]*option health_monitor_enabled[[:space:]]/ { next }
+                /^[[:space:]]*option health_monitor_interval[[:space:]]/ { next }
+                { print }
+        ' "$_export_raw" > "$1" || {
+                rm -f "$_export_raw" "$1"
+                return 1
+        }
+        rm -f "$_export_raw" || return 1
         chmod 600 "$1" || return 1
         ss_pcc_sum "$1"
 }
