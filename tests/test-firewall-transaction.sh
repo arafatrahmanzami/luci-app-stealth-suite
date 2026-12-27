@@ -876,6 +876,60 @@ fi
 grep -F 'DNAT target port range start must be lower than its end' "$TMP/dnat-pool-bad-port.err" >/dev/null
 unset SS_TEST_DNAT_POOL_PORT_END
 
+# IPv6 DNAT address pools use host-address endpoints and preserve range
+# semantics in both the DNAT target and optional hairpin postrouting match.
+SS_TEST_DNAT_FAMILY=ipv6
+SS_TEST_DNAT_TARGET=2001:db8::10
+SS_TEST_DNAT_POOL_ADDR_END=2001:db8::20
+SS_TEST_DNAT_POOL_PORT_END=8444
+export SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_POOL_ADDR_END SS_TEST_DNAT_POOL_PORT_END
+run_cli firewall render > "$TMP/dnat-pool-v6.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10-2001:db8::20]:8443-8444' "$TMP/dnat-pool-v6.nft" >/dev/null
+
+SS_TEST_DNAT_HAIRPIN=1
+SS_TEST_HAIRPIN_IIF_GROUP=lan_devices
+SS_TEST_HAIRPIN_OIF_GROUP=lan_devices
+export SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+run_cli firewall render > "$TMP/dnat-pool-v6-hairpin.nft"
+grep -F 'meta nfproto ipv6 iifname @ss_if_wan_devices meta l4proto tcp tcp dport 443 counter dnat ip6 to [2001:db8::10-2001:db8::20]:8443-8444' "$TMP/dnat-pool-v6-hairpin.nft" >/dev/null
+grep -F 'meta nfproto ipv6 iifname @ss_if_lan_devices oifname @ss_if_lan_devices ct status dnat ip6 daddr 2001:db8::10-2001:db8::20 counter masquerade' "$TMP/dnat-pool-v6-hairpin.nft" >/dev/null
+
+SS_TEST_DNAT_HAIRPIN=0
+SS_TEST_DNAT_POOL_ADDR_END=2001:db8::10
+export SS_TEST_DNAT_HAIRPIN SS_TEST_DNAT_POOL_ADDR_END
+if run_cli firewall render > "$TMP/dnat-pool-v6-equal.nft" 2> "$TMP/dnat-pool-v6-equal.err"; then
+        echo 'IPv6 DNAT accepted equal address-pool endpoints' >&2
+        exit 1
+fi
+grep -F 'DNAT IPv6 pool start must be lower than its end' "$TMP/dnat-pool-v6-equal.err" >/dev/null
+
+SS_TEST_DNAT_POOL_ADDR_END=2001:db8::1
+export SS_TEST_DNAT_POOL_ADDR_END
+if run_cli firewall render > "$TMP/dnat-pool-v6-descending.nft" 2> "$TMP/dnat-pool-v6-descending.err"; then
+        echo 'IPv6 DNAT accepted a descending address pool' >&2
+        exit 1
+fi
+grep -F 'DNAT IPv6 pool start must be lower than its end' "$TMP/dnat-pool-v6-descending.err" >/dev/null
+
+SS_TEST_DNAT_POOL_ADDR_END=2001:db8::gg
+export SS_TEST_DNAT_POOL_ADDR_END
+if run_cli firewall render > "$TMP/dnat-pool-v6-malformed.nft" 2> "$TMP/dnat-pool-v6-malformed.err"; then
+        echo 'IPv6 DNAT accepted a malformed pool endpoint' >&2
+        exit 1
+fi
+grep -F 'Invalid DNAT target pool end IPv6 address' "$TMP/dnat-pool-v6-malformed.err" >/dev/null
+
+SS_TEST_DNAT_POOL_ADDR_END=2001:db8::20/128
+export SS_TEST_DNAT_POOL_ADDR_END
+if run_cli firewall render > "$TMP/dnat-pool-v6-prefix.nft" 2> "$TMP/dnat-pool-v6-prefix.err"; then
+        echo 'IPv6 DNAT accepted a prefix as pool endpoint' >&2
+        exit 1
+fi
+grep -F 'DNAT IPv6 pool end must be one host address' "$TMP/dnat-pool-v6-prefix.err" >/dev/null
+
+unset SS_TEST_DNAT_FAMILY SS_TEST_DNAT_TARGET SS_TEST_DNAT_POOL_ADDR_END SS_TEST_DNAT_POOL_PORT_END
+unset SS_TEST_DNAT_HAIRPIN SS_TEST_HAIRPIN_IIF_GROUP SS_TEST_HAIRPIN_OIF_GROUP
+
 # Hairpin SNAT is a separate postrouting rule. It matches only conntrack
 # entries that were DNATed and is restricted to the selected LAN-side groups.
 SS_TEST_DNAT_HAIRPIN=1
@@ -1488,6 +1542,24 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
   else
     cat "$TMP/native-hairpin-v6.log" >&2
     echo 'native IPv6 DNAT hairpin nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+  _pool_hairpin_native_rc=0
+  if [ "$(id -u)" = 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dnat-pool-v6-hairpin.nft" >"$TMP/native-pool-hairpin-v6.log" 2>&1 || _pool_hairpin_native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dnat-pool-v6-hairpin.nft" >"$TMP/native-pool-hairpin-v6.log" 2>&1 || _pool_hairpin_native_rc=$?
+  else
+    _pool_hairpin_native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-pool-hairpin-v6.log"
+  fi
+  if [ "$_pool_hairpin_native_rc" -eq 0 ]; then
+    echo 'native IPv6 DNAT pool/hairpin nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-pool-hairpin-v6.log"; then
+    echo 'native IPv6 DNAT pool/hairpin nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-pool-hairpin-v6.log" >&2
+    echo 'native IPv6 DNAT pool/hairpin nftables parser/check: FAIL' >&2
     exit 1
   fi
 else

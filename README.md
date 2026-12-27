@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r18` | DNS feeds, local rules, resolver adapters and privacy-preserving dnsmasq client statistics |
-| `stealth-suite-core` | `0.3.0-r75` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r63` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r76` | Shared diagnostics, recovery, network discovery, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r64` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -33,15 +33,15 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 
 ## Current work-branch candidate
 
-The existing work branch contains standard DoT/DoQ guards plus extra administrator-selected TCP/UDP destination-port guards scoped to routed-client ingress and router-output groups. These are broad port matches: TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3, not just DNS. It also contains encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology and counters, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools, opt-in IPv4/IPv6 DNAT hairpin SNAT and standalone weighted PCC. PCC now supports opt-in IPv6 classification with family-separated routing and rollback state, alongside independent optional interface-bound IPv4 and IPv6 ICMP health checks. IPv6 failures exclude only the affected IPv6 lane, and an IPv4-only map continues when all IPv6 lanes are unavailable; no periodic health-monitor process is added.
+The existing work branch contains standard DoT/DoQ guards plus extra administrator-selected TCP/UDP destination-port guards scoped to routed-client ingress and router-output groups. These are broad port matches: TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3, not just DNS. It also contains encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology and counters, Unbound RPZ action counters, separately owned bridge-family filtering, typed NAT address/port pools including validated IPv4/IPv6 DNAT address ranges and matching optional hairpin SNAT, and standalone weighted PCC. PCC now supports opt-in IPv6 classification with family-separated routing and rollback state, alongside independent optional interface-bound IPv4 and IPv6 ICMP health checks. IPv6 failures exclude only the affected IPv6 lane, and an IPv4-only map continues when all IPv6 lanes are unavailable; no periodic health-monitor process is added.
 
 DNS `r18` includes the privacy-preserving dnsmasq requester history and the Network DNS Audit bridge-counter join: configured bridge-forward TCP/UDP drop rules are matched to exact Suite-owned runtime markers, action, instrumentation state and per-rule packet/byte counters. Missing instrumentation is reported as unknown/not-instrumented, not zero. IPv4 DHCP-lease and IPv6 neighbour `lladdr` correlation remains opt-in and best-effort; queried domain names are not retained. Counters are per-rule cumulative and may overlap; they do not detect HTTPS DoH payloads, VPN tunnels or unlisted ports.
 
 ## Build and verification status
 
-The exact current HEAD `872a5458288f044b2a46ca3ef972d3fec10e7356` passed host run `52094401630` and both OpenWrt MT7620 SDK jobs in run `52094401632` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK.
+Verified parent `872a5458288f044b2a46ca3ef972d3fec10e7356` passed host run `52094401630` and both OpenWrt MT7620 SDK jobs in run `52094401632` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The IPv6 DNAT address-pool increment is a new candidate and requires its own exact-commit checks.
 
-The current source package set is DNS `0.1.0-r18`, core `0.3.0-r75`, LuCI `0.1.0-r63`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The exact work-branch source passed host and both SDK matrices, but successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
+The current source package set is DNS `0.1.0-r18`, core `0.3.0-r76`, LuCI `0.1.0-r64`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
@@ -105,7 +105,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
 - Partial QoS integration: SQM UI maps PCC WANs to enabled queues by exact live netifd `l3_device`, reports rates/qdisc and resolves ingress/egress CAKE Diffserv modes after script defaults and final options. Optional PCC weights derive new-connection shares from an exact SQM upload/download rate; manual weights remain default and SQM is never modified. Full traffic-classifier generation, policing and counter-driven actions remain outstanding.
-- Advanced DNAT pools/maps, automatic port-forward discovery/lifecycle, IPv6 DNAT address pools, unrestricted fw4 options, automatic VLAN/port isolation, STP/IGMP/MLD, bridge Raw ingress and flow-offload remain unimplemented. Explicit bridge input/forward MAC/EtherType/VLAN and TCP/UDP port selectors do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
+- Advanced NAT maps, automatic port-forward discovery/lifecycle, unrestricted fw4 options, automatic VLAN/port isolation, STP/IGMP/MLD, bridge Raw ingress and flow-offload remain unimplemented. Typed IPv4/IPv6 DNAT and SNAT address ranges are supported; actual NAT behavior still depends on the target kernel's nftables capabilities. Explicit bridge input/forward MAC/EtherType/VLAN and TCP/UDP port selectors do not provide automatic switch/VLAN isolation. Target-kernel acceptance remains required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
 - Presence anchors are advisory only and do not authenticate devices or enforce access policy. Same-bridge/VLAN and port isolation remain unimplemented; static MAC-group matching is limited to routed forward firewall rules.
@@ -133,8 +133,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r18.apk \
-  /tmp/stealth-suite-core-0.3.0-r75.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r63.apk
+  /tmp/stealth-suite-core-0.3.0-r76.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r64.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -155,8 +155,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r18_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r75_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r63_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r76_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r64_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:

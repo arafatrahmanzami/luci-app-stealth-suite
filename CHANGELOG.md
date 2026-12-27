@@ -3,6 +3,7 @@
 ## Unreleased — 2026-12-27
 
 ### Fixed
+- IPv6 DNAT now supports validated ascending host-address ranges and the optional hairpin postrouting match uses the same translated-address range. Validation checks both endpoints and compares eight IPv6 hexadecimal groups without 128-bit arithmetic. Tests cover valid, equal, descending, malformed and prefix endpoints plus native nftables check-only for IPv6 pool/hairpin output.
 - Network DNS Audit now joins each configured bridge-forward TCP/UDP drop rule to its exact Suite-owned runtime marker, action, instrumentation state and packet/byte counters. It distinguishes not-loaded, not-instrumented, unknown and not-checked evidence instead of presenting missing data as zero; counters are per-rule, cumulative and may overlap when rules overlap.
 - The Network DNS Audit warning now accurately explains that selected bridge-port TCP/UDP destination-port rules can cover bridged ports; this does not inspect HTTPS DoH payloads or VPN tunnels.
 - Network DNS Audit now populates the Suite UCI snapshot before bridge-rule parsing; failed UCI reads yield an empty snapshot and explicit unknown coverage rather than a missing-file error.

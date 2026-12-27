@@ -728,10 +728,10 @@ local nat_dport = nat_rules:option(Value, "dport", translate("Destination port /
 nat_dport.rmempty = true
 local nat_to_addr = nat_rules:option(Value, "to_addr", translate("Target address / pool start (DNAT or SNAT)"))
 nat_to_addr.rmempty = true
-nat_to_addr.description = translate("For DNAT/SNAT, use one target address or the first address of an IPv4 pool. IPv6 DNAT pools are not enabled by this backend.")
-local nat_to_addr_end = nat_rules:option(Value, "to_addr_end", translate("Target address pool end (IPv4 DNAT or SNAT)"))
+nat_to_addr.description = translate("For DNAT/SNAT, use one target address or the first address of an IPv4 or IPv6 host-address range. Prefix notation is not accepted for pool endpoints.")
+local nat_to_addr_end = nat_rules:option(Value, "to_addr_end", translate("Target address pool end (IPv4/IPv6 DNAT or SNAT)"))
 nat_to_addr_end.rmempty = true
-nat_to_addr_end.description = translate("Optional IPv4 address-range end for DNAT/SNAT. The end must be greater than the start; nftables performs the final syntax/capability check.")
+nat_to_addr_end.description = translate("Optional IPv4/IPv6 address-range end for DNAT/SNAT. Start/end host addresses must be distinct and in ascending numeric order; nftables performs the final syntax/capability check.")
 local nat_to_port = nat_rules:option(Value, "to_port", translate("Target port / pool start (DNAT or SNAT)"))
 nat_to_port.datatype = "port"
 nat_to_port.rmempty = true
@@ -742,7 +742,7 @@ nat_to_port_end.description = translate("Optional target-port range end. Use wit
 local nat_hairpin = nat_rules:option(Flag, "hairpin_enabled", translate("Enable IPv4/IPv6 DNAT hairpin / loopback SNAT"))
 nat_hairpin.default = "0"
 nat_hairpin.rmempty = false
-nat_hairpin.description = translate("For IPv4 or IPv6 DNAT. Adds a separate family-matched postrouting masquerade rule for connections marked DNATed when they enter and leave through the selected LAN-side interface groups. This supports LAN clients using a public/forwarded address to reach an internal server; the server sees the router as the client. IPv6 DNAT address pools remain unsupported.")
+nat_hairpin.description = translate("For IPv4 or IPv6 DNAT, including typed IPv4/IPv6 target-address ranges. Adds a separate family-matched postrouting masquerade rule for DNATed connections restricted to the selected LAN-side ingress/egress groups. The server sees the router as the client.")
 add_group_selector(nat_rules, "hairpin_iif_group", translate("Hairpin client ingress group"))
 add_group_selector(nat_rules, "hairpin_oif_group", translate("Hairpin server egress group"))
 

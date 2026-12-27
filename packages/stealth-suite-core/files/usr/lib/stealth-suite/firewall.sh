@@ -102,6 +102,66 @@ ss_fw_valid_ipv6_cidr() {
         '
 }
 
+# Compare two validated IPv6 host addresses numerically without relying on
+# non-POSIX 128-bit arithmetic, external ipcalc utilities or textual order.
+# Each hexadecimal group is compared independently, most-significant first.
+ss_fw_valid_ipv6_range() {
+        awk -v start="$1" -v finish="$2" '
+                function hex_value(text, i, digit, value) {
+                        text=tolower(text)
+                        value=0
+                        for (i=1; i<=length(text); i++) {
+                                digit=index("0123456789abcdef", substr(text, i, 1))
+                                if (!digit) return -1
+                                value=value*16+digit-1
+                        }
+                        return value
+                }
+                function expand(text, output,    position,left,right,left_parts,right_parts,full_parts,left_n,right_n,index_out,i,missing,n) {
+                        if (text == "" || index(text, ".") || index(text, "/")) return 0
+                        position=index(text, "::")
+                        index_out=1
+                        if (position) {
+                                if (index(substr(text, position+2), "::")) return 0
+                                left=substr(text, 1, position-1)
+                                right=substr(text, position+2)
+                                left_n=(left == "" ? 0 : split(left,left_parts,":"))
+                                right_n=(right == "" ? 0 : split(right,right_parts,":"))
+                                if (left_n+right_n >= 8) return 0
+                                for (i=1; i<=left_n; i++) {
+                                        output[index_out]=hex_value(left_parts[i])
+                                        if (output[index_out] < 0) return 0
+                                        index_out++
+                                }
+                                missing=8-left_n-right_n
+                                for (i=1; i<=missing; i++) output[index_out++]=0
+                                for (i=1; i<=right_n; i++) {
+                                        output[index_out]=hex_value(right_parts[i])
+                                        if (output[index_out] < 0) return 0
+                                        index_out++
+                                }
+                                return index_out == 9
+                        }
+                        n=split(text,full_parts,":")
+                        if (n != 8) return 0
+                        for (i=1; i<=8; i++) {
+                                output[i]=hex_value(full_parts[i])
+                                if (output[i] < 0) return 0
+                        }
+                        return 1
+                }
+                BEGIN {
+                        if (!expand(start,a) || !expand(finish,b)) exit 1
+                        for (i=1; i<=8; i++) {
+                                if (a[i] < b[i]) exit 0
+                                if (a[i] > b[i]) exit 1
+                        }
+                        exit 1
+                }
+        '
+}
+
+ss_fw_valid_u8() {
 ss_fw_valid_u8() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 3 || value + 0 > 255) exit 1
@@ -726,9 +786,16 @@ ss_fw_render_nat_rules_for_chain() {
                                                 fi
                                                 ;;
                                         ipv6)
-                                                [ -z "$_to_addr_end" ] || { printf 'IPv6 DNAT address pools are not enabled by this backend; use one IPv6 target address in %s.\n' "$_rule" >&2; return 1; }
                                                 case "$_to_addr" in */*) printf 'DNAT target must be one IPv6 address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
                                                 ss_fw_valid_ipv6_cidr "$_to_addr" || { printf 'Invalid DNAT target IPv6 address in %s.\n' "$_rule" >&2; return 1; }
+                                                if [ -n "$_to_addr_end" ]; then
+                                                        case "$_to_addr_end" in */*) printf 'DNAT IPv6 pool end must be one host address, not a prefix, in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                                        ss_fw_valid_ipv6_cidr "$_to_addr_end" || { printf 'Invalid DNAT target pool end IPv6 address in %s.\n' "$_rule" >&2; return 1; }
+                                                        ss_fw_valid_ipv6_range "$_to_addr" "$_to_addr_end" || {
+                                                                printf 'DNAT IPv6 pool start must be lower than its end in %s.\n' "$_rule" >&2
+                                                                return 1
+                                                        }
+                                                fi
                                                 ;;
                                 esac
                                 _target_addr=$_to_addr
@@ -894,9 +961,17 @@ ss_fw_render_dnat_hairpin() {
                         fi
                         ;;
                 ipv6)
-                        [ -z "$_hairpin_target_end" ] || { printf 'IPv6 DNAT hairpin address pools are not enabled by this backend in %s.\n' "$_rule" >&2; return 1; }
                         ss_fw_valid_ipv6_cidr "$_hairpin_target" || { printf 'Hairpin DNAT rule %s has an invalid IPv6 target address.\n' "$_rule" >&2; return 1; }
                         _hairpin_target_spec=$_hairpin_target
+                        if [ -n "$_hairpin_target_end" ]; then
+                                case "$_hairpin_target_end" in */*) printf 'Hairpin DNAT pool end must be one IPv6 host address in %s.\n' "$_rule" >&2; return 1 ;; esac
+                                ss_fw_valid_ipv6_cidr "$_hairpin_target_end" || { printf 'Hairpin DNAT rule %s has an invalid IPv6 pool end.\n' "$_rule" >&2; return 1; }
+                                ss_fw_valid_ipv6_range "$_hairpin_target" "$_hairpin_target_end" || {
+                                        printf 'Hairpin DNAT IPv6 pool start must be lower than its end in %s.\n' "$_rule" >&2
+                                        return 1
+                                }
+                                _hairpin_target_spec="$_hairpin_target-$_hairpin_target_end"
+                        fi
                         ;;
         esac
         printf '  meta nfproto %s iifname @ss_if_%s oifname @ss_if_%s ct status dnat %s daddr %s counter masquerade\n' \
