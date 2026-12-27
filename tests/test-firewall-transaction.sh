@@ -2245,8 +2245,25 @@ rm -f "$SS_TEST_NFT_STATE"
 
 
 # A retained owner marker whose current configured rate differs from UCI is unknown.
+# Recreate the owned table and a single live rule at the old rate so stats has
+# a real read-only ruleset to inspect after the ambiguous-marker test above.
+cat > "$SS_TEST_NFT_STATE" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+}
+NFT
+cat > "$TMP/policer-stats-mismatch.nft" <<'NFT'
+table inet stealth_suite {
+ comment "stealth-suite-owned"
+ chain action_mangle_forward {
+  meta nfproto ipv4 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes drop comment "stealth-suite-policer:police_voice"
+ }
+}
+NFT
+SS_TEST_NFT_STATS=1
+SS_TEST_NFT_STATS_FILE="$TMP/policer-stats-mismatch.nft"
 SS_TEST_POLICE_RATE=512
-export SS_TEST_POLICE_RATE
+export SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE SS_TEST_POLICE_RATE
 run_cli firewall stats > "$TMP/policer-stats-mismatch.out"
 grep -Fx 'dscp_policer_police_voice_runtime=marker_config_mismatch' "$TMP/policer-stats-mismatch.out" >/dev/null
 grep -Fx 'dscp_policer_police_voice_packets=unknown' "$TMP/policer-stats-mismatch.out" >/dev/null
