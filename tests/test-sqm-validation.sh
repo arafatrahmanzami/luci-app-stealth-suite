@@ -25,7 +25,8 @@ grep -F 'Ingress wash is configured' "$PAGE" >/dev/null
 grep -F 'Egress wash is configured' "$PAGE" >/dev/null
 grep -F 'PCC uplink / SQM queue mapping (read-only)' "$PAGE" >/dev/null
 grep -F 'live netifd l3_device' "$PAGE" >/dev/null
-grep -F 'PCC weight source' "$PAGE" >/dev/null
-grep -F 'sqm_upload' "$PAGE" >/dev/null
-grep -F 'sqm_download' "$PAGE" >/dev/null
+PCC_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
+grep -F 'PCC weight source' "$PCC_PAGE" >/dev/null
+grep -F 'sqm_upload' "$PCC_PAGE" >/dev/null
+grep -F 'sqm_download' "$PCC_PAGE" >/dev/null
 printf 'SQM LuCI integration: PASS\n'
