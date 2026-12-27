@@ -175,15 +175,27 @@ encrypted_dns_router_udp_853_packets=3
 encrypted_dns_router_udp_853_runtime=loaded
 OUT
 else
+printf 'bridge_stats=read_only\n'
+printf 'bridge_table_state=%s\n' "${TEST_BRIDGE_TABLE_STATE:-managed}"
 cat <<'OUT'
-bridge_stats=read_only
-bridge_table_state=managed
 bridge_rules_enabled_count=4
 bridge_rules_live_count=4
 bridge_rule_bridge_dot_doq_runtime_state=loaded
 bridge_rule_bridge_dot_doq_action=drop
 bridge_rule_bridge_dot_doq_packets=12
 bridge_rule_bridge_dot_doq_bytes=720
+bridge_rule_bridge_https_runtime_state=not_loaded
+bridge_rule_bridge_https_action=unknown
+bridge_rule_bridge_https_packets=unknown
+bridge_rule_bridge_https_bytes=unknown
+bridge_rule_bridge_quic_runtime_state=not_loaded
+bridge_rule_bridge_quic_action=unknown
+bridge_rule_bridge_quic_packets=unknown
+bridge_rule_bridge_quic_bytes=unknown
+bridge_rule_bridge_alt_runtime_state=not_loaded
+bridge_rule_bridge_alt_action=unknown
+bridge_rule_bridge_alt_packets=unknown
+bridge_rule_bridge_alt_bytes=unknown
 OUT
 fi
 CORE
@@ -237,13 +249,26 @@ grep -Fx 'encrypted_dns_bridge_tcp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_udp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_custom_port_rule_count=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridged_traffic=selected_bridge_port_guards' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_and_per_rule_counters' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_loaded_drop_rules=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_not_loaded_rules=3' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_action=drop' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_bytes=720' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_https_doh_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_bridge_table_state=managed' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_table_state=managed' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_runtime_state=loaded' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_packets=12' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_runtime_audit_status=complete' "$tmp/audit.txt" >/dev/null
+# A foreign same-name table is never accepted as Suite runtime evidence.
+TEST_BRIDGE_TABLE_STATE=foreign
+export TEST_BRIDGE_TABLE_STATE
+"$CLI" network-policy inspect > "$tmp/bridge-foreign-audit.txt"
+grep -Fx 'encrypted_dns_bridge_runtime_table_state=foreign' "$tmp/bridge-foreign-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_audit_status=unavailable_or_refused' "$tmp/bridge-foreign-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only' "$tmp/bridge-foreign-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_not_checked_rules=4' "$tmp/bridge-foreign-audit.txt" >/dev/null
+unset TEST_BRIDGE_TABLE_STATE
 grep -Fx 'encrypted_dns_router_originated_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall_modified=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'dhcp_modified=0' "$tmp/audit.txt" >/dev/null
@@ -300,6 +325,7 @@ grep -Fx 'suite_firewall_config=unavailable' "$tmp/suite-uci-unavailable.txt" >/
 grep -Fx 'encrypted_dns_bridge_firewall_enabled=unknown' "$tmp/suite-uci-unavailable.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_port_rules_configured=0' "$tmp/suite-uci-unavailable.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridged_traffic=unknown' "$tmp/suite-uci-unavailable.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_coverage_basis=unknown' "$tmp/suite-uci-unavailable.txt" >/dev/null
 unset TEST_STEALTH_SUITE_SHOW_FAIL
 
 # A guard configured off is not reported as enforcement even with the module on.
@@ -331,5 +357,7 @@ export STEALTH_SUITE_CLI_BIN
 "$CLI" network-policy inspect > "$tmp/no-core-audit.txt"
 grep -Fx 'firewall_runtime_audit=unavailable' "$tmp/no-core-audit.txt" >/dev/null
 grep -Fx 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing' "$tmp/no-core-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_runtime_not_checked_rules=4' "$tmp/no-core-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only' "$tmp/no-core-audit.txt" >/dev/null
 
 echo 'network policy read-only audit, empty-topology cleanup and no-mutation checks: PASS'

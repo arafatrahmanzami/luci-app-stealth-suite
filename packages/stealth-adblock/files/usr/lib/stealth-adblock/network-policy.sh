@@ -94,18 +94,53 @@ sa_network_policy_port_contains() {
 # Configuration evidence only: explicit bridge-forward drop rules for TCP/UDP
 # destination ports. Does not inspect DNS/TLS/QUIC payloads or infer coverage
 # for arbitrary bridged traffic.
+# Configuration and live evidence for explicit bridge-forward DNS-port guards.
+# Counters are rule counters, not unique DNS packet totals; overlapping rules can
+# count the same packet more than once. No payload inspection is performed.
 sa_network_policy_bridge_dns_audit() {
         _snpb_file=$1
+        _snpb_stats=${2:-}
         if [ -s "$_snpb_file" ]; then
                 _snpb_enabled=$(sa_network_policy_get stealth-suite.bridge_firewall.enabled)
                 case "$_snpb_enabled" in 0|1) ;; *) _snpb_enabled=unknown ;; esac
         else
                 _snpb_enabled=unknown
         fi
+        _snpb_table_state=not_checked
+        _snpb_stats_available=0
+        SA_BRIDGE_RUNTIME_AUDIT_STATUS=not_checked
+        if [ -n "$_snpb_stats" ] && [ -r "$_snpb_stats" ]; then
+                _snpb_stats_mode=$(awk -F= '$1=="bridge_stats" {print substr($0,index($0,"=")+1); exit}' "$_snpb_stats")
+                _snpb_table_state=$(awk -F= '$1=="bridge_table_state" {print substr($0,index($0,"=")+1); exit}' "$_snpb_stats")
+                case "$_snpb_table_state" in managed|absent|foreign|error) ;; *) _snpb_table_state=unknown ;; esac
+                case "$_snpb_table_state" in
+                        managed)
+                                [ "$_snpb_stats_mode" = read_only ] && {
+                                        _snpb_stats_available=1
+                                        SA_BRIDGE_RUNTIME_AUDIT_STATUS=complete
+                                }
+                                ;;
+                        absent)
+                                [ "$_snpb_stats_mode" = read_only ] && {
+                                        _snpb_stats_available=1
+                                        SA_BRIDGE_RUNTIME_AUDIT_STATUS=table_absent
+                                }
+                                ;;
+                        foreign|error) SA_BRIDGE_RUNTIME_AUDIT_STATUS=unavailable_or_refused ;;
+                        *) SA_BRIDGE_RUNTIME_AUDIT_STATUS=unknown ;;
+                esac
+        fi
         printf 'encrypted_dns_bridge_firewall_enabled=%s\n' "$_snpb_enabled"
-        _snpb_rule_sections=$(sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=bridge_rule$/\1/p' "$_snpb_file")
+        printf 'encrypted_dns_bridge_runtime_table_state=%s\n' "$_snpb_table_state"
+
+        _snpb_rule_sections=$(sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=bridge_rule$/\1/p' "$_snpb_file" 2>/dev/null)
         _snpb_configured=0
         _snpb_selected=0
+        _snpb_runtime_loaded=0
+        _snpb_runtime_not_loaded=0
+        _snpb_runtime_not_instrumented=0
+        _snpb_runtime_unknown=0
+        _snpb_runtime_not_checked=0
         _snpb_tcp853=not_selected
         _snpb_udp853=not_selected
         _snpb_tcp443=not_selected
@@ -143,10 +178,40 @@ sa_network_policy_bridge_dns_audit() {
                         fi
                 fi
                 [ -n "$_snpb_oif" ] || _snpb_oif=any
+
+                _snpb_runtime_state=not_checked
+                _snpb_runtime_action=unknown
+                _snpb_packets=unknown
+                _snpb_bytes=unknown
+                if [ "$_snpb_stats_available" = 1 ]; then
+                        _snpb_runtime_state=$(awk -F= -v key="bridge_rule_${_snpb_id}_runtime_state" '$1==key {print substr($0,index($0,"=")+1); found=1; exit} END {if (!found) exit 1}' "$_snpb_stats") || :
+                        _snpb_runtime_action=$(awk -F= -v key="bridge_rule_${_snpb_id}_action" '$1==key {print substr($0,index($0,"=")+1); found=1; exit} END {if (!found) exit 1}' "$_snpb_stats") || :
+                        _snpb_packets=$(awk -F= -v key="bridge_rule_${_snpb_id}_packets" '$1==key {print substr($0,index($0,"=")+1); found=1; exit} END {if (!found) exit 1}' "$_snpb_stats") || :
+                        _snpb_bytes=$(awk -F= -v key="bridge_rule_${_snpb_id}_bytes" '$1==key {print substr($0,index($0,"=")+1); found=1; exit} END {if (!found) exit 1}' "$_snpb_stats") || :
+                        case "$_snpb_runtime_state" in loaded|not_loaded|not_instrumented|ambiguous|unknown) ;; *) _snpb_runtime_state=unknown ;; esac
+                        case "$_snpb_runtime_action" in drop|accept|unknown) ;; *) _snpb_runtime_action=unknown ;; esac
+                        case "$_snpb_packets" in ''|*[!0-9]*) _snpb_packets=unknown ;; esac
+                        case "$_snpb_bytes" in ''|*[!0-9]*) _snpb_bytes=unknown ;; esac
+                        case "$_snpb_runtime_state" in
+                                loaded)
+                                        if [ "$_snpb_runtime_action" = drop ]; then _snpb_runtime_loaded=$((_snpb_runtime_loaded + 1))
+                                        else _snpb_runtime_unknown=$((_snpb_runtime_unknown + 1)); fi
+                                        ;;
+                                not_loaded) _snpb_runtime_not_loaded=$((_snpb_runtime_not_loaded + 1)) ;;
+                                not_instrumented) _snpb_runtime_not_instrumented=$((_snpb_runtime_not_instrumented + 1)) ;;
+                                *) _snpb_runtime_unknown=$((_snpb_runtime_unknown + 1)) ;;
+                        esac
+                else
+                        _snpb_runtime_not_checked=$((_snpb_runtime_not_checked + 1))
+                fi
                 printf 'encrypted_dns_bridge_rule_%s_protocol=%s\n' "$_snpb_id" "$_snpb_protocol"
                 printf 'encrypted_dns_bridge_rule_%s_dport=%s\n' "$_snpb_id" "$_snpb_dport"
                 printf 'encrypted_dns_bridge_rule_%s_iifname=%s\n' "$_snpb_id" "$_snpb_iif"
                 printf 'encrypted_dns_bridge_rule_%s_oifname=%s\n' "$_snpb_id" "$_snpb_oif"
+                printf 'encrypted_dns_bridge_rule_%s_runtime_state=%s\n' "$_snpb_id" "$_snpb_runtime_state"
+                printf 'encrypted_dns_bridge_rule_%s_action=%s\n' "$_snpb_id" "$_snpb_runtime_action"
+                printf 'encrypted_dns_bridge_rule_%s_packets=%s\n' "$_snpb_id" "$_snpb_packets"
+                printf 'encrypted_dns_bridge_rule_%s_bytes=%s\n' "$_snpb_id" "$_snpb_bytes"
         done
         printf 'encrypted_dns_bridge_port_rules_configured=%s\n' "$_snpb_configured"
         printf 'encrypted_dns_bridge_port_rules_selected=%s\n' "$_snpb_selected"
@@ -155,13 +220,27 @@ sa_network_policy_bridge_dns_audit() {
         printf 'encrypted_dns_bridge_tcp_443=%s\n' "$_snpb_tcp443"
         printf 'encrypted_dns_bridge_udp_443=%s\n' "$_snpb_udp443"
         printf 'encrypted_dns_bridge_custom_port_rule_count=%s\n' "$_snpb_custom"
+        printf 'encrypted_dns_bridge_runtime_loaded_drop_rules=%s\n' "$_snpb_runtime_loaded"
+        printf 'encrypted_dns_bridge_runtime_not_loaded_rules=%s\n' "$_snpb_runtime_not_loaded"
+        printf 'encrypted_dns_bridge_runtime_not_instrumented_rules=%s\n' "$_snpb_runtime_not_instrumented"
+        printf 'encrypted_dns_bridge_runtime_unknown_rules=%s\n' "$_snpb_runtime_unknown"
+        printf 'encrypted_dns_bridge_runtime_not_checked_rules=%s\n' "$_snpb_runtime_not_checked"
+        printf 'encrypted_dns_bridge_counter_semantics=per_rule_cumulative_may_overlap\n'
         case "$_snpb_enabled" in
                 0) _snpb_coverage=disabled ;;
                 unknown) _snpb_coverage=unknown ;;
                 1) [ "$_snpb_selected" -gt 0 ] && _snpb_coverage=selected_bridge_port_guards || _snpb_coverage=not_covered ;;
         esac
         printf 'encrypted_dns_bridged_traffic=%s\n' "$_snpb_coverage"
-        printf 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only\n'
+        if [ "$_snpb_enabled" = unknown ]; then
+                printf 'encrypted_dns_bridge_coverage_basis=unknown\n'
+        elif [ "$_snpb_stats_available" = 1 ] && [ "$_snpb_table_state" = managed ]; then
+                printf 'encrypted_dns_bridge_coverage_basis=UCI_configuration_and_per_rule_counters\n'
+        elif [ "$_snpb_stats_available" = 1 ] && [ "$_snpb_table_state" = absent ]; then
+                printf 'encrypted_dns_bridge_coverage_basis=UCI_configuration_and_runtime_state\n'
+        else
+                printf 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only\n'
+        fi
         printf 'encrypted_dns_bridge_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_bridge_unlisted_alternate_ports=not_covered\n'
         printf 'encrypted_dns_bridge_vpn_tunnels=not_covered\n'
@@ -261,7 +340,6 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         printf 'encrypted_dns_vpn_tunnels=not_covered\n'
         sa_network_policy_firewall_dns_audit "$firewall_file"
-        sa_network_policy_bridge_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
         else
@@ -281,14 +359,16 @@ sa_cmd_network_policy_inspect() {
                         printf 'firewall_runtime_audit_status=unavailable_or_refused\n'
                 fi
                 if "$_snpr_cli" bridge stats > "$bridge_file" 2>/dev/null; then
-                        sed 's/^bridge_/encrypted_dns_bridge_/' "$bridge_file"
-                        printf 'encrypted_dns_bridge_runtime_audit_status=complete\n'
+                        sa_network_policy_bridge_dns_audit "$firewall_file" "$bridge_file"
+                        printf 'encrypted_dns_bridge_runtime_audit_status=%s\n' "$SA_BRIDGE_RUNTIME_AUDIT_STATUS"
                 else
+                        sa_network_policy_bridge_dns_audit "$firewall_file"
                         printf 'encrypted_dns_bridge_runtime_audit_status=unavailable_or_refused\n'
                 fi
         else
                 printf 'firewall_runtime_audit=unavailable\n'
                 printf 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing\n'
+                sa_network_policy_bridge_dns_audit "$firewall_file"
                 printf 'encrypted_dns_bridge_runtime_audit_status=unavailable\n'
         fi
         if [ -z "$network_sections" ]; then

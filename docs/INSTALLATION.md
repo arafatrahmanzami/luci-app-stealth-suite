@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Current versions: DNS `0.1.0-r4`, core `0.3.0-r40`, LuCI `0.1.0-r39`, meta `0.3.0-r12`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Prefer a currently supported firmware such as OpenWrt 25.12.7 where the device is supported. Do not install these OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
+> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Verified baseline on `09d131b`: DNS `0.1.0-r17`, core `0.3.0-r75`, LuCI `0.1.0-r62`, meta `0.3.0-r12`. Run 603 built all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The current work-branch follow-up increments DNS to `r18` and LuCI to `r63`; it needs fresh CI before those packages replace the verified baseline. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Prefer a currently supported firmware such as OpenWrt 25.12.7 where the device is supported. Do not install these OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
 
 ## 1. Identify firmware and package manager
 
@@ -25,15 +25,15 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17817027546` for code checkpoint `c2c7301`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
+The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17958187262` for code checkpoint `c2c7301`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
 ```sh
 sha256sum -c SHA256SUMS
-scp stealth-adblock-0.1.0-r4.apk \
-    stealth-suite-core-0.3.0-r40.apk \
-    luci-app-stealth-suite-0.1.0-r39.apk \
+scp stealth-adblock-0.1.0-r17.apk \
+    stealth-suite-core-0.3.0-r75.apk \
+    luci-app-stealth-suite-0.1.0-r62.apk \
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
 ```
@@ -42,9 +42,9 @@ On the router, install the three functional packages:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r40.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r39.apk
+  /tmp/stealth-adblock-0.1.0-r17.apk \
+  /tmp/stealth-suite-core-0.3.0-r75.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r62.apk
 ```
 
 The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
@@ -57,16 +57,16 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for code checkpoint `c2c7301` (`17816799192`) passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
+These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for code checkpoint `c2c7301` (`17957998798`) passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r40_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r39_all.ipk
+  /tmp/stealth-adblock_0.1.0-r17_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r75_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r62_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:
