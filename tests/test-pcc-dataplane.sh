@@ -749,8 +749,8 @@ SS_TEST_PING6_FAILS=
 export SS_TEST_PING_FAILS SS_TEST_PING6_FAILS
 ss_pcc_apply >/dev/null
 ss_pcc_confirm >/dev/null
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes6")" -eq 2 ]
 _status=$(ss_pcc_status)
 printf '%s
 ' "$_status" | grep -Fx 'pcc_periodic_health_monitor=enabled' >/dev/null
@@ -759,8 +759,8 @@ printf '%s
 SS_TEST_PING6_FAILS='eth0.2|2001:db8:0:1::10,eth0.2|2001:db8:0:1::11'
 export SS_TEST_PING6_FAILS
 ss_pcc_health_check >"$TMP/health-v6-down.log"
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 1 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes6")" -eq 1 ]
 ss_pcc_health_check >"$TMP/health-v6-stable.log"
 grep -F 'unchanged; active dataplane left untouched' "$TMP/health-v6-stable.log" >/dev/null
 
@@ -768,16 +768,16 @@ grep -F 'unchanged; active dataplane left untouched' "$TMP/health-v6-stable.log"
 SS_TEST_PING6_FAILS=
 export SS_TEST_PING6_FAILS
 ss_pcc_health_check >"$TMP/health-v6-recovered.log"
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes6")" -eq 2 ]
 SS_TEST_PING_FAILS='eth0.2|203.0.113.10,eth0.2|203.0.113.11'
 export SS_TEST_PING_FAILS
 ss_pcc_health_check >"$TMP/health-v4-down.log"
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 1 ]
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes6")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes")" -eq 1 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes6")" -eq 2 ]
 SS_TEST_PING_FAILS=
 export SS_TEST_PING_FAILS
 ss_pcc_health_check >"$TMP/health-v4-recovered.log"
-[ "$(wc -l < "$SS_PCC_STATE_DIR/active.routes")" -eq 2 ]
+[ "$(wc -l < "$STEALTH_SUITE_PCC_STATE_DIR/active.routes")" -eq 2 ]
 ss_pcc_disable >/dev/null
 
 PCC_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
