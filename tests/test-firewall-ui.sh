@@ -51,7 +51,8 @@ printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'
 
 grep -F 'Standard TCP/853 and UDP/853 guards plus administrator-selected extra TCP/UDP destination ports' "$NETWORK_POLICY_VIEW" >/dev/null
 grep -F 'broad port matches, not DNS payload inspection' "$NETWORK_POLICY_VIEW" >/dev/null
-grep -F 'VPN tunnels and bridged traffic are not covered' "$NETWORK_POLICY_VIEW" >/dev/null
-grep -F 'available Suite-owned rule counters' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'VPN tunnels and HTTPS DoH payloads are not inspected.' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'Bridged TCP/UDP destination-port guards can be configured separately on Bridge Firewall' "$NETWORK_POLICY_VIEW" >/dev/null
+grep -F 'live Suite-owned per-rule counters when available' "$NETWORK_POLICY_VIEW" >/dev/null
 grep -F 'zero counters do not prove that no encrypted-DNS bypass exists' "$NETWORK_POLICY_VIEW" >/dev/null
 printf 'network DNS audit limited-enforcement disclosure: PASS\n'
