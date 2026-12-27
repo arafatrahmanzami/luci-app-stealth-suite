@@ -246,19 +246,83 @@ sa_network_policy_bridge_dns_audit() {
         printf 'encrypted_dns_bridge_vpn_tunnels=not_covered\n'
 }
 
+sa_network_policy_tunnel_inventory() {
+        _snpb_inventory=$1
+        _snpb_unavailable_reason=${2:-unavailable}
+        case "$_snpb_unavailable_reason" in
+                unavailable|command_failed|core_cli_missing) ;;
+                *) _snpb_unavailable_reason=unavailable ;;
+        esac
+        if [ ! -r "$_snpb_inventory" ]; then
+                printf 'encrypted_dns_tunnel_inventory_status=%s\n' "$_snpb_unavailable_reason"
+                printf 'encrypted_dns_tunnel_interfaces_detected=unknown\n'
+                printf 'encrypted_dns_tunnel_interfaces_bridged=unknown\n'
+                printf 'encrypted_dns_tunnel_policy_scope=not_assessed\n'
+                printf 'encrypted_dns_overlay_inventory_status=%s\n' "$_snpb_unavailable_reason"
+                printf 'encrypted_dns_overlay_interfaces_detected=unknown\n'
+                return 0
+        fi
+        awk '
+                function field_value(prefix, value) {
+                        if (substr(value, 1, length(prefix)) == prefix)
+                                return substr(value, length(prefix) + 1)
+                        return ""
+                }
+                {
+                        name=""; kind=""; master="-"
+                        for (i=1; i<=NF; i++) {
+                                value=field_value("name=", $i); if (value != "") name=value
+                                value=field_value("kind=", $i); if (value != "") kind=value
+                                value=field_value("master=", $i); if (value != "") master=value
+                        }
+                        if (name !~ /^[A-Za-z0-9_.:-]+$/ ||
+                            kind !~ /^[A-Za-z0-9_-]+$/) next
+                        if (kind == "wireguard" || kind == "tun" || kind == "tap" ||
+                            kind == "gre-tunnel" || kind == "gretap" ||
+                            kind == "ipip-tunnel" || kind == "sit-tunnel") {
+                                tunnel++
+                                if (master != "" && master != "-") bridged++
+                                if (tunnel <= 64)
+                                        printf "encrypted_dns_tunnel_interface_%d_name=%s\nencrypted_dns_tunnel_interface_%d_kind=%s\nencrypted_dns_tunnel_interface_%d_bridge_master=%s\n",
+                                                tunnel, name, tunnel, kind, tunnel, master
+                        } else if (kind == "vxlan" || kind == "geneve" ||
+                                   kind == "erspan-tunnel" || kind == "macsec" ||
+                                   kind == "batman-adv") {
+                                overlay++
+                                if (overlay <= 64)
+                                        printf "encrypted_dns_overlay_interface_%d_name=%s\nencrypted_dns_overlay_interface_%d_kind=%s\nencrypted_dns_overlay_interface_%d_bridge_master=%s\n",
+                                                overlay, name, overlay, kind, overlay, master
+                        }
+                }
+                END {
+                        printf "encrypted_dns_tunnel_inventory_status=available\n"
+                        printf "encrypted_dns_tunnel_interfaces_detected=%d\n", tunnel+0
+                        printf "encrypted_dns_tunnel_interfaces_bridged=%d\n", bridged+0
+                        printf "encrypted_dns_tunnel_policy_scope=not_assessed\n"
+                        printf "encrypted_dns_tunnel_payload_detection=not_available\n"
+                        printf "encrypted_dns_overlay_inventory_status=available\n"
+                        printf "encrypted_dns_overlay_interfaces_detected=%d\n", overlay+0
+                        printf "encrypted_dns_overlay_policy_scope=not_assessed\n"
+                }
+        ' "$_snpb_inventory"
+        printf 'encrypted_dns_tunnel_inventory_basis=read_only_sysfs_iproute2_interface_classification\n'
+        printf 'encrypted_dns_tunnel_inventory_is_policy_proof=0\n'
+}
+
 sa_cmd_network_policy_inspect() {
         sa_mkdirs || return 1
         network_file="$SA_RUNTIME_DIR/network-policy-network.$$"
         dhcp_file="$SA_RUNTIME_DIR/network-policy-dhcp.$$"
         firewall_file="$SA_RUNTIME_DIR/network-policy-firewall.$$"
         bridge_file="$SA_RUNTIME_DIR/network-policy-bridge.$$"
+        interfaces_file="$SA_RUNTIME_DIR/network-policy-interfaces.$$"
         if ! uci -q show network > "$network_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file" "$interfaces_file"
                 sa_err 'Cannot read the OpenWrt network UCI configuration'
                 return 1
         fi
         if ! uci -q show dhcp > "$dhcp_file" 2>/dev/null; then
-                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file" "$interfaces_file"
                 sa_err 'Cannot read the OpenWrt DHCP UCI configuration'
                 return 1
         fi
@@ -355,6 +419,14 @@ sa_cmd_network_policy_inspect() {
         # or resets firewall policy.
         _snpr_cli=${STEALTH_SUITE_CLI_BIN:-/usr/sbin/stealth-suite}
         if [ -x "$_snpr_cli" ]; then
+                if "$_snpr_cli" interfaces > "$interfaces_file" 2>/dev/null; then
+                        printf 'interface_inventory_audit=available\n'
+                        chmod 600 "$interfaces_file" 2>/dev/null || :
+                        sa_network_policy_tunnel_inventory "$interfaces_file"
+                else
+                        printf 'interface_inventory_audit=command_failed\n'
+                        sa_network_policy_tunnel_inventory "" command_failed
+                fi
                 printf 'firewall_runtime_audit=available\n'
                 if "$_snpr_cli" firewall stats; then
                         printf 'firewall_runtime_audit_status=complete\n'
@@ -369,6 +441,8 @@ sa_cmd_network_policy_inspect() {
                         printf 'encrypted_dns_bridge_runtime_audit_status=unavailable_or_refused\n'
                 fi
         else
+                printf 'interface_inventory_audit=unavailable\n'
+                sa_network_policy_tunnel_inventory "" core_cli_missing
                 printf 'firewall_runtime_audit=unavailable\n'
                 printf 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing\n'
                 sa_network_policy_bridge_dns_audit "$firewall_file"
@@ -376,7 +450,7 @@ sa_cmd_network_policy_inspect() {
         fi
         if [ -z "$network_sections" ]; then
                 printf 'network_inventory=empty-or-unavailable\n'
-                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
+                rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file" "$interfaces_file"
                 return 0
         fi
         for iface in $network_sections; do
@@ -433,5 +507,5 @@ sa_cmd_network_policy_inspect() {
         done
         printf 'profile_status=read_only_topology_audit_only\n'
         printf 'policy_note=Separate profiles require verified per-network resolver instances and client DNS handoff; no traffic policy was changed.\n'
-        rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file"
+        rm -f "$network_file" "$dhcp_file" "$firewall_file" "$bridge_file" "$interfaces_file"
 }

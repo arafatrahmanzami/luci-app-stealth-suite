@@ -163,8 +163,22 @@ esac
 UCI
 cat > "$tmp/bin/stealth-suite" <<'CORE'
 #!/bin/sh
-case "$*" in "firewall stats"|"bridge stats") ;; *) exit 2 ;; esac
 printf '%s\n' "$*" >> "$TEST_SUITE_CLI_LOG"
+case "$*" in
+  interfaces)
+    cat <<'INTERFACES'
+Stealth Suite network discovery (on-demand, read-only)
+  name=wg0 kind=wireguard state=unknown master=-
+  name=tun0 kind=tun state=unknown master=-
+  name=gre0 kind=gre-tunnel state=up master=br-lan
+  name=vxlan42 kind=vxlan state=up master=-
+  name=eth0 kind=physical-netdev state=up master=br-lan
+INTERFACES
+    exit 0
+    ;;
+  "firewall stats"|"bridge stats") ;;
+  *) exit 2 ;;
+esac
 if [ "$*" = "firewall stats" ]; then
 cat <<'OUT'
 firewall_stats=read_only
@@ -243,6 +257,18 @@ grep -Fx 'encrypted_dns_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_quic_udp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_unlisted_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_inventory_status=available' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interfaces_detected=3' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interfaces_bridged=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interface_1_name=wg0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interface_1_kind=wireguard' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interface_3_name=gre0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interface_3_bridge_master=br-lan' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_overlay_interfaces_detected=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_overlay_interface_1_name=vxlan42' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_policy_scope=not_assessed' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_inventory_is_policy_proof=0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_firewall_enabled=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_port_rules_configured=4' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_port_rules_selected=4' "$tmp/audit.txt" >/dev/null
@@ -294,6 +320,7 @@ grep -Fx 'encrypted_dns_router_udp_853_runtime=loaded' "$tmp/audit.txt" >/dev/nu
 grep -Fx 'firewall_runtime_audit_status=complete' "$tmp/audit.txt" >/dev/null
 grep -Fx 'firewall stats' "$TEST_SUITE_CLI_LOG" >/dev/null
 grep -Fx 'bridge stats' "$TEST_SUITE_CLI_LOG" >/dev/null
+grep -Fx 'interfaces' "$TEST_SUITE_CLI_LOG" >/dev/null
 # A UDP-only rule is configuration evidence for one transport only.
 TEST_STEALTH_REDIRECT_PROTOCOL=udp
 export TEST_STEALTH_REDIRECT_PROTOCOL
@@ -362,5 +389,7 @@ grep -Fx 'firewall_runtime_audit=unavailable' "$tmp/no-core-audit.txt" >/dev/nul
 grep -Fx 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing' "$tmp/no-core-audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_runtime_not_checked_rules=4' "$tmp/no-core-audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_only' "$tmp/no-core-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_inventory_status=core_cli_missing' "$tmp/no-core-audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_tunnel_interfaces_detected=unknown' "$tmp/no-core-audit.txt" >/dev/null
 
 echo 'network policy read-only audit, empty-topology cleanup and no-mutation checks: PASS'
