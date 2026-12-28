@@ -265,6 +265,83 @@ ss_net_default_routes() {
         else printf '  unavailable (iproute2 missing)\n'; fi
 }
 
+
+# Inspect fw4 flow-offload intent and runtime flowtable evidence without
+# changing firewall defaults, nftables tables, modules or device settings.
+ss_net_flow_offload() {
+        _ssfo_uci=$(printenv STEALTH_SUITE_UCI_BIN 2>/dev/null || printf 'uci')
+        _ssfo_nft=$(printenv STEALTH_SUITE_NFT_BIN 2>/dev/null || printf 'nft')
+        _ssfo_modules=$(printenv STEALTH_SUITE_SYS_MODULE 2>/dev/null || printf '/sys/module')
+        [ -n "$_ssfo_uci" ] || _ssfo_uci=uci
+        [ -n "$_ssfo_nft" ] || _ssfo_nft=nft
+        [ -n "$_ssfo_modules" ] || _ssfo_modules=/sys/module
+        printf 'Flow-offload inspection (read-only; no configuration or runtime changes)\n'
+        for _ssfo_pair in software:flow_offloading hardware:flow_offloading_hw; do
+                _ssfo_name=$(printf '%s\n' "$_ssfo_pair" | cut -d: -f1)
+                _ssfo_option=$(printf '%s\n' "$_ssfo_pair" | cut -d: -f2-)
+                _ssfo_value=
+                if ss_has "$_ssfo_uci"; then
+                        _ssfo_value=$("$_ssfo_uci" -q get "firewall.@defaults[0].$_ssfo_option" 2>/dev/null || :)
+                fi
+                case "$_ssfo_value" in
+                        1|on|yes|true) _ssfo_state=enabled ;;
+                        0|off|no|false) _ssfo_state=disabled ;;
+                        '') _ssfo_state=unset_or_unavailable ;;
+                        *) _ssfo_state=non_boolean_value ;;
+                esac
+                printf 'uci_flow_offloading_%s=%s\n' "$_ssfo_name" "$_ssfo_state"
+        done
+        if [ -d "$_ssfo_modules/nft_flow_offload" ]; then
+                printf 'nft_flow_offload_module=present\n'
+        else
+                printf 'nft_flow_offload_module=not_visible\n'
+        fi
+        if ! ss_has "$_ssfo_nft"; then
+                printf 'fw4_flowtable_state=unavailable_nft_missing\n'
+                printf 'fw4_flowtable_runtime=unknown\n'
+                return 0
+        fi
+        _ssfo_dump=$("$_ssfo_nft" list table inet fw4 2>/dev/null) || _ssfo_dump=
+        if [ -z "$_ssfo_dump" ]; then
+                printf 'fw4_flowtable_state=unavailable_or_absent\n'
+                printf 'fw4_flowtable_runtime=unknown\n'
+                printf 'No readable inet fw4 table; this does not prove offload is disabled.\n'
+                return 0
+        fi
+        printf 'fw4_flowtable_state=present\n'
+        printf '%s\n' "$_ssfo_dump" | awk '
+                /^[[:space:]]*flowtable[[:space:]]/ {
+                        declarations++
+                        line=$0; sub(/^[[:space:]]*/, "", line)
+                        print "  " line
+                }
+                /^[[:space:]]*hook ingress([[:space:]]|$)/ {
+                        line=$0; sub(/^[[:space:]]*/, "", line)
+                        print "  " line
+                }
+                /^[[:space:]]*devices[[:space:]]*=/ {
+                        line=$0; sub(/^[[:space:]]*/, "", line)
+                        print "  " line
+                }
+                /flags[[:space:]][^;]*offload/ {
+                        offload_flags++
+                        line=$0; sub(/^[[:space:]]*/, "", line)
+                        print "  " line
+                }
+                /^[[:space:]]*flow add @[A-Za-z0-9_.-]+/ {
+                        flow_add++
+                        line=$0; sub(/^[[:space:]]*/, "", line)
+                        print "  " line
+                }
+                END {
+                        printf "fw4_flowtable_declarations=%d\n", declarations
+                        printf "fw4_flow_add_rules=%d\n", flow_add
+                        printf "fw4_flow_offload_flags=%d\n", offload_flags
+                }
+        ' | sed -n '1,60p'
+        printf 'Flowtable declarations and flags show configured nft intent only; hardware dataplane support/effectiveness is not inferred.\n'
+}
+
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
         _ssnt_swconfig=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
@@ -310,6 +387,7 @@ ss_net_discover() {
         printf '\n'; ss_net_interfaces_sysfs
         printf '\n'; ss_net_usb_modems
         printf '\n'; ss_net_default_routes
+        printf '\n'; ss_net_flow_offload
         printf '\n'; ss_net_topology_tools
         printf '\nClassification coverage: physical/USB netdevs, DSA switch ports, bridges and bridge ports,\n'
         printf '802.1Q VLAN devices and bridge VLAN membership, macvlan/ipvlan, PPP, bonds, veth/tun/tap,\n'
@@ -322,6 +400,7 @@ ss_wan_discover() {
         printf 'WAN discovery (on-demand candidates; no automatic configuration or policy apply)\n'
         printf 'Current active IPv4/IPv6 defaults are strongest evidence; protocol/name matches are suggestions.\n\n'
         ss_net_default_routes
+        printf '\n'; ss_net_flow_offload
         printf '\nConfigured logical uplink candidates (selected non-secret UCI fields)\n'
         _sswd_uci=${STEALTH_SUITE_UCI_BIN:-uci}
         if ss_has "$_sswd_uci"; then

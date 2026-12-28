@@ -70,10 +70,33 @@ cat > "$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 case "$*" in
   '-q show network') cat "$TEST_NETWORK_UCI" ;;
+  '-q get firewall.@defaults[0].flow_offloading') [ -n "$SS_TEST_FLOW_OFFLOADING" ] && printf '%s\n' "$SS_TEST_FLOW_OFFLOADING" || printf '1\n' ;;
+  '-q get firewall.@defaults[0].flow_offloading_hw') [ -n "$SS_TEST_FLOW_OFFLOADING_HW" ] && printf '%s\n' "$SS_TEST_FLOW_OFFLOADING_HW" || printf '1\n' ;;
   '-q show mwan3'|'-q show mwan4'|'-q show pbr') printf '%s\n' 'mwan4.wan=interface' ;;
   *) echo "unexpected UCI access: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2 ;;
 esac
 UCI
+cat > "$TMP/bin/nft" <<'NFT'
+#!/bin/sh
+[ "$*" = 'list table inet fw4' ] || { echo "unexpected nft discovery probe: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2; }
+if [ "$SS_TEST_NFT_MODE" = unavailable ]; then
+  echo 'Operation not permitted' >&2
+  exit 1
+fi
+cat <<'NFT_TABLE'
+table inet fw4 {
+        flowtable ft {
+                hook ingress priority filter
+                devices = { eth0, lan1 }
+                flags offload
+        }
+        chain forward {
+                type filter hook forward priority filter; policy drop;
+                flow add @ft
+        }
+}
+NFT_TABLE
+NFT
 cat > "$TMP/bin/iw" <<'IW'
 #!/bin/sh
 case "$*" in
@@ -101,6 +124,7 @@ cat > "$TMP/bin/batctl" <<'BATCTL'
 echo 'meshif bat0 interface lan1: active'
 BATCTL
 chmod +x "$TMP/bin/"*
+mkdir -p "$TMP/sys/module/nft_flow_offload"
 cat > "$TMP/network" <<'NETWORK'
 network.wan=interface
 network.wan.proto='pppoe'
@@ -151,6 +175,8 @@ export STEALTH_SUITE_IW_BIN="$TMP/bin/iw"
 export STEALTH_SUITE_BRIDGE_BIN="$TMP/bin/bridge"
 export STEALTH_SUITE_SWCONFIG_BIN="$TMP/bin/swconfig"
 export STEALTH_SUITE_BATCTL_BIN="$TMP/bin/batctl"
+export STEALTH_SUITE_NFT_BIN="$TMP/bin/nft"
+export STEALTH_SUITE_SYS_MODULE="$TMP/sys/module"
 CLI="$CORE/usr/sbin/stealth-suite"
 "$CLI" interfaces > "$TMP/interfaces"
 grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
@@ -183,12 +209,34 @@ grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
+grep -F 'uci_flow_offloading_software=enabled' "$TMP/interfaces" >/dev/null
+grep -F 'uci_flow_offloading_hardware=enabled' "$TMP/interfaces" >/dev/null
+grep -F 'nft_flow_offload_module=present' "$TMP/interfaces" >/dev/null
+grep -F 'fw4_flowtable_state=present' "$TMP/interfaces" >/dev/null
+grep -F 'fw4_flowtable_declarations=1' "$TMP/interfaces" >/dev/null
+grep -F 'fw4_flow_add_rules=1' "$TMP/interfaces" >/dev/null
+grep -F 'fw4_flow_offload_flags=1' "$TMP/interfaces" >/dev/null
+grep -F 'devices = { eth0, lan1 }' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
   echo 'network password leaked into topology report' >&2; exit 1
 fi
 "$CLI" wan discover > "$TMP/wan"
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
 grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
+grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
+SS_TEST_NFT_MODE=unavailable
+SS_TEST_FLOW_OFFLOADING=0
+SS_TEST_FLOW_OFFLOADING_HW=0
+export SS_TEST_NFT_MODE SS_TEST_FLOW_OFFLOADING SS_TEST_FLOW_OFFLOADING_HW
+"$CLI" wan discover > "$TMP/wan-unavailable"
+grep -F 'uci_flow_offloading_software=disabled' "$TMP/wan-unavailable" >/dev/null
+grep -F 'uci_flow_offloading_hardware=disabled' "$TMP/wan-unavailable" >/dev/null
+grep -F 'fw4_flowtable_state=unavailable_or_absent' "$TMP/wan-unavailable" >/dev/null
+grep -F 'fw4_flowtable_runtime=unknown' "$TMP/wan-unavailable" >/dev/null
+if grep -F 'fw4_flow_add_rules=0' "$TMP/wan-unavailable" >/dev/null; then
+  echo 'unreadable fw4 table was misreported as an empty flowtable' >&2; exit 1
+fi
+unset SS_TEST_NFT_MODE SS_TEST_FLOW_OFFLOADING SS_TEST_FLOW_OFFLOADING_HW
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/wan" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/wan" >/dev/null
 grep -F 'logical=anonymous-interface-0 proto=dhcp device=eth1 ifname=- metric=- defaultroute=1' "$TMP/wan" >/dev/null
