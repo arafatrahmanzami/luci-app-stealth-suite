@@ -210,12 +210,19 @@ sa_dnsmasq_block_response_snapshot() (
                                 n=split(line,part,"/")
                                 d=tolower(part[1])
                                 if (n>=2 && valid_domain(d) &&
-                                    (part[2]=="0.0.0.0" || part[2]=="::"))
+                                    (part[2]=="0.0.0.0" || part[2]=="::")) {
+                                        if (rule_count>=16384) {
+                                                overflow=1
+                                                exit
+                                        }
                                         blocked[d]=1
+                                        rule_count++
+                                }
                         }
                         close(active_file)
                 }
                 {
+                        if (overflow) next
                         for (i=1;i<=NF-3;i++) {
                                 if ($i!="config" || $(i+2)!="is") continue
                                 domain=tolower($(i+1))
