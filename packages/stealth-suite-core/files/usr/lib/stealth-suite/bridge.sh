@@ -203,6 +203,37 @@ ss_br_checksum() {
                 cksum | awk '{ print $1 ":" $2 }'
 }
 
+ss_br_valid_checksum() {
+        case "$1" in ''|*[!0-9:]*|:*|*:) return 1 ;; *:*) ;; *) return 1 ;; esac
+        case "${1#*:}" in *:*) return 1 ;; esac
+}
+
+# Fingerprint the committed Suite configuration used to render bridge policy.
+ss_br_config_checksum() {
+        _br_config_output=$1
+        "$SS_BR_UCI_BIN" -q export stealth-suite > "$_br_config_output.raw" 2>/dev/null || {
+                rm -f "$_br_config_output.raw" "$_br_config_output"
+                return 1
+        }
+        chmod 600 "$_br_config_output.raw" || {
+                rm -f "$_br_config_output.raw" "$_br_config_output"
+                return 1
+        }
+        _br_config_value=$(cksum "$_br_config_output.raw" 2>/dev/null | awk '{ print $1 ":" $2 }') || {
+                rm -f "$_br_config_output.raw" "$_br_config_output"
+                return 1
+        }
+        rm -f "$_br_config_output.raw" || {
+                rm -f "$_br_config_output"
+                return 1
+        }
+        ss_br_valid_checksum "$_br_config_value" || {
+                rm -f "$_br_config_output"
+                return 1
+        }
+        printf '%s\n' "$_br_config_value"
+}
+
 ss_br_validate_rules() {
         _count=0
         for _id in $(ss_br_ids); do
@@ -371,10 +402,11 @@ ss_br_token() {
 }
 
 ss_br_write_record() {
-        _path=$1 _token=$2 _old=$3 _timeout=$4 _started=$5 _checksum=$6
+        _path=$1 _token=$2 _old=$3 _timeout=$4 _started=$5 _checksum=$6 _config_checksum=${7:-}
         _tmp="$_path.tmp.$$"
         [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
-        printf '%s|%s|%s|%s|%s\n' "$_token" "$_old" "$_timeout" "$_started" "$_checksum" > "$_tmp" || return 1
+        [ -z "$_config_checksum" ] || ss_br_valid_checksum "$_config_checksum" || return 1
+        printf '%s|%s|%s|%s|%s|%s\n' "$_token" "$_old" "$_timeout" "$_started" "$_checksum" "$_config_checksum" > "$_tmp" || return 1
         chmod 600 "$_tmp" || { rm -f "$_tmp"; return 1; }
         mv "$_tmp" "$_path" || { rm -f "$_tmp"; return 1; }
 }
@@ -382,12 +414,12 @@ ss_br_write_record() {
 ss_br_read_record() {
         _path=$1
         [ ! -L "$_path" ] && [ -f "$_path" ] || return 1
-        IFS='|' read -r SS_BR_TOKEN SS_BR_OLD_STATE SS_BR_TIMEOUT SS_BR_STARTED SS_BR_APPLIED_CHECKSUM < "$_path" || return 1
+        IFS='|' read -r SS_BR_TOKEN SS_BR_OLD_STATE SS_BR_TIMEOUT SS_BR_STARTED SS_BR_APPLIED_CHECKSUM SS_BR_CONFIG_CHECKSUM < "$_path" || return 1
         case "$SS_BR_TOKEN" in ''|*[!A-Za-z0-9]*) return 1 ;; esac
         case "$SS_BR_OLD_STATE" in absent|managed) ;; *) return 1 ;; esac
         ss_br_valid_uint "$SS_BR_TIMEOUT" 30 600 && ss_br_valid_uint "$SS_BR_STARTED" 0 2147483647 || return 1
-        case "$SS_BR_APPLIED_CHECKSUM" in waiting) ;; *[!0-9:]*|:*|*:) return 1 ;; *) case "$SS_BR_APPLIED_CHECKSUM" in *:*) ;; *) return 1 ;; esac ;; esac
-        case "${SS_BR_APPLIED_CHECKSUM#*:}" in *:*) return 1 ;; esac
+        case "$SS_BR_APPLIED_CHECKSUM" in waiting) ;; *) ss_br_valid_checksum "$SS_BR_APPLIED_CHECKSUM" || return 1 ;; esac
+        [ -z "$SS_BR_CONFIG_CHECKSUM" ] || ss_br_valid_checksum "$SS_BR_CONFIG_CHECKSUM" || return 1
 }
 
 ss_br_restore_record() {
@@ -442,7 +474,12 @@ ss_br_apply() {
         _token=$(ss_br_token)
         ss_br_render_file "$SS_BR_TMP/apply.nft" || { ss_br_unlock; return 1; }
         "$SS_BR_NFT_BIN" -c -f "$SS_BR_TMP/apply.nft" || { ss_br_unlock; return 1; }
-        ss_br_write_record "$SS_BR_PENDING" "$_token" "$_state" "$_timeout" "$_started" waiting || { ss_br_unlock; return 1; }
+        _config_checksum=$(ss_br_config_checksum "$SS_BR_TMP/apply-config.normalized") || {
+                printf 'Could not snapshot the committed Stealth Suite configuration for the bridge transaction.\n' >&2
+                ss_br_unlock
+                return 1
+        }
+        ss_br_write_record "$SS_BR_PENDING" "$_token" "$_state" "$_timeout" "$_started" waiting "$_config_checksum" || { ss_br_unlock; return 1; }
         if ! "$SS_BR_NFT_BIN" -f "$SS_BR_TMP/apply.nft"; then
                 rm -f "$SS_BR_PENDING" "$SS_BR_STATE_DIR/previous.nft"
                 ss_br_unlock
@@ -452,7 +489,7 @@ ss_br_apply() {
         _now_state=$(ss_br_table_state "$SS_BR_TMP/applied.nft") || _now_state=error
         [ "$_now_state" = managed ] || { ss_br_unlock; printf 'Applied bridge table could not be verified; journal retained.\n' >&2; return 1; }
         _checksum=$(ss_br_checksum "$SS_BR_TMP/applied.nft")
-        ss_br_write_record "$SS_BR_PENDING" "$_token" "$_state" "$_timeout" "$_started" "$_checksum" || { ss_br_unlock; return 1; }
+        ss_br_write_record "$SS_BR_PENDING" "$_token" "$_state" "$_timeout" "$_started" "$_checksum" "$_config_checksum" || { ss_br_unlock; return 1; }
         if [ "${STEALTH_SUITE_BRIDGE_DISABLE_WATCHDOG:-0}" != 1 ]; then
                 _ready="$SS_BR_TMP/watchdog-$_token.ready"
                 rm -f "$_ready"
@@ -485,6 +522,23 @@ ss_br_confirm() {
                 ss_br_restore_record "$SS_BR_PENDING" "$SS_BR_TOKEN"
                 _rc=$?; ss_br_unlock; return "$_rc"
         fi
+        ss_br_require_clean || { ss_br_unlock; return 1; }
+        [ -n "$SS_BR_CONFIG_CHECKSUM" ] || {
+                printf 'Pending bridge transaction has no UCI baseline; roll it back and apply again before confirming.\n' >&2
+                ss_br_unlock
+                return 1
+        }
+        _current_config_checksum=$(ss_br_config_checksum "$SS_BR_TMP/confirm-config.normalized") || {
+                printf 'Could not export the committed Stealth Suite configuration; refusing bridge confirmation.\n' >&2
+                ss_br_unlock
+                return 1
+        }
+        [ "$_current_config_checksum" = "$SS_BR_CONFIG_CHECKSUM" ] || {
+                printf 'Committed Stealth Suite configuration changed after bridge Apply; refusing confirmation. Roll back and apply the current configuration.\n' >&2
+                ss_br_unlock
+                return 1
+        }
+        ss_br_require_clean || { ss_br_unlock; return 1; }
         _state=$(ss_br_table_state "$SS_BR_TMP/confirm.nft") || _state=error
         [ "$_state" = managed ] || { printf 'Bridge table is absent, foreign or unreadable; refusing confirmation.\n' >&2; ss_br_unlock; return 1; }
         _checksum=$(ss_br_checksum "$SS_BR_TMP/confirm.nft")
