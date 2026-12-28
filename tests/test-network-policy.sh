@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -102,8 +102,8 @@ OUT
   '-q get stealth-suite.firewall.encrypted_dns_block_dot') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOT:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_doq') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_block_doq_alt') echo "${TEST_STEALTH_ENCRYPTED_DNS_DOQ_ALT:-1}";;
-  '-q get stealth-suite.firewall.encrypted_dns_extra_tcp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_TCP_PORTS:-5443,443}";;
-  '-q get stealth-suite.firewall.encrypted_dns_extra_udp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_UDP_PORTS:-784,443}";;
+  '-q get stealth-suite.firewall.encrypted_dns_extra_tcp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_TCP_PORTS-5443,443}";;
+  '-q get stealth-suite.firewall.encrypted_dns_extra_udp_ports') echo "${TEST_STEALTH_ENCRYPTED_DNS_EXTRA_UDP_PORTS-784,443}";;
   '-q get stealth-suite.firewall.encrypted_dns_action') echo "${TEST_STEALTH_ENCRYPTED_DNS_ACTION:-reject}";;
   '-q get stealth-suite.firewall.encrypted_dns_router_output_enabled') echo "${TEST_STEALTH_ROUTER_OUTPUT_ENABLED:-1}";;
   '-q get stealth-suite.firewall.encrypted_dns_router_output_group') echo "${TEST_STEALTH_ROUTER_OUTPUT_GROUP:-wan_devices}";;
