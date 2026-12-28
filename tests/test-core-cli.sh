@@ -308,7 +308,7 @@ grep -Fx 'uci_flow_offloading_software=enabled' "$TMP/interfaces.json" >/dev/nul
 grep -Fx 'uci_flow_offloading_hardware=disabled' "$TMP/interfaces.json" >/dev/null
 grep -Fx 'fw4_flowtable_state=present' "$TMP/interfaces.json" >/dev/null
 grep -Fx 'fw4_flowtable_declarations=0' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'fw4_flow_add_rules=0' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'fw4_flow_offload_rules=0' "$TMP/interfaces.json" >/dev/null
 grep -Fx 'fw4_flow_offload_flags=0' "$TMP/interfaces.json" >/dev/null
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 printf '1000\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_max"

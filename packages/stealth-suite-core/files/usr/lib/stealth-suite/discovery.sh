@@ -328,14 +328,14 @@ ss_net_flow_offload() {
                         line=$0; sub(/^[[:space:]]*/, "", line)
                         print "  " line
                 }
-                /^[[:space:]]*flow add @[A-Za-z0-9_.-]+/ {
-                        flow_add++
+                /flow[[:space:]]+offload[[:space:]]+@[A-Za-z0-9_.-]+/ {
+                        flow_offload_rules++
                         line=$0; sub(/^[[:space:]]*/, "", line)
                         print "  " line
                 }
                 END {
                         printf "fw4_flowtable_declarations=%d\n", declarations
-                        printf "fw4_flow_add_rules=%d\n", flow_add
+                        printf "fw4_flow_offload_rules=%d\n", flow_add
                         printf "fw4_flow_offload_flags=%d\n", offload_flags
                 }
         ' | sed -n '1,60p'

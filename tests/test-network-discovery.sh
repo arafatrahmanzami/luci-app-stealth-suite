@@ -92,7 +92,7 @@ table inet fw4 {
         }
         chain forward {
                 type filter hook forward priority filter; policy drop;
-                flow add @ft
+                meta l4proto { tcp, udp } flow offload @ft;
         }
 }
 NFT_TABLE
@@ -214,7 +214,7 @@ grep -F 'uci_flow_offloading_hardware=enabled' "$TMP/interfaces" >/dev/null
 grep -F 'nft_flow_offload_module=present' "$TMP/interfaces" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/interfaces" >/dev/null
 grep -F 'fw4_flowtable_declarations=1' "$TMP/interfaces" >/dev/null
-grep -F 'fw4_flow_add_rules=1' "$TMP/interfaces" >/dev/null
+grep -F 'fw4_flow_offload_rules=1' "$TMP/interfaces" >/dev/null
 grep -F 'fw4_flow_offload_flags=1' "$TMP/interfaces" >/dev/null
 grep -F 'devices = { eth0, lan1 }' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
