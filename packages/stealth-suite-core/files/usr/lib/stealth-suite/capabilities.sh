@@ -491,6 +491,125 @@ EOF_CROWDSEC_DECISION_STREAM
         printf 'crowdsec_decision_stream_metrics_source=local_api_bouncer_request_counters_all_bouncers\n'
 }
 
+# On-demand active-decision counts from the local CrowdSec API via cscli.
+# The JSON is transient input only: decision values, IPs, usernames, origins
+# and scenarios are never copied to output, logs or persistent storage.
+ss_crowdsec_decision_summary_inspect() {
+        _scds2_limit=1000
+        if ! command -v "$SS_CROWDSEC_CLI" >/dev/null 2>&1; then
+                printf 'crowdsec_lapi_decisions_status=unavailable_no_cscli\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        fi
+        if ! command -v "$SS_CROWDSEC_JSONFILTER" >/dev/null 2>&1; then
+                printf 'crowdsec_lapi_decisions_status=unavailable_no_jsonfilter\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        fi
+        _scds2_tmp=$(mktemp -d /tmp/stealth-suite-crowdsec-decisions.XXXXXX 2>/dev/null) || {
+                printf 'crowdsec_lapi_decisions_status=unavailable_tempfile\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        }
+        chmod 700 "$_scds2_tmp" 2>/dev/null || :
+        if ! "$SS_CROWDSEC_CLI" decisions list --limit "$_scds2_limit" --output json \
+                > "$_scds2_tmp/decisions.json" 2>/dev/null; then
+                rm -rf "$_scds2_tmp"
+                printf 'crowdsec_lapi_decisions_status=query_failed\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        fi
+        if ! "$SS_CROWDSEC_JSONFILTER" -i "$_scds2_tmp/decisions.json" \
+                -e '@[*].scope' > "$_scds2_tmp/scopes" 2>/dev/null ||
+           ! "$SS_CROWDSEC_JSONFILTER" -i "$_scds2_tmp/decisions.json" \
+                -e '@[*].type' > "$_scds2_tmp/types" 2>/dev/null; then
+                rm -rf "$_scds2_tmp"
+                printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        fi
+        _scds2_scope_count=$(awk 'END { print NR + 0 }' "$_scds2_tmp/scopes")
+        _scds2_type_count=$(awk 'END { print NR + 0 }' "$_scds2_tmp/types")
+        case "$_scds2_scope_count:$_scds2_type_count" in
+                *[!0-9:]*|:*)
+                        rm -rf "$_scds2_tmp"
+                        printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                        printf 'crowdsec_lapi_decisions_count=unknown\n'
+                        return 0
+                        ;;
+        esac
+        if [ "$_scds2_scope_count" != "$_scds2_type_count" ]; then
+                rm -rf "$_scds2_tmp"
+                printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        fi
+        if [ "$_scds2_scope_count" -eq 0 ]; then
+                _scds2_summary='0|0|0|0|0|0|0|0'
+        else
+                _scds2_summary=$(awk '
+                  NR == FNR {
+                        scope[FNR] = tolower($0)
+                        if ($0 !~ /^[A-Za-z][A-Za-z0-9_.-]*$/) invalid=1
+                        next
+                  }
+                  {
+                        current_scope = scope[FNR]
+                        current_type = tolower($0)
+                        if (current_scope == "") invalid=1
+                        if ($0 !~ /^[A-Za-z][A-Za-z0-9_.-]*$/) invalid=1
+                        total++
+                        if (current_scope == "ip") ip++
+                        else if (current_scope == "range") range++
+                        else other_scope++
+                        if (current_type == "ban") ban++
+                        else if (current_type == "captcha") captcha++
+                        else if (current_type == "throttle") throttle++
+                        else other_type++
+                  }
+                  END {
+                        if (invalid || total != FNR) exit 2
+                        printf "%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f\n", \
+                                total, ip+0, range+0, other_scope+0, \
+                                ban+0, captcha+0, throttle+0, other_type+0
+                  }
+                ' "$_scds2_tmp/scopes" "$_scds2_tmp/types" 2>/dev/null) || {
+                        rm -rf "$_scds2_tmp"
+                        printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                        printf 'crowdsec_lapi_decisions_count=unknown\n'
+                        return 0
+                }
+        fi
+        rm -rf "$_scds2_tmp"
+        IFS='|' read -r _scds2_total _scds2_ip _scds2_range _scds2_other_scope \
+                _scds2_ban _scds2_captcha _scds2_throttle _scds2_other_type <<EOF_CROWDSEC_DECISION_SUMMARY
+$_scds2_summary
+EOF_CROWDSEC_DECISION_SUMMARY
+        case "$_scds2_total:$_scds2_ip:$_scds2_range:$_scds2_other_scope:$_scds2_ban:$_scds2_captcha:$_scds2_throttle:$_scds2_other_type" in
+                *[!0-9:]*|:*)
+                        printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                        printf 'crowdsec_lapi_decisions_count=unknown\n'
+                        return 0
+                        ;;
+        esac
+        if [ "$_scds2_total" -ge "$_scds2_limit" ]; then
+                _scds2_truncation=possible_at_limit
+        else
+                _scds2_truncation=below_limit
+        fi
+        printf 'crowdsec_lapi_decisions_status=available\n'
+        printf 'crowdsec_lapi_decisions_count=%s\n' "$_scds2_total"
+        printf 'crowdsec_lapi_decisions_scope_ip=%s\n' "$_scds2_ip"
+        printf 'crowdsec_lapi_decisions_scope_range=%s\n' "$_scds2_range"
+        printf 'crowdsec_lapi_decisions_scope_other=%s\n' "$_scds2_other_scope"
+        printf 'crowdsec_lapi_decisions_type_ban=%s\n' "$_scds2_ban"
+        printf 'crowdsec_lapi_decisions_type_captcha=%s\n' "$_scds2_captcha"
+        printf 'crowdsec_lapi_decisions_type_throttle=%s\n' "$_scds2_throttle"
+        printf 'crowdsec_lapi_decisions_type_other=%s\n' "$_scds2_other_type"
+        printf 'crowdsec_lapi_decisions_truncation=%s\n' "$_scds2_truncation"
+        printf 'crowdsec_lapi_decisions_values_emitted=0\ncrowdsec_lapi_decisions_persisted=0\n'
+}
+
 ss_crowdsec_inspect() {
         _sci_agent=absent; _sci_bouncer=absent; _sci_config=absent
         ss_package_installed crowdsec && _sci_agent=installed
@@ -520,6 +639,7 @@ ss_crowdsec_inspect() {
         ss_crowdsec_bouncer_registry_inspect
         ss_crowdsec_firewall_metrics_inspect
         ss_crowdsec_decision_stream_inspect
+        ss_crowdsec_decision_summary_inspect
         if [ "$_sci_mode" = nftables ]; then
                 ss_crowdsec_family_inspect ip ipv4
                 ss_crowdsec_family_inspect ip6 ipv6

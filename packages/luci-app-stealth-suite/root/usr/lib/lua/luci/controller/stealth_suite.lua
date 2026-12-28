@@ -33,6 +33,7 @@ function index()
                 end
                 entry({"admin", "network", "stealth-suite", "core-backup"}, cbi("stealth-suite/core-backup"), _("Core Backup / Restore"), 55).dependent = true
                 entry({"admin", "network", "stealth-suite", "tunables"}, cbi("stealth-suite/tunables"), _("System Tunables"), 40).dependent = true
+                entry({"admin", "network", "stealth-suite", "crowdsec"}, cbi("stealth-suite/crowdsec"), _("CrowdSec Diagnostics"), 41).dependent = true
                 entry({"admin", "network", "stealth-suite", "presence"}, cbi("stealth-suite/presence"), _("Presence & Trusted Devices"), 50).dependent = true
         end
 
