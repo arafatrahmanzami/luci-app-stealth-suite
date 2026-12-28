@@ -30,6 +30,73 @@ ss_br_valid_id() {
         awk -v v="$1" 'BEGIN { exit (length(v) > 32) }'
 }
 
+ss_br_mac_group_ids() {
+        "$SS_BR_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                sed -n 's/^stealth-suite\.\([A-Za-z0-9_-][A-Za-z0-9_-]*\)=mac_group$/\1/p'
+}
+
+ss_br_mac_group_members() {
+        _group=$1
+        ss_br_valid_id "$_group" || return 1
+        "$SS_BR_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                awk -v key="stealth-suite.$_group.member" '
+                  BEGIN { quote=sprintf("%c",39) }
+                  {
+                        separator=index($0,"=")
+                        if (!separator || substr($0,1,separator-1)!=key) next
+                        value=substr($0,separator+1)
+                        sub("^" quote,"",value)
+                        sub(quote "$","",value)
+                        value=tolower(value)
+                        n=split(value,octets,":")
+                        bad=(n!=6)
+                        for(i=1;i<=n;i++)
+                                if(length(octets[i])!=2 || octets[i] !~ /^[[:xdigit:]][[:xdigit:]]$/) bad=1
+                        if(bad) { invalid=1; next }
+                        if(seen[value]++) duplicate=1
+                        else print value
+                  }
+                  END { if(invalid || duplicate) exit 1 }
+                '
+}
+
+ss_br_find_mac_group() {
+        _wanted=$1
+        ss_br_valid_id "$_wanted" || return 1
+        for _candidate in $(ss_br_mac_group_ids); do
+                [ "$_candidate" = "$_wanted" ] || continue
+                [ "$(ss_br_get "$_candidate" enabled 0)" = 1 ] || return 1
+                SS_BR_GROUP_MEMBERS=$(ss_br_mac_group_members "$_candidate") || return 1
+                [ -n "$SS_BR_GROUP_MEMBERS" ] || return 1
+                return 0
+        done
+        return 1
+}
+
+ss_br_render_mac_sets() {
+        _groups=
+        for _id in $(ss_br_ids); do
+                [ "$(ss_br_get "$_id" enabled 0)" = 1 ] || continue
+                for _group in "$(ss_br_get "$_id" src_mac_group '')" "$(ss_br_get "$_id" dst_mac_group '')"; do
+                        [ -n "$_group" ] || continue
+                        case " $_groups " in *" $_group "*) continue ;; esac
+                        _groups="\${_groups:+$_groups }$_group"
+                done
+        done
+        for _group in $_groups; do
+                ss_br_find_mac_group "$_group" || {
+                        printf 'Bridge rule references missing, disabled, empty or invalid trusted-device MAC group: %s.\n' "$_group" >&2
+                        return 1
+                }
+                _elements=
+                for _member in $SS_BR_GROUP_MEMBERS; do
+                        ss_br_valid_mac "$_member" || return 1
+                        if [ -n "$_elements" ]; then _elements="$_elements, $_member"; else _elements=$_member; fi
+                done
+                printf '  set ss_br_mac_%s { type ether_addr; elements = { %s }; }\n' "$_group" "$_elements"
+        done
+}
+
 ss_br_valid_ifname() {
         case "$1" in ''|*[!A-Za-z0-9_.:%-]*) return 1 ;; esac
         awk -v v="$1" 'BEGIN { exit (length(v) > 15) }'
@@ -147,6 +214,8 @@ ss_br_validate_rules() {
                 _oif=$(ss_br_get "$_id" oifname '')
                 _src=$(ss_br_get "$_id" src_mac '')
                 _dst=$(ss_br_get "$_id" dst_mac '')
+                _src_group=$(ss_br_get "$_id" src_mac_group '')
+                _dst_group=$(ss_br_get "$_id" dst_mac_group '')
                 _type=$(ss_br_get "$_id" ethertype '')
                 _vlan=$(ss_br_get "$_id" vlan_id '')
                 _protocol=$(ss_br_get "$_id" protocol '')
@@ -165,6 +234,26 @@ ss_br_validate_rules() {
                 fi
                 if [ -n "$_src" ]; then ss_br_valid_mac "$_src" || { printf 'Bridge rule %s has an invalid source MAC.\n' "$_id" >&2; return 1; }; fi
                 if [ -n "$_dst" ]; then ss_br_valid_mac "$_dst" || { printf 'Bridge rule %s has an invalid destination MAC.\n' "$_id" >&2; return 1; }; fi
+                if [ -n "$_src" ] && [ -n "$_src_group" ]; then
+                        printf 'Bridge rule %s must use either a source MAC or source MAC group, not both.\n' "$_id" >&2
+                        return 1
+                fi
+                if [ -n "$_dst" ] && [ -n "$_dst_group" ]; then
+                        printf 'Bridge rule %s must use either a destination MAC or destination MAC group, not both.\n' "$_id" >&2
+                        return 1
+                fi
+                if [ -n "$_src_group" ]; then
+                        ss_br_find_mac_group "$_src_group" || {
+                                printf 'Bridge rule %s references missing, disabled, empty or invalid source MAC group.\n' "$_id" >&2
+                                return 1
+                        }
+                fi
+                if [ -n "$_dst_group" ]; then
+                        ss_br_find_mac_group "$_dst_group" || {
+                                printf 'Bridge rule %s references missing, disabled, empty or invalid destination MAC group.\n' "$_id" >&2
+                                return 1
+                        }
+                fi
                 case "$_type" in ''|ipv4|ipv6|arp) ;; *) printf 'Bridge rule %s has an unsupported EtherType selector.\n' "$_id" >&2; return 1 ;; esac
                 if [ -n "$_vlan" ]; then ss_br_valid_uint "$_vlan" 1 4094 || { printf 'Bridge rule %s VLAN ID must be 1-4094.\n' "$_id" >&2; return 1; }; fi
                 [ -z "$_vlan" ] || [ -z "$_type" ] || {
@@ -185,8 +274,8 @@ ss_br_validate_rules() {
                                 return 1
                         }
                 fi
-                [ -n "$_src" ] || [ -n "$_dst" ] || [ -n "$_type" ] ||
-                        [ -n "$_vlan" ] || [ -n "$_protocol" ] || {
+                [ -n "$_src" ] || [ -n "$_dst" ] || [ -n "$_src_group" ] || [ -n "$_dst_group" ] ||
+                        [ -n "$_type" ] || [ -n "$_vlan" ] || [ -n "$_protocol" ] || {
                         printf 'Bridge rule %s needs a MAC, EtherType, VLAN or TCP/UDP destination-port match in addition to its ingress device.\n' "$_id" >&2
                         return 1
                 }
@@ -213,6 +302,8 @@ ss_br_emit_chain() {
                 _oif=$(ss_br_get "$_id" oifname '')
                 _src=$(ss_br_get "$_id" src_mac '')
                 _dst=$(ss_br_get "$_id" dst_mac '')
+                _src_group=$(ss_br_get "$_id" src_mac_group '')
+                _dst_group=$(ss_br_get "$_id" dst_mac_group '')
                 _type=$(ss_br_get "$_id" ethertype '')
                 _vlan=$(ss_br_get "$_id" vlan_id '')
                 _protocol=$(ss_br_get "$_id" protocol '')
@@ -222,6 +313,8 @@ ss_br_emit_chain() {
                 [ -z "$_oif" ] || printf ' oifname "%s"' "$_oif"
                 [ -z "$_src" ] || printf ' ether saddr %s' "$_src"
                 [ -z "$_dst" ] || printf ' ether daddr %s' "$_dst"
+                [ -z "$_src_group" ] || printf ' ether saddr @ss_br_mac_%s' "$_src_group"
+                [ -z "$_dst_group" ] || printf ' ether daddr @ss_br_mac_%s' "$_dst_group"
                 case "$_type" in ipv4) printf ' ether type ip' ;; ipv6) printf ' ether type ip6' ;; arp) printf ' ether type arp' ;; esac
                 [ -z "$_vlan" ] || printf ' vlan id %s' "$_vlan"
                 if [ -n "$_protocol" ]; then
@@ -249,6 +342,7 @@ ss_br_render_file() {
                 [ "$_state" != managed ] || printf 'delete table bridge %s\n' "$SS_BR_TABLE"
                 printf 'table bridge %s {\n' "$SS_BR_TABLE"
                 printf '  comment "stealth-suite-bridge-owned"\n'
+                ss_br_render_mac_sets || return 1
                 ss_br_emit_chain input
                 ss_br_emit_chain forward
                 printf '}\n'
