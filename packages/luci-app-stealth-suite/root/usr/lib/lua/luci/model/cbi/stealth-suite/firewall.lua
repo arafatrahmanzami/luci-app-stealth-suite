@@ -72,7 +72,7 @@ end
 local encrypted_dns_enabled = module:option(Flag, "encrypted_dns_enabled", translate("Enable standard encrypted-DNS port guard"))
 encrypted_dns_enabled.default = "0"
 encrypted_dns_enabled.rmempty = false
-encrypted_dns_enabled.description = translate("Disabled by default. Blocks TCP/853 and/or UDP/853 plus any explicit extra ports below for routed clients entering the selected group. These are broad protocol/port matches, not DNS payload inspection. VPN tunnels and bridged traffic are not covered. Apply through the normal timed-confirmation transaction.")
+encrypted_dns_enabled.description = translate("Disabled by default. Blocks selected destination ports for routed clients entering the chosen group. These are broad protocol/port matches, not DNS payload inspection. This ingress guard does not follow VPN tunnel egress or cover bridged traffic; use the separate forwarded-egress guard with an explicitly selected tunnel-device group when needed. Apply through the normal timed-confirmation transaction.")
 
 local encrypted_dns_group = add_group_selector(module, "encrypted_dns_group", translate("Encrypted-DNS client ingress interface group"))
 encrypted_dns_group.description = translate("Choose a reusable group containing the client-facing Linux devices or logical networks. This guard affects forwarded packets entering these devices; it does not affect router-originated DNS traffic.")
