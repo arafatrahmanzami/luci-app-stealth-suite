@@ -309,6 +309,212 @@ sa_network_policy_tunnel_inventory() {
         printf 'encrypted_dns_tunnel_inventory_is_policy_proof=0\n'
 }
 
+
+# Correlate the selected forward-egress interface group with the read-only
+# tunnel inventory. Static device members can be matched exactly. Logical
+# network members are counted but deliberately remain unresolved here because
+# their current L3 device must be obtained from live netifd state.
+sa_network_policy_forward_egress_tunnel_audit() {
+        _snpv_snapshot=$1
+        _snpv_inventory=$2
+        _snpv_module=$3
+        _snpv_enabled=$4
+        _snpv_group=$(sa_network_policy_clean "$5")
+        _snpv_has_ports=$6
+        _snpv_state=not_covered
+        if [ "$_snpv_module" != 1 ]; then
+                if [ "$_snpv_module" = 0 ]; then _snpv_state=module_disabled; else _snpv_state=unknown_module_state; fi
+                printf 'encrypted_dns_forward_egress_group_membership=%s\n' "$_snpv_state"
+                printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                return 0
+        fi
+        case "$_snpv_enabled" in
+                1) ;;
+                0) _snpv_state=guard_disabled ;;
+                *) _snpv_state=unknown_guard_state ;;
+        esac
+        if [ "$_snpv_enabled" != 1 ]; then
+                printf 'encrypted_dns_forward_egress_group_membership=%s\n' "$_snpv_state"
+                printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                return 0
+        fi
+        case "$_snpv_has_ports" in
+                1) ;;
+                0)
+                        printf 'encrypted_dns_forward_egress_group_membership=no_port_selectors_configured\n'
+                        printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                        return 0
+                        ;;
+                *)
+                        printf 'encrypted_dns_forward_egress_group_membership=unknown_port_selectors\n'
+                        printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                        return 0
+                        ;;
+        esac
+        if ! sa_valid_id "$_snpv_group"; then
+                printf 'encrypted_dns_forward_egress_group_membership=group_unset_or_invalid\n'
+                printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                return 0
+        fi
+        if [ ! -r "$_snpv_snapshot" ] ||
+           ! grep -Fx "stealth-suite.$_snpv_group=interface_group" "$_snpv_snapshot" >/dev/null 2>&1; then
+                printf 'encrypted_dns_forward_egress_group_membership=group_not_found_in_uci_snapshot\n'
+                printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                return 0
+        fi
+        _snpv_group_enabled=$(sa_network_policy_get "stealth-suite.$_snpv_group.enabled")
+        case "$_snpv_group_enabled" in
+                1) ;;
+                0)
+                        printf 'encrypted_dns_forward_egress_group_membership=group_disabled\n'
+                        printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                        return 0
+                        ;;
+                *)
+                        printf 'encrypted_dns_forward_egress_group_membership=group_enabled_state_unknown\n'
+                        printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=not_assessed\n'
+                        printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                        return 0
+                        ;;
+        esac
+        if [ ! -r "$_snpv_inventory" ]; then
+                printf 'encrypted_dns_forward_egress_group_membership=inventory_unavailable\n'
+                printf 'encrypted_dns_forward_egress_group_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_device_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_group_resolution_status=not_assessed\n'
+                printf 'encrypted_dns_forward_egress_group_network_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_member_count=unknown\n'
+                printf 'encrypted_dns_forward_egress_tunnel_inventory_crosscheck=unavailable\n'
+                printf 'encrypted_dns_forward_egress_tunnel_policy_proof=0\n'
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+                return 0
+        fi
+        _snpv_members=$(awk -F= -v key="stealth-suite.$_snpv_group.member" '
+                $1 == key {
+                        value=$2
+                        gsub(/\047|"/, "", value)
+                        if (value ~ /^[A-Za-z0-9_.:-]+$/) print value
+                }
+        ' "$_snpv_snapshot")
+        _snpv_network_count=$(awk -F= -v key="stealth-suite.$_snpv_group.network" '
+                $1 == key { count++ }
+                END { print count+0 }
+        ' "$_snpv_snapshot")
+        _snpv_member_count=$(printf '%s\n' "$_snpv_members" | awk 'NF { count++ } END { print count+0 }')
+        awk -v members="$_snpv_members" -v network_count="$_snpv_network_count" -v member_count="$_snpv_member_count" '
+                BEGIN {
+                        count=split(members, member_rows, "\n")
+                        for (i=1; i<=count; i++) if (member_rows[i] != "") member[member_rows[i]]=1
+                }
+                {
+                        name=""; kind=""; master="-"
+                        for (i=1; i<=NF; i++) {
+                                if (substr($i,1,5) == "name=") name=substr($i,6)
+                                else if (substr($i,1,5) == "kind=") kind=substr($i,6)
+                                else if (substr($i,1,7) == "master=") master=substr($i,8)
+                        }
+                        if (name !~ /^[A-Za-z0-9_.:-]+$/ || !member[name]) next
+                        if (kind == "wireguard" || kind == "tun" || kind == "tap" ||
+                            kind == "gre-tunnel" || kind == "gretap" ||
+                            kind == "ipip-tunnel" || kind == "sit-tunnel") {
+                                matched++
+                                if (matched <= 64)
+                                        printf "encrypted_dns_forward_egress_tunnel_member_%d_name=%s\nencrypted_dns_forward_egress_tunnel_member_%d_kind=%s\nencrypted_dns_forward_egress_tunnel_member_%d_bridge_master=%s\n",
+                                                matched, name, matched, kind, matched, master
+                        }
+                }
+                END {
+                        printf "encrypted_dns_forward_egress_group_member_count=%d\n", member_count+network_count
+                        printf "encrypted_dns_forward_egress_group_device_member_count=%d\n", member_count+0
+                        printf "encrypted_dns_forward_egress_group_network_member_count=%d\n", network_count+0
+                        printf "encrypted_dns_forward_egress_tunnel_member_count=%d\n", matched+0
+                        printf "encrypted_dns_forward_egress_tunnel_inventory_crosscheck=complete\n"
+                        printf "encrypted_dns_forward_egress_tunnel_policy_proof=0\n"
+                        if (matched > 0 && network_count > 0) {
+                                printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members_with_unresolved_network_members\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\\n"
+                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_members_listed_but_logical_network_members_unresolved\\n"
+                        } else if (matched > 0) {
+                                printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\\n"
+                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_devices_listed_in_forward_egress_group\\n"
+                        } else if (network_count > 0 && member_count > 0) {
+                                printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_device_logical_network_members_unresolved\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_member_and_logical_network_members_unresolved\\n"
+                        } else if (network_count > 0) {
+                                printf "encrypted_dns_forward_egress_group_membership=logical_network_members_not_resolved\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=unresolved_logical_network_members\\n"
+                                printf "encrypted_dns_vpn_tunnels=logical_group_members_not_resolved\\n"
+                        } else if (member_count > 0) {
+                                printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_member\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\\n"
+                        } else {
+                                printf "encrypted_dns_forward_egress_group_membership=empty_group\\n"
+                                printf "encrypted_dns_forward_egress_group_resolution_status=complete_empty_group\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\\n"
+                        }
+                        }
+                }
+        ' "$_snpv_inventory"
+}
+
 sa_cmd_network_policy_inspect() {
         sa_mkdirs || return 1
         network_file="$SA_RUNTIME_DIR/network-policy-network.$$"
@@ -402,17 +608,14 @@ sa_cmd_network_policy_inspect() {
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_forward_egress_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ] && [ "$_snpf_forward_egress_group" != unset ]; then
                 printf 'encrypted_dns_forwarded_egress_traffic=selected_ports_configured\n'
                 printf 'encrypted_dns_forward_egress_scope=forward_chain_selected_oifname_group\n'
-                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
                 printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
         elif [ "$_snpf_module" = 0 ] || [ "$_snpf_forward_egress_enabled" = 0 ]; then
                 printf 'encrypted_dns_forwarded_egress_traffic=disabled\n'
                 printf 'encrypted_dns_forward_egress_scope=disabled\n'
-                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
                 printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
         else
                 printf 'encrypted_dns_forwarded_egress_traffic=not_configured_or_unknown\n'
                 printf 'encrypted_dns_forward_egress_scope=not_configured_or_unknown\n'
-                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
                 printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
         fi
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ]; then
@@ -428,10 +631,6 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_forward_egress_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ] && [ "$_snpf_forward_egress_group" != unset ]; then
-                printf 'encrypted_dns_vpn_tunnels=manual_forward_egress_group_not_verified\n'
-        else
-                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
-        fi
         sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
@@ -449,9 +648,11 @@ sa_cmd_network_policy_inspect() {
                         printf 'interface_inventory_audit=available\n'
                         chmod 600 "$interfaces_file" 2>/dev/null || :
                         sa_network_policy_tunnel_inventory "$interfaces_file"
+                        sa_network_policy_forward_egress_tunnel_audit "$firewall_file" "$interfaces_file" "$_snpf_module" "$_snpf_forward_egress_enabled" "$_snpf_forward_egress_group" "$_snpf_has_ports"
                 else
                         printf 'interface_inventory_audit=command_failed\n'
                         sa_network_policy_tunnel_inventory "" command_failed
+                        sa_network_policy_forward_egress_tunnel_audit "$firewall_file" "" "$_snpf_module" "$_snpf_forward_egress_enabled" "$_snpf_forward_egress_group" "$_snpf_has_ports"
                 fi
                 printf 'firewall_runtime_audit=available\n'
                 if "$_snpr_cli" firewall stats; then
@@ -469,6 +670,7 @@ sa_cmd_network_policy_inspect() {
         else
                 printf 'interface_inventory_audit=unavailable\n'
                 sa_network_policy_tunnel_inventory "" core_cli_missing
+                sa_network_policy_forward_egress_tunnel_audit "$firewall_file" "" "$_snpf_module" "$_snpf_forward_egress_enabled" "$_snpf_forward_egress_group" "$_snpf_has_ports"
                 printf 'firewall_runtime_audit=unavailable\n'
                 printf 'firewall_runtime_audit_reason=stealth_suite_core_cli_missing\n'
                 sa_network_policy_bridge_dns_audit "$firewall_file"
