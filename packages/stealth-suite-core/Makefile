@@ -21,10 +21,9 @@ define Package/stealth-suite-core
 endef
 
 define Package/stealth-suite-core/description
- Shared low-resource capability inventory, typed nftables firewall and bridge-family policy engines
- with guarded fw4 flow-offload defaults management through snapshot, timed confirmation
- and rollback;
- with optional DSCP-class aggregate token-bucket policing, independent ownership,
+ Shared low-resource capability inventory, typed nftables firewall and bridge-family policy engines;
+ guarded fw4 flow-offload defaults management with snapshots, timed confirmation and rollback;
+ optional DSCP-class aggregate token-bucket policing, independent ownership,
  timed rollback and scoped captive-portal service exceptions,
  network/routing diagnostics, administrator-declared
  external resource ownership inventory, validated tunables and isolated core
