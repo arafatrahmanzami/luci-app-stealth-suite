@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — LuCI DNS statistics clarity and r75 verification
+
+- Implementation commit `642cebd4f7465840376bc18379ce03f433b3ee75` passed host run [52336395818](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395818) and dual-SDK run [52336395787](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395787). Host gates passed native nftables, POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head offline Git-bundle verification.
+- LuCI advanced to `0.1.0-r75`. The DNS statistics page accurately describes dnsmasq requester history and partial persistent sinkhole-response observations, including the administrator-owned `logqueries=1` requirement, salted event-metadata storage, retention and attribution limits. Regression assertions cover the Lua form and status template.
+- Package set: DNS `0.1.0-r25`, core `0.3.0-r94`, LuCI `0.1.0-r75`, meta `0.3.0-r12`.
+- OpenWrt 24.10.8 MT7620 IPK artifact `18068545844` (SHA-256 `8467aac34f5953b11b78ea8c638c30da24e488b37ab5b34333e04971fb1f22ac`); OpenWrt 25.12.7 MT7620 APK artifact `18066279542` (SHA-256 `338d4e207b12e82911dc82d4bc5a49c6019d194d8f8999ccbf27efc274cf95d3`); exact-head source bundle `18068756182` (SHA-256 `ede99e4fa1615c887ed047251c70a65df1759c23d37755ab15da971068aa245e`).
+- No router installation, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane behavior remain unverified.
+
 ## 2026-12-28 — dnsmasq persistent sinkhole-response observations (DNS r25)
 
 - Implementation commit `a974a4db3adb4991a2b53283a1fc78e1c4e97183` passed host run [52315856170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856170) and dual-SDK run [52315856100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856100). Host gates passed native nftables, POSIX/Lua/feed, all 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head offline Git-bundle verification.

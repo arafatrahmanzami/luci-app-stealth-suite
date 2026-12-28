@@ -1,12 +1,12 @@
 ## Current verified implementation checkpoint — 2026-12-28
 
-The verified implementation commit is `a974a4db3adb4991a2b53283a1fc78e1c4e97183` on `work/resolve-outstanding-20261225`.
+The verified implementation commit is `642cebd4f7465840376bc18379ce03f433b3ee75` on `work/resolve-outstanding-20261225`.
 
-- Host run [52315856170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856170) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head Git-bundle verification. DNS privacy, deduplication, retention and symlink regressions passed in POSIX and BusyBox.
-- SDK run [52315856100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856100) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
-- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
-- IPK artifact `18058662957` (SHA-256 `1dba76eff81f462c7ad6f8336e021488ac7a929ddc994ab260b9409017b2c7ca`); APK artifact `18059303733` (SHA-256 `ae3279fef446baa76588211640eb95e4ba31bb1545e6eafc5c2e435be66921f`); exact-head source bundle `18058864853` (SHA-256 `42a7177ccad2ed7f6b04002ba01b3eceb8669389ce958b21df130d33085f8a2b`). Source bundle verification passed.
-- DNS r25 persists partial dnsmasq sinkhole-response observations as salted metadata hashes without domains/client addresses, with overlap deduplication, configured retention and hard row/event/rule limits. It requires the existing stats opt-in and already-enabled `logqueries=1`; it does not alter resolver settings. SmartDNS full block classification remains unsupported.
+- Host run [52336395818](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395818) passed native nftables, POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head Git-bundle verification. DNS privacy/deduplication/retention/symlink tests and LuCI DNS statistics-copy assertions passed.
+- SDK run [52336395787](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395787) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r94`, LuCI `0.1.0-r75`, meta `0.3.0-r12`.
+- IPK artifact `18068545844` (SHA-256 `8467aac34f5953b11b78ea8c638c30da24e488b37ab5b34333e04971fb1f22ac`); APK artifact `18066279542` (SHA-256 `338d4e207b12e82911dc82d4bc5a49c6019d194d8f8999ccbf27efc274cf95d3`); exact-head source bundle `18068756182` (SHA-256 `ede99e4fa1615c887ed047251c70a65df1759c23d37755ab15da971068aa245e`). Source bundle verification passed.
+- DNS r25 persists partial dnsmasq sinkhole-response observations as salted metadata hashes without domains/client addresses. LuCI r75 explains the requirement for already-enabled `logqueries=1` and why the data is not an exhaustive DNS block total.
 - This is an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
 
 ## CAKE SQM advanced controls — r71 verified
@@ -29,7 +29,7 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 
 - `stealth-adblock` — `0.1.0-r25`
 - `stealth-suite-core` — `0.3.0-r94`
-- `luci-app-stealth-suite` — `0.1.0-r74`
+- `luci-app-stealth-suite` — `0.1.0-r75`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
 All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
