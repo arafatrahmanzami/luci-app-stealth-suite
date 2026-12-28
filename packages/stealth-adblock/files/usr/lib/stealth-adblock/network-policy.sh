@@ -488,27 +488,27 @@ sa_network_policy_forward_egress_tunnel_audit() {
                         if (matched > 0 && network_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members_with_unresolved_network_members\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
-                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_members_listed_but_logical_network_members_unresolved\\n"
+                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_members_listed_but_logical_network_members_unresolved\n"
                         } else if (matched > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
-                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_devices_listed_in_forward_egress_group\\n"
+                                printf "encrypted_dns_vpn_tunnels=detected_tunnel_devices_listed_in_forward_egress_group\n"
                         } else if (network_count > 0 && member_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_device_logical_network_members_unresolved\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
-                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_member_and_logical_network_members_unresolved\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_member_and_logical_network_members_unresolved\n"
                         } else if (network_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=logical_network_members_not_resolved\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=unresolved_logical_network_members\n"
-                                printf "encrypted_dns_vpn_tunnels=logical_group_members_not_resolved\\n"
+                                printf "encrypted_dns_vpn_tunnels=logical_group_members_not_resolved\n"
                         } else if (member_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_member\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
-                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\n"
                         } else {
                                 printf "encrypted_dns_forward_egress_group_membership=empty_group\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=complete_empty_group\n"
-                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\\n"
+                                printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\n"
                         }
                         }
                 }
