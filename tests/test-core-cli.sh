@@ -302,14 +302,25 @@ grep -Fx 'crowdsec_policy_activity=not_verified' "$TMP/crowdsec" >/dev/null
 grep -Fx 'api_credentials_read=0' "$TMP/crowdsec" >/dev/null
 grep -Fx 'crowdsec_config_modified=0' "$TMP/crowdsec" >/dev/null
 grep -Fx 'firewall_modified=0' "$TMP/crowdsec" >/dev/null
-run_cli interfaces > "$TMP/interfaces.json"
-grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'uci_flow_offloading_software=enabled' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'uci_flow_offloading_hardware=disabled' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'fw4_flowtable_state=present' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'fw4_flowtable_declarations=0' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'fw4_flow_offload_rules=0' "$TMP/interfaces.json" >/dev/null
-grep -Fx 'fw4_flow_offload_flags=0' "$TMP/interfaces.json" >/dev/null
+run_cli interfaces > "$TMP/interfaces.json" 2> "$TMP/interfaces.err" || {
+  echo 'stealth-suite interfaces command failed in core CLI regression' >&2
+  cat "$TMP/interfaces.err" >&2
+  exit 1
+}
+for expected in \
+  '"interface":"wan"' \
+  'uci_flow_offloading_software=enabled' \
+  'uci_flow_offloading_hardware=disabled' \
+  'fw4_flowtable_state=present' \
+  'fw4_flowtable_declarations=0' \
+  'fw4_flow_offload_rules=0' \
+  'fw4_flow_offload_flags=0'; do
+  if ! grep -Fx "$expected" "$TMP/interfaces.json" >/dev/null; then
+    echo "missing core CLI interface inventory field: $expected" >&2
+    grep -E 'flow|offload|nft|fw4|interface' "$TMP/interfaces.json" >&2 || :
+    exit 1
+  fi
+done
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 printf '1000\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_max"
 printf '256\n' > "$TMP/sys/module/nf_conntrack/parameters/hashsize"
