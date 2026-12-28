@@ -42,7 +42,7 @@ config module 'firewall'
         option encrypted_dns_router_output_enabled '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}'
         option encrypted_dns_router_output_group '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}'
         option encrypted_dns_forward_egress_enabled '${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS:-0}'
-        option encrypted_dns_forward_egress_group '${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-vpn_devices}'
+        option encrypted_dns_forward_egress_group '${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-}'
         option encrypted_dns_block_dot '${SS_TEST_ENCRYPTED_DNS_DOT:-0}'
         option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
         option encrypted_dns_block_doq_alt '${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}'
@@ -144,7 +144,7 @@ CONFIG
       stealth-suite.firewall.encrypted_dns_router_output_enabled) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_router_output_group) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}" ;;
       stealth-suite.firewall.encrypted_dns_forward_egress_enabled) echo "${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS:-0}" ;;
-      stealth-suite.firewall.encrypted_dns_forward_egress_group) echo "${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-vpn_devices}" ;;
+      stealth-suite.firewall.encrypted_dns_forward_egress_group) echo "${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-}" ;;
       stealth-suite.firewall.encrypted_dns_block_dot) echo "${SS_TEST_ENCRYPTED_DNS_DOT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq_alt) echo "${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}" ;;
@@ -2335,6 +2335,7 @@ SS_TEST_ENCRYPTED_DNS_DOQ=0
 export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
 export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 run_cli firewall render > "$TMP/encrypted-dns-router-only.nft"
+! grep -F 'oifname @ss_if_vpn_devices tcp dport 853' "$TMP/encrypted-dns-router-only.nft" >/dev/null
 grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/encrypted-dns-router-only.nft" >/dev/null
 ! grep -F 'iifname @ss_if_lan_devices tcp dport 853' "$TMP/encrypted-dns-router-only.nft" >/dev/null
 
