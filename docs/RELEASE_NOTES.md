@@ -2,18 +2,18 @@
 
 ## Current verified work-branch checkpoint — 2026-12-28
 
-The fully verified router-package baseline is work-branch commit `6b10bc8d1e715ebf40c83fd68bd6daf698c03d21`.
+The latest verified router-package baseline is work-branch commit `64f97bd78cd7dc28747b8dfdbc1689c7843efac9`.
 
-- Host run [52217792008](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792008) passed native nftables syntax and generated-rule parsing, the full POSIX/Lua/feed suite, the optional Chromium companion, real SmartDNS startup/query checks, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification. No missing-nft-binary skip occurred.
-- SDK run [52217792023](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792023) built and checksum-verified all four router packages for OpenWrt 25.12.7 MT7620 APK and OpenWrt 24.10.8 MT7620 IPK.
-- Verified router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r70`, meta `0.3.0-r12`.
-- SDK artifacts: APK `18019696138` (ZIP SHA-256 `9758fa8d35aa86bf38a47717dd05423580e70f1e3dd860deb337f0e806f0d467`); IPK `18017449856` (ZIP SHA-256 `fe0abd7cca01c96b399b0737aa095e6701da656febffeaeb1ccf9d076c7dd4a7`).
+- Host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) passed native nftables, full POSIX/Lua/feed including CAKE validation, browser companion tests, real SmartDNS startup/query, Unbound, BusyBox ash/awk and exact-head Git-bundle verification.
+- SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907) built and checksum-verified all four packages for OpenWrt 25.12.7 MT7620 APK and 24.10.8 MT7620 IPK.
+- Verified router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r71`, meta `0.3.0-r12`.
+- SDK artifacts: APK `18020576330` (ZIP SHA-256 `2dece6df5a90e485eff98f90809fbc9082cdf174281221cf5f5e4d4461e61678`); IPK `18018774872` (ZIP SHA-256 `2e122011a94f2663e4625c2d3773c1b63777dba1619b18cbbe25c6b35a897bc4`).
 - Exact-head source bundle: `18018659825` (ZIP SHA-256 `88cf803f9aa4da07d1562ce005ea3fc1ee610c0a747d6cc12277921bbde1d4a6`). Its embedded checksums, browser ZIP hierarchy and Git bundle were independently verified; the bundle points to branch `work/resolve-outstanding-20261225` at `6b10bc8`.
 - This remains an OpenWrt MT7620 host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists.
 
-## Current r71 source candidate — exact-commit CI pending
+## CAKE SQM advanced controls — r71 verified
 
-LuCI package release `0.1.0-r71` adds bounded CAKE advanced options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host-isolation mode, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting, and ingress-only autorate when download shaping is active. The controls appear only when CAKE advanced options are enabled. The validator rejects unrecognised tokens, conflicting modes, arbitrary shell/TC syntax and CAKE `fwmark` selectors; existing out-of-band settings remain untouched when the advanced editor is disabled. External `sqm-scripts` remains the qdisc/service owner. This candidate requires its own full host, APK and IPK CI before r71 artifacts can be installed.
+LuCI package release `0.1.0-r71` adds bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.
 
 ## Isolated work-branch candidate — 2026-12-25 (not release verified)
 

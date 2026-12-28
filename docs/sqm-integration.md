@@ -6,7 +6,7 @@ Stealth Suite treats upstream `sqm-scripts` as the owner of shaping, qdiscs and 
 
 The SQM editor validates each queue's enabled state, known non-loopback Linux interface, upload/download rates, installed `.qos` script, qdisc, link layer, overhead, MTU, ECN and verbosity. Only one enabled queue can shape a given interface. The read-only report correlates PCC logical WANs to the exact runtime netifd `l3_device`; missing or duplicate matches fail closed. PCC weights can optionally derive from the exact enabled queue rates, but manual weights remain the default and Suite never changes a rate or qdisc.
 
-## CAKE advanced options (r71 candidate)
+## CAKE advanced options (r71 verified)
 
 Upstream OpenWrt SQM uses the `iqdisc_opts` and `eqdisc_opts` UCI strings to pass extra CAKE arguments to the ingress/IFB (download) and egress (upload) qdisc commands. The r71 candidate exposes those fields only when:
 
@@ -31,7 +31,7 @@ The validator rejects unrecognised tokens, shell punctuation, duplicate tokens, 
 
 When the advanced editor is disabled, existing out-of-band `iqdisc_opts` / `eqdisc_opts` values are left unchanged and are not rewritten. Enabling the editor validates the configured tokens before accepting the queue. The qdisc and service still remain under upstream SQM ownership.
 
-**Status:** this implementation is the LuCI `0.1.0-r71` source candidate. It is not installable until the exact r71 host workflow and both OpenWrt 24.10.8 IPK / 25.12.7 APK SDK jobs pass. The preceding r70 package set does not contain these new controls.
+**Verification:** LuCI `0.1.0-r71` passed host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) and both MT7620 SDK variants in run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907). CAKE regression cases ran in the POSIX/Lua/feed stage. Verified artifacts: APK `18020576330`, IPK `18018774872`. These are OpenWrt MT7620 builds; X-WRT/MIR3 and live latency/fairness behavior are not certified.
 
 ## Boundaries
 
