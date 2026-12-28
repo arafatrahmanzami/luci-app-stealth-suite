@@ -7,6 +7,9 @@ CORE="$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite"
 [ -r "$PAGE" ]
 grep -F 'bridge_firewall' "$PAGE" >/dev/null
 grep -F 'bridge_rule' "$PAGE" >/dev/null
+grep -F 'prerouting' "$PAGE" >/dev/null
+grep -F 'before the forwarding-database decision' "$PAGE" >/dev/null
+grep -F 'later input/forward hooks still apply' "$PAGE" >/dev/null
 grep -F 'physical ingress port' "$PAGE" >/dev/null
 grep -F 'Transport protocol (optional)' "$PAGE" >/dev/null
 grep -F 'Transport destination port/range' "$PAGE" >/dev/null

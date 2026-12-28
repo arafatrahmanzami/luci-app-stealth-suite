@@ -253,10 +253,21 @@ ss_br_validate_rules() {
                 _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
                 _order=$(ss_br_get "$_id" order 1000)
-                case "$_chain" in input|forward) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
-                if [ "$_chain" = input ] && [ -n "$_oif" ]; then
-                        printf 'Bridge input rule %s cannot select an egress bridge port.\n' "$_id" >&2; return 1
-                fi
+                case "$_chain" in prerouting|input|forward) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
+                case "$_chain" in
+                        prerouting)
+                                [ -z "$_oif" ] || {
+                                        printf 'Bridge prerouting rule %s cannot select an egress bridge port before the forwarding-database decision.\n' "$_id" >&2
+                                        return 1
+                                }
+                                ;;
+                        input)
+                                [ -z "$_oif" ] || {
+                                        printf 'Bridge input rule %s cannot select an egress bridge port.\n' "$_id" >&2
+                                        return 1
+                                }
+                                ;;
+                esac
                 ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
                 ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
                 if [ -n "$_oif" ]; then
@@ -325,8 +336,10 @@ ss_br_emit_chain() {
                 printf '%05d %s\n' "$_ord" "$_id"
         done | sort -k1,1n -k2,2)
         [ -n "$_list" ] || return 0
+        _priority=-200
+        [ "$_chain" != prerouting ] || _priority=-300
         printf '  chain %s {\n' "$_chain"
-        printf '    type filter hook %s priority -200; policy accept;\n' "$_chain"
+        printf '    type filter hook %s priority %s; policy accept;\n' "$_chain" "$_priority"
         printf '%s\n' "$_list" | while read -r _ord _id; do
                 [ -n "$_id" ] || continue
                 _iif=$(ss_br_get "$_id" iifname '')
@@ -374,6 +387,7 @@ ss_br_render_file() {
                 printf 'table bridge %s {\n' "$SS_BR_TABLE"
                 printf '  comment "stealth-suite-bridge-owned"\n'
                 ss_br_render_mac_sets || return 1
+                ss_br_emit_chain prerouting
                 ss_br_emit_chain input
                 ss_br_emit_chain forward
                 printf '}\n'

@@ -30,6 +30,7 @@ case "${1:-}" in
     echo 'stealth-suite.bridge_firewall=module'
     echo 'stealth-suite.guest_to_iot=bridge_rule'
     echo 'stealth-suite.router_ipv6=bridge_rule'
+    echo 'stealth-suite.early_ingress=bridge_rule'
     echo 'stealth-suite.trusted_devices=mac_group'
     echo 'stealth-suite.iot_devices=mac_group'
     echo "stealth-suite.trusted_devices.member='02:00:00:00:00:10'"
@@ -56,6 +57,20 @@ case "${1:-}" in
       stealth-suite.guest_to_iot.dport) echo "${SS_TEST_BRIDGE_DPORT:-}" ;;
       stealth-suite.guest_to_iot.action) echo drop ;;
       stealth-suite.guest_to_iot.order) echo 100 ;;
+      stealth-suite.early_ingress.enabled) echo "${SS_TEST_BRIDGE_PREROUTING_ENABLED:-0}" ;;
+      stealth-suite.early_ingress.chain) echo prerouting ;;
+      stealth-suite.early_ingress.iifname) echo lan2 ;;
+      stealth-suite.early_ingress.oifname) echo "${SS_TEST_BRIDGE_PREROUTING_OIF:-}" ;;
+      stealth-suite.early_ingress.src_mac) echo '' ;;
+      stealth-suite.early_ingress.dst_mac) echo '' ;;
+      stealth-suite.early_ingress.src_mac_group) echo '' ;;
+      stealth-suite.early_ingress.dst_mac_group) echo '' ;;
+      stealth-suite.early_ingress.ethertype) echo '' ;;
+      stealth-suite.early_ingress.vlan_id) echo 33 ;;
+      stealth-suite.early_ingress.protocol) echo '' ;;
+      stealth-suite.early_ingress.dport) echo '' ;;
+      stealth-suite.early_ingress.action) echo drop ;;
+      stealth-suite.early_ingress.order) echo 50 ;;
       stealth-suite.router_ipv6.enabled) echo "${SS_TEST_BRIDGE_INPUT_ENABLED:-1}" ;;
       stealth-suite.router_ipv6.chain) echo input ;;
       stealth-suite.router_ipv6.iifname) echo lan2 ;;
@@ -312,6 +327,36 @@ export SS_TEST_UCI_EXPORT_REV
 run_cli rollback > "$TMP/config-drift-rollback.out"
 [ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
 [ ! -s "$SS_TEST_NFT_STATE" ]
+
+# Early bridge prerouting filters ingress before the forwarding-database
+# decision. It is a distinct bridge hook/priority and must not accept an egress
+# selector because no destination bridge port has been selected yet.
+SS_TEST_BRIDGE_PREROUTING_ENABLED=1
+export SS_TEST_BRIDGE_PREROUTING_ENABLED
+run_cli validate > "$TMP/prerouting-validate.out"
+run_cli render > "$TMP/prerouting.nft"
+grep -F 'type filter hook prerouting priority -300; policy accept;' "$TMP/prerouting.nft" >/dev/null
+grep -F 'iifname "lan2" vlan id 33 counter drop comment "stealth-suite-bridge-rule:early_ingress"' "$TMP/prerouting.nft" >/dev/null
+if [ -n "$_REAL_NFT" ]; then
+  if "$_REAL_NFT" -c -f "$TMP/prerouting.nft" > "$TMP/prerouting-native.log" 2>&1; then
+    :
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/prerouting-native.log"; then
+    echo 'Native bridge prerouting parser reached kernel permission boundary; capability check skipped.'
+  else
+    cat "$TMP/prerouting-native.log" >&2
+    exit 1
+  fi
+fi
+SS_TEST_BRIDGE_PREROUTING_OIF=lan3
+export SS_TEST_BRIDGE_PREROUTING_OIF
+: > "$SS_TEST_NFT_LOG"
+if run_cli validate > "$TMP/prerouting-oif-invalid.out" 2>&1; then
+  echo 'bridge prerouting accepted an egress-port selector before FDB lookup' >&2
+  exit 1
+fi
+grep -F 'cannot select an egress bridge port before the forwarding-database decision' "$TMP/prerouting-oif-invalid.out" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_BRIDGE_PREROUTING_ENABLED SS_TEST_BRIDGE_PREROUTING_OIF
 
 # Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
 run_cli apply > "$TMP/apply.out"
