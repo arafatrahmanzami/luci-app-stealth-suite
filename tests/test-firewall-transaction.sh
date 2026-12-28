@@ -2323,11 +2323,11 @@ export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS
 export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT
 export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 run_cli firewall render > "$TMP/encrypted-dns-forward-egress.nft"
-grep -F 'oifname @ss_if_vpn_devices tcp dport 853 counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
-grep -F 'oifname @ss_if_vpn_devices udp dport 853 counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
-grep -F 'oifname @ss_if_vpn_devices udp dport { 784, 8853 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
-grep -F 'oifname @ss_if_vpn_devices tcp dport { 5443, 8443 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
-grep -F 'oifname @ss_if_vpn_devices udp dport { 9443 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices tcp dport 853 comment "ss_edns_forward_egress_dot" counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport 853 comment "ss_edns_forward_egress_doq" counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport { 784, 8853 } comment "ss_edns_forward_egress_doq_alt" counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices tcp dport { 5443, 8443 } comment "ss_edns_forward_egress_extra_tcp" counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport { 9443 } comment "ss_edns_forward_egress_extra_udp" counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
 awk '
   /chain forward \{/ { in_forward=1; next }
   /chain output \{/ { in_forward=0 }
@@ -2372,7 +2372,7 @@ export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
 export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 run_cli firewall render > "$TMP/encrypted-dns-router-only.nft"
 ! grep -F 'oifname @ss_if_vpn_devices tcp dport 853' "$TMP/encrypted-dns-router-only.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/encrypted-dns-router-only.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices tcp dport 853 comment "ss_edns_router_dot" counter reject' "$TMP/encrypted-dns-router-only.nft" >/dev/null
 ! grep -F 'iifname @ss_if_lan_devices tcp dport 853' "$TMP/encrypted-dns-router-only.nft" >/dev/null
 
 # An enabled router-output guard must reject an unknown egress group before nft.
@@ -2405,7 +2405,7 @@ export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
 export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 run_cli firewall render > "$TMP/encrypted-dns-extra-only.nft"
-grep -F 'iifname @ss_if_lan_devices tcp dport { 4443 } counter reject' "$TMP/encrypted-dns-extra-only.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices tcp dport { 4443 } comment "ss_edns_client_extra_tcp" counter reject' "$TMP/encrypted-dns-extra-only.nft" >/dev/null
 ! grep -F 'udp dport 853' "$TMP/encrypted-dns-extra-only.nft" >/dev/null
 
 # Invalid lists are rejected before a pending transaction or nft invocation.
