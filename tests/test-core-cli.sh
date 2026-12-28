@@ -178,8 +178,8 @@ case "$2" in
       stealth-suite.pbr_declared_mark.object_id) echo pbr_extension_mask ;;
       stealth-suite.pbr_declared_mark.value) echo 0x00001000 ;;
       stealth-suite.pbr_declared_mark.notes) echo Declared PBR extension mark ;;
-      firewall.@defaults[0].flow_offloading) echo 1 ;;
-      firewall.@defaults[0].flow_offloading_hw) echo 0 ;;
+      'firewall.@defaults[0].flow_offloading') echo 1 ;;
+      'firewall.@defaults[0].flow_offloading_hw') echo 0 ;;
       stealth-suite.main.enabled) echo 0 ;;
       stealth-suite.main.safe_mode) echo 1 ;;
       *) exit 1 ;;
