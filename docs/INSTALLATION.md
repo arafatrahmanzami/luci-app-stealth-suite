@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Development / release-candidate warning:** exact work-branch head `7f43191762538b7ead9d87d74550881b6b19c15f` passed host run `52152317295` and SDK run `52152317272`. The SDK workflow built all four router packages for OpenWrt 25.12.7 `ramips/mt7620` APK (artifact `17992998506`) and OpenWrt 24.10.8 `ramips/mt7620` IPK (artifact `17993525772`). Current package versions: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is retained as a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Do not install official OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
+> **Development / release-candidate warning:** exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run `52213342355` and SDK run `52213342349`. The SDK workflow built all four router packages for OpenWrt 25.12.7 `ramips/mt7620` APK (artifact `18016313723`) and OpenWrt 24.10.8 `ramips/mt7620` IPK (artifact `18018305483`). Current package versions: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is retained as a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Do not install official OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
 
 ## 1. Identify firmware and package manager
 
@@ -25,7 +25,7 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17992998506` for the exact verified work-branch head `7f43191`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
+The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17992998506` for the exact verified work-branch head `e7d3955`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
@@ -92,7 +92,7 @@ Use the SDK/buildroot from the exact firmware branch. The current CI build uses 
 
 ## 6. Optional Chromium browser companion
 
-The browser companion is separate from the router package set and is not installed on the OpenWrt device. Download the `stealth-suite-browser-companion-0.1.0.zip` from the host-tests artifact produced by a successful run on the commit containing the browser companion (the earlier `7f43191` artifact predates this client and does not contain it), verify it against the `SHA256SUMS` file in that artifact, extract it locally, then load the extracted `clients/stealth-suite-browser` directory as an unpacked extension from `chrome://extensions` with Developer mode enabled. Open the extension's Details page and its Options page to import a local JSON policy. The supported browser baseline is Chromium 121+; Firefox, Safari, mobile browsers and enterprise policy environments are not certified. The extension starts disabled. It does not download feeds or synchronize automatically with the router. See `clients/stealth-suite-browser/README.md` for the policy schema and privacy/permission behavior.
+The browser companion is separate from the router package set and is not installed on the OpenWrt device. Download `stealth-suite-browser-companion-0.1.0.zip` from the host-tests artifact for the latest successful commit containing the ZIP-layout correction, and verify it against the `SHA256SUMS` file in that artifact. The e7 baseline artifact predates this packaging correction and should not be used for extension installation. Extract the archive locally; it contains the `clients/stealth-suite-browser/` directory. Load that directory as an unpacked extension from `chrome://extensions` with Developer mode enabled. Open the extension's Details page and its Options page to import a local JSON policy. The supported browser baseline is Chromium 121+; Firefox, Safari, mobile browsers and enterprise policy environments are not certified. The extension starts disabled. It does not download feeds or synchronize automatically with the router. See `clients/stealth-suite-browser/README.md` for the policy schema and privacy/permission behavior.
 
 ## 7. First login and activation
 

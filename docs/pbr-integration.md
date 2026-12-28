@@ -46,8 +46,29 @@ Core backup validates the record schema and imports ownership entries disabled s
 
 The editor creates native PBR policy sections for traffic routing and
 dns_policy sections for DNS redirection. A policy target is a logical network
-interface, supported tunnel, or an mwan4 strategy when the installed PBR
-release supports that mode. The UI suggestions come from existing UCI strategy sections and do not prove that mwan4 is currently running; PBR performs its own runtime integration detection. When an mwan4 config is present without a competing mwan3 config, the PBR target field displays the configured mwan4 strategy names as read-only suggestions; custom interface/tunnel target entry remains available and syntax-validated. The special ignore target is accepted.
+interface, supported tunnel, or a configured mwan4 strategy target. The native
+PBR strategy target form is `mwan4_strategy_<strategy-section-name>`.
+
+The LuCI adapter reads the packaged PBR version from `/lib/pbr/pkg.uc` and
+suggests mwan4 strategy names only when the installed version parses as
+1.2.4 or later, `/etc/config/mwan4` and `/etc/init.d/mwan4` both exist,
+`/etc/config/mwan3` is absent, and at least one named mwan4 `strategy` section
+exists. Unknown, development, prerelease and older PBR versions fail closed
+for strategy targets while normal logical-interface targets remain valid.
+The save-time validator rejects a strategy target if the PBR version, config,
+service, manager exclusivity or referenced section is not valid. It also
+rejects `mwan4_strategy_...` pseudo-targets in PBR's ordinary
+`supported_interface`, `ignored_interface` and `icmp_interface` lists; those
+lists accept only logical interface identifiers.
+
+Suggestions are a read-only snapshot of saved UCI strategy names. They do not
+prove that mwan4 is currently running. PBR itself detects the runtime
+integration and resolves the strategy target to its nftables chains, marks and
+routing state. Stealth Suite does not perform that runtime detection, generate
+strategy chains, allocate manager marks, alter routes, or promise failover.
+PBR supports mwan4 strategy targets, not mwan3 strategy targets; mwan3 remains
+available through its own native editor and logical-interface targets. The
+special PBR `ignore` target is accepted.
 
 The editor limits policy chains to prerouting, forward and output. These are
 the supported PBR chains; input and postrouting are not valid PBR policy

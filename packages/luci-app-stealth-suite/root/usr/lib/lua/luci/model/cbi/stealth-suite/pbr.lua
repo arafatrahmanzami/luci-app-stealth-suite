@@ -49,7 +49,7 @@ function supported.validate(self, value)
         local values = type(value) == "table" and value or { value }
         for _, item in ipairs(values) do
                 if item and item ~= "" then
-                        local ok, err = validation.target(item)
+                        local ok, err = validation.logical_target(item)
                         if not ok then return nil, translate(err) end
                 end
         end
@@ -63,7 +63,7 @@ function ignored.validate(self, value)
         local values = type(value) == "table" and value or { value }
         for _, item in ipairs(values) do
                 if item and item ~= "" then
-                        local ok, err = validation.target(item)
+                        local ok, err = validation.logical_target(item)
                         if not ok then return nil, translate(err) end
                 end
         end
@@ -73,7 +73,7 @@ end
 local icmp = config:option(Value, "icmp_interface", translate("ICMP routing interface"))
 icmp.rmempty = true
 icmp.description = translate("Optional logical interface used by PBR for ICMP traffic.")
-icmp.validate = validate_with(validation.target)
+icmp.validate = validate_with(validation.logical_target)
 
 local function configured_names(package, section_type)
         local names = {}
@@ -84,11 +84,31 @@ local function configured_names(package, section_type)
         return names
 end
 
-local mwan4_strategy_names = {}
+-- PBR 1.2.4 is the current stable release with native mwan4 strategy
+-- target integration. Read the version from PBR's packaged module instead
+-- of guessing from the OpenWrt release or UCI schema.
+local pbr_pkg_source = fs.readfile("/lib/pbr/pkg.uc") or ""
+local pbr_version = pbr_pkg_source:match("version%s*:%s*'([%w%.%-]+)'")
+        or pbr_pkg_source:match('version%s*:%s*"([%w%.%-]+)"')
+local pbr_mwan4_supported = validation.version_at_least(pbr_version, validation.MWAN4_STRATEGY_MIN_VERSION)
 local mwan4_configured = fs.access("/etc/config/mwan4")
+local mwan4_service_installed = fs.access("/etc/init.d/mwan4")
 local mwan3_configured = fs.access("/etc/config/mwan3")
-if mwan4_configured and not mwan3_configured then
-        mwan4_strategy_names = configured_names("mwan4", "strategy")
+local mwan4_strategy_names = {}
+local mwan4_strategy_set = {}
+local mwan4_strategy_available = mwan4_configured and mwan4_service_installed
+        and not mwan3_configured and pbr_mwan4_supported
+if mwan4_strategy_available then
+        for _, name in ipairs(configured_names("mwan4", "strategy")) do
+                mwan4_strategy_names[#mwan4_strategy_names + 1] = name
+                mwan4_strategy_set[name] = true
+        end
+end
+
+local function validate_policy_target(value)
+        return validation.mwan4_strategy_target(value, pbr_version,
+                mwan4_configured, mwan4_service_installed, mwan3_configured,
+                mwan4_strategy_set)
 end
 
 local policies = m:section(TypedSection, "policy", translate("Traffic routing policies"))
@@ -107,14 +127,22 @@ penabled.rmempty = false
 
 local target = policies:option(Value, "interface", translate("Target interface / strategy"))
 target.rmempty = false
-target.placeholder = "wan, vpn0, or mwan4 strategy"
-target.description = translate("Use a logical network interface or a mwan4 strategy supported by the installed PBR version. The special target 'ignore' bypasses PBR matching.")
+target.placeholder = "wan, vpn0, or mwan4_strategy_balanced"
+target.description = translate("Use a logical network interface or an installed PBR-supported mwan4 strategy target. The special target 'ignore' bypasses PBR matching. PBR handles strategy lookup and runtime chain resolution; Stealth Suite only validates and suggests saved strategy names.")
 if #mwan4_strategy_names > 0 then
-        target.description = target.description .. " " .. translate("Configured mwan4 strategy suggestions (read-only): ") .. table.concat(mwan4_strategy_names, ", ")
-elseif mwan4_configured and mwan3_configured then
-        target.description = target.description .. " " .. translate("Both mwan3 and mwan4 configs are present; resolve that conflict before using mwan4 strategy targets.")
+        target.description = target.description .. " " .. translate("Saved mwan4 strategy names (read-only; prefix the target with 'mwan4_strategy_'): ") .. table.concat(mwan4_strategy_names, ", ")
+elseif mwan3_configured and mwan4_configured then
+        target.description = target.description .. " " .. translate("Both mwan3 and mwan4 configs are present; no mwan4 strategy targets are offered.")
+elseif mwan4_configured and not mwan4_service_installed then
+        target.description = target.description .. " " .. translate("mwan4 UCI exists but its init service is missing; strategy targets are unavailable.")
+elseif mwan4_configured and not pbr_mwan4_supported then
+        target.description = target.description .. " " .. translate("Strategy suggestions are disabled because PBR's installed version is unknown or older than 1.2.4 (detected: ") .. tostring(pbr_version or "unknown") .. "). Logical interface targets remain available.")
 end
-target.validate = validate_with(validation.target)
+target.validate = function(self, value)
+        local ok, err = validate_policy_target(value)
+        if not ok then return nil, translate(err) end
+        return value
+end
 
 local src = policies:option(Value, "src_addr", translate("Source address / device / MAC"))
 src.rmempty = true
@@ -167,9 +195,14 @@ function policies.parse(self, ...)
                         "src_port", "dest_port", "proto", "chain" }) do
                         values[key] = m.uci:get("pbr", section, key)
                 end
-                local ok, err = validation.policy(values)
-                if not ok then
-                        pname:add_error(section, "invalid", translate(err))
+                local target_ok, target_err = validate_policy_target(values.interface or "")
+                if not target_ok then
+                        target:add_error(section, "invalid", translate(target_err))
+                else
+                        local ok, err = validation.policy(values)
+                        if not ok then
+                                pname:add_error(section, "invalid", translate(err))
+                        end
                 end
         end
 end

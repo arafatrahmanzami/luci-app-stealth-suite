@@ -1,5 +1,16 @@
 # Stealth Suite 0.3.0-rc1 — Release candidate
 
+## Current verified work-branch checkpoint — 2026-12-28
+
+The current verified baseline is work-branch commit `e7d39551fe0a8b34697c777f324990553bfa7966`, not the historical recovery checkpoint below.
+
+- Host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) passed native nftables, the full POSIX/Lua/feed suite, Chromium companion tests, real SmartDNS startup/query tests, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification.
+- SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349) built and checksum-verified all four router packages for OpenWrt 25.12.7 MT7620 APK and OpenWrt 24.10.8 MT7620 IPK.
+- Current router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`.
+- SDK artifacts: APK `18016313723`; IPK `18018305483`.
+- The optional Chromium companion is separately versioned `0.1.0`; it is not an OpenWrt package. A follow-up fixes its ZIP directory hierarchy and adds PBR-version-gated mwan4 strategy validation. That follow-up requires its own exact-commit host and dual-SDK checks.
+- This is not an X-WRT/MIR3 hardware certification, a complete SafeShield/RouterOS/pfSense parity claim, or a production release. No tag or GitHub Release exists.
+
 ## Isolated work-branch candidate — 2026-12-25 (not release verified)
 
 Candidate package versions: DNS `0.1.0-r7`, core `0.3.0-r46`, LuCI `0.1.0-r43`, optional meta `0.3.0-r12`.

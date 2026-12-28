@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — verified work-branch checkpoint and PBR compatibility hardening
+
+- Exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) and OpenWrt MT7620 SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349). The host suite passed native nftables, POSIX/Lua/feed, Chromium, real SmartDNS, real Unbound, BusyBox and offline-bundle gates; both SDK jobs built all four packages and verified artifacts.
+- Verified package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`.
+- Added an optional standalone Chromium MV3 companion for bounded URL-path and domain-scoped CSS cosmetic rules; it remains outside the router packages and starts disabled.
+- Follow-up on the same branch corrects the browser ZIP's directory hierarchy and adds PBR 1.2.4+ gated mwan4 strategy target validation. Those follow-up changes require their own exact-commit host and dual-SDK verification.
+- This checkpoint is not X-WRT/MIR3 device certification and does not claim complete SafeShield parity or production release status.
+
 ## Unreleased — 2026-12-27
 
 ### Fixed

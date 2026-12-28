@@ -18,9 +18,41 @@ expect_ok(validation.name("Games console"), "valid policy name")
 expect_bad(validation.name(""), "empty policy name")
 expect_bad(validation.name("bad\nname"), "newline in policy name")
 expect_ok(validation.target("wan_2"), "logical interface")
-expect_ok(validation.target("balanced-wan"), "mwan4 strategy")
+expect_ok(validation.target("mwan4_strategy_balanced"), "mwan4 strategy pseudo-target syntax")
 expect_ok(validation.target("ignore"), "PBR ignore target")
 expect_bad(validation.target("wan;reboot"), "unsafe target token")
+expect_ok(validation.logical_target("wan2"), "logical interface target")
+expect_bad(validation.logical_target("mwan4_strategy_balanced"), "strategy target is not a logical interface-list member")
+
+expect_ok(validation.version_at_least("1.2.4-r4", "1.2.4"), "PBR 1.2.4 package release")
+expect_ok(validation.version_at_least("1.2.4", "1.2.4"), "PBR upstream version without package release")
+expect_ok(validation.version_at_least("1.2.10-r1", "1.2.4"), "numeric patch comparison")
+expect_ok(validation.version_at_least("1.10.0-r1", "1.2.4"), "numeric minor comparison")
+expect_ok(validation.version_at_least("2.0.0-r1", "1.2.4"), "numeric major comparison")
+expect_bad(validation.version_at_least("1.2.3-r99", "1.2.4"), "older PBR release")
+expect_bad(validation.version_at_least("1.2.4-rc1", "1.2.4"), "PBR prerelease")
+expect_bad(validation.version_at_least("dev-test", "1.2.4"), "unknown PBR development version")
+expect_bad(validation.version_at_least("1.2.4-r4\n", "1.2.4"), "malformed PBR version")
+expect_bad(validation.version_at_least("1.2.4-r4", "not-a-version"), "malformed minimum version")
+expect_ok(validation.mwan4_strategy_target("wan", "1.0.0-r1", false, false, true, {}),
+        "ordinary logical WAN target remains available")
+expect_ok(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.4-r4",
+        true, true, false, { balanced = true }), "supported configured mwan4 strategy")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.3-r99",
+        true, true, false, { balanced = true }), "PBR version below stable support")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_balanced", "unknown",
+        true, true, false, { balanced = true }), "unknown PBR version fails closed")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.4-r4",
+        false, true, false, { balanced = true }), "missing mwan4 config")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.4-r4",
+        true, false, false, { balanced = true }), "missing mwan4 service")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.4-r4",
+        true, true, true, { balanced = true }), "mwan3/mwan4 manager conflict")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_missing", "1.2.4-r4",
+        true, true, false, { balanced = true }), "strategy name not configured")
+expect_bad(validation.mwan4_strategy_target("mwan4_strategy_", "1.2.4-r4",
+        true, true, false, { balanced = true }), "empty strategy target")
+
 
 expect_ok(validation.address_list("192.0.2.1 2001:db8::/32 example.net AA:BB:CC:DD:EE:FF"), "address list")
 expect_bad(validation.address_list("example.net\nother.example"), "multiline address list")

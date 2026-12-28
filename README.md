@@ -8,7 +8,7 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** Router-package baseline `7f43191762538b7ead9d87d74550881b6b19c15f` passed host run [52152317295](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52152317295) and SDK run [52152317272](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52152317272) on 2026-12-27. Those runs verify the router source at that commit, including native nftables, POSIX shell/Lua/feed tests, SmartDNS, Unbound, BusyBox ash/awk, offline Git-bundle verification and both MT7620 SDK builds. The optional browser companion is now included on the single work branch; its 14 Node policy/runtime tests and JavaScript/manifest checks pass locally. Exact-commit CI for that addition is pending. These are host/SDK checks only, not complete SafeShield/RouterOS/pfSense parity or live-router acceptance. No production tag or GitHub Release exists. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
+> **Development / release-candidate status.** Exact branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) and SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349) on 2026-12-28. The host run passed native nftables, POSIX shell/Lua/feed tests, the optional Chromium companion, real SmartDNS startup/query tests, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification. Both SDK jobs built and checksum-verified all four router packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK. The browser companion is separately packaged from the router packages. A follow-up on this same branch fixes the ZIP directory layout and adds PBR-version-gated mwan4 strategy validation; that follow-up requires its own exact-commit CI. These tests are not complete SafeShield/RouterOS/pfSense parity or live-router acceptance. No production tag or GitHub Release exists. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
 
 ## Package set on the work branch
 
@@ -43,14 +43,14 @@ DNS `r19` includes the privacy-preserving dnsmasq requester history, Network DNS
 
 ## Build and verification status
 
-Router-package baseline `7f43191762538b7ead9d87d74550881b6b19c15f` passed host run `52152317295` and SDK run `52152317272` on 2026-12-27. The host job passed native nftables, POSIX shell/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. The SDK jobs built all four router packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The browser companion adds 14 local Node policy/runtime tests plus JavaScript syntax and manifest checks; the host workflow now executes those checks, with exact-commit CI pending. The router artifacts below are unchanged by this browser-only addition. Manual PCC weights remain the default, with IPv6, health-monitor and rate-derived weighting opt-in. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
+Exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run `52213342355` and SDK run `52213342349` on 2026-12-28. Host steps passed native nftables, POSIX shell/Lua/feed tests, browser companion tests, real SmartDNS parser/startup and live loopback query checks, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and checksum-verified all four router packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. Package artifacts: APK `18016313723` (SHA-256 `8b3f188c66bb595144c83cffd4195c29fc219e58486c5c394fb75d0f11289cf8`) and IPK `18018305483` (SHA-256 `3b32f3e75cbd1fd40666d93b99ba8c12228ccd461e2eb39f188ce1d919a185e9`). The browser's exact e7 CI passed, but the ZIP path is being corrected on this same branch; use the next host artifact for its installable archive. Manual PCC weights remain default, with IPv6, health-monitor and rate-derived weighting opt-in. These builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
 The router package set is DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, and meta `0.3.0-r12`. The separately versioned browser companion is `0.1.0`; it is not an OpenWrt package and adds no router runtime.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on router-package baseline `7f43191` in SDK run `52152317272`; artifact `17992998506`. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on router-package baseline `7f43191` in SDK run `52152317272`; artifact `17993525772`. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on exact branch head `e7d3955` in SDK run `52213342349`; artifact `18016313723`. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on exact branch head `e7d3955` in SDK run `52213342349`; artifact `18018305483`. |
 | X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
 | Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
@@ -130,7 +130,7 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
-2. Download all four APKs and `SHA256SUMS` from Actions artifact `17992998506` for verified work-branch head `7f43191`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
+2. Download all four APKs and `SHA256SUMS` from Actions artifact `18016313723` for verified work-branch head `e7d3955`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
 3. Copy the four APK files to the router, for example with `scp`.
 4. Install the packages from the local files:
 
@@ -151,7 +151,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
 
-These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for verified commit `872a545` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `17969404103`. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
+These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for verified commit `872a545` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `18018305483` for exact e7 branch head. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
 
 After confirming dependencies are available from the correct 24.10 feed:
 

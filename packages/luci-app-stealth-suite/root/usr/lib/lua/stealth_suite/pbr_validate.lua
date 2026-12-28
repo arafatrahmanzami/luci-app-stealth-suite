@@ -152,4 +152,70 @@ function M.dns_policy(values)
         return true
 end
 
+-- Compare a packaged PBR release without lexicographic version ordering.
+-- The installed pkg.uc reports versions as X.Y.Z-rN on APK and IPK builds.
+-- Unknown/dev/prerelease strings deliberately fail closed.
+local function release_tuple(value)
+        if type(value) ~= "string" then return nil end
+        local major, minor, patch = value:match("^(%d+)%.(%d+)%.(%d+)$")
+        if not major then
+                major, minor, patch = value:match("^(%d+)%.(%d+)%.(%d+)%-r%d+$")
+        end
+        if not major then return nil end
+        return tonumber(major), tonumber(minor), tonumber(patch)
+end
+
+function M.version_at_least(value, minimum)
+        local major, minor, patch = release_tuple(value)
+        local min_major, min_minor, min_patch = release_tuple(minimum)
+        if not major or not min_major then return false end
+        if major ~= min_major then return major > min_major end
+        if minor ~= min_minor then return minor > min_minor end
+        return patch >= min_patch
+end
+
+-- mwan4 strategy pseudo-targets are valid only in policy.interface, not in
+-- PBR's supported_interface, ignored_interface or icmp_interface lists.
+function M.logical_target(value)
+        local ok, err = M.target(value)
+        if not ok then return nil, err end
+        if value:match("^mwan4_strategy_") then
+                return nil, "mwan4 strategy targets are valid only in a traffic policy, not in an interface list."
+        end
+        return true
+end
+
+
+M.MWAN4_STRATEGY_MIN_VERSION = "1.2.4"
+
+-- Validate PBR's pseudo-interface form for a configured mwan4 strategy.
+-- This does not test whether mwan4 is currently running: PBR owns that runtime
+-- detection and the associated strategy-chain resolution.
+function M.mwan4_strategy_target(value, pbr_version, mwan4_configured,
+        mwan4_service_installed, mwan3_configured, strategy_names)
+        local ok, err = M.target(value)
+        if not ok then return nil, err end
+        local prefix = "mwan4_strategy_"
+        if value:sub(1, #prefix) ~= prefix then return true end
+        local strategy = value:sub(#prefix + 1)
+        if strategy == "" then
+                return nil, "A mwan4 strategy target must include the configured strategy name."
+        end
+        if mwan3_configured then
+                return nil, "mwan3 and mwan4 configurations coexist; resolve the WAN-manager conflict before selecting a mwan4 strategy."
+        end
+        if not mwan4_configured or not mwan4_service_installed then
+                return nil, "A mwan4 strategy target requires both /etc/config/mwan4 and the installed /etc/init.d/mwan4 service."
+        end
+        if not M.version_at_least(pbr_version, M.MWAN4_STRATEGY_MIN_VERSION) then
+                return nil, "The installed PBR version (" .. tostring(pbr_version or "unknown") ..
+                        ") does not provide stable mwan4 strategy integration. PBR " ..
+                        M.MWAN4_STRATEGY_MIN_VERSION .. " or later is required."
+        end
+        if type(strategy_names) ~= "table" or not strategy_names[strategy] then
+                return nil, "The selected mwan4 strategy '" .. strategy .. "' is not present in /etc/config/mwan4."
+        end
+        return true
+end
+
 return M
