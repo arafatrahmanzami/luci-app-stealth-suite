@@ -307,8 +307,12 @@ run_cli interfaces > "$TMP/interfaces.json" 2> "$TMP/interfaces.err" || {
   cat "$TMP/interfaces.err" >&2
   exit 1
 }
+if ! grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null; then
+  echo 'missing logical WAN in core CLI interface inventory' >&2
+  grep -E 'interface|wan|flow|offload|fw4' "$TMP/interfaces.json" >&2 || :
+  exit 1
+fi
 for expected in \
-  '"interface":"wan"' \
   'uci_flow_offloading_software=enabled' \
   'uci_flow_offloading_hardware=disabled' \
   'fw4_flowtable_state=present' \
