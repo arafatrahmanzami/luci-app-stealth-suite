@@ -139,7 +139,7 @@ mv "$tmp/log/dnsmasq.before-event-overflow" "$TEST_DNSMASQ_LOG"
 cp "$TEST_DNSMASQ_LOG" "$tmp/log/dnsmasq.before-suffix-overflow"
 i=1
 while [ "$i" -le 2049 ]; do
-        printf 'Dec 25 10:01:00 router dnsmasq[123]: 30 192.168.1.10/44000 config h%s.s%s.q%s.p%s.o%s.n%s.m%s.l%s.example.com is 0.0.0.0\\n' \\
+        printf 'Dec 25 10:01:00 router dnsmasq[123]: 30 192.168.1.10/44000 config h%s.s%s.q%s.p%s.o%s.n%s.m%s.l%s.example.com is 0.0.0.0\n' \
                 "$i" "$i" "$i" "$i" "$i" "$i" "$i" "$i" >> "$TEST_DNSMASQ_LOG"
         i=$((i + 1))
 done
