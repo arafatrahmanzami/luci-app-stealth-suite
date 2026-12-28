@@ -145,6 +145,8 @@ sa_network_policy_bridge_dns_audit() {
         _snpb_udp853=not_selected
         _snpb_tcp443=not_selected
         _snpb_udp443=not_selected
+        _snpb_udp784=not_selected
+        _snpb_udp8853=not_selected
         _snpb_custom=0
         for _snpb_id in $_snpb_rule_sections; do
                 sa_valid_id "$_snpb_id" || continue
@@ -171,6 +173,16 @@ sa_network_policy_bridge_dns_audit() {
                                 case "$_snpb_protocol" in tcp|tcp_udp) _snpb_tcp443=configured ;; esac
                                 case "$_snpb_protocol" in udp|tcp_udp) _snpb_udp443=configured ;; esac
                         fi
+                        case "$_snpb_protocol" in
+                                udp|tcp_udp)
+                                        if sa_network_policy_port_contains "$_snpb_dport" 784; then
+                                                _snpb_udp784=configured
+                                        fi
+                                        if sa_network_policy_port_contains "$_snpb_dport" 8853; then
+                                                _snpb_udp8853=configured
+                                        fi
+                                        ;;
+                        esac
                         if ! sa_network_policy_port_contains "$_snpb_dport" 53 &&
                            ! sa_network_policy_port_contains "$_snpb_dport" 853 &&
                            ! sa_network_policy_port_contains "$_snpb_dport" 443; then
@@ -213,12 +225,37 @@ sa_network_policy_bridge_dns_audit() {
                 printf 'encrypted_dns_bridge_rule_%s_packets=%s\n' "$_snpb_id" "$_snpb_packets"
                 printf 'encrypted_dns_bridge_rule_%s_bytes=%s\n' "$_snpb_id" "$_snpb_bytes"
         done
+        case "$_snpb_enabled" in
+                0)
+                        _snpb_udp784=disabled
+                        _snpb_udp8853=disabled
+                        _snpb_alt_doq=disabled
+                        ;;
+                unknown)
+                        _snpb_udp784=unknown
+                        _snpb_udp8853=unknown
+                        _snpb_alt_doq=unknown
+                        ;;
+                1)
+                        if [ "$_snpb_udp784" = configured ] && [ "$_snpb_udp8853" = configured ]; then
+                                _snpb_alt_doq=both_ports_configured
+                        elif [ "$_snpb_udp784" = configured ] || [ "$_snpb_udp8853" = configured ]; then
+                                _snpb_alt_doq=one_port_configured
+                        else
+                                _snpb_alt_doq=none_configured
+                        fi
+                        ;;
+        esac
         printf 'encrypted_dns_bridge_port_rules_configured=%s\n' "$_snpb_configured"
         printf 'encrypted_dns_bridge_port_rules_selected=%s\n' "$_snpb_selected"
         printf 'encrypted_dns_bridge_tcp_853=%s\n' "$_snpb_tcp853"
         printf 'encrypted_dns_bridge_udp_853=%s\n' "$_snpb_udp853"
         printf 'encrypted_dns_bridge_tcp_443=%s\n' "$_snpb_tcp443"
         printf 'encrypted_dns_bridge_udp_443=%s\n' "$_snpb_udp443"
+        printf 'encrypted_dns_bridge_udp_784=%s\n' "$_snpb_udp784"
+        printf 'encrypted_dns_bridge_udp_8853=%s\n' "$_snpb_udp8853"
+        printf 'encrypted_dns_bridge_alt_doq=%s\n' "$_snpb_alt_doq"
+        printf 'encrypted_dns_bridge_doq_payload_detection=not_available\n'
         printf 'encrypted_dns_bridge_custom_port_rule_count=%s\n' "$_snpb_custom"
         printf 'encrypted_dns_bridge_runtime_loaded_drop_rules=%s\n' "$_snpb_runtime_loaded"
         printf 'encrypted_dns_bridge_runtime_not_loaded_rules=%s\n' "$_snpb_runtime_not_loaded"

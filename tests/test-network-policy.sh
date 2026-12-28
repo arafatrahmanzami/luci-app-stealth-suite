@@ -204,9 +204,9 @@ OUT
 else
 printf 'bridge_stats=read_only\n'
 printf 'bridge_table_state=%s\n' "${TEST_BRIDGE_TABLE_STATE:-managed}"
+printf 'bridge_rules_enabled_count=%s\n' "${TEST_BRIDGE_RULES_ENABLED_COUNT:-4}"
+printf 'bridge_rules_live_count=%s\n' "${TEST_BRIDGE_RULES_LIVE_COUNT:-4}"
 cat <<'OUT'
-bridge_rules_enabled_count=4
-bridge_rules_live_count=4
 bridge_rule_bridge_dot_doq_runtime_state=loaded
 bridge_rule_bridge_dot_doq_action=drop
 bridge_rule_bridge_dot_doq_packets=12
@@ -224,6 +224,14 @@ bridge_rule_bridge_alt_action=unknown
 bridge_rule_bridge_alt_packets=unknown
 bridge_rule_bridge_alt_bytes=unknown
 OUT
+if [ "${TEST_BRIDGE_RULES_LIVE_COUNT:-4}" = 5 ]; then
+cat <<'ALT'
+bridge_rule_bridge_alt_8853_runtime_state=not_loaded
+bridge_rule_bridge_alt_8853_action=unknown
+bridge_rule_bridge_alt_8853_packets=unknown
+bridge_rule_bridge_alt_8853_bytes=unknown
+ALT
+fi
 fi
 CORE
 cat > "$tmp/bin/ubus" <<'UBUS'
@@ -329,6 +337,10 @@ grep -Fx 'encrypted_dns_bridge_tcp_853=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_udp_853=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_tcp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_udp_443=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_784=configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_8853=not_selected' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_alt_doq=one_port_configured' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_doq_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_custom_port_rule_count=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridged_traffic=selected_bridge_port_guards' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_coverage_basis=UCI_configuration_and_per_rule_counters' "$tmp/audit.txt" >/dev/null
@@ -336,6 +348,34 @@ grep -Fx 'encrypted_dns_bridge_runtime_loaded_drop_rules=1' "$tmp/audit.txt" >/d
 grep -Fx 'encrypted_dns_bridge_runtime_not_loaded_rules=3' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_action=drop' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_rule_bridge_dot_doq_bytes=720' "$tmp/audit.txt" >/dev/null
+# A second explicit UDP/8853 rule completes alternate DoQ port coverage.
+cp "$TEST_STEALTH_SUITE_UCI" "$tmp/bridge-full-alt-doq.uci"
+cat >> "$tmp/bridge-full-alt-doq.uci" <<'BRIDGE'
+stealth-suite.bridge_alt_8853=bridge_rule
+stealth-suite.bridge_alt_8853.enabled='1'
+stealth-suite.bridge_alt_8853.chain='forward'
+stealth-suite.bridge_alt_8853.iifname='lan3'
+stealth-suite.bridge_alt_8853.protocol='udp'
+stealth-suite.bridge_alt_8853.dport='8853'
+stealth-suite.bridge_alt_8853.action='drop'
+BRIDGE
+TEST_STEALTH_SUITE_UCI="$tmp/bridge-full-alt-doq.uci"
+TEST_BRIDGE_RULES_ENABLED_COUNT=5
+TEST_BRIDGE_RULES_LIVE_COUNT=5
+export TEST_STEALTH_SUITE_UCI TEST_BRIDGE_RULES_ENABLED_COUNT TEST_BRIDGE_RULES_LIVE_COUNT
+"$CLI" network-policy inspect > "$tmp/bridge-full-alt-doq.txt"
+grep -Fx 'encrypted_dns_bridge_port_rules_configured=5' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_port_rules_selected=5' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_784=configured' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_udp_8853=configured' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_alt_doq=both_ports_configured' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_doq_payload_detection=not_available' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_custom_port_rule_count=2' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+grep -Fx 'encrypted_dns_bridge_rule_bridge_alt_8853_runtime_state=not_loaded' "$tmp/bridge-full-alt-doq.txt" >/dev/null
+TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci"
+unset TEST_BRIDGE_RULES_ENABLED_COUNT TEST_BRIDGE_RULES_LIVE_COUNT
+export TEST_STEALTH_SUITE_UCI
+
 grep -Fx 'encrypted_dns_bridge_https_doh_payload_detection=not_available' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_vpn_tunnels=not_covered' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_bridge_runtime_table_state=managed' "$tmp/audit.txt" >/dev/null
