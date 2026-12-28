@@ -512,7 +512,7 @@ sa_dnsmasq_block_responses_read() {
                                 response_count++
                                 response_domain[response_count] = domain
                                 candidate = domain
-                                while (candidate ~ /\\./) {
+                                while (candidate ~ /\./) {
                                         if (!(candidate in candidate_rule)) {
                                                 candidate_count++
                                                 if (candidate_count > 16384) {
@@ -521,8 +521,7 @@ sa_dnsmasq_block_responses_read() {
                                                 }
                                                 candidate_rule[candidate] = 1
                                         }
-                                        sub(/^[^.]+\\./, "", candidate)
-                                }
+                                        sub(/^[^.]+\./, "", candidate)
                                 }
                         }
                 }
