@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — verified fw4 flow-offload defaults management (DNS r24 / core r94 / LuCI r74)
+
+- Implementation commit `c29983b1feb4ba9dab615d13165fef325bfb88d1` passed host run [52309093527](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093527) and dual-SDK run [52309093366](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093366). Host gates passed native nftables, the full POSIX/Lua/feed suite, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification. The fw4 flow-offload UI and public CLI dispatcher tests passed in POSIX and BusyBox.
+- Both SDK jobs built and checksum-verified all four packages: OpenWrt 24.10.8 MT7620 IPK artifact `18055284992` (ZIP SHA-256 `cf9f16fdaaab1c4c7d22ec334d36071580b05aebaa53a2272adf3d59cf69311f`) and OpenWrt 25.12.7 MT7620 APK artifact `18056006868` (ZIP SHA-256 `cbb584a3fb5eb276edbcd652ec817a009b9a3a6dbf8bf716cefc744c9a7af804`). Exact-head source bundle `18054919284` (ZIP SHA-256 `725a53596370fbc493b07bf7dd3f52d8a4a0dea9d53d7a044777b48fa5b4556c`) passed `git bundle verify` and contains source metadata plus the browser companion archive.
+- Package set: DNS `0.1.0-r24`, core `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
+- Added a narrow opt-in fw4 UCI manager operation for the unique `firewall.@defaults` section. Software/hardware flow-offload settings use snapshots, validation, timed confirmation, token watchdog, rollback and drift protection. The CLI dispatcher now preserves action/ID/field arguments correctly; wrong confirmation tokens are rejected. Flow offload is not enabled automatically; hardware acceleration depends on the platform/driver, and accelerated flows may bypass some firewall hooks/counters.
+- No router installation, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane behavior remain unverified.
+
 ## 2026-12-28 — verified DNS r24 / core r92 / LuCI r73 implementation
 
 - Implementation commit `76e263f397c604c0390d94b9bff4a7b7ae439bb3` passed host run [52286807986](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807986) and dual-SDK run [52286807931](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807931). Host gates passed native nftables, the full POSIX/Lua/feed suite, 14 Chromium companion tests, real SmartDNS, real Unbound, BusyBox ash/awk and offline Git-bundle verification.

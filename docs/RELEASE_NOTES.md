@@ -1,17 +1,17 @@
 ## Current verified implementation checkpoint — 2026-12-28
 
-The verified implementation commit is `76e263f397c604c0390d94b9bff4a7b7ae439bb3` on `work/resolve-outstanding-20261225`.
+The verified implementation commit is `c29983b1feb4ba9dab615d13165fef325bfb88d1` on `work/resolve-outstanding-20261225`.
 
-- Host run [52286807986](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807986) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification.
-- SDK run [52286807931](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807931) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK.
-- Verified package set: DNS `0.1.0-r24`, core `0.3.0-r92`, LuCI `0.1.0-r73`, meta `0.3.0-r12`.
-- IPK artifact `18047380744` (ZIP SHA-256 `226cd5c59c01dffbc6bf1fcab201e72437cd686c4c431501eb540a5f03a287cb`); APK artifact `18047076004` (ZIP SHA-256 `fd6fcf96e53443bbc9b6f0c77425d37154f2712861e8d0e11a8aca7e96844b95`); exact-head source bundle `18047347476` (ZIP SHA-256 `7981c0850587efe262178308d0d671c6b2aac0c51639e1646248ae55d9287955`). The bundle contains the Git bundle, checksums, source metadata and nested browser ZIP; Git bundle verification passed.
-- The latest DNS package adds an opt-in DoH endpoint feed source; endpoint data is not payload inspection. Core network discovery handles anonymous netifd interface sections/default-route candidates and adds strictly read-only fw4 flow-offload inspection. It reports configuration/runtime evidence only; it does not enable/disable offload or prove hardware acceleration.
+- Host run [52309093527](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093527) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification. The fw4 flow-offload UI and public CLI dispatcher regressions passed in POSIX and BusyBox.
+- SDK run [52309093366](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093366) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r24`, core `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
+- IPK artifact `18055284992` (SHA-256 `cf9f16fdaaab1c4c7d22ec334d36071580b05aebaa53a2272adf3d59cf69311f`); APK artifact `18056006868` (SHA-256 `cbb584a3fb5eb276edbcd652ec817a009b9a3a6dbf8bf716cefc744c9a7af804`); exact-head source bundle `18054919284` (SHA-256 `725a53596370fbc493b07bf7dd3f52d8a4a0dea9d53d7a044777b48fa5b4556c`). The source bundle contains the Git bundle, checksums, source metadata and nested browser ZIP; verification passed.
+- The fw4 UCI Manager adds a typed, opt-in software/hardware flow-offload defaults operation with snapshot, `fw4 check`/reload, timed confirmation, watchdog rollback and drift protection. It only changes the unique fw4 defaults UCI section; it never edits nftables directly. Hardware acceleration is not guaranteed.
 - This remains an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
 
 ## CAKE SQM advanced controls — r71 verified
 
-LuCI package release `0.1.0-r71` adds bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.
+LuCI package release `0.1.0-r71` introduced bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.
 
 ## Historical work-branch candidate snapshot — 2026-12-25 (superseded by the verified checkpoint above)
 
@@ -28,8 +28,8 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 ## Verified package set
 
 - `stealth-adblock` — `0.1.0-r24`
-- `stealth-suite-core` — `0.3.0-r92`
-- `luci-app-stealth-suite` — `0.1.0-r73`
+- `stealth-suite-core` — `0.3.0-r94`
+- `luci-app-stealth-suite` — `0.1.0-r74`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
 All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
@@ -64,7 +64,7 @@ OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is re
 ## Known limitations and acceptance gates
 
 - There is no Stealth Suite-owned mark allocator or standalone PCC/weighted-balancing dataplane. PBR, mwan3 and mwan4 retain ownership of marks, routing tables, probes, queues and service lifecycle. Configuration editors and read-only inventories are not proof of runtime coexistence or traffic distribution.
-- General fw4 zone/forwarding/NAT CRUD, bridge-family filtering, STP/IGMP/MLD management, advanced NAT pools/hairpin automation, integrated QoS classifiers, rate policing and a full conntrack flow manager are not implemented.
+- Unrestricted generic fw4 options/CRUD and advanced NAT maps remain unsupported. Typed zones, forwardings, redirects, SNAT/masquerade, restricted filter rules and narrowly scoped flow-offload defaults are implemented with timed rollback. Automatic VLAN isolation, STP/IGMP/MLD management, advanced NAT pools/hairpin automation, hierarchical QoS and a full conntrack flow manager remain outstanding.
 - Presence anchors are advisory observations; they do not authenticate devices or enforce access policy. Same-bridge/VLAN isolation and stable device identity remain outstanding.
 - The encrypted-DNS guard is a standard-port rule for selected forwarded clients, not payload inspection: HTTPS-based DoH, alternate ports, VPN tunnels, bridged traffic and router-originated DNS remain outside its scope.
 - dnsmasq and SmartDNS do not inspect recursively followed CNAME targets; current CNAME-target filtering is available only through the constrained UCI-managed Unbound RPZ adapter.
