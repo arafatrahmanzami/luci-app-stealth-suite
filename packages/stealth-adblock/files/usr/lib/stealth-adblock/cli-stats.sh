@@ -452,6 +452,122 @@ sa_dnsmasq_client_stats_read() {
         return 0
 }
 
+# Count only dnsmasq local-config replies that match a current Suite-owned
+# sinkhole rule. This is deliberately partial evidence: no domain or client
+# identifiers are emitted or stored, and it does not count ordinary NXDOMAIN.
+sa_dnsmasq_block_responses_read() {
+        _sadb_active="$SA_DATA_DIR/active.conf"
+        SA_DNSMASQ_BLOCKED_RESPONSES=
+        SA_DNSMASQ_BLOCK_RESPONSE_REASON=
+        if [ -L "$_sadb_active" ] || ! sa_owned_file "$_sadb_active"; then
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='no verified Suite-owned active dnsmasq fragment is available'
+                return 1
+        fi
+        command -v logread >/dev/null 2>&1 || {
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='logread is unavailable'
+                return 1
+        }
+        if ! sa_dnsmasq_query_logging_enabled; then
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='dnsmasq query logging is not enabled by the administrator'
+                return 1
+        fi
+        _sadb_log_tmp=$(mktemp "${TMPDIR:-/tmp}/stealth-adblock-dnsmasq-stats.XXXXXX" 2>/dev/null) || {
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='could not allocate temporary dnsmasq log buffer'
+                return 1
+        }
+        chmod 600 "$_sadb_log_tmp" 2>/dev/null || :
+        if ! logread -e dnsmasq > "$_sadb_log_tmp" 2>/dev/null; then
+                rm -f "$_sadb_log_tmp"
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='logread failed while reading dnsmasq response records'
+                return 1
+        fi
+        _sadb_count=$(awk -v active_file="$_sadb_active" '
+                function valid_domain(d, n, a, i, label) {
+                        d = tolower(d)
+                        sub(/\.$/, "", d)
+                        if (length(d) < 3 || length(d) > 253) return 0
+                        if (d !~ /^[a-z0-9.-]+$/ || d !~ /\./ || d ~ /\.\.|^\.|\.$/) return 0
+                        n = split(d, a, ".")
+                        if (n < 2) return 0
+                        for (i = 1; i <= n; i++) {
+                                label = a[i]
+                                if (length(label) < 1 || length(label) > 63) return 0
+                                if (label !~ /^[a-z0-9]/ || label !~ /[a-z0-9]$/) return 0
+                                if (label !~ /^[a-z0-9-]+$/) return 0
+                        }
+                        return 1
+                }
+                {
+                        for (i = 1; i <= NF - 3; i++) {
+                                if ($i != "config" || $(i + 2) != "is") continue
+                                domain = tolower($(i + 1))
+                                sub(/\.$/, "", domain)
+                                answer = $(i + 3)
+                                if (!valid_domain(domain) ||
+                                    (answer != "0.0.0.0" && answer != "::")) continue
+                                if (response_count >= 4096) {
+                                        overflow = 1
+                                        next
+                                }
+                                response_count++
+                                response_domain[response_count] = domain
+                                candidate = domain
+                                while (candidate ~ /\\./) {
+                                        if (!(candidate in candidate_rule)) {
+                                                candidate_count++
+                                                if (candidate_count > 16384) {
+                                                        overflow = 1
+                                                        break
+                                                }
+                                                candidate_rule[candidate] = 1
+                                        }
+                                        sub(/^[^.]+\\./, "", candidate)
+                                }
+                                }
+                        }
+                }
+                END {
+                        if (overflow) exit 2
+                        while ((getline line < active_file) > 0) {
+                                if (line !~ /^address=\//) continue
+                                sub(/^address=\//, "", line)
+                                n = split(line, part, "/")
+                                rule_domain = tolower(part[1])
+                                address = part[2]
+                                if (n >= 2 && valid_domain(rule_domain) &&
+                                    (address == "0.0.0.0" || address == "::") &&
+                                    (rule_domain in candidate_rule))
+                                        matched_rule[rule_domain] = 1
+                        }
+                        close(active_file)
+                        for (i = 1; i <= response_count; i++) {
+                                candidate = response_domain[i]
+                                while (candidate ~ /\./) {
+                                        if (candidate in matched_rule) {
+                                                count++
+                                                break
+                                        }
+                                        sub(/^[^.]+\./, "", candidate)
+                                }
+                        }
+                        printf "%.0f\n", count + 0
+                }
+        ' "$_sadb_log_tmp") || {
+                rm -f "$_sadb_log_tmp"
+                SA_DNSMASQ_BLOCK_RESPONSE_REASON='dnsmasq response scan exceeded its 4096-event or 16384-suffix bound'
+                return 1
+        }
+        rm -f "$_sadb_log_tmp"
+        case "$_sadb_count" in
+                ''|*[!0-9]*)
+                        SA_DNSMASQ_BLOCK_RESPONSE_REASON='dnsmasq response counter returned an invalid value'
+                        return 1
+                        ;;
+        esac
+        SA_DNSMASQ_BLOCKED_RESPONSES=$_sadb_count
+        return 0
+}
+
 sa_cmd_stats() {
 	active=$(cat "$SA_DATA_DIR/active-resolver" 2>/dev/null)
 	if [ "$active" = dnsmasq ]; then
@@ -530,7 +646,17 @@ sa_cmd_stats() {
 			printf 'per_device_queries=unavailable\npersistent_observations=0\n'
 		fi
 		printf 'domain_names_emitted=0\ndomain_names_persisted=0\n'
-		printf 'blocked_query_counts=unavailable\nblocked_query_reason=dnsmasq logs do not reliably identify policy-blocked responses\n'
+		if sa_dnsmasq_block_responses_read; then
+			printf 'blocked_query_counts=partial\n'
+			printf 'blocked_dnsmasq_config_responses_observed=%s\n' "$SA_DNSMASQ_BLOCKED_RESPONSES"
+			printf 'blocked_dnsmasq_response_window=current_syslog_ring_buffer_only\n'
+			printf 'blocked_dnsmasq_response_evidence=active_suite_sinkhole_rule_and_config_reply_match\n'
+			printf 'blocked_dnsmasq_response_exclusive_attribution=not_proven\n'
+			printf 'blocked_dnsmasq_response_scan_limit=4096_events_and_16384_suffixes\n'
+			printf 'blocked_dnsmasq_responses_persisted=0\n'
+		else
+			printf 'blocked_query_counts=unavailable\nblocked_query_reason=%s\n' "$SA_DNSMASQ_BLOCK_RESPONSE_REASON"
+		fi
 		return 0
 	fi
 	if [ "$active" != unbound ]; then
