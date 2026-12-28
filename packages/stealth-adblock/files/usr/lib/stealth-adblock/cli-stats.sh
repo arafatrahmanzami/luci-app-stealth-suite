@@ -794,13 +794,35 @@ sa_cmd_stats() {
 			printf 'blocked_dnsmasq_response_evidence=active_suite_sinkhole_rule_and_config_reply_match\n'
 			printf 'blocked_dnsmasq_response_exclusive_attribution=not_proven\n'
 			printf 'blocked_dnsmasq_response_scan_limit=4096_events_and_16384_suffixes\n'
-			printf 'blocked_dnsmasq_responses_persisted=0\n'
 		else
 			printf 'blocked_query_counts=unavailable\nblocked_query_reason=%s\n' "$SA_DNSMASQ_BLOCK_RESPONSE_REASON"
-		fi
-		return 0
-	fi
-	if [ "$active" != unbound ]; then
+                fi
+                _sdb_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+                _sdb_now=$(date +%s 2>/dev/null) || _sdb_now=0
+                case "$_sdb_now" in ''|*[!0-9]*) _sdb_now=0 ;; esac
+                _sdb_cutoff=$((_sdb_now - _sdb_days * 86400))
+                _sdb_history="$SA_DATA_DIR/dnsmasq-block-statistics.tsv"
+                if [ -f "$_sdb_history" ] && [ ! -L "$_sdb_history" ]; then
+                        _sdb_count=$(sa_dnsmasq_persistent_block_count "$_sdb_history" "$_sdb_cutoff") || _sdb_count=
+                        case "$_sdb_count" in ''|*[!0-9]*)
+                                printf 'blocked_dnsmasq_persisted_status=unavailable\n'
+                                printf 'blocked_dnsmasq_persisted_observations=unavailable\n'
+                                ;;
+                                *)
+                                printf 'blocked_dnsmasq_persisted_status=available\n'
+                                printf 'blocked_dnsmasq_persisted_observations=%s\n' "$_sdb_count"
+                                printf 'blocked_dnsmasq_persisted_window=rolling_%s_day_retention\n' "$_sdb_days"
+                                printf 'blocked_dnsmasq_persisted_identity=keyed_event_fingerprints_no_domains_or_client_addresses\n'
+                                ;;
+                        esac
+                else
+                        printf 'blocked_dnsmasq_persisted_status=not_collected\n'
+                        printf 'blocked_dnsmasq_persisted_observations=0\n'
+                        printf 'blocked_dnsmasq_persisted_window=rolling_%s_day_retention\n' "$_sdb_days"
+                fi
+                return 0
+        fi
+        if [ "$active" != unbound ]; then
 		printf 'statistics_status=unavailable\n'
 		printf 'statistics_reason=The active resolver does not currently expose privacy-preserving query counters through this adapter.\n'
 		printf 'blocked_queries=unavailable\nper_device_queries=unavailable\n'
@@ -888,8 +910,20 @@ sa_cmd_stats_history() {
 		printf 'client_ip\tquery_observations\n'
 		sa_dnsmasq_persistent_client_counts "$_sch_dnsmasq" "$_sch_cutoff" | sed '1d' | tr '=' '\t'
 		printf 'retention_days\t%s\n' "$_sch_days"
-		printf 'identity_scope\tclient_ip_only_not_authentication\n'
-	fi
-	[ "$_sch_any" = 1 ] || printf 'No DNS statistics snapshots have been collected.\n'
+                printf 'identity_scope\tclient_ip_only_not_authentication\n'
+        fi
+        _sch_blocked="$SA_DATA_DIR/dnsmasq-block-statistics.tsv"
+        if [ -s "$_sch_blocked" ]; then
+                _sch_any=1
+                _sch_block_now=$(date +%s 2>/dev/null) || _sch_block_now=0
+                case "$_sch_block_now" in ''|*[!0-9]*) _sch_block_now=0 ;; esac
+                _sch_block_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+                _sch_block_cutoff=$((_sch_block_now - _sch_block_days * 86400))
+                _sch_block_count=$(sa_dnsmasq_persistent_block_count "$_sch_blocked" "$_sch_block_cutoff") || _sch_block_count=unavailable
+                printf '\n# dnsmasq sinkhole-response aggregate (keyed event fingerprints; no domain/client fields)\n'
+                printf 'blocked_response_observations\t%s\n' "$_sch_block_count"
+                printf 'blocked_response_retention_days\t%s\n' "$_sch_block_days"
+        fi
+        [ "$_sch_any" = 1 ] || printf 'No DNS statistics snapshots have been collected.\n'
 }
 

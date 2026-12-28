@@ -88,7 +88,8 @@ grep -Fx 'blocked_dnsmasq_response_window=current_syslog_ring_buffer_only' "$tmp
 grep -Fx 'blocked_dnsmasq_response_evidence=active_suite_sinkhole_rule_and_config_reply_match' "$tmp/stats.out" >/dev/null
 grep -Fx 'blocked_dnsmasq_response_exclusive_attribution=not_proven' "$tmp/stats.out" >/dev/null
 grep -Fx 'blocked_dnsmasq_response_scan_limit=4096_events_and_16384_suffixes' "$tmp/stats.out" >/dev/null
-grep -Fx 'blocked_dnsmasq_responses_persisted=0' "$tmp/stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_persisted_status=not_collected' "$tmp/stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_persisted_observations=0' "$tmp/stats.out" >/dev/null
 ! grep -E 'ads[.]example|tracker[.]example|ipv6-block[.]example|example[.]net|private-new[.]example' "$tmp/stats.out" >/dev/null
 ! grep -E 'ads[.]example|tracker[.]example|example[.]net|ipv6-client' "$tmp/stats.out" >/dev/null
 
@@ -153,14 +154,22 @@ mv "$tmp/log/dnsmasq.before-suffix-overflow" "$TEST_DNSMASQ_LOG"
 # Periodic snapshots retain only client-IP aggregates and opaque event IDs.
 unset TEST_DNSMASQ_LOGQUERIES
 run_cli stats snapshot > "$tmp/snapshot-one.out"
+blocked_history_file="$tmp/data/dnsmasq-block-statistics.tsv"
+[ -s "$blocked_history_file" ]
+[ "$(wc -l < "$blocked_history_file" | tr -d ' ')" = 3 ]
+! grep -E 'ads[.]example|tracker[.]example|192[.]168[.]1[.]10|192[.]168[.]1[.]11|fd01::5' "$blocked_history_file" >/dev/null
 history_file="$tmp/data/dnsmasq-client-statistics.tsv"
 [ -s "$history_file" ]
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
 ! grep -E 'ads[.]example|tracker[.]example|example[.]net|ipv6-client' "$history_file" >/dev/null
 run_cli stats snapshot > "$tmp/snapshot-repeat.out"
+[ "$(wc -l < "$blocked_history_file" | tr -d ' ')" = 3 ]
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 4 ]
 printf '%s\n' 'Dec 25 10:00:04 router dnsmasq[123]: 21 192.168.1.10/43122 query[A] new-domain.example from 192.168.1.10' >> "$TEST_DNSMASQ_LOG"
+printf '%s\n' 'Dec 25 10:00:04 router dnsmasq[123]: 26 192.168.1.10/43126 config ads.example is 0.0.0.0' >> "$TEST_DNSMASQ_LOG"
 run_cli stats snapshot > "$tmp/snapshot-two.out"
+[ "$(wc -l < "$blocked_history_file" | tr -d ' ')" = 4 ]
+! grep -E 'ads[.]example|192[.]168[.]1[.]10' "$blocked_history_file" >/dev/null
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 5 ]
 ! grep -F 'new-domain.example' "$history_file" >/dev/null
 run_cli stats > "$tmp/persistent-stats.out"
@@ -170,8 +179,12 @@ grep -Fx 'client[192.168.1.10].queries=3' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'client[192.168.1.11].queries=1' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'client[fd01::5].queries=1' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'blocked_query_counts=partial' "$tmp/persistent-stats.out" >/dev/null
-grep -Fx 'blocked_dnsmasq_config_responses_observed=3' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_config_responses_observed=4' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_persisted_status=available' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_persisted_observations=4' "$tmp/persistent-stats.out" >/dev/null
+grep -Fx 'blocked_dnsmasq_persisted_identity=keyed_event_fingerprints_no_domains_or_client_addresses' "$tmp/persistent-stats.out" >/dev/null
 run_cli history stats > "$tmp/persistent-history.out"
+grep -F "blocked_response_observations$(printf '\\t')4" "$tmp/persistent-history.out" >/dev/null
 grep -F '192.168.1.10' "$tmp/persistent-history.out" >/dev/null
 grep -F 'domain names are not stored' "$tmp/persistent-history.out" >/dev/null
 
