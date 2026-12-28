@@ -17,13 +17,13 @@ shift
 case "${1:-}" in
   changes)
     [ "${2:-}" = stealth-suite ] || exit 2
-    [ -z "${SS_TEST_UCI_CHANGES:-}" ] || printf '%s\\n' "$SS_TEST_UCI_CHANGES"
+    [ -z "${SS_TEST_UCI_CHANGES:-}" ] || printf '%s\n' "$SS_TEST_UCI_CHANGES"
     exit 0
     ;;
   export)
     [ "${2:-}" = stealth-suite ] || exit 2
     [ "${SS_TEST_UCI_EXPORT_FAIL:-0}" != 1 ] || exit 1
-    printf 'package stealth-suite\\nrevision %s\\n' "${SS_TEST_UCI_EXPORT_REV:-1}"
+    printf 'package stealth-suite\nrevision %s\n' "${SS_TEST_UCI_EXPORT_REV:-1}"
     ;;
   show)
     [ "${2:-}" = stealth-suite ] || exit 2
