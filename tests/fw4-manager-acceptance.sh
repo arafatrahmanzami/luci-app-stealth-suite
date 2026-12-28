@@ -326,6 +326,16 @@ ss_fm_rollback ''
 ss_fm_restore ''
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+# Exercise the public subcommand dispatcher, not just its internal apply function.
+# The dispatcher must remove only its own subcommand and preserve action/ID/fields.
+ss_fm_dispatch offload set defaults software=0 hardware=0 >/dev/null
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 0 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+! ss_fm_dispatch confirm definitely-wrong-token >/dev/null 2>&1
+[ -s "$SS_FM_PENDING" ]
+ss_fm_dispatch rollback >/dev/null
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
 # An administrator edit after apply is preserved; the rollback journal remains.
 ss_fm_apply zone set guest input=REJECT >/dev/null
 printf "firewall.admin_note='manual-change'\n" >> "$SS_TEST_FIREWALL"

@@ -609,7 +609,7 @@ ss_fm_status() {
 }
 
 ss_fm_dispatch() {
-        _command=${1:-status}; shift 2>/dev/null || :
+        _command=${1:-status}; shift 1 2>/dev/null || :
         case "$_command" in
                 status) ss_fm_status ;;
                 zone|forwarding|rule|redirect|nat|offload)
