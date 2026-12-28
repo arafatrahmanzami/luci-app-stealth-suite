@@ -266,6 +266,94 @@ ss_net_default_routes() {
 }
 
 
+# Join active default routes to the live Linux netdev inventory. This stays
+# read-only and deliberately reports routes as candidates, not as proof of
+# Internet reachability or permission to enable balancing/failover.
+ss_net_route_candidates() {
+        _ssrc_ip=\${STEALTH_SUITE_IP_BIN:-ip}
+        _ssrc_root=\${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        printf 'Correlated WAN route candidates (active kernel defaults; read-only)\n'
+        if ! ss_has "$_ssrc_ip"; then
+                printf '  route-to-netdev correlation unavailable (iproute2 missing)\n'
+                return 0
+        fi
+        for _ssrc_family in 4 6; do
+                case "$_ssrc_family" in 4) _ssrc_label=ipv4 ;; 6) _ssrc_label=ipv6 ;; esac
+                _ssrc_routes=$("$_ssrc_ip" -"\$_ssrc_family" route show table all default 2>/dev/null) || _ssrc_routes=
+                [ -n "$_ssrc_routes" ] || {
+                        printf '  family=%s no default-route entries reported\n' "$_ssrc_label"
+                        continue
+                }
+                printf '%s\n' "$_ssrc_routes" | awk -v family="$_ssrc_label" '
+                        function safe(v, re) { return (v != "" && v ~ re) ? v : "-" }
+                        function emit_hop() {
+                                if (dev == "" || dev !~ "^[A-Za-z0-9_.:-]+$" || length(dev) > 15) return 0
+                                printf "%s|%s|%s|%s|%s|%s|%s\n", dev, via, table, proto, metric, src, weight
+                                found++
+                                return 1
+                        }
+                        $1 == "default" {
+                                table="main"; proto="-"; metric="-"; src="-"
+                                for (i=2; i<=NF; i++) {
+                                        if ($i == "table" && i < NF) table=safe($(i+1),"^[A-Za-z0-9_.-]+$")
+                                        else if ($i == "proto" && i < NF) proto=safe($(i+1),"^[A-Za-z0-9_.-]+$")
+                                        else if ($i == "metric" && i < NF) metric=safe($(i+1),"^[0-9]+$")
+                                        else if ($i == "src" && i < NF) src=safe($(i+1),"^[A-Fa-f0-9:.%]+$")
+                                }
+                                via="-"; weight="-"; dev=""; found=0
+                                for (i=2; i<=NF; i++) {
+                                        if ($i == "nexthop") {
+                                                emit_hop()
+                                                via="-"; weight="-"; dev=""
+                                        } else if ($i == "via" && i < NF) via=safe($(i+1),"^[A-Fa-f0-9:.%]+$")
+                                        else if ($i == "weight" && i < NF) weight=safe($(i+1),"^[0-9]+$")
+                                        else if ($i == "dev" && i < NF) dev=$(i+1)
+                                }
+                                emit_hop()
+                                if (!found) printf "-|-|%s|%s|%s|%s|-\n", table, proto, metric, src
+                        }
+                ' | while IFS='|' read -r _ssrc_dev _ssrc_via _ssrc_table _ssrc_proto _ssrc_metric _ssrc_src _ssrc_weight; do
+                        [ -n "$_ssrc_dev" ] || continue
+                        if [ "$_ssrc_dev" = - ]; then
+                                printf '  family=%s route_without_explicit_netdev=1 table=%s proto=%s metric=%s src=%s\n' \
+                                        "$_ssrc_label" "$_ssrc_table" "$_ssrc_proto" "$_ssrc_metric" "$_ssrc_src"
+                                continue
+                        fi
+                        case "$_ssrc_dev" in *[!A-Za-z0-9_.:-]*|'') continue ;; esac
+                        _ssrc_path="$_ssrc_root/$_ssrc_dev"
+                        _ssrc_kind=not-in-sysfs; _ssrc_state=unknown; _ssrc_carrier=unknown
+                        _ssrc_parent=-; _ssrc_master=-; _ssrc_driver=unknown
+                        if [ -d "$_ssrc_path" ]; then
+                                _ssrc_detail=
+                                if "$_ssrc_ip" -d -o link show dev "$_ssrc_dev" >/dev/null 2>&1; then
+                                        _ssrc_detail=$("$_ssrc_ip" -d -o link show dev "$_ssrc_dev" 2>/dev/null || :)
+                                fi
+                                if [ -L "$_ssrc_path/device/driver" ]; then
+                                        _ssrc_driver=$(readlink "$_ssrc_path/device/driver" 2>/dev/null || :)
+                                        _ssrc_driver=$(basename "$_ssrc_driver")
+                                        [ -n "$_ssrc_driver" ] || _ssrc_driver=unknown
+                                fi
+                                _ssrc_kind=$(ss_net_link_kind "$_ssrc_dev" "$_ssrc_path" "$_ssrc_detail" "$_ssrc_driver")
+                                _ssrc_state=$(cat "$_ssrc_path/operstate" 2>/dev/null || printf 'unknown')
+                                _ssrc_carrier=$(cat "$_ssrc_path/carrier" 2>/dev/null || printf 'unknown')
+                                _ssrc_parent=$(ss_net_parent_from_detail "$_ssrc_detail")
+                                [ -n "$_ssrc_parent" ] || _ssrc_parent=-
+                                if [ -L "$_ssrc_path/master" ]; then
+                                        _ssrc_master=$(readlink "$_ssrc_path/master" 2>/dev/null || :)
+                                        _ssrc_master=$(basename "$_ssrc_master")
+                                        [ -n "$_ssrc_master" ] || _ssrc_master=-
+                                fi
+                        fi
+                        printf '  wan_route_candidate family=%s dev=%s gateway=%s table=%s proto=%s metric=%s src=%s weight=%s link_kind=%s operstate=%s carrier=%s parent=%s master=%s evidence=active-kernel-default-route\n' \
+                                "$_ssrc_label" "$_ssrc_dev" "$_ssrc_via" "$_ssrc_table" "$_ssrc_proto" \
+                                "$_ssrc_metric" "$_ssrc_src" "$_ssrc_weight" "$_ssrc_kind" \
+                                "$_ssrc_state" "$_ssrc_carrier" "$_ssrc_parent" "$_ssrc_master"
+                done
+        done
+        printf 'Route presence is not a reachability test; carrier/operstate are kernel link evidence only.\n'
+}
+
+
 # Inspect fw4 flow-offload intent and runtime flowtable evidence without
 # changing firewall defaults, nftables tables, modules or device settings.
 ss_net_flow_offload() {
@@ -400,6 +488,7 @@ ss_wan_discover() {
         printf 'WAN discovery (on-demand candidates; no automatic configuration or policy apply)\n'
         printf 'Current active IPv4/IPv6 defaults are strongest evidence; protocol/name matches are suggestions.\n\n'
         ss_net_default_routes
+        printf '\n'; ss_net_route_candidates
         printf '\n'; ss_net_flow_offload
         printf '\nConfigured logical uplink candidates (selected non-secret UCI fields)\n'
         _sswd_uci=${STEALTH_SUITE_UCI_BIN:-uci}

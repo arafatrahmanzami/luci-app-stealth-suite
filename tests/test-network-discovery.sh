@@ -54,8 +54,12 @@ case "$*" in
   '-d -o link show dev '*) echo "1: $6: <UP> mtu 1500" ;;
   '-4 route show default') echo 'default via 198.51.100.1 dev pppoe-wan proto static metric 10' ;;
   '-6 route show default') echo 'default via 2001:db8::1 dev wwan0 proto static metric 20' ;;
-  '-4 route show table all default') echo 'default via 198.51.100.1 dev pppoe-wan table 100' ;;
-  '-6 route show table all default') echo 'default via 2001:db8::1 dev wwan0 table 200' ;;
+  '-4 route show table all default')
+    printf '%s\n' \
+      'default via 198.51.100.1 dev pppoe-wan table 100 proto static metric 10' \
+      'default proto static metric 5 table 101 nexthop via 203.0.113.1 dev eth0 weight 1 nexthop via 203.0.113.2 dev lan2 weight 2'
+    ;;
+  '-6 route show table all default') echo 'default via 2001:db8::1 dev wwan0 table 200 proto static metric 20' ;;
   '-4 rule show') echo '1000: from all lookup 100' ;;
   '-6 rule show') echo '1000: from all lookup 200' ;;
   *) echo "unexpected ip discovery probe: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2 ;;
@@ -223,6 +227,10 @@ fi
 "$CLI" wan discover > "$TMP/wan"
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
 grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv4 dev=pppoe-wan gateway=198.51.100.1 table=100 proto=static metric=10 src=- weight=- link_kind=ppp operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv4 dev=eth0 gateway=203.0.113.1 table=101 proto=static metric=5 src=- weight=1 link_kind=ethernet-or-virtual operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=- master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv6 dev=wwan0 gateway=2001:db8::1 table=200 proto=static metric=20 src=- weight=- link_kind=cellular-modem-netdev operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
 SS_TEST_NFT_MODE=unavailable
 SS_TEST_FLOW_OFFLOADING=0
