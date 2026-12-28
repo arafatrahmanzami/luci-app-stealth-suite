@@ -107,6 +107,17 @@ network.wan.proto='pppoe'
 network.wan.device='eth0.10'
 network.wan.metric='10'
 network.lte=interface
+network.@interface[0]=interface
+network.@interface[0].proto='dhcp'
+network.@interface[0].device='eth1'
+network.@interface[0].defaultroute='1'
+network.@interface[1]=interface
+network.@interface[1].proto='dhcp'
+network.@interface[1].device='eth2'
+network.@interface[1].defaultroute='0'
+network.@interface[2]=interface
+network.@interface[2].proto='mbim'
+network.@interface[2].ifname='/dev/cdc-wdm1'
 network.lte.proto='qmi'
 network.lte.device='/dev/cdc-wdm0'
 network.br_lan=device
@@ -180,6 +191,9 @@ grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
 grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/wan" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/wan" >/dev/null
+grep -F 'logical=anonymous-interface-0 proto=dhcp device=eth1 ifname=- metric=- defaultroute=1' "$TMP/wan" >/dev/null
+grep -F 'logical=anonymous-interface-2 proto=mbim device=- ifname=/dev/cdc-wdm1 metric=- defaultroute=-' "$TMP/wan" >/dev/null
+! grep -F 'logical=anonymous-interface-1 ' "$TMP/wan" >/dev/null
 grep -F 'Candidate selection is advisory' "$TMP/wan" >/dev/null
 if [ -s "$TEST_DISCOVERY_MUTATIONS" ]; then
   cat "$TEST_DISCOVERY_MUTATIONS" >&2

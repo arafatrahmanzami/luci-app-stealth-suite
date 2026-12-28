@@ -345,15 +345,22 @@ ss_wan_discover() {
                                         if (kinds[section]!="interface") continue
                                         proto=values[section SUBSEP "proto"]; name=section
                                         device=values[section SUBSEP "device"]; ifname=values[section SUBSEP "ifname"]
-                                        gsub(/[^A-Za-z0-9_-]/,"",name)
+                                        display=section
+                                        if (display ~ /^@interface\[[0-9]+\]$/) {
+                                                sub(/^@interface\[/,"anonymous-interface-",display)
+                                                sub(/\]$/,"",display)
+                                        }
+                                        gsub(/[^A-Za-z0-9_-]/,"",display)
+                                        defaultroute=values[section SUBSEP "defaultroute"]
                                         if (proto ~ /^(pppoe|qmi|mbim|ncm|3g|wwan)$/ ||
+                                            defaultroute ~ /^(1|yes|true)$/ ||
                                             name ~ /(^|_)(wan|uplink|lte|wwan|cell|modem)/ ||
                                             name ~ /^(wan|wan[0-9]+|wwan[0-9]+)$/ ||
                                             device ~ /(^|\/)(wwan|usb|rmnet|cdc|enx)/ ||
                                             ifname ~ /(^|\/)(wwan|usb|rmnet|cdc|enx)/) {
                                                 printf "  logical=%s proto=%s device=%s ifname=%s metric=%s defaultroute=%s\n",
-                                                  safe(section),safe(proto),safe(device),safe(ifname),
-                                                  safe(values[section SUBSEP "metric"]),safe(values[section SUBSEP "defaultroute"])
+                                                  safe(display),safe(proto),safe(device),safe(ifname),
+                                                  safe(values[section SUBSEP "metric"]),safe(defaultroute)
                                                 count++
                                         }
                                 }
