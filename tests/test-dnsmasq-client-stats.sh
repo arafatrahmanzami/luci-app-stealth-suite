@@ -127,7 +127,7 @@ unset TEST_DNSMASQ_LOGREAD_FAIL
 cp "$TEST_DNSMASQ_LOG" "$tmp/log/dnsmasq.before-event-overflow"
 i=1
 while [ "$i" -le 4097 ]; do
-        printf 'Dec 25 10:01:00 router dnsmasq[123]: 30 192.168.1.10/44000 config ads.example is 0.0.0.0\n' \
+        printf 'Dec 25 10:01:00 router dnsmasq[123]: 30 192.168.1.10/44000 config ads.example is 0.0.0.0\n' >> "$TEST_DNSMASQ_LOG"
         i=$((i + 1))
 done
 run_cli stats > "$tmp/event-overflow.out"
