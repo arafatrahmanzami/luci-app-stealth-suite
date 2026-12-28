@@ -57,15 +57,6 @@ cat > "$TMP/bouncer-metrics.json" <<'JSON'
 JSON
 
 cat > "$TMP/lapi-bouncer-metrics.txt" <<'LAPI'
-cat > "$TMP/decisions.json" <<'DECISIONS'
-[
-  {"scope":"Ip","type":"ban","value":"198.51.100.10","scenario":"crowdsecurity/ssh-bf"},
-  {"scope":"range","type":"ban","value":"203.0.113.0/24","scenario":"crowdsecurity/http-probing"},
-  {"scope":"ip","type":"captcha","value":"198.51.100.11","scenario":"crowdsecurity/http-bad-user-agent"},
-  {"scope":"username","type":"ban","value":"private-user"},
-  {"scope":"IP","type":"enforce_mfa","value":"private-user"}
-]
-DECISIONS
 
 ╭─────────────────────────────────────────────────────────╮
 │ Local API Bouncers Metrics                              │
@@ -77,6 +68,16 @@ DECISIONS
 │ private-edge-name             │ /v1/heartbeat        │ GET    │ 8    │
 ╰───────────────────────────────┴──────────────────────┴────────┴──────╯
 LAPI
+
+cat > "$TMP/decisions.json" <<'DECISIONS'
+[
+  {"scope":"Ip","type":"ban","value":"198.51.100.10","scenario":"crowdsecurity/ssh-bf"},
+  {"scope":"range","type":"ban","value":"203.0.113.0/24","scenario":"crowdsecurity/http-probing"},
+  {"scope":"ip","type":"captcha","value":"198.51.100.11","scenario":"crowdsecurity/http-bad-user-agent"},
+  {"scope":"username","type":"ban","value":"private-user"},
+  {"scope":"IP","type":"enforce_mfa","value":"private-user"}
+]
+DECISIONS
 
 
 cat > "$STEALTH_SUITE_CROWDSEC_JSONFILTER_BIN" <<'JSONFILTER'
