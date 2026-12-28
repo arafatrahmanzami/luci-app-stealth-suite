@@ -15,6 +15,8 @@ The package payloads are shell, Lua, UCI, ACL, init-script and data files. They 
 
 **Architecture-independent does not mean firmware-independent.** OpenWrt 24.10 uses OPKG/IPK; OpenWrt 25.12 uses APK. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; the 24.10.8 build is retained as a backward-compatibility matrix only. OpenWrt 25.12.7 is the current recommended stable release. The LuCI, ucode, rpcd, UCI, resolver, libc and package-manager versions still need to match the target firmware. X-WRT is a separate build system and must be validated from its own matching source/SDK. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
+**Current branch candidate (not yet installable):** DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r70`, meta `0.3.0-r12`. The last successful SDK build used LuCI `r69` at `e7d3955`. The `1204d7f` host workflow found a Lua syntax defect in the PBR UI after the native nftables gate; this has been corrected in the next same-branch candidate. Fresh host, APK and IPK results are required before `r70` can be treated as verified.
+
 ## Current verification matrix
 
 | Firmware / target | Format | Evidence | Status |

@@ -11,15 +11,19 @@ The current verified baseline is work-branch commit `e7d39551fe0a8b34697c777f324
 - The optional Chromium companion is separately versioned `0.1.0`; it is not an OpenWrt package. A follow-up fixes its ZIP directory hierarchy and adds PBR-version-gated mwan4 strategy validation. That follow-up requires its own exact-commit host and dual-SDK checks.
 - This is not an X-WRT/MIR3 hardware certification, a complete SafeShield/RouterOS/pfSense parity claim, or a production release. No tag or GitHub Release exists.
 
+## Current r70 candidate — verification pending
+
+The `1204d7f` candidate successfully built both MT7620 SDK variants, but its host workflow exposed a Lua syntax typo in the PBR UI after the native nftables gate. The typo is corrected in the current LuCI `0.1.0-r70` candidate. The same follow-up now discovers the real `nft` binary within the full shell test, adds package-version extraction and long-strategy regression coverage, and asserts the browser ZIP's directory structure. A fresh host run and both exact-commit SDK builds are required before the r70 packages or browser archive are installable.
+
 ## Isolated work-branch candidate — 2026-12-25 (not release verified)
 
 Candidate package versions: DNS `0.1.0-r7`, core `0.3.0-r46`, LuCI `0.1.0-r43`, optional meta `0.3.0-r12`.
 
-The work branch adds separately opt-in client-ingress and router-output guards for standard DoT/DoQ ports, configuration-only encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology diagnostics, Unbound RPZ counters, optional dnsmasq requester-IP observations, and an independent bridge-family filter table with rollback. The firewall editor now supports typed DNAT/SNAT address and target-port ranges plus explicitly scoped, opt-in IPv4 DNAT hairpin SNAT. It also hardens transient upstream fetch retries without changing pinned SDK source revisions or blob checks.
+The work branch adds separately opt-in client-ingress and router-output guards for standard DoT/DoQ ports, configuration-only encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology diagnostics, Unbound RPZ counters, optional dnsmasq requester-IP observations, and an independent bridge-family filter table with rollback. The firewall editor supports typed IPv4/IPv6 DNAT/SNAT address ranges and target-port ranges where nftables accepts them, plus explicitly scoped IPv4/IPv6 DNAT hairpin SNAT. IPv6 address-pool hairpin uses one translated target port; target-port ranges on IPv6 address pools are rejected. It also hardens transient upstream fetch retries without changing pinned SDK source revisions or blob checks.
 
 **Verification status:** this candidate still requires host tests and both OpenWrt MT7620 SDK builds to pass on the same final branch HEAD. The “Verified package set” and artifact hashes below refer only to the earlier recovery-branch checkpoint; they do not include these candidate changes. Do not install candidate package files until the final branch checks pass.
 
-The candidate does not provide comprehensive HTTPS DoH, arbitrary alternate-port, VPN or bridged DNS bypass enforcement; browser URL/cosmetic filtering; durable/stable-identity DNS attribution; general fw4 zone/forwarding/NAT CRUD; Suite-managed CrowdSec LAPI/decision streaming; a Suite-owned mark/PCC allocator; or a queue/classifier dataplane. Advanced NAT maps and IPv6 hairpin are also not implemented. Those remain explicit follow-up requirements or live-router acceptance gates.
+The candidate does not provide comprehensive HTTPS DoH, arbitrary alternate-port, VPN or bridged DNS bypass enforcement; durable/stable-identity DNS attribution; full EasyList/uBlock procedural browser filtering; general fw4 zone/forwarding/NAT CRUD beyond the Suite's typed owned-object operations; Suite-managed CrowdSec LAPI/decision streaming; or integrated QoS classifier/hierarchical shaping. Advanced NAT maps, automatic port-forward lifecycle, live target-kernel NAT/hairpin return-path acceptance and broader DNS bypass diagnostics remain explicit follow-up requirements.
 
 Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This is a **release candidate**, not a production certification or a claim of full SafeShield/RouterOS/pfSense parity.
 

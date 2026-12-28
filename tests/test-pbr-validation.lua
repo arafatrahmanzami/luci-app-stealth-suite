@@ -34,6 +34,17 @@ expect_bad(validation.version_at_least("1.2.4-rc1", "1.2.4"), "PBR prerelease")
 expect_bad(validation.version_at_least("dev-test", "1.2.4"), "unknown PBR development version")
 expect_bad(validation.version_at_least("1.2.4-r4\n", "1.2.4"), "malformed PBR version")
 expect_bad(validation.version_at_least("1.2.4-r4", "not-a-version"), "malformed minimum version")
+local installed_pbr_pkg = "const pkg = { name: 'pbr', version: '1.2.4-r4', compat: '38' }"
+expect_ok(validation.extract_installed_version(installed_pbr_pkg) == "1.2.4-r4",
+        "installed PBR pkg.uc extracts Makefile-substituted version")
+local installed_pbr_double = 'const pkg = { version: "1.2.10-r1" }'
+expect_ok(validation.extract_installed_version(installed_pbr_double) == "1.2.10-r1",
+        "installed PBR pkg.uc accepts double-quoted version")
+expect_bad(validation.version_at_least(validation.extract_installed_version(
+        "const pkg = { version: 'dev-test' }"), "1.2.4"),
+        "unexpanded PBR source version fails closed")
+expect_bad(validation.extract_installed_version("const pkg = { compat: '38' }"),
+        "missing installed PBR version fails closed")
 expect_ok(validation.mwan4_strategy_target("wan", "1.0.0-r1", false, false, true, {}),
         "ordinary logical WAN target remains available")
 expect_ok(validation.mwan4_strategy_target("mwan4_strategy_balanced", "1.2.4-r4",
@@ -52,6 +63,10 @@ expect_bad(validation.mwan4_strategy_target("mwan4_strategy_missing", "1.2.4-r4"
         true, true, false, { balanced = true }), "strategy name not configured")
 expect_bad(validation.mwan4_strategy_target("mwan4_strategy_", "1.2.4-r4",
         true, true, false, { balanced = true }), "empty strategy target")
+local long_strategy = string.rep("s", 32)
+expect_ok(validation.mwan4_strategy_target("mwan4_strategy_" .. long_strategy,
+        "1.2.4-r4", true, true, false, { [long_strategy] = true }),
+        "full UCI section-name length in mwan4 pseudo-target")
 
 
 expect_ok(validation.address_list("192.0.2.1 2001:db8::/32 example.net AA:BB:CC:DD:EE:FF"), "address list")

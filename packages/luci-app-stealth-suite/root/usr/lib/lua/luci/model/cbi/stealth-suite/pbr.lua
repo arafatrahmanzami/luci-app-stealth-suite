@@ -88,8 +88,7 @@ end
 -- target integration. Read the version from PBR's packaged module instead
 -- of guessing from the OpenWrt release or UCI schema.
 local pbr_pkg_source = fs.readfile("/lib/pbr/pkg.uc") or ""
-local pbr_version = pbr_pkg_source:match("version%s*:%s*'([%w%.%-]+)'")
-        or pbr_pkg_source:match('version%s*:%s*"([%w%.%-]+)"')
+local pbr_version = validation.extract_installed_version(pbr_pkg_source)
 local pbr_mwan4_supported = validation.version_at_least(pbr_version, validation.MWAN4_STRATEGY_MIN_VERSION)
 local mwan4_configured = fs.access("/etc/config/mwan4")
 local mwan4_service_installed = fs.access("/etc/init.d/mwan4")
@@ -136,7 +135,7 @@ elseif mwan3_configured and mwan4_configured then
 elseif mwan4_configured and not mwan4_service_installed then
         target.description = target.description .. " " .. translate("mwan4 UCI exists but its init service is missing; strategy targets are unavailable.")
 elseif mwan4_configured and not pbr_mwan4_supported then
-        target.description = target.description .. " " .. translate("Strategy suggestions are disabled because PBR's installed version is unknown or older than 1.2.4 (detected: ") .. tostring(pbr_version or "unknown") .. "). Logical interface targets remain available.")
+        target.description = target.description .. " " .. translate("Strategy suggestions are disabled because PBR's installed version is unknown or older than 1.2.4 (detected: ") .. tostring(pbr_version or "unknown") .. "). Logical interface targets remain available."
 end
 target.validate = function(self, value)
         local ok, err = validate_policy_target(value)

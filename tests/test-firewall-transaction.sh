@@ -1,5 +1,16 @@
 #!/bin/sh
 set -eu
+# Resolve the real parser for both standalone runs and tests/run.sh.
+# The UCI/nft command stubs below are isolated; this variable always points to
+# the host nftables executable used for independent check-only parsing.
+if [ -z "${STEALTH_SUITE_REAL_NFT_BIN:-}" ]; then
+  if [ -x /usr/sbin/nft ]; then
+    STEALTH_SUITE_REAL_NFT_BIN=/usr/sbin/nft
+  else
+    STEALTH_SUITE_REAL_NFT_BIN=$(command -v nft 2>/dev/null || true)
+  fi
+fi
+export STEALTH_SUITE_REAL_NFT_BIN
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)

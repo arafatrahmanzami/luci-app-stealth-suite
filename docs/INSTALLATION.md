@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Development / release-candidate warning:** exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run `52213342355` and SDK run `52213342349`. The SDK workflow built all four router packages for OpenWrt 25.12.7 `ramips/mt7620` APK (artifact `18016313723`) and OpenWrt 24.10.8 `ramips/mt7620` IPK (artifact `18018305483`). Current package versions: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is retained as a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Do not install official OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
+> **Development / release-candidate warning:** exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run `52213342355` and SDK run `52213342349`. The SDK workflow built all four router packages for OpenWrt 25.12.7 `ramips/mt7620` APK (artifact `18016313723`) and OpenWrt 24.10.8 `ramips/mt7620` IPK (artifact `18018305483`). Last verified package versions: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`. Current source candidate: LuCI `0.1.0-r70`; its exact-commit host and dual-SDK validation is pending. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is retained as a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Do not install official OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
 
 ## 1. Identify firmware and package manager
 
@@ -25,7 +25,7 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from the same Actions artifact (`17992998506` for the exact verified work-branch head `e7d3955`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
+The last verified 25.12 APK set (`r69`, commit `e7d3955`) is in artifact `18016313723`; it does not include the PBR strategy fix. Do not use it as the `r70` build. Wait until the exact-current-head host and APK/IPK workflows pass and publish fresh `r70` artifacts before installing the new PBR changes. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
@@ -33,7 +33,7 @@ Example verification and copy commands from a Linux workstation:
 sha256sum -c SHA256SUMS
 scp stealth-adblock-0.1.0-r19.apk \
     stealth-suite-core-0.3.0-r82.apk \
-    luci-app-stealth-suite-0.1.0-r69.apk \
+    luci-app-stealth-suite-0.1.0-r70.apk \
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
 ```
@@ -57,7 +57,7 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for work-branch head `7f43191` (`17993525772`) passed CI, including compilation, `Architecture: all` metadata verification and SHA-256 checksums. Other 24.10 releases/targets still require the exact matching SDK.
+These releases use OPKG and `.ipk` packages. The last verified OpenWrt 24.10.8 `ramips/mt7620` IPK set (`r69`, commit `e7d3955`) is in artifact `18018305483`; it does not contain the PBR strategy fix. The current LuCI `r70` IPK candidate must pass its own exact-commit host and SDK workflows before installation. Other 24.10 releases/targets still require the exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
@@ -66,7 +66,7 @@ opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r19_all.ipk \
   /tmp/stealth-suite-core_0.3.0-r82_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r69_all.ipk
+  /tmp/luci-app-stealth-suite_0.1.0-r70_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:

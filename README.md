@@ -9,6 +9,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 > [!IMPORTANT]
 > **Development / release-candidate status.** Exact branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) and SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349) on 2026-12-28. The host run passed native nftables, POSIX shell/Lua/feed tests, the optional Chromium companion, real SmartDNS startup/query tests, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification. Both SDK jobs built and checksum-verified all four router packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK. The browser companion is separately packaged from the router packages. A follow-up on this same branch fixes the ZIP directory layout and adds PBR-version-gated mwan4 strategy validation; that follow-up requires its own exact-commit CI. These tests are not complete SafeShield/RouterOS/pfSense parity or live-router acceptance. No production tag or GitHub Release exists. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
+> **Current r70 candidate:** the preceding `1204d7f` host run passed its initial native nftables gate but caught a Lua syntax typo in the new PBR page. The exact typo is corrected in the current source. This follow-up also makes the firewall test discover `/usr/sbin/nft` itself, explicitly passes the binary to the full test workflow, tests installed PBR version extraction and full-length strategy names, and increments LuCI to `r70`. Fresh host, APK and IPK checks are required before `r70` can be installed.
+
 
 ## Package set on the work branch
 
@@ -16,7 +18,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r19` | DNS feeds, local rules, resolver adapters, privacy-preserving dnsmasq statistics and network DNS audit |
 | `stealth-suite-core` | `0.3.0-r82` | Shared diagnostics, recovery, network discovery, firewall/NAT, PCC, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r69` | Unified LuCI management interface |
+| `luci-app-stealth-suite` | `0.1.0-r70` (candidate) | Unified LuCI management interface; PBR/mwan4 strategy validation |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
@@ -45,7 +47,7 @@ DNS `r19` includes the privacy-preserving dnsmasq requester history, Network DNS
 
 Exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run `52213342355` and SDK run `52213342349` on 2026-12-28. Host steps passed native nftables, POSIX shell/Lua/feed tests, browser companion tests, real SmartDNS parser/startup and live loopback query checks, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and checksum-verified all four router packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. Package artifacts: APK `18016313723` (SHA-256 `8b3f188c66bb595144c83cffd4195c29fc219e58486c5c394fb75d0f11289cf8`) and IPK `18018305483` (SHA-256 `3b32f3e75cbd1fd40666d93b99ba8c12228ccd461e2eb39f188ce1d919a185e9`). The browser's exact e7 CI passed, but the ZIP path is being corrected on this same branch; use the next host artifact for its installable archive. Manual PCC weights remain default, with IPv6, health-monitor and rate-derived weighting opt-in. These builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
-The router package set is DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, and meta `0.3.0-r12`. The separately versioned browser companion is `0.1.0`; it is not an OpenWrt package and adds no router runtime.
+The current source candidate package set is DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r70`, and meta `0.3.0-r12`. The last fully verified package set used LuCI `r69` at commit `e7d3955`; `r70` contains the PBR/mwan4 strategy validator and must pass the new exact-commit host and SDK checks before it is installable. The separately versioned browser companion is `0.1.0`; it is not an OpenWrt package and adds no router runtime.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
@@ -138,7 +140,7 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r19.apk \
   /tmp/stealth-suite-core-0.3.0-r82.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r69.apk
+  /tmp/luci-app-stealth-suite-0.1.0-r70.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -160,7 +162,7 @@ opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r19_all.ipk \
   /tmp/stealth-suite-core_0.3.0-r82_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r69_all.ipk
+  /tmp/luci-app-stealth-suite_0.1.0-r70_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:

@@ -23,6 +23,8 @@ jobs:
           STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
         run: sh -x ./tests/test-firewall-transaction.sh
       - name: Run POSIX shell, Lua syntax and feed-rule tests
+        env:
+          STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
         run: ./tests/run.sh
       - uses: actions/setup-node@v4
         with:
@@ -57,6 +59,7 @@ jobs:
           git bundle verify source-artifacts/stealth-suite-source.bundle
           git bundle list-heads source-artifacts/stealth-suite-source.bundle
           zip -q -r "$GITHUB_WORKSPACE/source-artifacts/stealth-suite-browser-companion-0.1.0.zip" clients/stealth-suite-browser
+          python3 -c 'import zipfile; p="source-artifacts/stealth-suite-browser-companion-0.1.0.zip"; z=zipfile.ZipFile(p); assert "clients/stealth-suite-browser/manifest.json" in z.namelist(); assert "clients/stealth-suite-browser/options.html" in z.namelist()'
           (cd source-artifacts && sha256sum stealth-suite-source.bundle stealth-suite-browser-companion-0.1.0.zip > SHA256SUMS)
           printf 'Commit: %s\nRef: %s\n' "$(git rev-parse HEAD)" "$GITHUB_REF" > source-artifacts/SOURCE.txt
       - uses: actions/upload-artifact@v4
