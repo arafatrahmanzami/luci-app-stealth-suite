@@ -346,6 +346,80 @@ ss_fm_forwarding_change() {
         esac
 }
 
+ss_fm_defaults_section() {
+        _sections=$("$SS_FM_UCI_BIN" -q show firewall 2>/dev/null | sed -n 's/^firewall\.\([^.=]*\)=defaults$/\1/p') || return 1
+        _count=0
+        _found=
+        for _section in $_sections; do
+                case "$_section" in ''|*[!A-Za-z0-9_@\[\]-]*) return 1 ;; esac
+                _count=$((_count + 1))
+                _found=$_section
+        done
+        [ "$_count" -eq 1 ] || {
+                printf 'Exactly one firewall defaults section is required; found %s.\n' "$_count" >&2
+                return 1
+        }
+        printf '%s\n' "$_found"
+}
+
+ss_fm_offload_get() {
+        _section=$1
+        _option=$2
+        _value=$("$SS_FM_UCI_BIN" -q get "firewall.$_section.$_option" 2>/dev/null) || _value=
+        [ -n "$_value" ] || _value=0
+        ss_fm_valid_bool "$_value" || {
+                printf 'Firewall defaults option %s is not a valid 0/1 value.\n' "$_option" >&2
+                return 1
+        }
+        printf '%s\n' "$_value"
+}
+
+ss_fm_offload_change() {
+        _action=$1
+        _id=$2
+        shift 2
+        [ "$_action" = set ] && [ "$_id" = defaults ] || {
+                printf 'Flow offload supports only: offload set defaults software=0|1 hardware=0|1.\n' >&2
+                return 1
+        }
+        [ "$#" -gt 0 ] || { printf 'Specify software=0|1 and/or hardware=0|1.\n' >&2; return 1; }
+        _section=$(ss_fm_defaults_section) || return 1
+        _software=$(ss_fm_offload_get "$_section" flow_offloading) || return 1
+        _hardware=$(ss_fm_offload_get "$_section" flow_offloading_hw) || return 1
+        _seen='|'
+        for _pair in "$@"; do
+                case "$_pair" in *=*) _key=${_pair%%=*}; _value=${_pair#*=} ;; *) return 1 ;; esac
+                case "$_seen" in *"|$_key|"*) printf 'Duplicate flow-offload option: %s.\n' "$_key" >&2; return 1 ;; esac
+                _seen="$_seen$_key|"
+                case "$_key" in
+                        software) ss_fm_valid_bool "$_value" || { printf 'software must be 0 or 1.\n' >&2; return 1; }; _software=$_value ;;
+                        hardware) ss_fm_valid_bool "$_value" || { printf 'hardware must be 0 or 1.\n' >&2; return 1; }; _hardware=$_value ;;
+                        *) printf 'Unsupported flow-offload option: %s.\n' "$_key" >&2; return 1 ;;
+                esac
+        done
+        [ "$_hardware" != 1 ] || [ "$_software" = 1 ] || {
+                printf 'Hardware flow offload requires software flow offload. To disable both, set software=0 hardware=0 together.\n' >&2
+                return 1
+        }
+        for _pair in "$@"; do
+                _key=${_pair%%=*}
+                _value=${_pair#*=}
+                case "$_key" in
+                        software) "$SS_FM_UCI_BIN" -q set "firewall.$_section.flow_offloading=$_value" || return 1 ;;
+                        hardware) "$SS_FM_UCI_BIN" -q set "firewall.$_section.flow_offloading_hw=$_value" || return 1 ;;
+                esac
+        done
+}
+
+ss_fm_offload_status() {
+        _section=$(ss_fm_defaults_section 2>/dev/null) || {
+                printf 'Flow offload UCI defaults: unavailable (missing or ambiguous defaults section)\n'
+                return 0
+        }
+        _software=$(ss_fm_offload_get "$_section" flow_offloading 2>/dev/null) || _software=unknown
+        _hardware=$(ss_fm_offload_get "$_section" flow_offloading_hw 2>/dev/null) || _hardware=unknown
+        printf 'Flow offload UCI request: software=%s hardware=%s\n' "$_software" "$_hardware"
+}
 ss_fm_change() {
         _kind=$1; _action=$2; _id=$3; shift 3
         case "$_kind" in
@@ -353,7 +427,8 @@ ss_fm_change() {
                 forwarding) ss_fm_forwarding_change "$_action" "$_id" "$@" ;;
                 redirect|nat) ss_fmn_change "$_kind" "$_action" "$_id" "$@" ;;
                 rule) ss_fmr_change "$_action" "$_id" "$@" ;;
-                *) printf 'fw4 manager supports zones, forwardings, typed filter rules, redirects and SNAT objects only.\n' >&2; return 2 ;;
+                offload) ss_fm_offload_change "$_action" "$_id" "$@" ;;
+                *) printf 'fw4 manager supports zones, forwardings, typed filter rules, redirects, SNAT and flow-offload defaults only.\n' >&2; return 2 ;;
         esac
 }
 
@@ -517,7 +592,8 @@ ss_fm_boot() {
 ss_fm_status() {
         ss_fm_prepare || return 1
         printf 'Suite fw4 UCI manager\n'
-        printf 'Managed objects: zones, forwardings, filter rules, DNAT redirects and SNAT/masquerade rules\n'
+        printf 'Managed objects: zones, forwardings, filter rules, DNAT redirects, SNAT/masquerade and flow-offload defaults\n'
+        ss_fm_offload_status
         if [ -r "$SS_FM_PENDING" ]; then
                 ss_fm_read_record "$SS_FM_PENDING" || { printf 'Pending transaction: invalid\n'; return 1; }
                 printf 'Transaction: pending confirmation (%s seconds)\n' "$SS_FM_TIMEOUT"
@@ -536,7 +612,7 @@ ss_fm_dispatch() {
         _command=${1:-status}; shift 2>/dev/null || :
         case "$_command" in
                 status) ss_fm_status ;;
-                zone|forwarding|rule|redirect|nat)
+                zone|forwarding|rule|redirect|nat|offload)
                         _kind=$_command
                         _action=${1:-}; _id=${2:-}
                         [ -n "$_action" ] && [ -n "$_id" ] || { printf 'Usage: stealth-suite fw4-manager %s create|set|delete ID [key=value ...]\n' "$_kind" >&2; return 2; }
@@ -547,6 +623,6 @@ ss_fm_dispatch() {
                 rollback) ss_fm_rollback "${1:-}" ;;
                 restore) ss_fm_restore "${1:-}" ;;
                 boot) ss_fm_boot ;;
-                *) printf 'fw4-manager requires status, zone, forwarding, confirm, rollback, restore or boot.\n' >&2; return 2 ;;
+                *) printf 'fw4-manager requires status, zone, forwarding, rule, redirect, nat, offload, confirm, rollback, restore or boot.\n' >&2; return 2 ;;
         esac
 }
