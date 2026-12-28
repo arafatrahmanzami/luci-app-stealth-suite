@@ -511,7 +511,6 @@ sa_network_policy_forward_egress_tunnel_audit() {
                                 printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\n"
                         }
                         }
-                }
         ' "$_snpv_inventory"
 }
 
