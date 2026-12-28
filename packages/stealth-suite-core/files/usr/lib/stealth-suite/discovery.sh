@@ -270,8 +270,8 @@ ss_net_default_routes() {
 # read-only and deliberately reports routes as candidates, not as proof of
 # Internet reachability or permission to enable balancing/failover.
 ss_net_route_candidates() {
-        _ssrc_ip=\${STEALTH_SUITE_IP_BIN:-ip}
-        _ssrc_root=\${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        _ssrc_ip=${STEALTH_SUITE_IP_BIN:-ip}
+        _ssrc_root=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
         printf 'Correlated WAN route candidates (active kernel defaults; read-only)\n'
         if ! ss_has "$_ssrc_ip"; then
                 printf '  route-to-netdev correlation unavailable (iproute2 missing)\n'
@@ -279,7 +279,7 @@ ss_net_route_candidates() {
         fi
         for _ssrc_family in 4 6; do
                 case "$_ssrc_family" in 4) _ssrc_label=ipv4 ;; 6) _ssrc_label=ipv6 ;; esac
-                _ssrc_routes=$("$_ssrc_ip" -"\$_ssrc_family" route show table all default 2>/dev/null) || _ssrc_routes=
+                _ssrc_routes=$("$_ssrc_ip" -"$_ssrc_family" route show table all default 2>/dev/null) || _ssrc_routes=
                 [ -n "$_ssrc_routes" ] || {
                         printf '  family=%s no default-route entries reported\n' "$_ssrc_label"
                         continue
