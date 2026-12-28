@@ -512,7 +512,7 @@ ss_crowdsec_decision_summary_inspect() {
                 return 0
         }
         chmod 700 "$_scds2_tmp" 2>/dev/null || :
-        if ! "$SS_CROWDSEC_CLI" decisions list --limit "$_scds2_limit" --output json \
+        if ! "$SS_CROWDSEC_CLI" decisions list --no-simu --limit "$_scds2_limit" --output json \
                 > "$_scds2_tmp/decisions.json" 2>/dev/null; then
                 rm -rf "$_scds2_tmp"
                 printf 'crowdsec_lapi_decisions_status=query_failed\n'
@@ -520,9 +520,11 @@ ss_crowdsec_decision_summary_inspect() {
                 return 0
         fi
         if ! "$SS_CROWDSEC_JSONFILTER" -i "$_scds2_tmp/decisions.json" \
-                -e '@[*].scope' > "$_scds2_tmp/scopes" 2>/dev/null ||
+                -e '@[*].decisions[*].scope' > "$_scds2_tmp/scopes" 2>/dev/null ||
            ! "$SS_CROWDSEC_JSONFILTER" -i "$_scds2_tmp/decisions.json" \
-                -e '@[*].type' > "$_scds2_tmp/types" 2>/dev/null; then
+                -e '@[*].decisions[*].type' > "$_scds2_tmp/types" 2>/dev/null ||
+           ! "$SS_CROWDSEC_JSONFILTER" -i "$_scds2_tmp/decisions.json" \
+                -e '@[*].id' > "$_scds2_tmp/alert_ids" 2>/dev/null; then
                 rm -rf "$_scds2_tmp"
                 printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
                 printf 'crowdsec_lapi_decisions_count=unknown\n'
@@ -530,15 +532,31 @@ ss_crowdsec_decision_summary_inspect() {
         fi
         _scds2_scope_count=$(awk 'END { print NR + 0 }' "$_scds2_tmp/scopes")
         _scds2_type_count=$(awk 'END { print NR + 0 }' "$_scds2_tmp/types")
-        case "$_scds2_scope_count:$_scds2_type_count" in
-                *[!0-9:]*|:*)
+        _scds2_alert_count=$(awk '
+                {
+                        if ($0 !~ /^[0-9]+$/) invalid=1
+                        count++
+                }
+                END {
+                        if (invalid) exit 2
+                        printf "%.0f\n", count + 0
+                }
+        ' "$_scds2_tmp/alert_ids" 2>/dev/null) || {
+                rm -rf "$_scds2_tmp"
+                printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
+                printf 'crowdsec_lapi_decisions_count=unknown\n'
+                return 0
+        }
+        case "$_scds2_scope_count:$_scds2_type_count:$_scds2_alert_count" in
+                *[!0-9:]*|:*|*::*|*:)
                         rm -rf "$_scds2_tmp"
                         printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
                         printf 'crowdsec_lapi_decisions_count=unknown\n'
                         return 0
                         ;;
         esac
-        if [ "$_scds2_scope_count" != "$_scds2_type_count" ]; then
+        if [ "$_scds2_scope_count" != "$_scds2_type_count" ] ||
+           { [ "$_scds2_scope_count" -gt 0 ] && [ "$_scds2_alert_count" -eq 0 ]; }; then
                 rm -rf "$_scds2_tmp"
                 printf 'crowdsec_lapi_decisions_status=invalid_response_schema\n'
                 printf 'crowdsec_lapi_decisions_count=unknown\n'
@@ -592,12 +610,14 @@ EOF_CROWDSEC_DECISION_SUMMARY
                         return 0
                         ;;
         esac
-        if [ "$_scds2_total" -ge "$_scds2_limit" ]; then
-                _scds2_truncation=possible_at_limit
+        if [ "$_scds2_alert_count" -ge "$_scds2_limit" ]; then
+                _scds2_truncation=possible_at_alert_limit
         else
-                _scds2_truncation=below_limit
+                _scds2_truncation=below_alert_limit
         fi
         printf 'crowdsec_lapi_decisions_status=available\n'
+        printf 'crowdsec_lapi_alerts_examined=%s\n' "$_scds2_alert_count"
+        printf 'crowdsec_lapi_alert_limit=%s\n' "$_scds2_limit"
         printf 'crowdsec_lapi_decisions_count=%s\n' "$_scds2_total"
         printf 'crowdsec_lapi_decisions_scope_ip=%s\n' "$_scds2_ip"
         printf 'crowdsec_lapi_decisions_scope_range=%s\n' "$_scds2_range"
