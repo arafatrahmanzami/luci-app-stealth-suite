@@ -631,6 +631,18 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_forward_egress_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ] && [ "$_snpf_forward_egress_group" != unset ]; then
+                printf 'encrypted_dns_forwarded_egress_traffic=selected_ports_configured\\n'
+                printf 'encrypted_dns_forward_egress_scope=forward_chain_selected_oifname_group\\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\\n'
+        elif [ "$_snpf_module" = 0 ] || [ "$_snpf_forward_egress_enabled" = 0 ]; then
+                printf 'encrypted_dns_forwarded_egress_traffic=disabled\\n'
+                printf 'encrypted_dns_forward_egress_scope=disabled\\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\\n'
+        else
+                printf 'encrypted_dns_forwarded_egress_traffic=not_configured_or_unknown\\n'
+                printf 'encrypted_dns_forward_egress_scope=not_configured_or_unknown\\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\\n'
+        fi
         sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
