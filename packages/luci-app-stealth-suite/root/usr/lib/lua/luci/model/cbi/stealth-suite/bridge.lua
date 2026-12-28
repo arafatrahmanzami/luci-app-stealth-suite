@@ -43,7 +43,7 @@ local rules = m:section(TypedSection, "bridge_rule", translate("Explicit bridge 
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Each enabled rule must name an ingress bridge port and at least one MAC, EtherType, VLAN or TCP/UDP destination-port selector. Transport selectors match ports only; they do not inspect TLS/QUIC payloads. This supports explicit bridged DNS/DoT/DoQ port guards without creating a bridge-wide default-drop policy.")
+rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Each enabled rule must name an ingress bridge port and at least one MAC, trusted-device MAC group, EtherType, VLAN or TCP/UDP destination-port selector. Existing enabled static MAC groups from Firewall & NAT can be reused for same-bridge traffic. Group matching remains MAC-based, not authenticated identity or switch-level VLAN isolation. Transport selectors match ports only; they do not inspect TLS/QUIC payloads.")
 
 local rule_name = rules:option(Value, "name", translate("Display name"))
 rule_name.rmempty = true
@@ -105,6 +105,33 @@ local function add_mac(option_name, label)
 end
 local src_mac = add_mac("src_mac", translate("Source MAC address"))
 local dst_mac = add_mac("dst_mac", translate("Destination MAC address"))
+local available_mac_groups = {}
+m.uci:foreach("stealth-suite", "mac_group", function(section)
+        local id = section[".name"]
+        if id and id:match("^[A-Za-z0-9_-]+$") and section.enabled == "1" then
+                available_mac_groups[id] = section.name or id
+        end
+end)
+
+local function add_mac_group(option_name, label)
+        local option = rules:option(ListValue, option_name, label)
+        option:value("", translate("(no MAC group)"))
+        for id, name in pairs(available_mac_groups) do
+                option:value(id, name .. " (" .. id .. ")")
+        end
+        option.rmempty = true
+        function option.validate(self, value)
+                if value == nil or value == "" then return value end
+                if not available_mac_groups[value] then
+                        return nil, translate("Select an enabled trusted-device MAC group from Firewall & NAT.")
+                end
+                return value
+        end
+        return option
+end
+local src_mac_group = add_mac_group("src_mac_group", translate("Source trusted-device MAC group"))
+local dst_mac_group = add_mac_group("dst_mac_group", translate("Destination trusted-device MAC group"))
+
 
 local ethertype = rules:option(ListValue, "ethertype", translate("EtherType"))
 ethertype:value("", translate("(any EtherType)"))
@@ -171,6 +198,8 @@ function rules.parse(self, ...)
                         local oif = m.uci:get("stealth-suite", section, "oifname") or ""
                         local src = m.uci:get("stealth-suite", section, "src_mac") or ""
                         local dst = m.uci:get("stealth-suite", section, "dst_mac") or ""
+                        local src_group = m.uci:get("stealth-suite", section, "src_mac_group") or ""
+                        local dst_group = m.uci:get("stealth-suite", section, "dst_mac_group") or ""
                         local ether = m.uci:get("stealth-suite", section, "ethertype") or ""
                         local vid = m.uci:get("stealth-suite", section, "vlan_id") or ""
                         local proto = m.uci:get("stealth-suite", section, "protocol") or ""
@@ -192,8 +221,14 @@ function rules.parse(self, ...)
                         if proto ~= "" and ether == "arp" then
                                 protocol:add_error(section, "invalid", translate("TCP/UDP port selectors cannot be combined with ARP."))
                         end
-                        if src == "" and dst == "" and ether == "" and vid == "" and proto == "" then
-                                src_mac:add_error(section, "invalid", translate("Add at least one MAC, EtherType, VLAN or transport-port match."))
+                        if src ~= "" and src_group ~= "" then
+                                src_mac_group:add_error(section, "invalid", translate("Use either a source MAC or source MAC group, not both."))
+                        end
+                        if dst ~= "" and dst_group ~= "" then
+                                dst_mac_group:add_error(section, "invalid", translate("Use either a destination MAC or destination MAC group, not both."))
+                        end
+                        if src == "" and dst == "" and src_group == "" and dst_group == "" and ether == "" and vid == "" and proto == "" then
+                                src_mac:add_error(section, "invalid", translate("Add at least one MAC, trusted-device MAC group, EtherType, VLAN or transport-port match."))
                         end
                         if ether ~= "" and vid ~= "" then
                                 vlan:add_error(section, "invalid", translate("Choose VLAN ID or EtherType in one rule, not both."))

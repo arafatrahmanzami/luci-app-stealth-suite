@@ -11,9 +11,13 @@ grep -F 'physical ingress port' "$PAGE" >/dev/null
 grep -F 'Transport protocol (optional)' "$PAGE" >/dev/null
 grep -F 'Transport destination port/range' "$PAGE" >/dev/null
 grep -F 'valid_port_range' "$PAGE" >/dev/null
+grep -F 'src_mac_group' "$PAGE" >/dev/null
+grep -F 'dst_mac_group' "$PAGE" >/dev/null
+grep -F 'trusted-device MAC group' "$PAGE" >/dev/null
 grep -F 'do not inspect TLS/QUIC payloads' "$PAGE" >/dev/null
 grep -F 'VLAN ID from 1 to 4094' "$PAGE" >/dev/null
 grep -F 'do not replace routed inet firewall rules' "$PAGE" >/dev/null
+grep -F 'MAC-based, not authenticated identity' "$PAGE" >/dev/null
 grep -F '"bridge"' "$CONTROLLER" >/dev/null
 grep -F 'stealth-suite bridge status' "$CORE" >/dev/null
 printf 'Bridge firewall LuCI editor, physical-port validation and CLI menu integration: PASS\n'

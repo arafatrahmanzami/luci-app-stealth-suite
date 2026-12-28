@@ -21,17 +21,26 @@ case "${1:-}" in
     echo 'stealth-suite.bridge_firewall=module'
     echo 'stealth-suite.guest_to_iot=bridge_rule'
     echo 'stealth-suite.router_ipv6=bridge_rule'
+    echo 'stealth-suite.trusted_devices=mac_group'
+    echo 'stealth-suite.iot_devices=mac_group'
+    echo "stealth-suite.trusted_devices.member='02:00:00:00:00:10'"
+    echo "stealth-suite.trusted_devices.member='02:00:00:00:00:11'"
+    echo "stealth-suite.iot_devices.member='02:00:00:00:00:20'"
     ;;
   get)
     case "${2:-}" in
       stealth-suite.bridge_firewall.enabled) echo "${SS_TEST_BRIDGE_ENABLED:-1}" ;;
       stealth-suite.bridge_firewall.confirm_timeout) echo "${SS_TEST_BRIDGE_TIMEOUT:-90}" ;;
+      stealth-suite.trusted_devices.enabled) echo "${SS_TEST_TRUSTED_GROUP_ENABLED:-1}" ;;
+      stealth-suite.iot_devices.enabled) echo "${SS_TEST_IOT_GROUP_ENABLED:-1}" ;;
       stealth-suite.guest_to_iot.enabled) echo "${SS_TEST_BRIDGE_RULE_ENABLED:-1}" ;;
       stealth-suite.guest_to_iot.chain) echo forward ;;
       stealth-suite.guest_to_iot.iifname) echo "${SS_TEST_BRIDGE_IIF:-lan2}" ;;
       stealth-suite.guest_to_iot.oifname) echo "${SS_TEST_BRIDGE_OIF:-lan3}" ;;
-      stealth-suite.guest_to_iot.src_mac) echo "${SS_TEST_BRIDGE_SRC_MAC:-02:00:00:00:00:10}" ;;
+      stealth-suite.guest_to_iot.src_mac) echo "${SS_TEST_BRIDGE_SRC_MAC-02:00:00:00:00:10}" ;;
       stealth-suite.guest_to_iot.dst_mac) echo '' ;;
+      stealth-suite.guest_to_iot.src_mac_group) echo "${SS_TEST_BRIDGE_SRC_MAC_GROUP:-}" ;;
+      stealth-suite.guest_to_iot.dst_mac_group) echo "${SS_TEST_BRIDGE_DST_MAC_GROUP:-}" ;;
       stealth-suite.guest_to_iot.ethertype) echo '' ;;
       stealth-suite.guest_to_iot.vlan_id) echo "${SS_TEST_BRIDGE_VLAN-22}" ;;
       stealth-suite.guest_to_iot.protocol) echo "${SS_TEST_BRIDGE_PROTOCOL:-}" ;;
@@ -44,6 +53,8 @@ case "${1:-}" in
       stealth-suite.router_ipv6.oifname) echo '' ;;
       stealth-suite.router_ipv6.src_mac) echo '' ;;
       stealth-suite.router_ipv6.dst_mac) echo 02:00:00:00:00:20 ;;
+      stealth-suite.router_ipv6.src_mac_group) echo '' ;;
+      stealth-suite.router_ipv6.dst_mac_group) echo '' ;;
       stealth-suite.router_ipv6.ethertype) echo ipv6 ;;
       stealth-suite.router_ipv6.vlan_id) echo '' ;;
       stealth-suite.router_ipv6.protocol) echo '' ;;
@@ -112,6 +123,45 @@ run_cli() {
   if [ -n "${TEST_SHELL:-}" ]; then $TEST_SHELL "$CLI" bridge "$@"; else "$CLI" bridge "$@"; fi
 }
 
+# Existing enabled trusted-device MAC groups are reused in the bridge family,
+# with sets scoped inside bridge stealth_suite_bridge and VLAN/port matches.
+SS_TEST_BRIDGE_SRC_MAC=
+SS_TEST_BRIDGE_SRC_MAC_GROUP=trusted_devices
+SS_TEST_BRIDGE_DST_MAC_GROUP=iot_devices
+export SS_TEST_BRIDGE_SRC_MAC SS_TEST_BRIDGE_SRC_MAC_GROUP SS_TEST_BRIDGE_DST_MAC_GROUP
+run_cli validate > "$TMP/group-validate.out"
+run_cli render > "$TMP/group-mac.nft"
+grep -F 'set ss_br_mac_trusted_devices { type ether_addr; elements = { 02:00:00:00:00:10, 02:00:00:00:00:11 }; }' "$TMP/group-mac.nft" >/dev/null
+grep -F 'set ss_br_mac_iot_devices { type ether_addr; elements = { 02:00:00:00:00:20 }; }' "$TMP/group-mac.nft" >/dev/null
+grep -F 'ether saddr @ss_br_mac_trusted_devices ether daddr @ss_br_mac_iot_devices vlan id 22' "$TMP/group-mac.nft" >/dev/null
+
+# Missing/disabled groups and mixed direct/group matches fail closed.
+SS_TEST_BRIDGE_SRC_MAC_GROUP=missing_group
+export SS_TEST_BRIDGE_SRC_MAC_GROUP
+if run_cli validate > "$TMP/group-missing.out" 2>&1; then
+  echo 'bridge firewall accepted a missing MAC group' >&2
+  exit 1
+fi
+grep -F 'missing, disabled, empty or invalid source MAC group' "$TMP/group-missing.out" >/dev/null
+SS_TEST_BRIDGE_SRC_MAC_GROUP=trusted_devices
+SS_TEST_TRUSTED_GROUP_ENABLED=0
+export SS_TEST_BRIDGE_SRC_MAC_GROUP SS_TEST_TRUSTED_GROUP_ENABLED
+if run_cli validate > "$TMP/group-disabled.out" 2>&1; then
+  echo 'bridge firewall accepted a disabled MAC group' >&2
+  exit 1
+fi
+SS_TEST_TRUSTED_GROUP_ENABLED=1
+SS_TEST_BRIDGE_SRC_MAC=02:00:00:00:00:10
+export SS_TEST_TRUSTED_GROUP_ENABLED SS_TEST_BRIDGE_SRC_MAC
+if run_cli validate > "$TMP/group-conflict.out" 2>&1; then
+  echo 'bridge firewall accepted both a source MAC and source MAC group' >&2
+  exit 1
+fi
+grep -F 'either a source MAC or source MAC group' "$TMP/group-conflict.out" >/dev/null
+unset SS_TEST_BRIDGE_SRC_MAC_GROUP SS_TEST_BRIDGE_DST_MAC_GROUP SS_TEST_TRUSTED_GROUP_ENABLED
+SS_TEST_BRIDGE_SRC_MAC=02:00:00:00:00:10
+export SS_TEST_BRIDGE_SRC_MAC
+
 run_cli validate > "$TMP/validate.out"
 grep -Fx 'Valid bridge policy; nftables check passed. No live table was changed.' "$TMP/validate.out" >/dev/null
 grep -F 'type filter hook input priority -200; policy accept;' "$TMP/run/candidate.nft" >/dev/null 2>&1 || :
@@ -160,7 +210,7 @@ if [ -x /usr/sbin/nft ]; then _REAL_NFT=/usr/sbin/nft
 else _REAL_NFT=$(command -v nft 2>/dev/null || :)
 fi
 if [ -n "$_REAL_NFT" ]; then
-        for _nft_file in "$TMP/port-dns.nft" "$TMP/port-dot.nft" "$TMP/port-doq.nft" "$TMP/port-untagged.nft"; do
+        for _nft_file in "$TMP/port-dns.nft" "$TMP/port-dot.nft" "$TMP/port-doq.nft" "$TMP/port-untagged.nft" "$TMP/group-mac.nft"; do
                 if "$_REAL_NFT" -c -f "$_nft_file" > "$TMP/native-bridge-nft.log" 2>&1; then
                         :
                 elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-bridge-nft.log"; then

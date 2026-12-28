@@ -80,7 +80,7 @@ ss_br_render_mac_sets() {
                 for _group in "$(ss_br_get "$_id" src_mac_group '')" "$(ss_br_get "$_id" dst_mac_group '')"; do
                         [ -n "$_group" ] || continue
                         case " $_groups " in *" $_group "*) continue ;; esac
-                        _groups="\${_groups:+$_groups }$_group"
+                        if [ -n "$_groups" ]; then _groups="$_groups $_group"; else _groups=$_group; fi
                 done
         done
         for _group in $_groups; do
