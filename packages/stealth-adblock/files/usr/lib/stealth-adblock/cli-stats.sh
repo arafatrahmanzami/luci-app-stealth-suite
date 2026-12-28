@@ -151,6 +151,147 @@ sa_dnsmasq_persistent_device_counts() {
         ' "$_sdpd_history"
 }
 
+
+# Persist privacy-safe aggregate dnsmasq sinkhole-response evidence.
+# The history contains epoch + salted SHA-256 fingerprints of response metadata,
+# never queried domains or clear requester addresses.
+sa_dnsmasq_block_response_snapshot() (
+        _sdb_active="$SA_DATA_DIR/active.conf"
+        _sdb_history="$SA_DATA_DIR/dnsmasq-block-statistics.tsv"
+        _sdb_key="$SA_DATA_DIR/dnsmasq-block-statistics.key"
+        [ ! -L "$_sdb_active" ] && sa_owned_file "$_sdb_active" || exit 1
+        sa_dnsmasq_query_logging_enabled || exit 1
+        command -v logread >/dev/null 2>&1 || exit 1
+        command -v sha256sum >/dev/null 2>&1 || exit 1
+        command -v od >/dev/null 2>&1 || exit 1
+        [ ! -L "$_sdb_history" ] || exit 1
+        [ ! -L "$_sdb_key" ] || exit 1
+        _sdb_now=$(date +%s 2>/dev/null) || exit 1
+        case "$_sdb_now" in ''|*[!0-9]*) exit 1 ;; esac
+        _sdb_days=$(sa_bounded_uint "$(sa_cfg statistics_retention_days)" 1 30 7)
+        _sdb_cutoff=$((_sdb_now - _sdb_days * 86400))
+        _sdb_tmp=$(mktemp -d "$SA_RUNTIME_DIR/dnsmasq-block.XXXXXX") || exit 1
+        chmod 700 "$_sdb_tmp" 2>/dev/null || :
+        trap 'rm -rf "$_sdb_tmp"' 0 HUP INT TERM
+        if [ ! -f "$_sdb_key" ]; then
+                _sdb_salt=$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n') || exit 1
+                case "$_sdb_salt" in ''|*[!0-9a-f]*) exit 1 ;; esac
+                [ "$(printf '%s' "$_sdb_salt" | wc -c | tr -d ' ')" = 64 ] || exit 1
+                (umask 077; printf '%s\n' "$_sdb_salt" > "$_sdb_tmp/key.new") || exit 1
+                chmod 600 "$_sdb_tmp/key.new" 2>/dev/null || exit 1
+                mv -f "$_sdb_tmp/key.new" "$_sdb_key" || exit 1
+        fi
+        [ -f "$_sdb_key" ] || exit 1
+        chmod 600 "$_sdb_key" 2>/dev/null || exit 1
+        _sdb_salt=$(cat "$_sdb_key" 2>/dev/null) || exit 1
+        case "$_sdb_salt" in ''|*[!0-9a-f]*) exit 1 ;; esac
+        [ "$(printf '%s' "$_sdb_salt" | wc -c | tr -d ' ')" = 64 ] || exit 1
+        logread -e dnsmasq > "$_sdb_tmp/log" 2>/dev/null || exit 1
+        awk -v active_file="$_sdb_active" '
+                function valid_domain(d, n, a, i, label) {
+                        d=tolower(d)
+                        sub(/\.$/, "", d)
+                        if (length(d)<3 || length(d)>253) return 0
+                        if (d !~ /^[a-z0-9.-]+$/ || d !~ /\./ || d ~ /\.\.|^\.|\.$/) return 0
+                        n=split(d,a,".")
+                        if (n<2) return 0
+                        for (i=1;i<=n;i++) {
+                                label=a[i]
+                                if (length(label)<1 || length(label)>63) return 0
+                                if (label !~ /^[a-z0-9]/ || label !~ /[a-z0-9]$/ ||
+                                    label !~ /^[a-z0-9-]+$/) return 0
+                        }
+                        return 1
+                }
+                BEGIN {
+                        while ((getline line < active_file)>0) {
+                                if (line !~ /^address=\//) continue
+                                sub(/^address=\//,"",line)
+                                n=split(line,part,"/")
+                                d=tolower(part[1])
+                                if (n>=2 && valid_domain(d) &&
+                                    (part[2]=="0.0.0.0" || part[2]=="::"))
+                                        blocked[d]=1
+                        }
+                        close(active_file)
+                }
+                {
+                        for (i=1;i<=NF-3;i++) {
+                                if ($i!="config" || $(i+2)!="is") continue
+                                domain=tolower($(i+1))
+                                sub(/\.$/,"",domain)
+                                answer=$(i+3)
+                                if (!valid_domain(domain) ||
+                                    (answer!="0.0.0.0" && answer!="::")) continue
+                                candidate=domain
+                                matched=0
+                                while (candidate ~ /\./) {
+                                        if (candidate in blocked) {
+                                                matched=1
+                                                break
+                                        }
+                                        sub(/^[^.]+\./,"",candidate)
+                                }
+                                if (!matched) continue
+                                if (event_count>=4096) {
+                                        overflow=1
+                                        next
+                                }
+                                id=$(i-2)
+                                peer=$(i-1)
+                                proc=$(i-3)
+                                if (id !~ /^[0-9]+$/ ||
+                                    peer !~ /^[[:xdigit:]:.]+\/[0-9]+$/) continue
+                                sub(/^.*dnsmasq\[/,"",proc)
+                                sub(/\].*$/,"",proc)
+                                if (proc !~ /^[0-9]+$/) continue
+                                event_count++
+                                # Only event metadata is emitted; the domain is omitted.
+                                printf "%s|%s|%s|%s|%s|%s|%s\n",
+                                        $1,$2,$3,proc,id,peer,answer
+                                break
+                        }
+                }
+                END { if (overflow) exit 2 }
+        ' "$_sdb_tmp/log" > "$_sdb_tmp/events" || exit 1
+        : > "$_sdb_tmp/new" || exit 1
+        while IFS= read -r _sdb_event; do
+                [ -n "$_sdb_event" ] || continue
+                _sdb_hash=$(printf '%s|%s' "$_sdb_salt" "$_sdb_event" |
+                        sha256sum 2>/dev/null | awk '{print $1}') || exit 1
+                case "$_sdb_hash" in ''|*[!0-9a-f]*) exit 1 ;; esac
+                [ "$(printf '%s' "$_sdb_hash" | wc -c | tr -d ' ')" = 64 ] || exit 1
+                printf '%s\t%s\n' "$_sdb_now" "$_sdb_hash" >> "$_sdb_tmp/new" || exit 1
+        done < "$_sdb_tmp/events"
+        : > "$_sdb_tmp/old" || exit 1
+        if [ -e "$_sdb_history" ]; then
+                [ -f "$_sdb_history" ] && [ ! -L "$_sdb_history" ] || exit 1
+                awk -F '\t' -v cutoff="$_sdb_cutoff" '
+                        NF==2 && $1 ~ /^[0-9]+$/ && $1>=cutoff &&
+                        length($2)==64 && $2 ~ /^[0-9a-f]+$/ { print }
+                ' "$_sdb_history" > "$_sdb_tmp/old" || exit 1
+        fi
+        [ -s "$_sdb_tmp/old" ] || [ -s "$_sdb_tmp/new" ] || exit 0
+        cat "$_sdb_tmp/old" "$_sdb_tmp/new" |
+                awk -F '\t' 'NF==2 && !seen[$2]++ { print $1 "\t" $2 }' \
+                        > "$_sdb_tmp/unique" || exit 1
+        tail -n 50000 "$_sdb_tmp/unique" > "$_sdb_tmp/capped" || exit 1
+        chmod 600 "$_sdb_tmp/capped" 2>/dev/null || :
+        mv -f "$_sdb_tmp/capped" "$_sdb_history" || exit 1
+)
+
+sa_dnsmasq_persistent_block_count() {
+        _sdb_count_file=$1
+        _sdb_count_cutoff=$2
+        [ ! -L "$_sdb_count_file" ] || return 1
+        [ -f "$_sdb_count_file" ] || { printf '0\n'; return 0; }
+        awk -F '\t' -v cutoff="$_sdb_count_cutoff" '
+                NF==2 && $1 ~ /^[0-9]+$/ && $1>=cutoff &&
+                length($2)==64 && $2 ~ /^[0-9a-f]+$/ { count++ }
+                END { printf "%d\n", count+0 }
+        ' "$_sdb_count_file"
+}
+
 sa_dnsmasq_stats_snapshot() (
         _sdss_history="$SA_DATA_DIR/dnsmasq-client-statistics.tsv"
         _sdss_identity_history="$SA_DATA_DIR/dnsmasq-client-devices.tsv"
@@ -399,6 +540,7 @@ sa_dnsmasq_stats_snapshot() (
                 mv -f "$_sdss_identity_capped" "$_sdss_identity_history" || exit 1
         fi
         mv -f "$_sdss_capped" "$_sdss_history" || exit 1
+        sa_dnsmasq_block_response_snapshot || sa_log "Could not persist privacy-safe dnsmasq sinkhole response observations"
         _sdss_new_count=$(wc -l < "$_sdss_new" | tr -d ' ')
         _sdss_total=$(wc -l < "$_sdss_history" | tr -d ' ')
         sa_log "Stored $_sdss_new_count privacy-safe dnsmasq observations ($_sdss_total retained)"
