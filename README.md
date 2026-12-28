@@ -8,7 +8,7 @@
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 
 > [!IMPORTANT]
-> **Development / release-candidate status.** The tunnel/overlay and bridge DNS audit commit `4191aa06bec100329f15ec7e7f395329a4f7553f` passed host run [52150510603](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52150510603) and SDK run [52150510613](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52150510613) on 2026-12-27. Host checks passed native nftables, POSIX shell/Lua/feed, SmartDNS, Unbound, BusyBox ash/awk and offline Git-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. This is host/SDK verification only, not complete SafeShield/RouterOS/pfSense parity or live router acceptance. The per-device PCC WAN-pinning change in the current candidate requires exact-commit CI. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
+> **Development / release-candidate status.** Router-package baseline `7f43191762538b7ead9d87d74550881b6b19c15f` passed host run [52152317295](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52152317295) and SDK run [52152317272](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52152317272) on 2026-12-27. Those runs verify the router source at that commit, including native nftables, POSIX shell/Lua/feed tests, SmartDNS, Unbound, BusyBox ash/awk, offline Git-bundle verification and both MT7620 SDK builds. The optional browser companion is now included on the single work branch; its 14 Node policy/runtime tests and JavaScript/manifest checks pass locally. Exact-commit CI for that addition is pending. These are host/SDK checks only, not complete SafeShield/RouterOS/pfSense parity or live-router acceptance. No production tag or GitHub Release exists. Do not install official OpenWrt artifacts on X-WRT/MIR3 until the exact firmware/package ABI is matched.
 
 ## Package set on the work branch
 
@@ -21,6 +21,10 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
 
+## Optional browser companion
+
+The separate `clients/stealth-suite-browser` Manifest V3 companion adds local browser URL-path and cosmetic CSS filtering. It is **not** part of the four router packages and does not run on the router. It targets Chromium 121+, starts disabled, imports a bounded local JSON policy, uses the browser declarative network rules engine, and requests site access only for cosmetic-filter domains. It does not collect browsing history, expose matched-request counters, download feeds, intercept HTTPS contents or synchronize policies automatically with the router. See [Browser Companion documentation](clients/stealth-suite-browser/README.md).
+
 ## Branch layout and what the default branch contains
 
 The repository default branch is **`dev/initial-core`**. There is no branch named `main`.
@@ -29,24 +33,24 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 - Its merge commit has `9240e85ba9f6691feb3c40bbf1164e9d0b42fa77` as its second parent.
 - Both commits had the same tree, `ed0a1ccc94653e5e5350b7c5f40fa449a0b33e32`. The default branch therefore contains the substantive 162-file Stealth Suite implementation, not an empty starter.
 - The default branch package set is DNS `r7`, core `r46`, LuCI `r43`, and meta `r12`.
-- The existing development branch `work/resolve-outstanding-20261225` contains the current PCC and fw4-manager follow-up. The default branch, OpenLink project and live router remain separate and untouched.
+- All active follow-up work is consolidated on the single existing branch `work/resolve-outstanding-20261225`. Older recovery/feature branches are historical checkpoints, not parallel work streams; do not copy the same implementation into them or create another branch for the remaining work. The default branch, OpenLink project and live router remain separate and untouched.
 
 ## Current work-branch candidate
 
-The existing work branch contains standard DoT/DoQ guards plus extra administrator-selected TCP/UDP destination-port guards scoped to routed-client ingress and router-output groups. These are broad port matches: TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3, not just DNS. It also contains encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology and counters, Unbound RPZ action counters, bridge-family filtering and DNS counter audits, read-only tunnel/overlay interface inventory, typed NAT address/port pools including validated IPv4/IPv6 DNAT address ranges and matching optional hairpin SNAT, and standalone weighted PCC. PCC supports opt-in IPv6 classification, family-separated routing and rollback, independent IPv4/IPv6 ICMP health checks, and a default-off procd health monitor. The staged per-device PCC policy feature adds source-MAC pinning for new IPv4/IPv6 forwarded flows to one configured WAN; if that WAN has no healthy route for a family, the pin is omitted and traffic uses the remaining weighted lanes. MAC pinning is not authenticated identity or per-device fairness.
+The existing work branch contains standard DoT/DoQ guards plus extra administrator-selected TCP/UDP destination-port guards scoped to routed-client ingress and router-output groups. These are broad port matches: TCP/443 blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3, not just DNS. It also contains encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology and counters, Unbound RPZ action counters, bridge-family filtering and DNS counter audits, read-only tunnel/overlay interface inventory, typed NAT address/port pools including validated IPv4/IPv6 DNAT address ranges and matching optional hairpin SNAT, and standalone weighted PCC. PCC supports opt-in IPv6 classification, family-separated routing and rollback, independent IPv4/IPv6 ICMP health checks, and a default-off procd health monitor. Per-device PCC policies add source-MAC pinning for new IPv4/IPv6 forwarded flows to one configured WAN; if that WAN has no healthy route for a family, the pin is omitted and traffic uses the remaining weighted lanes. MAC pinning is not authenticated identity or per-device fairness.
 
 DNS `r19` includes the privacy-preserving dnsmasq requester history, Network DNS Audit bridge-counter join and read-only tunnel/overlay interface inventory: configured bridge-forward TCP/UDP drop rules are matched to exact Suite-owned runtime markers, action, instrumentation state and per-rule packet/byte counters. Missing instrumentation is reported as unknown/not-instrumented, not zero. IPv4 DHCP-lease and IPv6 neighbour `lladdr` correlation remains opt-in and best-effort; queried domain names are not retained. Counters are per-rule cumulative and may overlap; they do not detect HTTPS DoH payloads, VPN tunnels or unlisted ports.
 
 ## Build and verification status
 
-Verified commit `4191aa06bec100329f15ec7e7f395329a4f7553f` passed host run `52150510603` and both OpenWrt MT7620 SDK jobs in run `52150510613` on 2026-12-27. Host checks include native nftables, POSIX/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. Both SDK jobs built and verified all four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The per-device PCC WAN-pinning addition in the current source candidate requires its own exact-commit host and SDK verification. The DSCP-class aggregate policer and per-rule counter audit are a new candidate and require exact-commit host/native-nftables and both MT7620 SDK checks.
+Router-package baseline `7f43191762538b7ead9d87d74550881b6b19c15f` passed host run `52152317295` and SDK run `52152317272` on 2026-12-27. The host job passed native nftables, POSIX shell/Lua/feed tests, real SmartDNS parser/startup, real Unbound configuration, BusyBox ash/awk and offline-bundle verification. The SDK jobs built all four router packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. The browser companion adds 14 local Node policy/runtime tests plus JavaScript syntax and manifest checks; the host workflow now executes those checks, with exact-commit CI pending. The router artifacts below are unchanged by this browser-only addition. Manual PCC weights remain the default, with IPv6, health-monitor and rate-derived weighting opt-in. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
 
-The current source package set is DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, and meta `0.3.0-r12`. Rate-derived PCC weights remain opt-in; manual weights are the default. The previous parent passed host and both SDK matrices; the current IPv6 DNAT pool candidate still requires exact-commit verification. Successful OpenWrt builds do not certify X-WRT/MIR3 ABI or live routing behavior.
+The router package set is DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, and meta `0.3.0-r12`. The separately versioned browser companion is `0.1.0`; it is not an OpenWrt package and adds no router runtime.
 
 | Firmware / build | Package format | Current acceptance |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on verified parent `1922734` in SDK run `52103868296`; artifact `17970096846`. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on verified parent `1922734` in SDK run `52103868296`; artifact `17969404103`. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on router-package baseline `7f43191` in SDK run `52152317272`; artifact `17992998506`. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on router-package baseline `7f43191` in SDK run `52152317272`; artifact `17993525772`. |
 | X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
 | Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
 
@@ -110,7 +114,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
 - Presence anchors are advisory only and do not authenticate devices or enforce access policy. Same-bridge/VLAN and port isolation remain unimplemented; static MAC-group matching is limited to routed forward firewall rules.
 - Per-network/per-device DNS profiles, HTTPS DoH payload detection and universal encrypted-DNS/VPN bypass enforcement remain unimplemented. Routed ingress/router-output guards support TCP/853, UDP/853 and selected extra TCP/UDP ports; separate bridge-forward rules match explicit TCP/UDP ports on selected bridge ports. Network DNS Audit reports UCI selections and exact Suite-owned bridge counters when available. These are broad port matches, not payload inspection: TCP/443 also blocks ordinary HTTPS and UDP/443 blocks all QUIC/HTTP/3; unlisted ports and VPN tunnels remain uncovered.
-- DNS blocked-query classification for dnsmasq/SmartDNS, browser URL/cosmetic filtering and HTTPS interception remain unimplemented. Optional dnsmasq requester history stores IP, best-effort MAC/hostname and opaque event IDs with bounded retention when statistics and `logqueries=1` are enabled; queried domains are never stored, and this is not authentication-grade identity. Unbound RPZ action counters remain available when its control interface exposes them.
+- DNS blocked-query classification for dnsmasq/SmartDNS and HTTPS payload interception remain unimplemented. Browser URL-path and basic CSS cosmetic filtering are available only through the optional Chromium companion; it is not a complete EasyList/uBlock engine and does not automatically sync router feeds. Optional dnsmasq requester history stores IP, best-effort MAC/hostname and opaque event IDs with bounded retention when statistics and `logqueries=1` are enabled; queried domains are never stored, and this is not authentication-grade identity. Unbound RPZ action counters remain available when its control interface exposes them.
 - CrowdSec decision synchronization/lifecycle remain owned by the installed bouncer. The read-only inspector reports non-secret topology, bouncer registry/last-pull evidence, bouncer-reported drop totals, aggregate Local API request counts and per-family nft counters on exact configured-set drop rules. Missing instrumentation is unknown, not zero. The Suite does not consume decision contents, manage decisions or alter CrowdSec configuration, sets or tables.
 - Coordinated DNS/core configuration recovery: validates both component archives before writes, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, and supports rollback after a partial failure. It restores configuration only; the currently active firewall table, tunables runtime, resolver fragments and external package configuration are deliberately preserved rather than imported.
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
@@ -126,15 +130,15 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
-2. Download all four APKs and `SHA256SUMS` from Actions artifact `17970096846` for verified commit `872a545`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
+2. Download all four APKs and `SHA256SUMS` from Actions artifact `17992998506` for verified work-branch head `7f43191`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
 3. Copy the four APK files to the router, for example with `scp`.
 4. Install the packages from the local files:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r18.apk \
-  /tmp/stealth-suite-core-0.3.0-r78.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r65.apk
+  /tmp/stealth-adblock-0.1.0-r19.apk \
+  /tmp/stealth-suite-core-0.3.0-r82.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r69.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -154,9 +158,9 @@ After confirming dependencies are available from the correct 24.10 feed:
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r18_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r78_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r65_all.ipk
+  /tmp/stealth-adblock_0.1.0-r19_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r82_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r69_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:

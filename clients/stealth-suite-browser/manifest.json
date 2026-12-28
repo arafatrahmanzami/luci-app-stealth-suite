@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Stealth Suite Browser Companion",
+  "version": "0.1.0",
+  "description": "Local URL and cosmetic filtering rules for Stealth Suite users.",
+  "minimum_chrome_version": "121",
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Stealth Suite Browser Companion"
+  },
+  "options_page": "options.html"
+}

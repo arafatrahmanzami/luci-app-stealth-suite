@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stealth Suite Browser Companion</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">STEALTH SUITE</p>
+      <h1>Browser Companion</h1>
+      <p class="intro">Optional local URL and cosmetic filtering. The router packages remain independent.</p>
+    </header>
+
+    <section class="notice" aria-label="Privacy and permissions">
+      <h2>Local processing</h2>
+      <p>Rules are stored in this browser profile. Network requests are matched by the browser's declarative rules engine. No browsing history, request URLs, page contents or telemetry are collected or sent by this extension.</p>
+      <p>Cosmetic selectors need optional access only to the domains listed in your cosmetic rules. The browser asks before granting that access.</p>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <h2>Policy JSON</h2>
+        <span id="rule-count">Not loaded</span>
+      </div>
+      <p>Import or edit the policy below. Domain and URL filters block network requests; cosmetic selectors hide matching page elements on their specified domain and subdomains.</p>
+      <label class="sr-only" for="policy">Filtering policy JSON</label>
+      <textarea id="policy" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="toolbar">
+        <label class="file-button" for="import-file">Import JSON</label>
+        <input id="import-file" type="file" accept="application/json,.json">
+        <button id="export" type="button" class="secondary">Export JSON</button>
+        <button id="reset" type="button" class="secondary">Restore defaults</button>
+        <button id="save" type="button" class="primary">Validate and save</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite">Policy is disabled by default.</p>
+    </section>
+
+    <section class="help">
+      <h2>Policy format</h2>
+      <pre><code>{
+  "version": 1,
+  "enabled": true,
+  "blockDomains": ["ads.example.org"],
+  "allowDomains": ["trusted.example.org"],
+  "blockUrlFilters": ["||example.org^/ads/*"],
+  "cosmetic": [
+    { "domain": "news.example.org", "selectors": [".ad-slot", "#sponsor"] }
+  ]
+}</code></pre>
+      <p>Rule precedence: URL-path blocks override domain allows; domain allows override domain blocks. Cosmetic rules are CSS selectors only; scripts, procedural filters and page-content collection are not supported.</p>
+      <p>Limits: 4,500 network rules, 1,500 domains per list, 1,500 URL filters, 500 cosmetic domains and 3,000 selectors. URL filters must use the anchored <code>||hostname^</code> or <code>||hostname/</code> form.</p>
+    </section>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

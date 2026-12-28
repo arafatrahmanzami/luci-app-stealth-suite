@@ -39,6 +39,6 @@ SafeShield is a functional reference only. Its GPL-3.0-or-later source is not co
 | Hub artifact API | Removed | User-managed UCI feeds |
 | Custom dnsmasq extension | Removed | Standard directives only |
 
-Per-network profiles and comprehensive DoH/DoT/DoQ enforcement are not implemented. Routed standard/extra-port and bridge-forward selectors are opt-in broad port matches; Network DNS Audit reports UCI intent plus exact Suite-owned firewall/bridge counters when available but does not inspect payloads or prove every client uses the intended resolver.
+Per-network profiles and comprehensive DoH/DoT/DoQ enforcement are not implemented. Basic browser URL-path and cosmetic CSS filtering is provided only by the separate optional Chromium companion; it is not part of the router package and does not replace DNS/firewall controls. Routed standard/extra-port and bridge-forward selectors are opt-in broad port matches; Network DNS Audit reports UCI intent plus exact Suite-owned firewall/bridge counters when available but does not inspect payloads or prove every client uses the intended resolver.
 
 “Implemented” means the relevant host-side tests and resolver syntax checks exist. It does not mean the package has passed a real firmware, LAN traffic or performance test.
