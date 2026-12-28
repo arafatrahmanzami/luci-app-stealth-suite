@@ -1230,18 +1230,18 @@ ss_fw_render_encrypted_dns_guard() {
         _prefix="iifname @ss_if_$_group"
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
         if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
-                printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s tcp dport 853 comment "ss_edns_client_dot" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
-                printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport 853 comment "ss_edns_client_doq" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)" = 1 ]; then
-                printf '  %s udp dport { 784, 8853 } counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport { 784, 8853 } comment "ss_edns_client_doq_alt" counter %s\n' "$_prefix" "$_action"
         fi
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
-                printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
+                printf '  %s tcp dport { %s } comment "ss_edns_client_extra_tcp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
-                printf '  %s udp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
+                printf '  %s udp dport { %s } comment "ss_edns_client_extra_udp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
 }
 
 # Independently scoped standard-port guard for DNS traffic originated by the
@@ -1287,18 +1287,18 @@ ss_fw_render_encrypted_dns_router_output() {
         _prefix="oifname @ss_if_$_group"
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
         if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
-                printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s tcp dport 853 comment "ss_edns_router_dot" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
-                printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport 853 comment "ss_edns_router_doq" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)" = 1 ]; then
-                printf '  %s udp dport { 784, 8853 } counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport { 784, 8853 } comment "ss_edns_router_doq_alt" counter %s\n' "$_prefix" "$_action"
         fi
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
-                printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
+                printf '  %s tcp dport { %s } comment "ss_edns_router_extra_tcp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
-                printf '  %s udp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
+                printf '  %s udp dport { %s } comment "ss_edns_router_extra_udp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
 }
 
 
@@ -1342,18 +1342,18 @@ ss_fw_render_encrypted_dns_forward_egress() {
         _prefix="oifname @ss_if_$_group"
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
         if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
-                printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s tcp dport 853 comment "ss_edns_forward_egress_dot" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq 0)" = 1 ]; then
-                printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport 853 comment "ss_edns_forward_egress_doq" counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)" = 1 ]; then
-                printf '  %s udp dport { 784, 8853 } counter %s\n' "$_prefix" "$_action"
+                printf '  %s udp dport { 784, 8853 } comment "ss_edns_forward_egress_doq_alt" counter %s\n' "$_prefix" "$_action"
         fi
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" ] ||
-                printf '  %s tcp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
+                printf '  %s tcp dport { %s } comment "ss_edns_forward_egress_extra_tcp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_TCP_PORTS" "$_action"
         [ -z "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" ] ||
-                printf '  %s udp dport { %s } counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
+                printf '  %s udp dport { %s } comment "ss_edns_forward_egress_extra_udp" counter %s\n' "$_prefix" "$SS_FW_ENCRYPTED_DNS_EXTRA_UDP_PORTS" "$_action"
 }
 
 ss_fw_render_file() {
@@ -2467,6 +2467,9 @@ ss_fw_stats() {
         _client_group=$(ss_fw_get firewall encrypted_dns_group '')
         _client_tcp=$(ss_fw_get firewall encrypted_dns_block_dot 0)
         _client_udp=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        _client_alt=$(ss_fw_get firewall encrypted_dns_block_doq_alt 0)
+        _extra_tcp=$(ss_fw_get firewall encrypted_dns_extra_tcp_ports '')
+        _extra_udp=$(ss_fw_get firewall encrypted_dns_extra_udp_ports '')
         _router_enabled=$(ss_fw_get firewall encrypted_dns_router_output_enabled 0)
         _router_group=$(ss_fw_get firewall encrypted_dns_router_output_group '')
         _forward_egress_enabled=$(ss_fw_get firewall encrypted_dns_forward_egress_enabled 0)
@@ -2478,6 +2481,7 @@ ss_fw_stats() {
         case "$_client_enabled" in 0|1) ;; *) _client_enabled=unknown ;; esac
         case "$_client_tcp" in 0|1) ;; *) _client_tcp=unknown ;; esac
         case "$_client_udp" in 0|1) ;; *) _client_udp=unknown ;; esac
+        case "$_client_alt" in 0|1) ;; *) _client_alt=unknown ;; esac
         case "$_router_enabled" in 0|1) ;; *) _router_enabled=unknown ;; esac
         case "$_forward_egress_enabled" in 0|1) ;; *) _forward_egress_enabled=unknown ;; esac
 
@@ -2487,17 +2491,29 @@ ss_fw_stats() {
         _router_udp_configured=0
         _forward_egress_tcp_configured=0
         _forward_egress_udp_configured=0
+        _client_guard_configured=0
+        _router_guard_configured=0
+        _forward_egress_guard_configured=0
         if [ "$_module_enabled" = 1 ] && [ "$_client_enabled" = 1 ] && [ -n "$_client_group" ]; then
                 [ "$_client_tcp" = 1 ] && _client_tcp_configured=1
                 [ "$_client_udp" = 1 ] && _client_udp_configured=1
+                if [ "$_client_tcp" = 1 ] || [ "$_client_udp" = 1 ] || [ "$_client_alt" = 1 ] || [ -n "$_extra_tcp" ] || [ -n "$_extra_udp" ]; then
+                        _client_guard_configured=1
+                fi
         fi
         if [ "$_module_enabled" = 1 ] && [ "$_router_enabled" = 1 ] && [ -n "$_router_group" ]; then
                 [ "$_client_tcp" = 1 ] && _router_tcp_configured=1
                 [ "$_client_udp" = 1 ] && _router_udp_configured=1
+                if [ "$_client_tcp" = 1 ] || [ "$_client_udp" = 1 ] || [ "$_client_alt" = 1 ] || [ -n "$_extra_tcp" ] || [ -n "$_extra_udp" ]; then
+                        _router_guard_configured=1
+                fi
         fi
         if [ "$_module_enabled" = 1 ] && [ "$_forward_egress_enabled" = 1 ] && [ -n "$_forward_egress_group" ]; then
                 [ "$_client_tcp" = 1 ] && _forward_egress_tcp_configured=1
                 [ "$_client_udp" = 1 ] && _forward_egress_udp_configured=1
+                if [ "$_client_tcp" = 1 ] || [ "$_client_udp" = 1 ] || [ "$_client_alt" = 1 ] || [ -n "$_extra_tcp" ] || [ -n "$_extra_udp" ]; then
+                        _forward_egress_guard_configured=1
+                fi
         fi
 
         printf 'firewall_stats=read_only\n'
@@ -2524,6 +2540,12 @@ ss_fw_stats() {
                                         printf 'encrypted_dns_%s_%s_853_runtime=unavailable\n' "$_direction" "$_transport"
                                 done
                         done
+                        for _direction in client router forward_egress; do
+                                printf 'encrypted_dns_%s_guard_rules=unknown\n' "$_direction"
+                                printf 'encrypted_dns_%s_guard_packets=unknown\n' "$_direction"
+                                printf 'encrypted_dns_%s_guard_bytes=unknown\n' "$_direction"
+                                printf 'encrypted_dns_%s_guard_runtime=unavailable\n' "$_direction"
+                        done
                         rm -f "$_stats_file"
                         return 0
                         ;;
@@ -2549,11 +2571,20 @@ ss_fw_stats() {
                 -v router_tcp_configured="$_router_tcp_configured" \
                 -v router_udp_configured="$_router_udp_configured" \
                 -v forward_egress_tcp_configured="$_forward_egress_tcp_configured" \
-                -v forward_egress_udp_configured="$_forward_egress_udp_configured" '
+                -v forward_egress_udp_configured="$_forward_egress_udp_configured" \
+                -v client_guard_configured="$_client_guard_configured" \
+                -v router_guard_configured="$_router_guard_configured" \
+                -v forward_egress_guard_configured="$_forward_egress_guard_configured" '
                 function runtime(configured, rules) {
                         if (rules > 0 && configured == 1) return "loaded"
                         if (rules > 0) return "present_while_config_disabled"
                         if (configured == 1) return "configured_but_not_loaded"
+                        return "not_configured"
+                }
+                function guard_runtime(configured, rules) {
+                        if (rules > 0 && configured == 1) return "loaded"
+                        if (rules > 0) return "present_while_config_disabled"
+                        if (configured == 1) return "configured_but_uninstrumented_or_not_loaded"
                         return "not_configured"
                 }
                 /^[[:space:]]*chain[[:space:]]+forward[[:space:]]*\{/ {
@@ -2580,6 +2611,15 @@ ss_fw_stats() {
                         packets = values[1] + 0
                         bytes = values[2] + 0
                         rules++
+                        if (index($0, "ss_edns_client_") > 0) {
+                                client_guard_rules++; client_guard_packets += packets; client_guard_bytes += bytes
+                        }
+                        if (index($0, "ss_edns_router_") > 0) {
+                                router_guard_rules++; router_guard_packets += packets; router_guard_bytes += bytes
+                        }
+                        if (index($0, "ss_edns_forward_egress_") > 0) {
+                                forward_egress_guard_rules++; forward_egress_guard_packets += packets; forward_egress_guard_bytes += bytes
+                        }
                         if ($0 ~ /(^|[[:space:]])drop([[:space:]]|$)/) {
                                 drop_rules++; drop_packets += packets; drop_bytes += bytes
                         } else if ($0 ~ /(^|[[:space:]])reject([[:space:]]|$)/) {
@@ -2663,6 +2703,18 @@ ss_fw_stats() {
                         printf "encrypted_dns_forward_egress_udp_853_packets=%.0f\n", forward_egress_udp_packets
                         printf "encrypted_dns_forward_egress_udp_853_bytes=%.0f\n", forward_egress_udp_bytes
                         printf "encrypted_dns_forward_egress_udp_853_runtime=%s\n", runtime(forward_egress_udp_configured, forward_egress_udp_rules)
+                        printf "encrypted_dns_client_guard_rules=%.0f\n", client_guard_rules
+                        printf "encrypted_dns_client_guard_packets=%.0f\n", client_guard_packets
+                        printf "encrypted_dns_client_guard_bytes=%.0f\n", client_guard_bytes
+                        printf "encrypted_dns_client_guard_runtime=%s\n", guard_runtime(client_guard_configured, client_guard_rules)
+                        printf "encrypted_dns_router_guard_rules=%.0f\n", router_guard_rules
+                        printf "encrypted_dns_router_guard_packets=%.0f\n", router_guard_packets
+                        printf "encrypted_dns_router_guard_bytes=%.0f\n", router_guard_bytes
+                        printf "encrypted_dns_router_guard_runtime=%s\n", guard_runtime(router_guard_configured, router_guard_rules)
+                        printf "encrypted_dns_forward_egress_guard_rules=%.0f\n", forward_egress_guard_rules
+                        printf "encrypted_dns_forward_egress_guard_packets=%.0f\n", forward_egress_guard_packets
+                        printf "encrypted_dns_forward_egress_guard_bytes=%.0f\n", forward_egress_guard_bytes
+                        printf "encrypted_dns_forward_egress_guard_runtime=%s\n", guard_runtime(forward_egress_guard_configured, forward_egress_guard_rules)
                 }
         ' "$_stats_file"
         _status=$?

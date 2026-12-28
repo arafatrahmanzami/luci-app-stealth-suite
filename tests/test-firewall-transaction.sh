@@ -2097,12 +2097,15 @@ SS_TEST_ENCRYPTED_DNS_DOQ_ALT=1
 SS_TEST_ENCRYPTED_DNS_ACTION=reject
 SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=1
 SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP=wan_devices
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS=1
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP=vpn_devices
 SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS='5443,8443'
 SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS='784,9443'
 export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
 export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
 export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT SS_TEST_ENCRYPTED_DNS_ACTION
 export SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP
+export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
 run_cli firewall apply > "$TMP/encrypted-dns-apply.log"
 # Read the current owned table's inline counters without changing firewall state.
 cat > "$TMP/counters.nft" <<'NFT'
@@ -2112,12 +2115,23 @@ table inet stealth_suite {
   iifname @ss_if_lan_devices tcp dport 22 counter packets 12 bytes 1200 drop
   iifname @ss_if_lan_devices udp dport 53 counter packets 8 bytes 640 reject
   oifname @ss_if_wan_devices tcp dport 443 counter packets 20 bytes 3000 accept
-  iifname @ss_if_lan_devices tcp dport 853 counter packets 12 bytes 1200 reject
-  iifname @ss_if_lan_devices udp dport 853 counter packets 8 bytes 640 reject
+  iifname @ss_if_lan_devices tcp dport 853 comment "ss_edns_client_dot" counter packets 12 bytes 1200 reject
+  iifname @ss_if_lan_devices udp dport 853 comment "ss_edns_client_doq" counter packets 8 bytes 640 reject
+  iifname @ss_if_lan_devices udp dport { 784, 8853 } comment "ss_edns_client_doq_alt" counter packets 3 bytes 300 reject
+  iifname @ss_if_lan_devices tcp dport { 5443, 8443 } comment "ss_edns_client_extra_tcp" counter packets 4 bytes 400 reject
+  iifname @ss_if_lan_devices udp dport { 784, 9443 } comment "ss_edns_client_extra_udp" counter packets 5 bytes 500 reject
+  oifname @ss_if_vpn_devices tcp dport 853 comment "ss_edns_forward_egress_dot" counter packets 9 bytes 900 reject
+  oifname @ss_if_vpn_devices udp dport 853 comment "ss_edns_forward_egress_doq" counter packets 10 bytes 1000 reject
+  oifname @ss_if_vpn_devices udp dport { 784, 8853 } comment "ss_edns_forward_egress_doq_alt" counter packets 11 bytes 1100 reject
+  oifname @ss_if_vpn_devices tcp dport { 5443, 8443 } comment "ss_edns_forward_egress_extra_tcp" counter packets 12 bytes 1200 reject
+  oifname @ss_if_vpn_devices udp dport { 784, 9443 } comment "ss_edns_forward_egress_extra_udp" counter packets 13 bytes 1300 reject
  }
  chain output {
-  oifname @ss_if_wan_devices tcp dport 853 counter packets 20 bytes 3000 reject
-  oifname @ss_if_wan_devices udp dport 853 counter packets 30 bytes 4000 drop
+  oifname @ss_if_wan_devices tcp dport 853 comment "ss_edns_router_dot" counter packets 20 bytes 3000 reject
+  oifname @ss_if_wan_devices udp dport 853 comment "ss_edns_router_doq" counter packets 30 bytes 4000 drop
+  oifname @ss_if_wan_devices udp dport { 784, 8853 } comment "ss_edns_router_doq_alt" counter packets 6 bytes 600 reject
+  oifname @ss_if_wan_devices tcp dport { 5443, 8443 } comment "ss_edns_router_extra_tcp" counter packets 7 bytes 700 reject
+  oifname @ss_if_wan_devices udp dport { 784, 9443 } comment "ss_edns_router_extra_udp" counter packets 8 bytes 800 reject
  }
 }
 NFT
@@ -2127,13 +2141,13 @@ export SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
 run_cli firewall stats > "$TMP/firewall-stats"
 grep -Fx 'firewall_stats=read_only' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'owned_table_state=managed' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'counter_rules=7' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'counter_rules=18' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'drop_packets=42' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'drop_bytes=5200' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'reject_packets=48' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'reject_bytes=5480' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'blocked_packets=90' "$TMP/firewall-stats" >/dev/null
-grep -Fx 'blocked_bytes=10680' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_packets=136' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'reject_bytes=14280' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_packets=178' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'blocked_bytes=19480' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_client_tcp_853_rules=1' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_client_tcp_853_packets=12' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_client_tcp_853_bytes=1200' "$TMP/firewall-stats" >/dev/null
@@ -2145,6 +2159,18 @@ grep -Fx 'encrypted_dns_router_tcp_853_runtime=loaded' "$TMP/firewall-stats" >/d
 grep -Fx 'encrypted_dns_router_udp_853_packets=30' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_router_udp_853_bytes=4000' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'encrypted_dns_router_udp_853_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_rules=5' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_packets=32' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_bytes=3040' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_rules=5' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_packets=71' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_bytes=9100' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_runtime=loaded' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_rules=5' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_packets=55' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_bytes=5500' "$TMP/firewall-stats" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_runtime=loaded' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'accept_packets=20' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'accept_bytes=3000' "$TMP/firewall-stats" >/dev/null
 grep -Fx 'per_device_attribution=not_available' "$TMP/firewall-stats" >/dev/null
@@ -2167,26 +2193,33 @@ run_cli firewall stats > "$TMP/firewall-stats-missing"
 grep -Fx 'encrypted_dns_client_tcp_853_rules=0' "$TMP/firewall-stats-missing" >/dev/null
 grep -Fx 'encrypted_dns_client_tcp_853_runtime=configured_but_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
 grep -Fx 'encrypted_dns_router_tcp_853_runtime=configured_but_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_runtime=configured_but_uninstrumented_or_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_runtime=configured_but_uninstrumented_or_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_runtime=configured_but_uninstrumented_or_not_loaded' "$TMP/firewall-stats-missing" >/dev/null
 unset SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
-grep -F 'iifname @ss_if_lan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'iifname @ss_if_lan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices tcp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices udp dport 853 counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'iifname @ss_if_lan_devices udp dport { 784, 8853 } counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices udp dport { 784, 8853 } counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'iifname @ss_if_lan_devices tcp dport { 5443, 8443 } counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'iifname @ss_if_lan_devices udp dport { 784, 9443 } counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices tcp dport { 5443, 8443 } counter reject' "$TMP/run/apply.nft" >/dev/null
-grep -F 'oifname @ss_if_wan_devices udp dport { 784, 9443 } counter reject' "$TMP/run/apply.nft" >/dev/null
+unset SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+grep -F 'iifname @ss_if_lan_devices tcp dport 853 comment "ss_edns_client_dot" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport 853 comment "ss_edns_client_doq" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices tcp dport 853 comment "ss_edns_router_dot" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices udp dport 853 comment "ss_edns_router_doq" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport { 784, 8853 } comment "ss_edns_client_doq_alt" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices udp dport { 784, 8853 } comment "ss_edns_router_doq_alt" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices tcp dport { 5443, 8443 } comment "ss_edns_client_extra_tcp" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport { 784, 9443 } comment "ss_edns_client_extra_udp" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices tcp dport { 5443, 8443 } comment "ss_edns_router_extra_tcp" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_wan_devices udp dport { 784, 9443 } comment "ss_edns_router_extra_udp" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices tcp dport 853 comment "ss_edns_forward_egress_dot" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport { 784, 8853 } comment "ss_edns_forward_egress_doq_alt" counter reject' "$TMP/run/apply.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices tcp dport { 5443, 8443 } comment "ss_edns_forward_egress_extra_tcp" counter reject' "$TMP/run/apply.nft" >/dev/null
 awk '
   index($0, "chain output {") { in_output=1; next }
-  in_output && /tcp dport 853 counter reject/ { guard=NR }
+  in_output && /tcp dport 853 .*counter reject/ { guard=NR }
   in_output && /^ *}/ { in_output=0 }
   END { exit !guard }
 ' "$TMP/run/apply.nft"
 awk '
   index($0, "chain forward {") { in_forward=1; next }
-  in_forward && /tcp dport 853 counter reject/ { guard=NR }
+  in_forward && /tcp dport 853 .*counter reject/ { guard=NR }
   in_forward && /tcp dport 22/ { ordinary=NR }
   in_forward && /^ *}/ { in_forward=0 }
   END { exit !(guard && ordinary && guard < ordinary) }
@@ -2197,6 +2230,9 @@ run_cli firewall rollback > "$TMP/encrypted-dns-rollback.log"
 run_cli firewall stats > "$TMP/firewall-stats-absent"
 grep -Fx 'owned_table_state=absent' "$TMP/firewall-stats-absent" >/dev/null
 grep -Fx 'blocked_packets=unknown' "$TMP/firewall-stats-absent" >/dev/null
+grep -Fx 'encrypted_dns_client_guard_packets=unknown' "$TMP/firewall-stats-absent" >/dev/null
+grep -Fx 'encrypted_dns_router_guard_runtime=unavailable' "$TMP/firewall-stats-absent" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_guard_bytes=unknown' "$TMP/firewall-stats-absent" >/dev/null
 # A same-named table without the Suite ownership marker must never be inspected.
 cat > "$SS_TEST_NFT_STATE" <<'NFT'
 table inet stealth_suite {
