@@ -67,6 +67,12 @@ local long_strategy = string.rep("s", 32)
 expect_ok(validation.mwan4_strategy_target("mwan4_strategy_" .. long_strategy,
         "1.2.4-r4", true, true, false, { [long_strategy] = true }),
         "full UCI section-name length in mwan4 pseudo-target")
+expect_ok(validation.policy({
+        name = "Long strategy policy",
+        interface = "mwan4_strategy_" .. long_strategy,
+        dest_addr = "game.example",
+        chain = "forward"
+}), "full UCI section-name length through PBR traffic-policy validation")
 
 
 expect_ok(validation.address_list("192.0.2.1 2001:db8::/32 example.net AA:BB:CC:DD:EE:FF"), "address list")

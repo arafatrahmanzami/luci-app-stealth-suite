@@ -32,6 +32,24 @@ function M.target(value)
         return true
 end
 
+-- PBR strategy pseudo-targets include a fixed prefix plus a UCI section name.
+-- Keep them distinct from ordinary interface names, whose safe length is 32.
+function M.policy_target_syntax(value)
+        local prefix = "mwan4_strategy_"
+        if type(value) == "string" and value:sub(1, #prefix) == prefix then
+                local ok, err = checked_text(value, 64, true, "Target interface or strategy")
+                if not ok then return nil, err end
+                if not value:match("^[A-Za-z0-9_.%-]+$") then
+                        return nil, "Use a network interface or mwan4 strategy name containing only letters, digits, dot, underscore or hyphen."
+                end
+                if value:sub(#prefix + 1) == "" then
+                        return nil, "A mwan4 strategy target must include the configured strategy name."
+                end
+                return true
+        end
+        return M.target(value)
+end
+
 function M.address_list(value)
         return checked_text(value, 2048, false, "Address list")
 end
@@ -90,7 +108,7 @@ function M.policy(values)
         end
         local ok, err = M.name(values.name)
         if not ok then return nil, err end
-        ok, err = M.target(values.interface)
+        ok, err = M.policy_target_syntax(values.interface)
         if not ok then return nil, err end
         local chain = values.chain or "prerouting"
         if not valid_chains[chain] then
@@ -202,36 +220,25 @@ M.MWAN4_STRATEGY_MIN_VERSION = "1.2.4"
 -- detection and the associated strategy-chain resolution.
 function M.mwan4_strategy_target(value, pbr_version, mwan4_configured,
         mwan4_service_installed, mwan3_configured, strategy_names)
+        local ok, err = M.policy_target_syntax(value)
+        if not ok then return nil, err end
         local prefix = "mwan4_strategy_"
-        if type(value) == "string" and value:sub(1, #prefix) == prefix then
-                -- The pseudo-target includes a fixed prefix plus a UCI
-                -- section name. Do not apply the ordinary interface's
-                -- 32-byte cap to a valid strategy name.
-                local ok, err = checked_text(value, 64, true, "Target interface or strategy")
-                if not ok then return nil, err end
-                if not value:match("^[A-Za-z0-9_.%-]+$") then
-                        return nil, "Use a network interface or mwan4 strategy name containing only letters, digits, dot, underscore or hyphen."
-                end
-                local strategy = value:sub(#prefix + 1)
-                if strategy == "" then
-                        return nil, "A mwan4 strategy target must include the configured strategy name."
-                end
-                if mwan3_configured then
-                        return nil, "mwan3 and mwan4 configurations coexist; resolve the WAN-manager conflict before selecting a mwan4 strategy."
-                end
-                if not mwan4_configured or not mwan4_service_installed then
-                        return nil, "A mwan4 strategy target requires both /etc/config/mwan4 and the installed /etc/init.d/mwan4 service."
-                end
-                if not M.version_at_least(pbr_version, M.MWAN4_STRATEGY_MIN_VERSION) then
-                        return nil, "The installed PBR version (" .. tostring(pbr_version or "unknown") ..
-                                ") does not provide stable mwan4 strategy integration. PBR " ..
-                                M.MWAN4_STRATEGY_MIN_VERSION .. " or later is required."
-                end
-                if type(strategy_names) ~= "table" or not strategy_names[strategy] then
-                        return nil, "The selected mwan4 strategy '" .. strategy .. "' is not present in /etc/config/mwan4."
-                end
-                return true
+        if value:sub(1, #prefix) ~= prefix then return true end
+        local strategy = value:sub(#prefix + 1)
+        if mwan3_configured then
+                return nil, "mwan3 and mwan4 configurations coexist; resolve the WAN-manager conflict before selecting a mwan4 strategy."
         end
-        return M.target(value)
+        if not mwan4_configured or not mwan4_service_installed then
+                return nil, "A mwan4 strategy target requires both /etc/config/mwan4 and the installed /etc/init.d/mwan4 service."
+        end
+        if not M.version_at_least(pbr_version, M.MWAN4_STRATEGY_MIN_VERSION) then
+                return nil, "The installed PBR version (" .. tostring(pbr_version or "unknown") ..
+                        ") does not provide stable mwan4 strategy integration. PBR " ..
+                        M.MWAN4_STRATEGY_MIN_VERSION .. " or later is required."
+        end
+        if type(strategy_names) ~= "table" or not strategy_names[strategy] then
+                return nil, "The selected mwan4 strategy '" .. strategy .. "' is not present in /etc/config/mwan4."
+        end
+        return true
 end
 return M
