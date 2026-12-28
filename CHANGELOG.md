@@ -8,7 +8,7 @@
 - Added an opt-in DoH endpoint feed source; this is feed-based endpoint policy, not HTTPS payload inspection. WAN discovery now detects anonymous netifd interface sections and default-route candidates. Core network discovery adds strictly read-only software/hardware flow-offload settings and live fw4 flowtable/rule inspection. It never changes firewall UCI, nftables tables or offload settings and does not infer hardware acceleration.
 - No router installation, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane behavior remain unverified.
 
-## 2026-12-28 — verified r71 baseline, PBR and CAKE compatibility
+## Historical checkpoint — verified r71 baseline, PBR and CAKE compatibility (2026-12-28)
 
 - Exact work-branch head `64f97bd78cd7dc28747b8dfdbc1689c7843efac9` passed host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) and MT7620 dual-SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907). Host gates passed native nftables parsing, POSIX/Lua/feed including CAKE validation, browser, SmartDNS, Unbound, BusyBox ash/awk and offline source-bundle verification.
 - Verified package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r71`, meta `0.3.0-r12`. APK artifact `18020576330`; IPK artifact `18018774872`; source bundle `18019414435`.
