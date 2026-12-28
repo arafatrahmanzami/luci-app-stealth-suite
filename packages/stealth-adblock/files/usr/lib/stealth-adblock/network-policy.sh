@@ -455,11 +455,75 @@ sa_network_policy_forward_egress_tunnel_audit() {
                 $1 == key { count++ }
                 END { print count+0 }
         ' "$_snpv_snapshot")
+        _snpv_networks_invalid=0
+        _snpv_networks=$(awk -F= -v key="stealth-suite.$_snpv_group.network" '
+                $1 == key {
+                        value=$2
+                        gsub(/\047|"/, "", value)
+                        if (length(value) < 1 || length(value) > 64 || value !~ /^[A-Za-z0-9_-]+$/)
+                                invalid=1
+                        else if (seen[value]++) duplicate=1
+                        else print value
+                }
+                END { if (invalid || duplicate) exit 1 }
+        ' "$_snpv_snapshot") || _snpv_networks_invalid=1
         _snpv_member_count=$(printf '%s\n' "$_snpv_members" | awk 'NF { count++ } END { print count+0 }')
-        awk -v members="$_snpv_members" -v network_count="$_snpv_network_count" -v member_count="$_snpv_member_count" '
+        _snpv_resolved_members=
+        _snpv_resolved_network_count=0
+        _snpv_unresolved_network_count=0
+        if [ "$_snpv_network_count" -gt 0 ]; then
+                if [ "$_snpv_networks_invalid" = 1 ]; then
+                        _snpv_unresolved_network_count=$_snpv_network_count
+                else
+                        _snpv_ubus_bin=${STEALTH_ADBLOCK_UBUS_BIN:-ubus}
+                        _snpv_jsonfilter_bin=${STEALTH_ADBLOCK_JSONFILTER_BIN:-jsonfilter}
+                        if command -v "$_snpv_ubus_bin" >/dev/null 2>&1 &&
+                           command -v "$_snpv_jsonfilter_bin" >/dev/null 2>&1; then
+                                for _snpv_network in $_snpv_networks; do
+                                        _snpv_status=$("$_snpv_ubus_bin" call "network.interface.$_snpv_network" status 2>/dev/null) || _snpv_status=
+                                        if [ -z "$_snpv_status" ]; then
+                                                _snpv_unresolved_network_count=$((_snpv_unresolved_network_count + 1))
+                                                continue
+                                        fi
+                                        _snpv_up=$("$_snpv_jsonfilter_bin" -s "$_snpv_status" -e '@.up' 2>/dev/null | sed -n '1p')
+                                        case "$_snpv_up" in true|1) ;; *)
+                                                _snpv_unresolved_network_count=$((_snpv_unresolved_network_count + 1))
+                                                continue
+                                                ;;
+                                        esac
+                                        _snpv_device=$("$_snpv_jsonfilter_bin" -s "$_snpv_status" -e '@.l3_device' 2>/dev/null | sed -n '1p')
+                                        case "$_snpv_device" in ''|*[!A-Za-z0-9_.:-]*)
+                                                _snpv_unresolved_network_count=$((_snpv_unresolved_network_count + 1))
+                                                continue
+                                                ;;
+                                        esac
+                                        if [ "${#_snpv_device}" -gt 15 ]; then
+                                                _snpv_unresolved_network_count=$((_snpv_unresolved_network_count + 1))
+                                                continue
+                                        fi
+                                        _snpv_resolved_network_count=$((_snpv_resolved_network_count + 1))
+                                        _snpv_resolved_members="$_snpv_resolved_members $_snpv_device"
+                                done
+                        else
+                                _snpv_unresolved_network_count=$_snpv_network_count
+                        fi
+                fi
+        fi
+        _snpv_audit_members="$_snpv_members $_snpv_resolved_members"
+        awk -v members="$_snpv_audit_members" \
+            -v network_count="$_snpv_network_count" \
+            -v network_resolved_count="$_snpv_resolved_network_count" \
+            -v network_unresolved_count="$_snpv_unresolved_network_count" \
+            -v network_invalid="$_snpv_networks_invalid" \
+            -v static_count="$_snpv_member_count" '
                 BEGIN {
-                        count=split(members, member_rows, "\n")
-                        for (i=1; i<=count; i++) if (member_rows[i] != "") member[member_rows[i]]=1
+                        count=split(members, member_rows, /[[:space:]]+/)
+                        for (i=1; i<=count; i++) {
+                                if (member_rows[i] != "" && !member[member_rows[i]]) {
+                                        member[member_rows[i]]=1
+                                        device_member_count++
+                                }
+                        }
                 }
                 {
                         name=""; kind=""; master="-"
@@ -479,38 +543,56 @@ sa_network_policy_forward_egress_tunnel_audit() {
                         }
                 }
                 END {
-                        printf "encrypted_dns_forward_egress_group_member_count=%d\n", member_count+network_count
-                        printf "encrypted_dns_forward_egress_group_device_member_count=%d\n", member_count+0
+                        printf "encrypted_dns_forward_egress_group_member_count=%d\n", static_count+network_count
+                        printf "encrypted_dns_forward_egress_group_device_member_count=%d\n", device_member_count+0
+                        printf "encrypted_dns_forward_egress_group_static_member_count=%d\n", static_count+0
                         printf "encrypted_dns_forward_egress_group_network_member_count=%d\n", network_count+0
+                        printf "encrypted_dns_forward_egress_group_network_resolved_count=%d\n", network_resolved_count+0
+                        printf "encrypted_dns_forward_egress_group_network_unresolved_count=%d\n", network_unresolved_count+0
                         printf "encrypted_dns_forward_egress_tunnel_member_count=%d\n", matched+0
                         printf "encrypted_dns_forward_egress_tunnel_inventory_crosscheck=complete\n"
                         printf "encrypted_dns_forward_egress_tunnel_policy_proof=0\n"
-                        if (matched > 0 && network_count > 0) {
+                        if (matched > 0 && network_unresolved_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members_with_unresolved_network_members\n"
-                                printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
+                                if (network_invalid)
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=invalid_logical_network_members\n"
+                                else
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
                                 printf "encrypted_dns_vpn_tunnels=detected_tunnel_members_listed_but_logical_network_members_unresolved\n"
                         } else if (matched > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members\n"
-                                printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
+                                if (network_count > 0)
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=complete_netifd_resolution\n"
+                                else
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
                                 printf "encrypted_dns_vpn_tunnels=detected_tunnel_devices_listed_in_forward_egress_group\n"
-                        } else if (network_count > 0 && member_count > 0) {
+                        } else if (network_unresolved_count > 0 && static_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_device_logical_network_members_unresolved\n"
-                                printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
+                                if (network_invalid)
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=invalid_logical_network_members\n"
+                                else
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved\n"
                                 printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_member_and_logical_network_members_unresolved\n"
-                        } else if (network_count > 0) {
+                        } else if (network_unresolved_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=logical_network_members_not_resolved\n"
-                                printf "encrypted_dns_forward_egress_group_resolution_status=unresolved_logical_network_members\n"
+                                if (network_invalid)
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=invalid_logical_network_members\n"
+                                else
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=unresolved_logical_network_members\n"
                                 printf "encrypted_dns_vpn_tunnels=logical_group_members_not_resolved\n"
-                        } else if (member_count > 0) {
+                        } else if (static_count > 0 || network_resolved_count > 0) {
                                 printf "encrypted_dns_forward_egress_group_membership=no_detected_tunnel_member\n"
-                                printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
+                                if (network_count > 0)
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=complete_netifd_resolution\n"
+                                else
+                                        printf "encrypted_dns_forward_egress_group_resolution_status=complete_static_device_members\n"
                                 printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\n"
                         } else {
                                 printf "encrypted_dns_forward_egress_group_membership=empty_group\n"
                                 printf "encrypted_dns_forward_egress_group_resolution_status=complete_empty_group\n"
                                 printf "encrypted_dns_vpn_tunnels=no_detected_tunnel_device_in_selected_group\n"
                         }
-                        }
+                }
         ' "$_snpv_inventory"
 }
 

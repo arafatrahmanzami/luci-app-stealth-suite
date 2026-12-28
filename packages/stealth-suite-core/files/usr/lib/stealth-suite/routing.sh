@@ -738,10 +738,17 @@ ss_isp_split_inspect() {
         fi
         if [ "$_mwan3_inet_present" = 1 ]; then
                 printf '  Runtime table: PASS (inet mwan3 present; required by kiddin9/openwrt-isp-split)\n'
+                if nft list chain inet mwan3 mwan3_rules >/dev/null 2>&1; then
+                        printf '  Runtime rules chain: PASS (inet mwan3 mwan3_rules present; required by ISP-Split preflight)\n'
+                else
+                        printf '  Runtime rules chain: FAIL (inet mwan3 exists but mwan3_rules is missing/unavailable; required by ISP-Split preflight)\n'
+                fi
         elif [ -n "$_mwan3_other_family" ]; then
                 printf '  Runtime table: FAIL (found %s mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)\n' "$_mwan3_other_family"
+                printf '  Runtime rules chain: NOT ASSESSED (inet mwan3 is not present)\n'
         else
                 printf '  Runtime table: FAIL/UNKNOWN (inet mwan3 absent/unavailable; current kiddin9/openwrt-isp-split preflight/CLI require it)\n'
+                printf '  Runtime rules chain: NOT ASSESSED (inet mwan3 is not present)\n'
         fi
 
         if ss_has uci; then

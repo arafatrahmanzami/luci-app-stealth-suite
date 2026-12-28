@@ -71,8 +71,18 @@ UCI
         esac
 }
 nft() {
-        [ "$1" = list ] && [ "$2" = table ] && [ "$4" = mwan3 ] || return 1
-        [ "$3" = "${SS_TEST_MWAN3_TABLE_FAMILY:-inet}" ]
+        [ "$1" = list ] || return 1
+        case "$2" in
+                table)
+                        [ "$4" = mwan3 ] || return 1
+                        [ "$3" = "${SS_TEST_MWAN3_TABLE_FAMILY:-inet}" ]
+                        ;;
+                chain)
+                        [ "$3" = inet ] && [ "$4" = mwan3 ] && [ "$5" = mwan3_rules ] || return 1
+                        [ "${SS_TEST_MWAN3_RULES_CHAIN:-present}" = present ]
+                        ;;
+                *) return 1 ;;
+        esac
 }
 ip() { return 0; }
 
@@ -87,12 +97,18 @@ printf '%s\n' "$output" | grep -F 'ISP-Split: detected' >/dev/null
 printf '%s\n' "$output" | grep -F 'Renderer marker: PASS' >/dev/null
 printf '%s\n' "$output" | grep -F 'ISP-Split minimum mwan3 version: PASS (3.6.12 >= 3.6.0)' >/dev/null
 printf '%s\n' "$output" | grep -F 'Runtime table: PASS (inet mwan3 present; required by kiddin9/openwrt-isp-split)' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime rules chain: PASS (inet mwan3 mwan3_rules present; required by ISP-Split preflight)' >/dev/null
+SS_TEST_MWAN3_RULES_CHAIN=missing
+output=$(ss_isp_split_inspect)
+printf '%s\n' "$output" | grep -F 'Runtime rules chain: FAIL (inet mwan3 exists but mwan3_rules is missing/unavailable; required by ISP-Split preflight)' >/dev/null
+unset SS_TEST_MWAN3_RULES_CHAIN
 
 # The linked kiddin9 fork's need_nft() and router-preflight both require
 # inet mwan3. A same-named table in ip/ip6 is inventory only and must fail.
 SS_TEST_MWAN3_TABLE_FAMILY=ip
 output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'Runtime table: FAIL (found ip mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)' >/dev/null
+printf '%s\n' "$output" | grep -F 'Runtime rules chain: NOT ASSESSED (inet mwan3 is not present)' >/dev/null
 SS_TEST_MWAN3_TABLE_FAMILY=ip6
 output=$(ss_isp_split_inspect)
 printf '%s\n' "$output" | grep -F 'Runtime table: FAIL (found ip6 mwan3, but kiddin9/openwrt-isp-split requires inet mwan3)' >/dev/null

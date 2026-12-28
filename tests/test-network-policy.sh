@@ -226,7 +226,27 @@ bridge_rule_bridge_alt_bytes=unknown
 OUT
 fi
 CORE
-chmod +x "$tmp/bin/uci" "$tmp/bin/stealth-suite"
+cat > "$tmp/bin/ubus" <<'UBUS'
+#!/bin/sh
+[ "$1" = call ] && [ "$3" = status ] || exit 2
+[ "$2" = network.interface.wan ] || exit 1
+[ "${TEST_NETIFD_FAIL:-0}" != 1 ] || exit 1
+printf '{"up":%s,"l3_device":"%s"}\n' "${TEST_NETIFD_UP-true}" "${TEST_NETIFD_L3_DEVICE-gre0}"
+UBUS
+cat > "$tmp/bin/jsonfilter" <<'JSONFILTER'
+#!/bin/sh
+[ "$1" = -s ] && [ "$3" = -e ] || exit 2
+case "$4" in
+        '@.up')
+                case "$2" in *'"up":true'*) printf 'true\n' ;; *'"up":1'*) printf '1\n' ;; *) printf 'false\n' ;; esac
+                ;;
+        '@.l3_device')
+                printf '%s\n' "$2" | sed -n 's/.*"l3_device":"\([^"]*\)".*/\1/p'
+                ;;
+        *) exit 1 ;;
+esac
+JSONFILTER
+chmod +x "$tmp/bin/uci" "$tmp/bin/stealth-suite" "$tmp/bin/ubus" "$tmp/bin/jsonfilter"
 export TEST_SUITE_CLI_LOG="$tmp/stealth-suite.log"
 : > "$TEST_SUITE_CLI_LOG"
 export STEALTH_SUITE_CLI_BIN="$tmp/bin/stealth-suite"
@@ -266,12 +286,17 @@ grep -Fx 'encrypted_dns_forward_egress_configured=1' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_group=vpn_devices' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forwarded_egress_traffic=selected_ports_configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_scope=forward_chain_selected_oifname_group' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members_with_unresolved_network_members' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_group_member_count=4' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_forward_egress_group_device_member_count=3' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_forward_egress_group_resolution_status=partial_network_members_unresolved' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_device_member_count=4' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_resolution_status=complete_netifd_resolution' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_group_network_member_count=1' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_forward_egress_tunnel_member_count=2' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_static_member_count=3' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_resolved_count=1' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_unresolved_count=0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_3_name=gre0' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_3_kind=gre-tunnel' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_count=3' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_tunnel_member_1_name=wg0' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_tunnel_member_1_kind=wireguard' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_tunnel_member_2_name=tun0' "$tmp/audit.txt" >/dev/null
@@ -284,7 +309,7 @@ grep -Fx 'encrypted_dns_runtime_state=not_verified' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_doh_https_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_quic_udp_443=configured' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_unlisted_alternate_ports=not_covered' "$tmp/audit.txt" >/dev/null
-grep -Fx 'encrypted_dns_vpn_tunnels=detected_tunnel_members_listed_but_logical_network_members_unresolved' "$tmp/audit.txt" >/dev/null
+grep -Fx 'encrypted_dns_vpn_tunnels=detected_tunnel_devices_listed_in_forward_egress_group' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_tunnel_inventory_status=available' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_tunnel_interfaces_detected=3' "$tmp/audit.txt" >/dev/null
 grep -Fx 'encrypted_dns_tunnel_interfaces_bridged=1' "$tmp/audit.txt" >/dev/null
@@ -349,8 +374,25 @@ sed "/stealth-suite.vpn_devices.member=/d" "$TEST_STEALTH_SUITE_UCI" > "$tmp/vpn
 TEST_STEALTH_SUITE_UCI="$tmp/vpn-logical-only.uci"
 export TEST_STEALTH_SUITE_UCI
 "$CLI" network-policy inspect > "$tmp/vpn-logical-only.txt"
-grep -Fx 'encrypted_dns_forward_egress_group_membership=logical_network_members_not_resolved' "$tmp/vpn-logical-only.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members' "$tmp/vpn-logical-only.txt" >/dev/null
 grep -Fx 'encrypted_dns_forward_egress_group_network_member_count=1' "$tmp/vpn-logical-only.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_resolved_count=1' "$tmp/vpn-logical-only.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_unresolved_count=0' "$tmp/vpn-logical-only.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_count=1' "$tmp/vpn-logical-only.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_1_name=gre0' "$tmp/vpn-logical-only.txt" >/dev/null
+TEST_NETIFD_FAIL=1 TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci" "$CLI" network-policy inspect > "$tmp/vpn-netifd-failed.txt"
+grep -Fx 'encrypted_dns_forward_egress_group_membership=contains_detected_tunnel_members_with_unresolved_network_members' "$tmp/vpn-netifd-failed.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_unresolved_count=1' "$tmp/vpn-netifd-failed.txt" >/dev/null
+TEST_NETIFD_UP=false "$CLI" network-policy inspect > "$tmp/vpn-netifd-down.txt"
+grep -Fx 'encrypted_dns_forward_egress_group_membership=logical_network_members_not_resolved' "$tmp/vpn-netifd-down.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_unresolved_count=1' "$tmp/vpn-netifd-down.txt" >/dev/null
+TEST_NETIFD_L3_DEVICE=pppoe-wan "$CLI" network-policy inspect > "$tmp/vpn-netifd-nontunnel.txt"
+grep -Fx 'encrypted_dns_forward_egress_group_membership=no_detected_tunnel_member' "$tmp/vpn-netifd-nontunnel.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_group_network_resolved_count=1' "$tmp/vpn-netifd-nontunnel.txt" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tunnel_member_count=0' "$tmp/vpn-netifd-nontunnel.txt" >/dev/null
+TEST_NETIFD_L3_DEVICE=../invalid "$CLI" network-policy inspect > "$tmp/vpn-netifd-invalid-device.txt"
+grep -Fx 'encrypted_dns_forward_egress_group_network_unresolved_count=1' "$tmp/vpn-netifd-invalid-device.txt" >/dev/null
+unset TEST_NETIFD_FAIL TEST_NETIFD_UP TEST_NETIFD_L3_DEVICE
 TEST_STEALTH_SUITE_UCI="$tmp/stealth-suite.uci"
 export TEST_STEALTH_SUITE_UCI
 # Enabling the group alone is not enough when no destination-port rule is selected.
