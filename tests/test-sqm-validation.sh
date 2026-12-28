@@ -26,6 +26,13 @@ grep -F 'Egress wash is configured' "$PAGE" >/dev/null
 grep -F 'PCC uplink / SQM queue mapping (read-only)' "$PAGE" >/dev/null
 grep -F 'live netifd l3_device' "$PAGE" >/dev/null
 PCC_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/multiwan.lua"
+grep -F 'CAKE ingress options (IFB / download)' "$PAGE" >/dev/null
+grep -F 'CAKE egress options (upload)' "$PAGE" >/dev/null
+grep -F 'iqdisc_opts' "$PAGE" >/dev/null
+grep -F 'eqdisc_opts' "$PAGE" >/dev/null
+VALIDATOR="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/stealth_suite/sqm_validate.lua"
+grep -F 'M.cake_options(configured, option.label, option.direction, option.rate)' "$VALIDATOR" >/dev/null
+grep -F 'values.qdisc_advanced == "1"' "$VALIDATOR" >/dev/null
 grep -F 'PCC weight source' "$PCC_PAGE" >/dev/null
 grep -F 'sqm_upload' "$PCC_PAGE" >/dev/null
 grep -F 'sqm_download' "$PCC_PAGE" >/dev/null

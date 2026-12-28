@@ -29,6 +29,54 @@ local basic = {
 }
 expect_ok(validation.queue("wan", basic, interfaces, scripts), "valid CAKE queue")
 
+local cake_options_copy = {}
+for key, value in pairs(basic) do cake_options_copy[key] = value end
+cake_options_copy.iqdisc_opts = "dual-dsthost nat diffserv4 wash ack-filter split-gso"
+cake_options_copy.eqdisc_opts = "dual-srchost nat diffserv8 nowash ack-filter-aggressive no-split-gso"
+expect_ok(validation.queue("wan", cake_options_copy, interfaces, scripts),
+        "valid independent ingress/egress CAKE host isolation, Diffserv, wash, ACK and GSO options")
+expect_ok(validation.cake_options("dual-srchost nat diffserv4", "CAKE options", "egress", 18000),
+        "valid dual-srchost NAT-aware CAKE classification")
+expect_ok(validation.cake_options("autorate-ingress", "CAKE ingress options", "ingress", 95000),
+        "autorate-ingress on active download queue")
+expect_bad(validation.cake_options("fwmark 0x20", "CAKE options", "egress", 18000),
+        "CAKE fwmark is excluded from Suite option editor")
+expect_bad(validation.cake_options("dual-srchost;reboot", "CAKE options", "egress", 18000),
+        "CAKE shell injection")
+expect_bad(validation.cake_options("unknown-option", "CAKE options", "egress", 18000),
+        "unsupported CAKE token")
+expect_bad(validation.cake_options("diffserv3 diffserv8", "CAKE options", "egress", 18000),
+        "conflicting Diffserv presets")
+expect_bad(validation.cake_options("dual-srchost dual-dsthost", "CAKE options", "egress", 18000),
+        "conflicting host-isolation modes")
+expect_bad(validation.cake_options("nat nonat", "CAKE options", "egress", 18000),
+        "conflicting NAT-awareness flags")
+expect_bad(validation.cake_options("wash nowash", "CAKE options", "ingress", 95000),
+        "conflicting wash options")
+expect_bad(validation.cake_options("ack-filter ack-filter-aggressive", "CAKE options", "egress", 18000),
+        "conflicting ACK-filter modes")
+expect_bad(validation.cake_options("split-gso no-split-gso", "CAKE options", "egress", 18000),
+        "conflicting GSO modes")
+expect_bad(validation.cake_options("autorate-ingress", "CAKE egress options", "egress", 18000),
+        "autorate-ingress is ingress only")
+expect_bad(validation.cake_options("autorate-ingress", "CAKE ingress options", "ingress", 0),
+        "autorate-ingress requires active download shaping")
+expect_bad(validation.cake_options("dual-srchost nat diffserv3 wash ack-filter split-gso autorate-ingress besteffort",
+        "CAKE ingress options", "ingress", 95000),
+        "CAKE token count bound")
+local non_cake_options = {}
+for key, value in pairs(basic) do non_cake_options[key] = value end
+non_cake_options.qdisc = "fq_codel"
+non_cake_options.eqdisc_opts = "dual-srchost nat"
+expect_bad(validation.queue("wan", non_cake_options, interfaces, scripts),
+        "CAKE-only options rejected for non-CAKE qdisc")
+local legacy_sqm_options = {}
+for key, value in pairs(basic) do legacy_sqm_options[key] = value end
+legacy_sqm_options.qdisc_advanced = "0"
+legacy_sqm_options.iqdisc_opts = "legacy-custom-option 123"
+expect_ok(validation.queue("wan", legacy_sqm_options, interfaces, scripts),
+        "existing out-of-band SQM advanced options remain untouched when editor is disabled")
+
 local disabled = {
         enabled = "0", interface = "", download = "0", upload = "0",
         qdisc = "fq_codel", script = "", linklayer = "none"

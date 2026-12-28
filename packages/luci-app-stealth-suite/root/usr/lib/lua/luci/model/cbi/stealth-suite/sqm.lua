@@ -116,6 +116,21 @@ local advanced = queues:option(Flag, "qdisc_advanced", translate("Enable support
 advanced.default = "0"
 advanced.rmempty = true
 
+local function add_cake_options(key, label, placeholder, description)
+        local field = queues:option(Value, key, label)
+        field.rmempty = true
+        field:depends({ qdisc = "cake", qdisc_advanced = "1" })
+        field.placeholder = placeholder
+        field.description = translate(description)
+        return field
+end
+add_cake_options("iqdisc_opts", translate("CAKE ingress options (IFB / download)"),
+        "dual-dsthost nat diffserv4 wash",
+        "Optional space-separated CAKE options passed to upstream sqm-scripts IQDISC_OPTS. Supports one host-isolation mode, nat/nonat, one DiffServ preset, wash/nowash, one ACK-filter mode, split-gso/no-split-gso, and autorate-ingress. Autorate is ingress-only and requires a non-zero download rate. CAKE fwmark and arbitrary tc arguments are not exposed.")
+add_cake_options("eqdisc_opts", translate("CAKE egress options (upload)"),
+        "dual-srchost nat diffserv4",
+        "Optional space-separated CAKE options passed to upstream sqm-scripts EQDISC_OPTS. Supports one host-isolation mode, nat/nonat, one DiffServ preset, wash/nowash, one ACK-filter mode and split-gso/no-split-gso. CAKE fwmark and arbitrary tc arguments are not exposed.")
+
 local squash_dscp = queues:option(Flag, "squash_dscp", translate("Squash DSCP"))
 squash_dscp.default = "1"
 squash_dscp.rmempty = true
@@ -154,7 +169,7 @@ function queues.parse(self, ...)
                 for _, key in ipairs({
                         "enabled", "interface", "download", "upload", "qdisc", "script",
                         "linklayer", "overhead", "tcMTU", "qdisc_advanced", "squash_dscp",
-                        "squash_ingress", "ingress_ecn", "egress_ecn", "debug_logging", "verbosity"
+                        "squash_ingress", "ingress_ecn", "egress_ecn", "iqdisc_opts", "eqdisc_opts", "debug_logging", "verbosity"
                 }) do values[key] = m.uci:get("sqm", section, key) end
                 local ok, err = validation.queue(section, values, interfaces, scripts)
                 if not ok then

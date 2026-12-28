@@ -60,6 +60,59 @@ function M.interface(value, known_interfaces)
         return true
 end
 
+local cake_option_categories = {
+        besteffort = "diffserv", precedence = "diffserv",
+        diffserv3 = "diffserv", diffserv4 = "diffserv", diffserv8 = "diffserv",
+        flowblind = "host", srchost = "host", dsthost = "host", hosts = "host",
+        ["dual-srchost"] = "host", ["dual-dsthost"] = "host", ["triple-isolate"] = "host",
+        nat = "nat", nonat = "nat",
+        wash = "wash", nowash = "wash",
+        ["ack-filter"] = "ack", ["ack-filter-aggressive"] = "ack",
+        ["split-gso"] = "gso", ["no-split-gso"] = "gso",
+        ["autorate-ingress"] = "autorate"
+}
+
+-- Strict token allowlist for upstream sqm-scripts iqdisc_opts/eqdisc_opts.
+-- No shell syntax, arbitrary tc options, numeric arguments or CAKE fwmark
+-- selector is accepted. CAKE fwmark is intentionally withheld because skb
+-- mark bits may be reserved by the Suite PCC allocator or external PBR/mwan.
+function M.cake_options(value, label, direction, direction_rate)
+        if value == nil or value == "" then return true end
+        label = label or "CAKE options"
+        local ok, err = text(value, label, 256, true)
+        if not ok then return nil, err end
+        if direction ~= "ingress" and direction ~= "egress" then
+                return nil, label .. " has an unsupported direction."
+        end
+        local seen_tokens, seen_categories = {}, {}
+        local count = 0
+        for token in value:gmatch("%S+") do
+                count = count + 1
+                if count > 7 then return nil, label .. " accepts no more than seven options." end
+                local category = cake_option_categories[token]
+                if not category then
+                        return nil, label .. " contains an unsupported CAKE option: " .. token .. "."
+                end
+                if seen_tokens[token] then return nil, label .. " contains a duplicate option: " .. token .. "." end
+                if category ~= "autorate" and seen_categories[category] then
+                        return nil, label .. " contains conflicting options in the " .. category .. " category."
+                end
+                if category == "autorate" then
+                        if direction ~= "ingress" then
+                                return nil, "autorate-ingress is valid only in CAKE ingress options."
+                        end
+                        local rate = tonumber(direction_rate or "0")
+                        if not rate or rate <= 0 then
+                                return nil, "autorate-ingress requires an enabled SQM download rate greater than zero."
+                        end
+                end
+                seen_tokens[token] = true
+                seen_categories[category] = true
+        end
+        if count == 0 then return nil, label .. " must contain at least one supported option or be empty." end
+        return true
+end
+
 function M.queue(section_id, values, known_interfaces, known_scripts)
         if not safe_section_id(section_id) then return nil, "SQM queue section ID is invalid." end
         if type(values) ~= "table" then return nil, "SQM queue settings are missing." end
@@ -98,6 +151,23 @@ function M.queue(section_id, values, known_interfaces, known_scripts)
                 return nil, "Unsupported SQM qdisc. Use cake, fq_codel, fq_codel_mq, pie, sfq or codel."
         end
         if values.enabled == "1" and qdisc == "" then return nil, "Enabled SQM queues require a qdisc." end
+
+        -- Validate Suite-edited CAKE options only while the advanced editor is
+        -- explicitly enabled. Existing out-of-band sqm-scripts options remain
+        -- untouched and do not become invalid when this editor is disabled.
+        if values.qdisc_advanced == "1" then
+                for _, option in ipairs({
+                        { key = "iqdisc_opts", label = "CAKE ingress options", direction = "ingress", rate = download },
+                        { key = "eqdisc_opts", label = "CAKE egress options", direction = "egress", rate = upload }
+                }) do
+                        local configured = values[option.key] or ""
+                        if configured ~= "" and qdisc ~= "cake" then
+                                return nil, option.label .. " require the CAKE qdisc."
+                        end
+                        ok, err = M.cake_options(configured, option.label, option.direction, option.rate)
+                        if not ok then return nil, err end
+                end
+        end
 
         local script = values.script or ""
         if script ~= "" then

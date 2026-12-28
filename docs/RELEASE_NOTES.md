@@ -2,18 +2,18 @@
 
 ## Current verified work-branch checkpoint — 2026-12-28
 
-The current verified baseline is work-branch commit `e7d39551fe0a8b34697c777f324990553bfa7966`, not the historical recovery checkpoint below.
+The fully verified router-package baseline is work-branch commit `6b10bc8d1e715ebf40c83fd68bd6daf698c03d21`.
 
-- Host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) passed native nftables, the full POSIX/Lua/feed suite, Chromium companion tests, real SmartDNS startup/query tests, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification.
-- SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349) built and checksum-verified all four router packages for OpenWrt 25.12.7 MT7620 APK and OpenWrt 24.10.8 MT7620 IPK.
-- Current router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`.
-- SDK artifacts: APK `18016313723`; IPK `18018305483`.
-- The optional Chromium companion is separately versioned `0.1.0`; it is not an OpenWrt package. A follow-up fixes its ZIP directory hierarchy and adds PBR-version-gated mwan4 strategy validation. That follow-up requires its own exact-commit host and dual-SDK checks.
-- This is not an X-WRT/MIR3 hardware certification, a complete SafeShield/RouterOS/pfSense parity claim, or a production release. No tag or GitHub Release exists.
+- Host run [52217792008](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792008) passed native nftables syntax and generated-rule parsing, the full POSIX/Lua/feed suite, the optional Chromium companion, real SmartDNS startup/query checks, real Unbound parsing, BusyBox ash/awk and offline Git-bundle verification. No missing-nft-binary skip occurred.
+- SDK run [52217792023](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792023) built and checksum-verified all four router packages for OpenWrt 25.12.7 MT7620 APK and OpenWrt 24.10.8 MT7620 IPK.
+- Verified router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r70`, meta `0.3.0-r12`.
+- SDK artifacts: APK `18019696138` (ZIP SHA-256 `9758fa8d35aa86bf38a47717dd05423580e70f1e3dd860deb337f0e806f0d467`); IPK `18017449856` (ZIP SHA-256 `fe0abd7cca01c96b399b0737aa095e6701da656febffeaeb1ccf9d076c7dd4a7`).
+- Exact-head source bundle: `18018659825` (ZIP SHA-256 `88cf803f9aa4da07d1562ce005ea3fc1ee610c0a747d6cc12277921bbde1d4a6`). Its embedded checksums, browser ZIP hierarchy and Git bundle were independently verified; the bundle points to branch `work/resolve-outstanding-20261225` at `6b10bc8`.
+- This remains an OpenWrt MT7620 host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists.
 
-## Current r70 candidate — verification pending
+## Current r71 source candidate — exact-commit CI pending
 
-The `1204d7f` candidate successfully built both MT7620 SDK variants, but its host workflow exposed a Lua syntax typo in the PBR UI after the native nftables gate. The typo is corrected in the current LuCI `0.1.0-r70` candidate. The same follow-up now discovers the real `nft` binary within the full shell test, adds package-version extraction and long-strategy regression coverage, and asserts the browser ZIP's directory structure. A fresh host run and both exact-commit SDK builds are required before the r70 packages or browser archive are installable.
+LuCI package release `0.1.0-r71` adds bounded CAKE advanced options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host-isolation mode, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting, and ingress-only autorate when download shaping is active. The controls appear only when CAKE advanced options are enabled. The validator rejects unrecognised tokens, conflicting modes, arbitrary shell/TC syntax and CAKE `fwmark` selectors; existing out-of-band settings remain untouched when the advanced editor is disabled. External `sqm-scripts` remains the qdisc/service owner. This candidate requires its own full host, APK and IPK CI before r71 artifacts can be installed.
 
 ## Isolated work-branch candidate — 2026-12-25 (not release verified)
 

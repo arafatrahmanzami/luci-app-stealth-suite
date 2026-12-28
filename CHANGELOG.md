@@ -1,12 +1,18 @@
 # Changelog
 
-## 2026-12-28 — verified work-branch checkpoint and PBR compatibility hardening
+## 2026-12-28 — verified r70 baseline and PBR compatibility
 
-- Exact work-branch head `e7d39551fe0a8b34697c777f324990553bfa7966` passed host run [52213342355](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342355) and OpenWrt MT7620 SDK run [52213342349](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52213342349). The host suite passed native nftables, POSIX/Lua/feed, Chromium, real SmartDNS, real Unbound, BusyBox and offline-bundle gates; both SDK jobs built all four packages and verified artifacts.
-- Verified package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r69`, meta `0.3.0-r12`.
-- Added an optional standalone Chromium MV3 companion for bounded URL-path and domain-scoped CSS cosmetic rules; it remains outside the router packages and starts disabled.
-- Follow-up on the same branch corrects the browser ZIP's directory hierarchy and adds PBR 1.2.4+ gated mwan4 strategy target validation. Those follow-up changes require their own exact-commit host and dual-SDK verification.
-- This checkpoint is not X-WRT/MIR3 device certification and does not claim complete SafeShield parity or production release status.
+- Exact work-branch head `6b10bc8d1e715ebf40c83fd68bd6daf698c03d21` passed host run [52217792008](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792008) and MT7620 dual-SDK run [52217792023](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52217792023). Host gates passed the full real nftables parser suite (no missing-binary skip), POSIX/Lua/feed tests, browser tests, SmartDNS, Unbound, BusyBox ash/awk and offline source-bundle verification.
+- Verified package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r70`, meta `0.3.0-r12`. APK artifact `18019696138`; IPK artifact `18017449856`; source bundle `18018659825`.
+- The PBR adapter now checks the installed Makefile-substituted PBR version, exact mwan4 UCI/service/strategy existence and manager conflicts. Strategy pseudo-targets use the native `mwan4_strategy_<name>` form, including full UCI section-name length.
+- The standalone Chromium MV3 companion remains separately versioned `0.1.0`; it is not an OpenWrt package and starts disabled.
+- No router installation, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 and live dataplane behavior are not certified.
+
+## Unreleased — 2026-12-28 CAKE SQM advanced options (r71 candidate)
+
+- Adds strictly allowlisted CAKE ingress/egress options using upstream SQM `iqdisc_opts` and `eqdisc_opts` for host isolation, NAT awareness, DiffServ, wash, ACK filtering, GSO splitting and ingress autorate. The editor is gated behind the CAKE advanced switch, does not accept arbitrary `tc` text or `fwmark`, and never restarts/manages the external SQM service.
+- Preserves existing out-of-band SQM option values while the advanced editor is disabled. Regression tests cover supported combinations, injection, conflicting modes, unsupported qdiscs, autorate direction/rate and preservation semantics.
+- LuCI package release increments to `0.1.0-r71`. Host and both OpenWrt MT7620 SDK checks are pending for this candidate.
 
 ## Unreleased — 2026-12-27
 

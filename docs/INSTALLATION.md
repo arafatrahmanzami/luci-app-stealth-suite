@@ -44,7 +44,7 @@ On the router, install the three functional packages:
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r19.apk \
   /tmp/stealth-suite-core-0.3.0-r82.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r69.apk
+  /tmp/luci-app-stealth-suite-0.1.0-r70.apk
 ```
 
 The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
