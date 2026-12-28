@@ -183,7 +183,7 @@ stats.addremove = false
 x = stats:option(Flag, "statistics_enabled", translate("Collect historical DNS statistics"))
 x.default = "0"
 x.rmempty = false
-x.description = translate("Opt-in, low-frequency snapshots through an already enabled Unbound control interface. This does not enable DNS query logging or store queried domain names. dnsmasq query counters are not available through the standard adapter.")
+x.description = translate("Opt-in, low-frequency snapshots for supported Unbound or dnsmasq adapters. dnsmasq requires administrator-enabled logqueries=1; the Suite never enables or changes resolver logging. When enabled, snapshots retain requester-IP query aggregates plus partial sinkhole-response observations. Queried domain names are not stored.")
 
 x = stats:option(ListValue, "statistics_interval_minutes", translate("Statistics snapshot interval"))
 x:value("60", translate("Every hour"))
@@ -200,7 +200,7 @@ x = stats:option(Value, "statistics_retention_days", translate("Statistics histo
 x.datatype = "uinteger"
 x.default = "7"
 x:depends("statistics_enabled", "1")
-x.description = translate("Retains Unbound aggregate snapshots and dnsmasq per-client observations for 1–30 days; each history is capped at 50,000 rows. Optional DHCP identity correlation is stored separately.")
+x.description = translate("Retains Unbound aggregates, dnsmasq requester-IP observations and salted sinkhole-response event fingerprints for 1–30 days; each history is capped at 50,000 rows. DNS response fingerprints contain no query names or clear client addresses. Optional DHCP identity correlation is stored separately.")
 
  
 x = stats:option(Flag, "statistics_include_device_identity", translate("Correlate dnsmasq snapshots with DHCP leases"))

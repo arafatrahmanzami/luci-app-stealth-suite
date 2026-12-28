@@ -287,4 +287,12 @@ run_cli stats > "$tmp/device-stats-disabled.out"
 grep -Fx 'device_identity=client_ip_only_not_authentication' "$tmp/device-stats-disabled.out" >/dev/null
 grep -Fx 'device_identity_collection=disabled' "$tmp/device-stats-disabled.out" >/dev/null
 
+# Keep the LuCI DNS statistics descriptions aligned with the actual r25 adapter.
+LUA_STATS_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/status.lua"
+STATS_VIEW_UI="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/view/stealth-suite/status.htm"
+grep -F 'partial sinkhole-response observations' "$LUA_STATS_UI" >/dev/null
+grep -F 'salted sinkhole-response event fingerprints' "$LUA_STATS_UI" >/dev/null
+grep -F 'salted SHA-256 event-metadata fingerprint' "$STATS_VIEW_UI" >/dev/null
+grep -F 'SmartDNS block counts remain unavailable' "$STATS_VIEW_UI" >/dev/null
+
 printf 'dnsmasq extra-query per-client IP aggregation, privacy and opt-in checks: PASS\n'
