@@ -802,7 +802,10 @@ sa_cmd_stats() {
                 case "$_sdb_now" in ''|*[!0-9]*) _sdb_now=0 ;; esac
                 _sdb_cutoff=$((_sdb_now - _sdb_days * 86400))
                 _sdb_history="$SA_DATA_DIR/dnsmasq-block-statistics.tsv"
-                if [ -f "$_sdb_history" ] && [ ! -L "$_sdb_history" ]; then
+                if [ -L "$_sdb_history" ]; then
+                        printf 'blocked_dnsmasq_persisted_status=unavailable\n'
+                        printf 'blocked_dnsmasq_persisted_observations=unavailable\n'
+                elif [ -f "$_sdb_history" ]; then
                         _sdb_count=$(sa_dnsmasq_persistent_block_count "$_sdb_history" "$_sdb_cutoff") || _sdb_count=
                         case "$_sdb_count" in ''|*[!0-9]*)
                                 printf 'blocked_dnsmasq_persisted_status=unavailable\n'

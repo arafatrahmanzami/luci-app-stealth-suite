@@ -171,6 +171,29 @@ run_cli stats snapshot > "$tmp/snapshot-two.out"
 [ "$(wc -l < "$blocked_history_file" | tr -d ' ')" = 4 ]
 ! grep -E 'ads[.]example|192[.]168[.]1[.]10' "$blocked_history_file" >/dev/null
 [ "$(wc -l < "$history_file" | tr -d ' ')" = 5 ]
+# Expired fingerprints are removed using the configured retention window.
+_expired_fingerprint=$(printf '%064d' 0)
+printf '1\t%s\n' "$_expired_fingerprint" >> "$blocked_history_file"
+run_cli stats snapshot > "$tmp/snapshot-expired-block.out"
+! grep -F "$_expired_fingerprint" "$blocked_history_file" >/dev/null
+[ "$(wc -l < "$blocked_history_file" | tr -d ' ')" = 4 ]
+
+# Neither the history file nor its salt is ever followed when symlinked.
+mv "$blocked_history_file" "$blocked_history_file.saved"
+ln -s "$blocked_history_file.saved" "$blocked_history_file"
+run_cli stats snapshot > "$tmp/snapshot-symlink-block.out"
+[ -L "$blocked_history_file" ]
+[ "$(wc -l < "$blocked_history_file.saved" | tr -d ' ')" = 4 ]
+rm "$blocked_history_file"
+mv "$blocked_history_file.saved" "$blocked_history_file"
+key_file="$tmp/data/dnsmasq-block-statistics.key"
+mv "$key_file" "$key_file.saved"
+ln -s "$key_file.saved" "$key_file"
+run_cli stats snapshot > "$tmp/snapshot-symlink-key.out"
+[ -L "$key_file" ]
+rm "$key_file"
+mv "$key_file.saved" "$key_file"
+
 ! grep -F 'new-domain.example' "$history_file" >/dev/null
 run_cli stats > "$tmp/persistent-stats.out"
 grep -Fx 'statistics_adapter=dnsmasq-logread-extra-persistent' "$tmp/persistent-stats.out" >/dev/null
@@ -184,7 +207,7 @@ grep -Fx 'blocked_dnsmasq_persisted_status=available' "$tmp/persistent-stats.out
 grep -Fx 'blocked_dnsmasq_persisted_observations=4' "$tmp/persistent-stats.out" >/dev/null
 grep -Fx 'blocked_dnsmasq_persisted_identity=keyed_event_fingerprints_no_domains_or_client_addresses' "$tmp/persistent-stats.out" >/dev/null
 run_cli history stats > "$tmp/persistent-history.out"
-grep -F "blocked_response_observations$(printf '\\t')4" "$tmp/persistent-history.out" >/dev/null
+grep -F "blocked_response_observations$(printf '\t')4" "$tmp/persistent-history.out" >/dev/null
 grep -F '192.168.1.10' "$tmp/persistent-history.out" >/dev/null
 grep -F 'domain names are not stored' "$tmp/persistent-history.out" >/dev/null
 
