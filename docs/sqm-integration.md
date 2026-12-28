@@ -31,7 +31,7 @@ The validator rejects unrecognised tokens, shell punctuation, duplicate tokens, 
 
 When the advanced editor is disabled, existing out-of-band `iqdisc_opts` / `eqdisc_opts` values are left unchanged and are not rewritten. Enabling the editor validates the configured tokens before accepting the queue. The qdisc and service still remain under upstream SQM ownership.
 
-**Verification:** the CAKE editor was introduced in LuCI `0.1.0-r71`; its allowlist and regression coverage pass current host run [52336395818](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395818), and current LuCI `0.1.0-r75` builds in both MT7620 SDK variants in run [52336395787](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395787). Current APK artifact: `18066279542`; IPK artifact: `18068545844`. These are OpenWrt MT7620 builds; X-WRT/MIR3 and live latency/fairness behavior are not certified.
+**Verification:** the CAKE editor was introduced in LuCI `0.1.0-r71`; its allowlist and regression coverage pass current host run [52348401016](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348401016), and current LuCI `0.1.0-r76` builds in both MT7620 SDK variants in run [52348400911](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348400911). Current APK artifact: `18074060031`; IPK artifact: `18070664982`. These are OpenWrt MT7620 builds; X-WRT/MIR3 and live latency/fairness behavior are not certified.
 
 ## Boundaries
 

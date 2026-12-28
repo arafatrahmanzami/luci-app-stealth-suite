@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-28 — bridge trusted-device MAC groups and UCI drift guard (core r96 / LuCI r76)
+
+- Implementation commit `3d8680ffcbdc24dc6eeca56768f3532098a2c7dd` passed host run [52348401016](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348401016) and dual-SDK run [52348400911](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348400911). Host checks passed native nftables, POSIX/Lua/feed, Chromium, real dnsmasq/Unbound, SmartDNS, BusyBox ash/awk—including bridge tests—and offline Git-bundle verification.
+- Bridge input/forward rules now reuse existing enabled `mac_group` sections as source/destination selectors. The backend validates group existence, enabled state, non-empty membership, valid/unique MACs and direct-MAC/group conflicts before mutation; it emits bridge-local `ether_addr` sets only for referenced groups. The LuCI bridge editor exposes the existing groups.
+- Bridge Apply records the committed `stealth-suite` UCI checksum. Confirm refuses staged edits, export errors and committed configuration drift; rollback remains available. Changing a group requires an explicit bridge re-apply; MAC selection is not authentication or switch-level VLAN isolation.
+- Package set: DNS `0.1.0-r25`, core `0.3.0-r96`, LuCI `0.1.0-r76`, meta `0.3.0-r12`.
+- OpenWrt 24.10.8 MT7620 IPK artifact `18070664982` (SHA-256 `e7d92d8c547bf579505b0dfb06487d31a009003dd1f97ef1758cafad582a8393`); OpenWrt 25.12.7 MT7620 APK artifact `18074060031` (SHA-256 `b9af581ec062b3591b047fc0c167e3e0356123265b8a257c1309ea868e77e9d1`); exact-head source bundle `18073386468` (SHA-256 `67aade92fc025833aafb02bc484bc4dd82d03693a93cc8e51200302ab96a6b39`).
+- No router install, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane acceptance remain unverified.
+
 ## 2026-12-28 — LuCI DNS statistics clarity and r75 verification
 
 - Implementation commit `642cebd4f7465840376bc18379ce03f433b3ee75` passed host run [52336395818](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395818) and dual-SDK run [52336395787](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52336395787). Host gates passed native nftables, POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head offline Git-bundle verification.
