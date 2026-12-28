@@ -286,6 +286,10 @@ ss_fm_rollback ''
 [ "$(ss_fm_offload_get '@defaults[0]' flow_offloading)" = 0 ]
 [ "$(ss_fm_offload_get '@defaults[0]' flow_offloading_hw)" = 0 ]
 before=$(cksum "$TMP/firewall")
+cp -p "$TMP/firewall" "$TMP/firewall.unique-defaults"
+printf 'firewall.extra_defaults=defaults\\n' >> "$TMP/firewall"
+! ss_fm_apply offload set defaults software=1 >/dev/null 2>&1
+mv "$TMP/firewall.unique-defaults" "$TMP/firewall"
 ! ss_fm_apply offload set defaults hardware=1 >/dev/null 2>&1
 ! ss_fm_apply offload set defaults software=2 >/dev/null 2>&1
 ! ss_fm_apply offload set defaults software=1 software=0 >/dev/null 2>&1
@@ -298,9 +302,16 @@ ss_fm_apply offload set defaults software=1 hardware=0 >/dev/null
 ss_fm_rollback ''
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 0 ]
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
-ss_fm_apply offload set defaults software=1 hardware=1 >/dev/null
+ss_fm_apply offload set defaults software=1 hardware=0 >/dev/null
+ss_fm_confirm ''
+ss_fm_apply offload set defaults hardware=1 >/dev/null
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
 [ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 1 ]
+ss_fm_offload_status | grep -F 'software=1 hardware=1' >/dev/null
+ss_fm_rollback ''
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+ss_fm_apply offload set defaults hardware=1 >/dev/null
 ss_fm_confirm ''
 before=$(cksum "$TMP/firewall")
 ! ss_fm_apply offload set defaults software=0 >/dev/null 2>&1
