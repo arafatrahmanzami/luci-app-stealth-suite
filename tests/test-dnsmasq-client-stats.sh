@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -113,6 +113,7 @@ grep -Fx 'dnsmasq_query_logging=not_verified_or_disabled' "$tmp/disabled.out" >/
 grep -Fx 'blocked_query_counts=unavailable' "$tmp/disabled.out" >/dev/null
 grep -Fx 'per_device_queries=unavailable' "$tmp/disabled.out" >/dev/null
 ! grep -F 'client[' "$tmp/disabled.out" >/dev/null
+unset TEST_DNSMASQ_LOGQUERIES
 
 # A failing logread command must not be presented as a valid zero count.
 TEST_DNSMASQ_LOGREAD_FAIL=1
