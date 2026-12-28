@@ -1,13 +1,13 @@
 ## Current verified implementation checkpoint — 2026-12-28
 
-The verified implementation commit is `c29983b1feb4ba9dab615d13165fef325bfb88d1` on `work/resolve-outstanding-20261225`.
+The verified implementation commit is `a974a4db3adb4991a2b53283a1fc78e1c4e97183` on `work/resolve-outstanding-20261225`.
 
-- Host run [52309093527](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093527) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification. The fw4 flow-offload UI and public CLI dispatcher regressions passed in POSIX and BusyBox.
-- SDK run [52309093366](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093366) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK.
-- Verified package set: DNS `0.1.0-r24`, core `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
-- IPK artifact `18055284992` (SHA-256 `cf9f16fdaaab1c4c7d22ec334d36071580b05aebaa53a2272adf3d59cf69311f`); APK artifact `18056006868` (SHA-256 `cbb584a3fb5eb276edbcd652ec817a009b9a3a6dbf8bf716cefc744c9a7af804`); exact-head source bundle `18054919284` (SHA-256 `725a53596370fbc493b07bf7dd3f52d8a4a0dea9d53d7a044777b48fa5b4556c`). The source bundle contains the Git bundle, checksums, source metadata and nested browser ZIP; verification passed.
-- The fw4 UCI Manager adds a typed, opt-in software/hardware flow-offload defaults operation with snapshot, `fw4 check`/reload, timed confirmation, watchdog rollback and drift protection. It only changes the unique fw4 defaults UCI section; it never edits nftables directly. Hardware acceleration is not guaranteed.
-- This remains an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
+- Host run [52315856170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856170) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head Git-bundle verification. DNS privacy, deduplication, retention and symlink regressions passed in POSIX and BusyBox.
+- SDK run [52315856100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856100) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
+- IPK artifact `18058662957` (SHA-256 `1dba76eff81f462c7ad6f8336e021488ac7a929ddc994ab260b9409017b2c7ca`); APK artifact `18059303733` (SHA-256 `ae3279fef446baa76588211640eb95e4ba31bb1545e6eafc5c2e435be66921f`); exact-head source bundle `18058864853` (SHA-256 `42a7177ccad2ed7f6b04002ba01b3eceb8669389ce958b21df130d33085f8a2b`). Source bundle verification passed.
+- DNS r25 persists partial dnsmasq sinkhole-response observations as salted metadata hashes without domains/client addresses, with overlap deduplication, configured retention and hard row/event/rule limits. It requires the existing stats opt-in and already-enabled `logqueries=1`; it does not alter resolver settings. SmartDNS full block classification remains unsupported.
+- This is an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
 
 ## CAKE SQM advanced controls — r71 verified
 
@@ -27,7 +27,7 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 
 ## Verified package set
 
-- `stealth-adblock` — `0.1.0-r24`
+- `stealth-adblock` — `0.1.0-r25`
 - `stealth-suite-core` — `0.3.0-r94`
 - `luci-app-stealth-suite` — `0.1.0-r74`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)

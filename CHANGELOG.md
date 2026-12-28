@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — dnsmasq persistent sinkhole-response observations (DNS r25)
+
+- Implementation commit `a974a4db3adb4991a2b53283a1fc78e1c4e97183` passed host run [52315856170](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856170) and dual-SDK run [52315856100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52315856100). Host gates passed native nftables, POSIX/Lua/feed, all 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and exact-head offline Git-bundle verification.
+- DNS package advanced to `0.1.0-r25`; core remains `0.3.0-r94`, LuCI `0.1.0-r74`, meta `0.3.0-r12`.
+- dnsmasq periodic statistics now retain matched sinkhole-response observations as timestamp + salted SHA-256 event-metadata fingerprints. Persistent rows omit queried domains and clear requester addresses, deduplicate overlapping log-ring snapshots, prune by configured 1–30 day retention and cap at 50,000 rows. The feature requires the existing statistics opt-in and administrator-enabled `logqueries=1`; it never changes resolver logging. It remains partial evidence, not comprehensive DNS block classification.
+- OpenWrt 24.10.8 MT7620 IPK artifact `18058662957` (SHA-256 `1dba76eff81f462c7ad6f8336e021488ac7a929ddc994ab260b9409017b2c7ca`); 25.12.7 MT7620 APK artifact `18059303733` (SHA-256 `ae3279fef446baa76588211640eb95e4ba31bb1545e6eafc5c2e435be66921f`); exact-head source bundle `18058864853` (SHA-256 `42a7177ccad2ed7f6b04002ba01b3eceb8669389ce958b21df130d33085f8a2b`). Both builds and source verification passed.
+- No router installation, OpenLink change, tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane behavior remain unverified.
+
 ## 2026-12-28 — verified fw4 flow-offload defaults management (DNS r24 / core r94 / LuCI r74)
 
 - Implementation commit `c29983b1feb4ba9dab615d13165fef325bfb88d1` passed host run [52309093527](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093527) and dual-SDK run [52309093366](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52309093366). Host gates passed native nftables, the full POSIX/Lua/feed suite, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification. The fw4 flow-offload UI and public CLI dispatcher tests passed in POSIX and BusyBox.
