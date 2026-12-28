@@ -84,6 +84,14 @@ encrypted_dns_router_output.description = translate("Independent opt-in rule in 
 local encrypted_dns_router_group = add_group_selector(module, "encrypted_dns_router_output_group", translate("Router encrypted-DNS egress interface group"))
 encrypted_dns_router_group.description = translate("Required when the router-output guard is enabled. Select the logical or physical uplink group used by router-originated requests.")
 
+local encrypted_dns_forward_egress = module:option(Flag, "encrypted_dns_forward_egress_enabled", translate("Also guard forwarded traffic leaving selected egress interfaces"))
+encrypted_dns_forward_egress.default = "0"
+encrypted_dns_forward_egress.rmempty = false
+encrypted_dns_forward_egress.description = translate("Disabled by default. Adds selected port rules to the forward hook using the chosen output-interface group. You can add detected WireGuard, TUN/TAP or other tunnel devices to that group yourself. This is explicit port matching, not VPN or encrypted-payload detection.")
+
+local encrypted_dns_forward_egress_group = add_group_selector(module, "encrypted_dns_forward_egress_group", translate("Forwarded encrypted-DNS egress interface group"))
+encrypted_dns_forward_egress_group.description = translate("Required when forwarded-egress guarding is enabled. Include only the Linux devices where forwarded packets should be checked, such as a VPN tunnel device. Membership is never inferred or changed automatically.")
+
 local encrypted_dns_dot = module:option(Flag, "encrypted_dns_block_dot", translate("Block TCP destination port 853 (DoT default port)"))
 encrypted_dns_dot.default = "0"
 encrypted_dns_dot.rmempty = false
@@ -91,11 +99,11 @@ encrypted_dns_dot.rmempty = false
 local encrypted_dns_doq = module:option(Flag, "encrypted_dns_block_doq", translate("Block UDP destination port 853 (DoQ default port)"))
 encrypted_dns_doq.default = "0"
 encrypted_dns_doq.rmempty = false
-encrypted_dns_doq.description = translate("Blocks the standard DoQ port. This transport selection is shared by client-ingress and optional router-output guards.")
+encrypted_dns_doq.description = translate("Blocks the standard DoQ port. This transport selection is shared by client-ingress, forwarded-egress and router-output guards.")
 local encrypted_dns_doq_alt = module:option(Flag, "encrypted_dns_block_doq_alt", translate("Also block common alternate DoQ UDP ports 784 and 8853"))
 encrypted_dns_doq_alt.default = "0"
 encrypted_dns_doq_alt.rmempty = false
-encrypted_dns_doq_alt.description = translate("Optional additional matches for commonly used legacy/alternate DNS-over-QUIC ports. These are UDP port matches, not payload inspection; enabling them can affect unrelated applications using the same ports. Applies to both selected client ingress and router output.")
+encrypted_dns_doq_alt.description = translate("Optional additional matches for commonly used legacy/alternate DNS-over-QUIC ports. These are UDP port matches, not payload inspection; enabling them can affect unrelated applications using the same ports. Applies to each enabled client-ingress, forwarded-egress or router-output guard.")
 local encrypted_dns_extra_tcp_ports = module:option(Value, "encrypted_dns_extra_tcp_ports", translate("Additional TCP destination ports"))
 encrypted_dns_extra_tcp_ports.rmempty = true
 encrypted_dns_extra_tcp_ports.placeholder = "5443,8443"

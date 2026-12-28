@@ -41,6 +41,8 @@ config module 'firewall'
         option encrypted_dns_group '${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}'
         option encrypted_dns_router_output_enabled '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}'
         option encrypted_dns_router_output_group '${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}'
+        option encrypted_dns_forward_egress_enabled '${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS:-0}'
+        option encrypted_dns_forward_egress_group '${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-vpn_devices}'
         option encrypted_dns_block_dot '${SS_TEST_ENCRYPTED_DNS_DOT:-0}'
         option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
         option encrypted_dns_block_doq_alt '${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}'
@@ -87,6 +89,7 @@ stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
+stealth-suite.vpn_devices=interface_group
 stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
 stealth-suite.wan_input=wan_input_policy
@@ -113,7 +116,8 @@ CONFIG
       "stealth-suite.wan_devices.member='pppoe-wan'" \
       "stealth-suite.wan_logical.network='wan'" \
       "stealth-suite.wan_logical.network='lte'" \
-      "stealth-suite.wan_alias.member='eth0.2'"
+      "stealth-suite.wan_alias.member='eth0.2'" \
+      "stealth-suite.vpn_devices.member='wg0'
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
         "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
@@ -139,6 +143,8 @@ CONFIG
       stealth-suite.firewall.encrypted_dns_group) echo "${SS_TEST_ENCRYPTED_DNS_GROUP:-lan_devices}" ;;
       stealth-suite.firewall.encrypted_dns_router_output_enabled) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_router_output_group) echo "${SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT_GROUP:-wan_devices}" ;;
+      stealth-suite.firewall.encrypted_dns_forward_egress_enabled) echo "${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS:-0}" ;;
+      stealth-suite.firewall.encrypted_dns_forward_egress_group) echo "${SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP:-vpn_devices}" ;;
       stealth-suite.firewall.encrypted_dns_block_dot) echo "${SS_TEST_ENCRYPTED_DNS_DOT:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
       stealth-suite.firewall.encrypted_dns_block_doq_alt) echo "${SS_TEST_ENCRYPTED_DNS_DOQ_ALT:-0}" ;;
@@ -153,6 +159,7 @@ CONFIG
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_devices.enabled) echo 1 ;;
+      stealth-suite.vpn_devices.enabled) echo 1 ;;
       stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
       stealth-suite.wan_input.enabled) echo "${SS_TEST_WAN_POLICY_ENABLED:-0}" ;;
@@ -2265,6 +2272,60 @@ fi
 grep -F 'enabled flag must be 0 or 1' "$TMP/encrypted-dns-invalid-enabled.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+# Forwarded-egress guard can select a tunnel device group independently.
+SS_TEST_ENCRYPTED_DNS_ENABLED=0
+SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=0
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS=1
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP=vpn_devices
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_DOQ=1
+SS_TEST_ENCRYPTED_DNS_DOQ_ALT=1
+SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS='5443,8443'
+SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS='9443'
+export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
+export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT
+export SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
+run_cli firewall render > "$TMP/encrypted-dns-forward-egress.nft"
+grep -F 'oifname @ss_if_vpn_devices tcp dport 853 counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport 853 counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport { 784, 8853 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices tcp dport { 5443, 8443 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+grep -F 'oifname @ss_if_vpn_devices udp dport { 9443 } counter reject' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+awk '
+  /chain forward \{/ { in_forward=1; next }
+  /chain output \{/ { in_forward=0 }
+  in_forward && /oifname @ss_if_vpn_devices tcp dport 853/ { found=1 }
+  END { exit !found }
+' "$TMP/encrypted-dns-forward-egress.nft"
+! grep -F 'iifname @ss_if_vpn_devices tcp dport 853' "$TMP/encrypted-dns-forward-egress.nft" >/dev/null
+
+# Unknown interface groups and invalid flags fail before nft checks or writes.
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP=missing_uplink
+export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-forward-egress-bad-group.log" 2>&1; then
+  echo 'forward-egress encrypted-DNS guard accepted an unknown group' >&2
+  exit 1
+fi
+grep -F 'requires an enabled, non-empty egress interface group' "$TMP/encrypted-dns-forward-egress-bad-group.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP=vpn_devices
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS=2
+export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS
+if run_cli firewall apply > "$TMP/encrypted-dns-forward-egress-bad-enabled.log" 2>&1; then
+  echo 'forward-egress encrypted-DNS guard accepted an invalid enable value' >&2
+  exit 1
+fi
+grep -F 'enabled flag must be 0 or 1' "$TMP/encrypted-dns-forward-egress-bad-enabled.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+unset SS_TEST_ENCRYPTED_DNS_EXTRA_TCP_PORTS SS_TEST_ENCRYPTED_DNS_EXTRA_UDP_PORTS
+unset SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT
+unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_DOQ_ALT
+
 # Router-output-only policy remains usable even when the forwarded-client guard is off.
 SS_TEST_ENCRYPTED_DNS_ENABLED=0
 SS_TEST_ENCRYPTED_DNS_ROUTER_OUTPUT=1
@@ -2345,12 +2406,22 @@ NFT
 cat > "$TMP/policer-stats.nft" <<'NFT'
 table inet stealth_suite {
  comment "stealth-suite-owned"
+ chain forward {
+  oifname @ss_if_vpn_devices tcp dport 853 counter packets 17 bytes 1700 reject
+  oifname @ss_if_vpn_devices udp dport 853 counter packets 19 bytes 1900 drop
+ }
  chain action_mangle_forward {
   meta nfproto ipv4 ip dscp 46 limit rate over 256 kbytes/second burst 128 kbytes counter packets 17 bytes 1700 drop comment "stealth-suite-policer:police_voice"
  }
 }
 NFT
 SS_TEST_POLICE_ENABLED=1
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS=1
+SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP=vpn_devices
+SS_TEST_ENCRYPTED_DNS_DOT=1
+SS_TEST_ENCRYPTED_DNS_DOQ=1
+export SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 SS_TEST_NFT_STATS=1
 SS_TEST_NFT_STATS_FILE="$TMP/policer-stats.nft"
 export SS_TEST_POLICE_ENABLED SS_TEST_NFT_STATS SS_TEST_NFT_STATS_FILE
@@ -2360,6 +2431,12 @@ run_cli firewall stats > "$TMP/policer-stats-loaded.out"
 grep -Fx 'dscp_policer_police_voice_runtime=loaded' "$TMP/policer-stats-loaded.out" >/dev/null
 grep -Fx 'dscp_policer_police_voice_packets=17' "$TMP/policer-stats-loaded.out" >/dev/null
 grep -Fx 'dscp_policer_police_voice_bytes=1700' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tcp_853_packets=17' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_tcp_853_runtime=loaded' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_udp_853_packets=19' "$TMP/policer-stats-loaded.out" >/dev/null
+grep -Fx 'encrypted_dns_forward_egress_udp_853_runtime=loaded' "$TMP/policer-stats-loaded.out" >/dev/null
+unset SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS SS_TEST_ENCRYPTED_DNS_FORWARD_EGRESS_GROUP
+unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 
 cat > "$TMP/policer-stats.nft" <<'NFT'
 table inet stealth_suite {

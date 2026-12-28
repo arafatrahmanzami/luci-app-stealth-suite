@@ -351,14 +351,18 @@ sa_cmd_network_policy_inspect() {
         case "$_snpf_module" in 0|1) ;; *) _snpf_module=unknown ;; esac
         _snpf_router_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_enabled)
         _snpf_router_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_router_output_group)")
+        _snpf_forward_egress_enabled=$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_forward_egress_enabled)
+        _snpf_forward_egress_group=$(sa_network_policy_clean "$(sa_network_policy_get stealth-suite.firewall.encrypted_dns_forward_egress_group)")
         case "$_snpf_enc_enabled" in 0|1) ;; *) _snpf_enc_enabled=unknown ;; esac
         case "$_snpf_router_enabled" in 0|1) ;; *) _snpf_router_enabled=unknown ;; esac
+        case "$_snpf_forward_egress_enabled" in 0|1) ;; *) _snpf_forward_egress_enabled=unknown ;; esac
         case "$_snpf_enc_dot" in 0|1) ;; *) _snpf_enc_dot=unknown ;; esac
         case "$_snpf_enc_doq" in 0|1) ;; *) _snpf_enc_doq=unknown ;; esac
         case "$_snpf_enc_doq_alt" in 0|1) ;; *) _snpf_enc_doq_alt=unknown ;; esac
         case "$_snpf_enc_action" in reject|drop) ;; *) _snpf_enc_action=unknown ;; esac
         [ -n "$_snpf_enc_group" ] || _snpf_enc_group=unset
         [ -n "$_snpf_router_group" ] || _snpf_router_group=unset
+        [ -n "$_snpf_forward_egress_group" ] || _snpf_forward_egress_group=unset
         [ -n "$_snpf_enc_extra_tcp" ] || _snpf_enc_extra_tcp=none
         [ -n "$_snpf_enc_extra_udp" ] || _snpf_enc_extra_udp=none
         printf 'encrypted_dns_guard_configured=%s\n' "$_snpf_enc_enabled"
@@ -371,6 +375,8 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_guard_action=%s\n' "$_snpf_enc_action"
         printf 'encrypted_dns_router_output_configured=%s\n' "$_snpf_router_enabled"
         printf 'encrypted_dns_router_output_group=%s\n' "$_snpf_router_group"
+        printf 'encrypted_dns_forward_egress_configured=%s\n' "$_snpf_forward_egress_enabled"
+        printf 'encrypted_dns_forward_egress_group=%s\n' "$_snpf_forward_egress_group"
         _snpf_has_ports=0
         if [ "$_snpf_enc_dot" = 1 ] || [ "$_snpf_enc_doq" = 1 ] || [ "$_snpf_enc_doq_alt" = 1 ] ||
            [ "$_snpf_enc_extra_tcp" != none ] || [ "$_snpf_enc_extra_udp" != none ]; then
@@ -393,6 +399,22 @@ sa_cmd_network_policy_inspect() {
                 printf 'encrypted_dns_router_originated_traffic=not_configured_or_unknown\n'
         fi
         printf 'encrypted_dns_router_output_runtime_state=not_verified\n'
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_forward_egress_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ] && [ "$_snpf_forward_egress_group" != unset ]; then
+                printf 'encrypted_dns_forwarded_egress_traffic=selected_ports_configured\n'
+                printf 'encrypted_dns_forward_egress_scope=forward_chain_selected_oifname_group\n'
+                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
+        elif [ "$_snpf_module" = 0 ] || [ "$_snpf_forward_egress_enabled" = 0 ]; then
+                printf 'encrypted_dns_forwarded_egress_traffic=disabled\n'
+                printf 'encrypted_dns_forward_egress_scope=disabled\n'
+                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
+        else
+                printf 'encrypted_dns_forwarded_egress_traffic=not_configured_or_unknown\n'
+                printf 'encrypted_dns_forward_egress_scope=not_configured_or_unknown\n'
+                printf 'encrypted_dns_forward_egress_group_membership=not_verified\n'
+                printf 'encrypted_dns_forward_egress_runtime_state=not_verified\n'
+        fi
         if [ "$_snpf_module" = 1 ] && [ "$_snpf_enc_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ]; then
                 printf 'encrypted_dns_enforcement=selected_ports_configured\n'
         elif [ "$_snpf_module" = 0 ] || [ "$_snpf_enc_enabled" = 0 ]; then
@@ -405,7 +427,11 @@ sa_cmd_network_policy_inspect() {
         printf 'encrypted_dns_quic_udp_443=%s\n' "$_snpf_udp443"
         printf 'encrypted_dns_https_doh_payload_detection=not_available\n'
         printf 'encrypted_dns_unlisted_alternate_ports=not_covered\n'
-        printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+        if [ "$_snpf_module" = 1 ] && [ "$_snpf_forward_egress_enabled" = 1 ] && [ "$_snpf_has_ports" = 1 ] && [ "$_snpf_forward_egress_group" != unset ]; then
+                printf 'encrypted_dns_vpn_tunnels=manual_forward_egress_group_not_verified\n'
+        else
+                printf 'encrypted_dns_vpn_tunnels=not_covered\n'
+        fi
         sa_network_policy_firewall_dns_audit "$firewall_file"
         if [ "$_snpf_router_enabled" = 1 ] && [ "$_snpf_tcp443" = configured ]; then
                 _snpf_router_tcp443=configured
