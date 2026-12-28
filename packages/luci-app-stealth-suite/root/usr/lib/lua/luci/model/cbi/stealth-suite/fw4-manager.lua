@@ -6,7 +6,7 @@ local status_log = "/tmp/stealth-suite-fw4-manager-status.log"
 local result_log = "/tmp/stealth-suite-fw4-manager-result.log"
 
 local m = Map("stealth-suite", translate("fw4 UCI Manager"),
-        translate("Manage typed fw4 UCI zones, forwardings, filter rules, DNAT redirects and SNAT rules through the core transaction manager. Each staged change uses fw4 validation and a timed rollback; confirm only after checking that network access still works."))
+        translate("Manage typed fw4 UCI objects and optional software/hardware flow-offload defaults through the core transaction manager. Each staged change uses fw4 validation and timed rollback; flow offload can bypass parts of packet inspection, filtering and counters for accelerated flows."))
 
 local function invoke(args, log_path)
         local words = {
@@ -56,6 +56,7 @@ object:value("forwarding", translate("Zone forwarding"))
 object:value("rule", translate("Filter rule (ACCEPT / REJECT / DROP)"))
 object:value("redirect", translate("DNAT port redirect"))
 object:value("nat", translate("SNAT / masquerade"))
+object:value("offload", translate("Software / hardware flow offload"))
 object.default = "rule"
 
 local operation = transient(form:option(ListValue, "_fw4_operation", translate("Operation")))
@@ -66,13 +67,13 @@ operation.default = "create"
 
 local identifier = transient(form:option(Value, "_fw4_id", translate("Object ID")))
 identifier.placeholder = "guest_web"
-identifier.description = translate("Use an ID starting with a letter. Zone names are limited to 11 characters; other Suite object IDs are limited to 16.")
+identifier.description = translate("Use ID defaults for flow offload; other objects use an ID starting with a letter. Zone names are limited to 11 characters; other Suite object IDs are limited to 16.")
 
 local fields = transient(form:option(TextValue, "_fw4_fields", translate("Fields (one key=value per line)")))
 fields.rows = 9
 fields.wrap = "off"
 fields.placeholder = "src=lan\ndest=wan\nproto=tcp\ntarget=ACCEPT"
-fields.description = translate("Zone: network, input, output, forward, masq, mtu_fix. Forwarding: src, dest. Rule: src, dest, family, proto, src_ip, dest_ip, src_port, dest_port, icmp_type, target. Redirect: src, dest, proto, src_dport, dest_ip, dest_port, reflection. SNAT: src, proto, target, family, src_ip, src_port, dest_ip, dest_port, snat_ip, snat_port. Delete operations require an empty fields box.")
+fields.description = translate("Zone: network, input, output, forward, masq, mtu_fix. Forwarding: src, dest. Rule: src, dest, family, proto, src_ip, dest_ip, src_port, dest_port, icmp_type, target. Redirect: src, dest, proto, src_dport, dest_ip, dest_port, reflection. SNAT: src, proto, target, family, src_ip, src_port, dest_ip, dest_port, snat_ip, snat_port. Flow offload (ID defaults): software=0|1, hardware=0|1; hardware requires software=1. To turn both off, set both to 0. Flow offload may bypass parts of firewall processing and counters for accelerated flows.")
 
 local function parse_fields(raw)
         local result = {}
@@ -92,7 +93,7 @@ local function parse_fields(raw)
         return result
 end
 
-local allowed_objects = { zone=true, forwarding=true, rule=true, redirect=true, nat=true }
+local allowed_objects = { zone=true, forwarding=true, rule=true, redirect=true, nat=true, offload=true }
 local allowed_operations = { create=true, set=true, delete=true }
 
 local stage = form:option(Button, "_fw4_stage", translate("Stage object change"))
@@ -106,6 +107,11 @@ stage.write = function(self, section)
 
         if not allowed_objects[kind] or not allowed_operations[action] or id == "" or not params then
                 output.description = err or translate("Select an object and operation, and enter an object ID.")
+                refresh_status()
+                return
+        end
+        if kind == "offload" and (action ~= "set" or id ~= "defaults") then
+                output.description = translate("Flow offload accepts only Update on object ID defaults.")
                 refresh_status()
                 return
         end
@@ -151,6 +157,6 @@ end
 
 local note = m:section(SimpleSection)
 note.title = translate("Safety and scope")
-note.description = translate("Staging starts the rollback timer immediately. Keep an independent LAN or console recovery path, verify the firewall after staging, then confirm before the deadline. This page exposes typed objects only; arbitrary nftables text, mark/DSCP/helper/notrack actions, advanced NAT pools and complete VLAN isolation are not exposed.")
+note.description = translate("Staging starts the rollback timer immediately. Keep an independent LAN or console recovery path, verify routing, firewall and critical services after staging, then confirm before the deadline. Flow offload is explicitly opt-in; hardware support depends on the target driver/platform and fw4 may fall back to software. Offloaded flows may not traverse all firewall hooks or contribute to all counters. This page does not expose arbitrary nftables text, unrestricted fw4 options, hardware-specific acceleration controls or complete VLAN isolation.")
 
 return m

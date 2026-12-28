@@ -70,3 +70,10 @@ grep -F 'mangle_src_mac_group = mangle_rules:option(Value, "src_mac_group"' "$PA
 grep -F 'same-bridge switching traffic uses the separate Bridge & VLAN Filtering page' "$PAGE" >/dev/null
 grep -F 'MAC randomization/spoofing means this is not authenticated identity' "$PAGE" >/dev/null
 printf 'DSCP-class aggregate policer and forward-only MAC classifier UI wiring and disclosure: PASS\n'
+
+FW4_MANAGER_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/fw4-manager.lua"
+grep -F 'object:value("offload", translate("Software / hardware flow offload"))' "$FW4_MANAGER_PAGE" >/dev/null
+grep -F 'kind == "offload" and (action ~= "set" or id ~= "defaults")' "$FW4_MANAGER_PAGE" >/dev/null
+grep -F 'hardware requires software=1' "$FW4_MANAGER_PAGE" >/dev/null
+grep -F 'Offloaded flows may not traverse all firewall hooks or contribute to all counters.' "$FW4_MANAGER_PAGE" >/dev/null
+printf 'fw4 manager flow-offload typed editor and limitation disclosure: PASS\\n'

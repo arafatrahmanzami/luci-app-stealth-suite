@@ -36,7 +36,7 @@ Usage:
   stealth-suite firewall status|stats|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
   stealth-suite bridge status|stats|render|validate|apply|confirm|rollback|restore|boot|disable
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
-  stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|confirm|rollback|restore|boot
+  stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|offload|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
   stealth-suite sqm status
   stealth-suite multiwan inspect|mark plan|reserve [2-4]|status|release|pcc status|validate|render|apply|confirm|rollback [TOKEN]|disable|refresh|health-check
@@ -49,9 +49,10 @@ Usage:
   stealth-suite recovery create [NAME.tar.gz]|validate ARCHIVE.tar.gz|restore ARCHIVE.tar.gz|status|rollback
 
 Inventory commands are read-only. Firewall apply is an explicit nftables transaction
-owned only by inet stealth_suite and requires timed confirmation; boot restores only
-the last confirmed policy. Tunable writes are limited to validated global and
-per-interface IPv4/IPv6 allowlists; the broader kernel/device catalogue is read-only.
+owned only by inet stealth_suite and requires timed confirmation; fw4 UCI changes use
+a separate snapshot and rollback transaction. Flow-offload changes are typed and opt-in.
+Tunable writes are limited to validated global and per-interface IPv4/IPv6 allowlists;
+the broader kernel/device catalogue is read-only.
 USAGE
 }
 

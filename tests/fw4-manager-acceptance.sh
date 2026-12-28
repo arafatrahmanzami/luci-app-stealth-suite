@@ -18,6 +18,9 @@ firewall.wan.network='wan'
 firewall.wan.input='REJECT'
 firewall.wan.output='ACCEPT'
 firewall.wan.forward='REJECT'
+firewall.@defaults[0]=defaults
+firewall.@defaults[0].flow_offloading='0'
+firewall.@defaults[0].flow_offloading_hw='0'
 firewall.@zone[0]=zone
 firewall.@zone[0].name='guest'
 firewall.@zone[0].network='guest'
@@ -277,6 +280,40 @@ ss_fm_section_exists ssrule_icmp_reject rule
 ss_fm_rollback ''
 ! ss_fm_section_exists ssrule_icmp_reject rule
 
+# Flow-offload settings use only the unique fw4 defaults section and share
+# the existing snapshot, validation, confirmation, rollback and restore path.
+[ "$(ss_fm_defaults_section)" = '@defaults[0]' ]
+[ "$(ss_fm_offload_get '@defaults[0]' flow_offloading)" = 0 ]
+[ "$(ss_fm_offload_get '@defaults[0]' flow_offloading_hw)" = 0 ]
+before=$(cksum "$TMP/firewall")
+! ss_fm_apply offload set defaults hardware=1 >/dev/null 2>&1
+! ss_fm_apply offload set defaults software=2 >/dev/null 2>&1
+! ss_fm_apply offload set defaults software=1 software=0 >/dev/null 2>&1
+! ss_fm_apply offload set defaults arbitrary=1 >/dev/null 2>&1
+[ "$(cksum "$TMP/firewall")" = "$before" ]
+ss_fm_apply offload set defaults software=1 hardware=0 >/dev/null
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+[ -s "$SS_FM_PENDING" ]
+ss_fm_rollback ''
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 0 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+ss_fm_apply offload set defaults software=1 hardware=1 >/dev/null
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 1 ]
+ss_fm_confirm ''
+before=$(cksum "$TMP/firewall")
+! ss_fm_apply offload set defaults software=0 >/dev/null 2>&1
+[ "$(cksum "$TMP/firewall")" = "$before" ]
+ss_fm_apply offload set defaults software=0 hardware=0 >/dev/null
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 0 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
+ss_fm_rollback ''
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 1 ]
+ss_fm_restore ''
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading')" = 1 ]
+[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')" = 0 ]
 # An administrator edit after apply is preserved; the rollback journal remains.
 ss_fm_apply zone set guest input=REJECT >/dev/null
 printf "firewall.admin_note='manual-change'\n" >> "$SS_TEST_FIREWALL"
