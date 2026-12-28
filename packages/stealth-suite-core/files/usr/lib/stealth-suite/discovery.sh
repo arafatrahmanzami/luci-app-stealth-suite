@@ -335,7 +335,7 @@ ss_net_flow_offload() {
                 }
                 END {
                         printf "fw4_flowtable_declarations=%d\n", declarations
-                        printf "fw4_flow_offload_rules=%d\n", flow_add
+                        printf "fw4_flow_offload_rules=%d\n", flow_offload_rules
                         printf "fw4_flow_offload_flags=%d\n", offload_flags
                 }
         ' | sed -n '1,60p'
