@@ -45,6 +45,7 @@ cat > "$TMP/bin/nft" <<'STUB'
 case "$*" in
   --version) echo 'nftables v1.1.1' ;;
   'list tables') echo 'table inet fw4' ;;
+  'list table inet fw4') printf '%s\\n' 'table inet fw4 {' '}' ;;
   'list table inet stealth_suite_pcc') exit 1 ;; # read-only probe: table absent
   'list table ip crowdsec') echo 'table ip crowdsec' ;;
   'list table ip6 crowdsec6') echo 'table ip6 crowdsec6' ;;
@@ -303,6 +304,12 @@ grep -Fx 'crowdsec_config_modified=0' "$TMP/crowdsec" >/dev/null
 grep -Fx 'firewall_modified=0' "$TMP/crowdsec" >/dev/null
 run_cli interfaces > "$TMP/interfaces.json"
 grep -F '"interface":"wan"' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'uci_flow_offloading_software=enabled' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'uci_flow_offloading_hardware=disabled' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'fw4_flowtable_state=present' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'fw4_flowtable_declarations=0' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'fw4_flow_add_rules=0' "$TMP/interfaces.json" >/dev/null
+grep -Fx 'fw4_flow_offload_flags=0' "$TMP/interfaces.json" >/dev/null
 printf '880\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 printf '1000\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_max"
 printf '256\n' > "$TMP/sys/module/nf_conntrack/parameters/hashsize"
