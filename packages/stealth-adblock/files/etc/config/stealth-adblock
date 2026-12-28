@@ -41,3 +41,14 @@ config source 'phishing_default'
         option enabled '1'
         option license 'GPL-3.0'
         option homepage 'https://github.com/hagezi/dns-blocklists'
+
+# Opt-in only: this feed can block access to listed DoH resolver hostnames.
+# It is domain-based and does not cover direct-IP use or inspect encrypted payloads.
+config source 'doh_only_default'
+        option name 'HaGeZi Encrypted DNS Bypass - DoH only'
+        option url 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh.txt'
+        option category 'encrypted-dns'
+        option action 'block'
+        option enabled '0'
+        option license 'GPL-3.0 (upstream feed repository)'
+        option homepage 'https://github.com/hagezi/dns-blocklists'

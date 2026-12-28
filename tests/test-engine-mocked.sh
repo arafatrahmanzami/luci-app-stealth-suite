@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/bin" "$tmp/init.d" "$tmp/etc/config" "$tmp/dnsmasq.d" "$tmp/data" "$tmp/cache" "$tmp/run" "$tmp/crontabs"
 : > "$tmp/etc/config/dhcp"
 printf 'ads.test.example\ntracker.test.example\n' > "$tmp/feed.txt"
+printf '||doh.test.example^\n||resolver.test.example^\n' > "$tmp/doh-feed.txt"
 
 cat > "$tmp/bin/uci" <<'MOCK_UCI'
 #!/bin/sh
@@ -63,14 +64,20 @@ chmod +x "$tmp/bin/dnsmasq-mock"
 cat > "$tmp/bin/curl" <<'MOCK_CURL'
 #!/bin/sh
 out=''
+url=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -o) shift; out=$1;;
+    http://*|https://*) url=$1;;
   esac
   shift
 done
-[ -n "$out" ] || exit 2
-cp "$TEST_FEED_FILE" "$out"
+[ -n "$out" ] && [ -n "$url" ] || exit 2
+printf '%s\n' "$url" >> "$TEST_CURL_LOG"
+case "$url" in
+  */adblock/doh.txt) cp "$TEST_DOH_FEED_FILE" "$out";;
+  *) cp "$TEST_FEED_FILE" "$out";;
+esac
 MOCK_CURL
 chmod +x "$tmp/bin/curl"
 
@@ -86,14 +93,30 @@ config_load() { return 0; }
 config_foreach() {
   "$1" source_test
   [ "${TEST_SOURCE_COUNT:-1}" -lt 2 ] || "$1" source_extra
+  "$1" doh_only_default
 }
 config_get() {
   var=$1; section=$2; option=$3; default=$4
   case "$option" in
-    name) value='Mock feed';;
-    url) value='https://feed.invalid/mock.txt';;
+    name)
+      case "$section" in
+        doh_only_default) value='Mock DoH-only feed';;
+        *) value='Mock feed';;
+      esac
+      ;;
+    url)
+      case "$section" in
+        doh_only_default) value='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh.txt';;
+        *) value='https://feed.invalid/mock.txt';;
+      esac
+      ;;
     action) value='block';;
-    enabled) value="${TEST_SOURCE_ENABLED:-1}";;
+    enabled)
+      case "$section" in
+        doh_only_default) value="${TEST_DOH_SOURCE_ENABLED:-0}";;
+        *) value="${TEST_SOURCE_ENABLED:-1}";;
+      esac
+      ;;
     timeout) value='';;
     retries) value='';;
     sha256) value='';;
@@ -114,6 +137,8 @@ export TEST_MULTI_DNSMASQ=0
 mkdir -p "$TEST_DNSMASQ_DIR_2"
 export TEST_ENABLED_FILE="$tmp/enabled"
 export TEST_FEED_FILE="$tmp/feed.txt"
+export TEST_DOH_FEED_FILE="$tmp/doh-feed.txt"
+export TEST_CURL_LOG="$tmp/curl.log"
 export TEST_FAIL_RELOAD="$tmp/fail-reload"
 export STEALTH_ADBLOCK_DATA_DIR="$tmp/data"
 export STEALTH_ADBLOCK_CACHE_DIR="$tmp/cache"
@@ -140,6 +165,32 @@ run_cli() {
 }
 run_cli enable > "$tmp/enable.out"
 [ "$(cat "$TEST_ENABLED_FILE")" = '1' ]
+# The shipped DoH endpoint feed is explicitly disabled by default: no download,
+# cache entry or active policy contribution is allowed before opt-in.
+grep -Fqx 'source_test' "$tmp/run/enabled.sources"
+! grep -Fqx 'doh_only_default' "$tmp/run/enabled.sources"
+[ ! -e "$tmp/cache/doh_only_default.rules" ]
+! grep -F '/adblock/doh.txt' "$TEST_CURL_LOG"
+! grep -F 'doh.test.example' "$fragment"
+# Enabling this source explicitly fetches and enforces its Adblock-formatted
+# endpoint domains through the existing normalized feed pipeline.
+TEST_DOH_SOURCE_ENABLED=1
+export TEST_DOH_SOURCE_ENABLED
+run_cli refresh > "$tmp/doh-source-enabled.out"
+grep -Fqx 'doh_only_default' "$tmp/run/enabled.sources"
+[ -s "$tmp/cache/doh_only_default.rules" ]
+grep -F '/adblock/doh.txt' "$TEST_CURL_LOG" >/dev/null
+run_cli explain doh.test.example > "$tmp/doh-source-explain.out"
+grep -Fx 'decision=block' "$tmp/doh-source-explain.out" >/dev/null
+grep -Fx 'source_ids=doh_only_default' "$tmp/doh-source-explain.out" >/dev/null
+# Turning the source back off removes its policy contribution, without
+# disturbing the other enabled feed or the resolver transaction.
+TEST_DOH_SOURCE_ENABLED=0
+export TEST_DOH_SOURCE_ENABLED
+run_cli refresh > "$tmp/doh-source-disabled.out"
+! grep -Fqx 'doh_only_default' "$tmp/run/enabled.sources"
+! grep -F 'doh.test.example' "$fragment"
+
 run_cli status > "$tmp/dnsmasq-status.out"
 grep -Fx 'cname_target_filtering=not-implemented' "$tmp/dnsmasq-status.out" >/dev/null
 grep -Fx 'cname_target_verification=not-supported-by-current-adapter' "$tmp/dnsmasq-status.out" >/dev/null
