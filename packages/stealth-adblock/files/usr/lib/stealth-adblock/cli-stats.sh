@@ -172,14 +172,18 @@ sa_dnsmasq_block_response_snapshot() (
         _sdb_cutoff=$((_sdb_now - _sdb_days * 86400))
         _sdb_tmp=$(mktemp -d "$SA_RUNTIME_DIR/dnsmasq-block.XXXXXX") || exit 1
         chmod 700 "$_sdb_tmp" 2>/dev/null || :
-        trap 'rm -rf "$_sdb_tmp"' 0 HUP INT TERM
+        _sdb_key_tmp=
+        _sdb_history_tmp=
+        trap 'rm -rf "$_sdb_tmp"; [ -z "${_sdb_key_tmp:-}" ] || rm -f "$_sdb_key_tmp"; [ -z "${_sdb_history_tmp:-}" ] || rm -f "$_sdb_history_tmp"' 0 HUP INT TERM
         if [ ! -f "$_sdb_key" ]; then
                 _sdb_salt=$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n') || exit 1
                 case "$_sdb_salt" in ''|*[!0-9a-f]*) exit 1 ;; esac
                 [ "$(printf '%s' "$_sdb_salt" | wc -c | tr -d ' ')" = 64 ] || exit 1
-                (umask 077; printf '%s\n' "$_sdb_salt" > "$_sdb_tmp/key.new") || exit 1
-                chmod 600 "$_sdb_tmp/key.new" 2>/dev/null || exit 1
-                mv -f "$_sdb_tmp/key.new" "$_sdb_key" || exit 1
+                _sdb_key_tmp=$(mktemp "$SA_DATA_DIR/.dnsmasq-block-key.XXXXXX") || exit 1
+                (umask 077; printf '%s\n' "$_sdb_salt" > "$_sdb_key_tmp") || exit 1
+                chmod 600 "$_sdb_key_tmp" 2>/dev/null || exit 1
+                mv -f "$_sdb_key_tmp" "$_sdb_key" || exit 1
+                _sdb_key_tmp=
         fi
         [ -f "$_sdb_key" ] || exit 1
         chmod 600 "$_sdb_key" 2>/dev/null || exit 1
@@ -282,9 +286,11 @@ sa_dnsmasq_block_response_snapshot() (
         cat "$_sdb_tmp/old" "$_sdb_tmp/new" |
                 awk -F '\t' 'NF==2 && !seen[$2]++ { print $1 "\t" $2 }' \
                         > "$_sdb_tmp/unique" || exit 1
-        tail -n 50000 "$_sdb_tmp/unique" > "$_sdb_tmp/capped" || exit 1
-        chmod 600 "$_sdb_tmp/capped" 2>/dev/null || :
-        mv -f "$_sdb_tmp/capped" "$_sdb_history" || exit 1
+        _sdb_history_tmp=$(mktemp "$SA_DATA_DIR/.dnsmasq-block-history.XXXXXX") || exit 1
+        tail -n 50000 "$_sdb_tmp/unique" > "$_sdb_history_tmp" || exit 1
+        chmod 600 "$_sdb_history_tmp" 2>/dev/null || exit 1
+        mv -f "$_sdb_history_tmp" "$_sdb_history" || exit 1
+        _sdb_history_tmp=
 )
 
 sa_dnsmasq_persistent_block_count() {
