@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — verified DNS r24 / core r92 / LuCI r73 implementation
+
+- Implementation commit `76e263f397c604c0390d94b9bff4a7b7ae439bb3` passed host run [52286807986](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807986) and dual-SDK run [52286807931](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807931). Host gates passed native nftables, the full POSIX/Lua/feed suite, 14 Chromium companion tests, real SmartDNS, real Unbound, BusyBox ash/awk and offline Git-bundle verification.
+- Both SDK jobs built/checksummed all four packages: OpenWrt 24.10.8 MT7620 IPK artifact `18047380744` (ZIP SHA-256 `226cd5c59c01dffbc6bf1fcab201e72437cd686c4c431501eb540a5f03a287cb`) and OpenWrt 25.12.7 MT7620 APK artifact `18047076004` (ZIP SHA-256 `fd6fcf96e53443bbc9b6f0c77425d37154f2712861e8d0e11a8aca7e96844b95`). Exact-head source bundle `18047347476` (ZIP SHA-256 `7981c0850587efe262178308d0d671c6b2aac0c51639e1646248ae55d9287955`) contains the complete Git bundle and nested browser companion archive; Git bundle verification passed.
+- Verified package set: DNS `0.1.0-r24`, core `0.3.0-r92`, LuCI `0.1.0-r73`, meta `0.3.0-r12`.
+- Added an opt-in DoH endpoint feed source; this is feed-based endpoint policy, not HTTPS payload inspection. WAN discovery now detects anonymous netifd interface sections and default-route candidates. Core network discovery adds strictly read-only software/hardware flow-offload settings and live fw4 flowtable/rule inspection. It never changes firewall UCI, nftables tables or offload settings and does not infer hardware acceleration.
+- No router installation, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI and live dataplane behavior remain unverified.
+
 ## 2026-12-28 — verified r71 baseline, PBR and CAKE compatibility
 
 - Exact work-branch head `64f97bd78cd7dc28747b8dfdbc1689c7843efac9` passed host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) and MT7620 dual-SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907). Host gates passed native nftables parsing, POSIX/Lua/feed including CAKE validation, browser, SmartDNS, Unbound, BusyBox ash/awk and offline source-bundle verification.

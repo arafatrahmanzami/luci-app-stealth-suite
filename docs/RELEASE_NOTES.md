@@ -1,27 +1,25 @@
-# Stealth Suite 0.3.0-rc1 — Release candidate
+## Current verified implementation checkpoint — 2026-12-28
 
-## Current verified work-branch checkpoint — 2026-12-28
+The verified implementation commit is `76e263f397c604c0390d94b9bff4a7b7ae439bb3` on `work/resolve-outstanding-20261225`.
 
-The latest verified router-package baseline is work-branch commit `64f97bd78cd7dc28747b8dfdbc1689c7843efac9`.
-
-- Host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) passed native nftables, full POSIX/Lua/feed including CAKE validation, browser companion tests, real SmartDNS startup/query, Unbound, BusyBox ash/awk and exact-head Git-bundle verification.
-- SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907) built and checksum-verified all four packages for OpenWrt 25.12.7 MT7620 APK and 24.10.8 MT7620 IPK.
-- Verified router package set: DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r71`, meta `0.3.0-r12`.
-- SDK artifacts: APK `18020576330` (ZIP SHA-256 `2dece6df5a90e485eff98f90809fbc9082cdf174281221cf5f5e4d4461e61678`); IPK `18018774872` (ZIP SHA-256 `2e122011a94f2663e4625c2d3773c1b63777dba1619b18cbbe25c6b35a897bc4`).
-- Exact-head source bundle: `18018659825` (ZIP SHA-256 `88cf803f9aa4da07d1562ce005ea3fc1ee610c0a747d6cc12277921bbde1d4a6`). Its embedded checksums, browser ZIP hierarchy and Git bundle were independently verified; the bundle points to branch `work/resolve-outstanding-20261225` at `6b10bc8`.
-- This remains an OpenWrt MT7620 host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists.
+- Host run [52286807986](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807986) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real SmartDNS startup/query, real Unbound, BusyBox ash/awk and exact-head Git-bundle verification.
+- SDK run [52286807931](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52286807931) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r24`, core `0.3.0-r92`, LuCI `0.1.0-r73`, meta `0.3.0-r12`.
+- IPK artifact `18047380744` (ZIP SHA-256 `226cd5c59c01dffbc6bf1fcab201e72437cd686c4c431501eb540a5f03a287cb`); APK artifact `18047076004` (ZIP SHA-256 `fd6fcf96e53443bbc9b6f0c77425d37154f2712861e8d0e11a8aca7e96844b95`); exact-head source bundle `18047347476` (ZIP SHA-256 `7981c0850587efe262178308d0d671c6b2aac0c51639e1646248ae55d9287955`). The bundle contains the Git bundle, checksums, source metadata and nested browser ZIP; Git bundle verification passed.
+- The latest DNS package adds an opt-in DoH endpoint feed source; endpoint data is not payload inspection. Core network discovery handles anonymous netifd interface sections/default-route candidates and adds strictly read-only fw4 flow-offload inspection. It reports configuration/runtime evidence only; it does not enable/disable offload or prove hardware acceleration.
+- This remains an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
 
 ## CAKE SQM advanced controls — r71 verified
 
 LuCI package release `0.1.0-r71` adds bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.
 
-## Isolated work-branch candidate — 2026-12-25 (not release verified)
+## Historical work-branch candidate snapshot — 2026-12-25 (superseded by the verified checkpoint above)
 
 Candidate package versions: DNS `0.1.0-r7`, core `0.3.0-r46`, LuCI `0.1.0-r43`, optional meta `0.3.0-r12`.
 
 The work branch adds separately opt-in client-ingress and router-output guards for standard DoT/DoQ ports, configuration-only encrypted-DNS coverage reporting, read-only CrowdSec bouncer topology diagnostics, Unbound RPZ counters, optional dnsmasq requester-IP observations, and an independent bridge-family filter table with rollback. The firewall editor supports typed IPv4/IPv6 DNAT/SNAT address ranges and target-port ranges where nftables accepts them, plus explicitly scoped IPv4/IPv6 DNAT hairpin SNAT. IPv6 address-pool hairpin uses one translated target port; target-port ranges on IPv6 address pools are rejected. It also hardens transient upstream fetch retries without changing pinned SDK source revisions or blob checks.
 
-**Verification status:** this candidate still requires host tests and both OpenWrt MT7620 SDK builds to pass on the same final branch HEAD. The “Verified package set” and artifact hashes below refer only to the earlier recovery-branch checkpoint; they do not include these candidate changes. Do not install candidate package files until the final branch checks pass.
+**Historical status:** this text records the pre-verification candidate before the later DNS r24/core r92/LuCI r73 implementation and exact-head checks listed above. It is superseded for current package versions and artifacts; the limitations that follow remain relevant where they describe features not implemented or target acceptance still outstanding.
 
 The candidate does not provide comprehensive HTTPS DoH, arbitrary alternate-port, VPN or bridged DNS bypass enforcement; durable/stable-identity DNS attribution; full EasyList/uBlock procedural browser filtering; general fw4 zone/forwarding/NAT CRUD beyond the Suite's typed owned-object operations; Suite-managed CrowdSec LAPI/decision streaming; or integrated QoS classifier/hierarchical shaping. Advanced NAT maps, automatic port-forward lifecycle, live target-kernel NAT/hairpin return-path acceptance and broader DNS bypass diagnostics remain explicit follow-up requirements.
 
@@ -29,9 +27,9 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 
 ## Verified package set
 
-- `stealth-adblock` — `0.1.0-r4`
-- `stealth-suite-core` — `0.3.0-r40`
-- `luci-app-stealth-suite` — `0.1.0-r39`
+- `stealth-adblock` — `0.1.0-r24`
+- `stealth-suite-core` — `0.3.0-r92`
+- `luci-app-stealth-suite` — `0.1.0-r73`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
 All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
