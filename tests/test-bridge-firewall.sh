@@ -15,7 +15,16 @@ cat > "$TMP/bin/uci" <<'UCI'
 [ "${1:-}" = -q ] || exit 2
 shift
 case "${1:-}" in
-  changes) [ "${2:-}" = stealth-suite ] || exit 2; exit 0 ;;
+  changes)
+    [ "${2:-}" = stealth-suite ] || exit 2
+    [ -z "${SS_TEST_UCI_CHANGES:-}" ] || printf '%s\\n' "$SS_TEST_UCI_CHANGES"
+    exit 0
+    ;;
+  export)
+    [ "${2:-}" = stealth-suite ] || exit 2
+    [ "${SS_TEST_UCI_EXPORT_FAIL:-0}" != 1 ] || exit 1
+    printf 'package stealth-suite\\nrevision %s\\n' "${SS_TEST_UCI_EXPORT_REV:-1}"
+    ;;
   show)
     [ "${2:-}" = stealth-suite ] || exit 2
     echo 'stealth-suite.bridge_firewall=module'
@@ -265,6 +274,44 @@ SS_TEST_BRIDGE_DPORT=853-854
 export SS_TEST_BRIDGE_DPORT
 run_cli validate > "$TMP/valid-range.out"
 unset SS_TEST_BRIDGE_PROTOCOL SS_TEST_BRIDGE_DPORT
+
+# Fail closed when the committed UCI export is unavailable.
+SS_TEST_UCI_EXPORT_FAIL=1
+export SS_TEST_UCI_EXPORT_FAIL
+if run_cli apply > "$TMP/config-export-fail.out" 2>&1; then
+  echo 'bridge apply accepted an unreadable committed UCI configuration' >&2
+  exit 1
+fi
+grep -F 'Could not snapshot the committed Stealth Suite configuration' "$TMP/config-export-fail.out" >/dev/null
+[ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+[ ! -s "$SS_TEST_NFT_STATE" ]
+unset SS_TEST_UCI_EXPORT_FAIL
+
+# A pending bridge policy may be confirmed only against the same committed UCI
+# configuration and with no staged edits. Rollback remains available on drift.
+run_cli apply > "$TMP/config-drift-apply.out"
+SS_TEST_UCI_CHANGES='stealth-suite.test.enabled=1'
+export SS_TEST_UCI_CHANGES
+if run_cli confirm > "$TMP/config-staged-confirm.out" 2>&1; then
+  echo 'bridge confirmation accepted staged UCI edits' >&2
+  exit 1
+fi
+grep -F 'Save or revert staged Stealth Suite UCI edits' "$TMP/config-staged-confirm.out" >/dev/null
+unset SS_TEST_UCI_CHANGES
+SS_TEST_UCI_EXPORT_REV=2
+export SS_TEST_UCI_EXPORT_REV
+if run_cli confirm > "$TMP/config-drift-confirm.out" 2>&1; then
+  echo 'bridge confirmation accepted committed UCI drift' >&2
+  exit 1
+fi
+grep -F 'Committed Stealth Suite configuration changed after bridge Apply' "$TMP/config-drift-confirm.out" >/dev/null
+[ -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_ACTIVE" ]
+SS_TEST_UCI_EXPORT_REV=1
+export SS_TEST_UCI_EXPORT_REV
+run_cli rollback > "$TMP/config-drift-rollback.out"
+[ ! -e "$STEALTH_SUITE_BRIDGE_PENDING" ]
+[ ! -s "$SS_TEST_NFT_STATE" ]
 
 # Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
 run_cli apply > "$TMP/apply.out"
