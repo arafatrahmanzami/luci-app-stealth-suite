@@ -117,7 +117,7 @@ CONFIG
       "stealth-suite.wan_logical.network='wan'" \
       "stealth-suite.wan_logical.network='lte'" \
       "stealth-suite.wan_alias.member='eth0.2'" \
-      "stealth-suite.vpn_devices.member='wg0'
+      "stealth-suite.vpn_devices.member='wg0'"
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
         "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
