@@ -193,7 +193,7 @@ ss_bn_read_record "$TMP/malformed-record"
 printf 'abc123|10:20|60|0\n' > "$TMP/malformed-record"
 ss_bn_read_record "$TMP/malformed-record"
 [ "$SS_BN_RECORD_VERSION" = 1 ]
-printf 'v3|abc123|10:20|30:40|60|0|lan2\n' > "$TMP/malformed-record"
+printf 'v4|abc123|10:20|30:40|60|0|lan2\n' > "$TMP/malformed-record"
 if ss_bn_read_record "$TMP/malformed-record"; then
         echo 'Bridge manager treated an unknown journal version as legacy' >&2; exit 1
 fi
