@@ -399,6 +399,12 @@ function M.rule(section_id, values, known_strategies, known_interfaces)
                 ok, err = address(dest_ip, nil, "Destination address")
                 if not ok then return nil, err end
         end
+        -- mwan4 emits separate IPv4 and IPv6 rules. A selector pair with
+        -- opposite families is silently skipped for both render passes.
+        -- Reject it here instead of saving a rule that can never match.
+        if src_ip ~= "" and dest_ip ~= "" and (ipv4(src_ip) ~= ipv4(dest_ip)) then
+                return nil, "Source and destination addresses must use the same IP family."
+        end
         local src_iface = values.src_iface or ""
         if src_iface ~= "" and (not known_interfaces or not known_interfaces[src_iface]) then
                 return nil, "Rule source interface must reference a configured logical network interface."
