@@ -80,6 +80,10 @@ SHOW
 
       esac
     done < "$MOCK_OVERRIDES"
+    if [ "${MOCK_SUITE_DRIFT_ON_NETWORK_COMMIT:-0}" = 1 ]; then
+      awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2"}' "$MOCK_DEFAULTS" > "$MOCK_DEFAULTS.next"
+      mv "$MOCK_DEFAULTS.next" "$MOCK_DEFAULTS"
+    fi
     ;;
   *) echo "unsupported mock uci command: $cmd $*" >&2; exit 1 ;;
 esac
@@ -332,6 +336,23 @@ printf 'original network config\n' > "$TMP/expected-network"
 cmp -s "$TMP/network" "$TMP/expected-network"
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP" ]
+
+# A Suite-side commit racing a network commit must trigger snapshot rollback.
+cp "$TMP/defaults" "$TMP/defaults.before-race"
+MOCK_SUITE_DRIFT_ON_NETWORK_COMMIT=1
+export MOCK_SUITE_DRIFT_ON_NETWORK_COMMIT
+if ss_bn_apply > "$TMP/suite-race.out" 2>&1; then
+        echo 'Bridge manager accepted a Suite policy change during its network transaction' >&2; exit 1
+fi
+grep -F 'changed during network commit' "$TMP/suite-race.out" >/dev/null
+unset MOCK_SUITE_DRIFT_ON_NETWORK_COMMIT
+mv "$TMP/defaults.before-race" "$TMP/defaults"
+printf 'original network config\n' > "$TMP/expected-network"
+cmp -s "$TMP/network" "$TMP/expected-network"
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP" ]
+[ "$(cat "$SYS/lan2/brport/isolated")" = 0 ]
+[ "$(cat "$SYS/lan3/brport/isolated")" = 0 ]
 
 # An orphan snapshot must be reported at boot, never silently ignored.
 printf 'recovery snapshot\n' > "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP"

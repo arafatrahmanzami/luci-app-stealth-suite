@@ -79,6 +79,18 @@ $1
 EOF_MANAGED_PORTS
 }
 
+ss_bn_capture_suite_intent() {
+        _before=$(ss_bn_suite_checksum) || return 1
+        _ports=$(ss_bn_policy_ports) || return 1
+        _after=$(ss_bn_suite_checksum) || return 1
+        [ "$_before" = "$_after" ] || {
+                printf 'Stealth Suite bridge policy changed during inventory; refusing a mixed transaction snapshot.\n' >&2
+                return 1
+        }
+        SS_BN_SUITE_EXPECTED=$_after
+        SS_BN_MANAGED_PORTS=$_ports
+}
+
 ss_bn_policy_ports() {
         _ports= _seen='|' _count=0
         for _id in $(ss_bn_ids bridge_port_policy); do
@@ -628,9 +640,15 @@ ss_bn_apply() {
         _timeout=$(ss_bn_get bridge_manager confirm_timeout 90)
         case "$_timeout" in ''|*[!0-9]*) printf 'Invalid bridge-network confirmation timeout.\n' >&2; ss_bn_unlock; return 1 ;; esac
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'Bridge-network confirmation timeout must be 30-600 seconds.\n' >&2; ss_bn_unlock; return 1; }
+        _suite_before_validate=$(ss_bn_suite_checksum) || { ss_bn_unlock; return 1; }
         if ! ss_bn_validate; then ss_bn_unlock; return 1; fi
-        _managed_ports=$(ss_bn_policy_ports) || { ss_bn_unlock; return 1; }
-        _suite_checksum=$(ss_bn_suite_checksum) || { printf 'Cannot checksum Suite policy configuration; refusing an unbound bridge transaction.\n' >&2; ss_bn_unlock; return 1; }
+        ss_bn_capture_suite_intent || { ss_bn_unlock; return 1; }
+        _managed_ports=$SS_BN_MANAGED_PORTS
+        _suite_checksum=$SS_BN_SUITE_EXPECTED
+        [ "$_suite_checksum" = "$_suite_before_validate" ] || {
+                printf 'Stealth Suite bridge policy changed during validation; refusing to apply stale validation results.\n' >&2
+                ss_bn_unlock; return 1
+        }
         _snapshot_tmp=$(mktemp "${SS_BN_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
         cp -p "$SS_BN_CONFIG" "$_snapshot_tmp" || { rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1; }
         "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
@@ -651,6 +669,15 @@ ss_bn_apply() {
                 if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
                 ss_bn_unlock; return 1
         }
+        _suite_after_commit=$(ss_bn_suite_checksum) || {
+                if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
+                ss_bn_unlock; return 1
+        }
+        if [ "$_suite_after_commit" != "$_suite_checksum" ]; then
+                printf 'Stealth Suite bridge policy changed during network commit; restored the network snapshot. Re-validate and apply the current policy.\n' >&2
+                if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
+                ss_bn_unlock; return 1
+        fi
         _token=$(ss_bn_token); _started=$(ss_bn_now)
         if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_suite_checksum" "$_timeout" "$_started" "$_managed_ports"; then
                 if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
