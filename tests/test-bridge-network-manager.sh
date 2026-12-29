@@ -187,6 +187,12 @@ printf 'v2|abc123|10:20|30:40|60|0|\n' > "$TMP/malformed-record"
 if ss_bn_read_record "$TMP/malformed-record"; then
         echo 'Bridge manager accepted a truncated v2 port journal' >&2; exit 1
 fi
+printf 'v2|abc123|10:20|30:40|60|0|lan2\n' > "$TMP/malformed-record"
+ss_bn_read_record "$TMP/malformed-record"
+[ "$SS_BN_RECORD_VERSION" = 2 ]
+printf 'abc123|10:20|60|0\n' > "$TMP/malformed-record"
+ss_bn_read_record "$TMP/malformed-record"
+[ "$SS_BN_RECORD_VERSION" = 1 ]
 printf 'v3|abc123|10:20|30:40|60|0|lan2\n' > "$TMP/malformed-record"
 if ss_bn_read_record "$TMP/malformed-record"; then
         echo 'Bridge manager treated an unknown journal version as legacy' >&2; exit 1
@@ -237,7 +243,7 @@ grep -F 'lan3 1' "$TMP/bridge.log" >/dev/null
 grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
 grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
-grep -F 'v2|' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" >/dev/null
+grep -F 'v3|' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" >/dev/null
 [ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_snooping")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_querier")" = 1 ]
@@ -297,6 +303,16 @@ fi
 grep -F 'preserving administrator edits' "$TMP/drift-restore.out" >/dev/null
 grep -F 'administrator edit' "$TMP/network" >/dev/null
 cp "$TMP/network.active" "$TMP/network"
+
+# A damaged restore snapshot must not be copied back or silently accepted.
+cp -p "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" "$TMP/active-backup.good"
+printf 'tamper\n' >> "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP"
+if ss_bn_restore > "$TMP/damaged-snapshot.out" 2>&1; then
+        echo 'Bridge manager restored from a damaged network snapshot' >&2; exit 1
+fi
+grep -F 'snapshot checksum mismatch' "$TMP/damaged-snapshot.out" >/dev/null
+cmp -s "$TMP/network" "$TMP/network.active"
+cp -p "$TMP/active-backup.good" "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP"
 
 # Restore must use the journaled port list even if the Suite policy was disabled after confirmation.
 cp "$TMP/defaults" "$TMP/defaults.before-restore"

@@ -111,9 +111,16 @@ ss_bn_policy_ports() {
         printf '%s\n' "$_ports"
 }
 
+ss_bn_file_checksum() {
+        [ -f "$1" ] && [ ! -L "$1" ] || return 1
+        _sum=$(cksum "$1") || return 1
+        set -- $_sum
+        [ "$#" -ge 2 ] || return 1
+        printf '%s:%s\n' "$1" "$2"
+}
+
 ss_bn_checksum() {
-        [ -f "$SS_BN_CONFIG" ] && [ ! -L "$SS_BN_CONFIG" ] || return 1
-        cksum "$SS_BN_CONFIG" | awk '{ print $1 ":" $2 }'
+        ss_bn_file_checksum "$SS_BN_CONFIG"
 }
 
 ss_bn_suite_checksum() {
@@ -150,11 +157,9 @@ ss_bn_suite_checksum() {
                         }
                 }
         ' > "$_tmp" || { rm -f "$_tmp"; return 1; }
-        _sum=$(cksum "$_tmp") || { rm -f "$_tmp"; return 1; }
+        _sum=$(ss_bn_file_checksum "$_tmp") || { rm -f "$_tmp"; return 1; }
         rm -f "$_tmp" || return 1
-        set -- $_sum
-        [ "$#" -ge 2 ] || return 1
-        printf '%s:%s\n' "$1" "$2"
+        printf '%s\n' "$_sum"
 }
 
 ss_bn_prepare() {
@@ -448,15 +453,18 @@ ss_bn_validate() {
 }
 
 ss_bn_write_record() {
-        _path=$1 _token=$2 _checksum=$3 _suite_checksum=$4 _timeout=$5 _started=$6 _ports=${7:-}
+        _path=$1 _token=$2 _checksum=$3 _suite_checksum=$4 _original_checksum=$5 _timeout=$6 _started=$7 _ports=${8:-}
         ss_bn_valid_managed_ports "$_ports" || return 1
+        ss_bn_valid_checksum "$_checksum" && ss_bn_valid_checksum "$_suite_checksum" &&
+                ss_bn_valid_checksum "$_original_checksum" || return 1
         [ -n "$_ports" ] || _ports=none
         _tmp="$_path.tmp.$$"
         [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
-        printf 'v2|%s|%s|%s|%s|%s|%s\n' "$_token" "$_checksum" "$_suite_checksum" "$_timeout" "$_started" "$_ports" > "$_tmp" || return 1
+        printf 'v3|%s|%s|%s|%s|%s|%s|%s\n' "$_token" "$_checksum" "$_suite_checksum" "$_original_checksum" "$_timeout" "$_started" "$_ports" > "$_tmp" || return 1
         chmod 600 "$_tmp" || { rm -f "$_tmp"; return 1; }
         mv "$_tmp" "$_path" || { rm -f "$_tmp"; return 1; }
 }
+
 
 ss_bn_valid_checksum() {
         case "$1" in *:*) ;; *) return 1 ;; esac
@@ -469,38 +477,58 @@ ss_bn_read_record() {
         _record=$1
         [ -f "$_record" ] && [ ! -L "$_record" ] || return 1
         [ "$(wc -l < "$_record" 2>/dev/null)" = 1 ] || return 1
-        IFS='|' read -r _format _field2 _field3 _field4 _field5 _field6 _field7 _extra < "$_record" || return 1
-        if [ "$_format" = v2 ]; then
-                SS_BN_RECORD_VERSION=2
-                SS_BN_TOKEN=$_field2
-                SS_BN_EXPECTED=$_field3
-                SS_BN_SUITE_EXPECTED=$_field4
-                SS_BN_TIMEOUT=$_field5
-                SS_BN_STARTED=$_field6
-                SS_BN_PORTS=$_field7
-                [ -z "$_extra" ] && [ -n "$SS_BN_PORTS" ] || return 1
-                [ "$SS_BN_PORTS" != none ] || SS_BN_PORTS=
-                ss_bn_valid_managed_ports "$SS_BN_PORTS" || return 1
-                ss_bn_valid_checksum "$SS_BN_SUITE_EXPECTED" || return 1
-        else
-                # Only the original lowercase-hex token schema is accepted as v1;
-                # unknown future version markers must never be downgraded.
-                case "$_format" in ''|*[!a-f0-9]*) return 1 ;; esac
-                SS_BN_RECORD_VERSION=1
-                SS_BN_TOKEN=$_format
-                SS_BN_EXPECTED=$_field2
-                SS_BN_TIMEOUT=$_field3
-                SS_BN_STARTED=$_field4
-                SS_BN_SUITE_EXPECTED=
-                SS_BN_PORTS=
-                [ -z "$_field5" ] && [ -z "$_field6" ] && [ -z "$_field7" ] && [ -z "$_extra" ] || return 1
-        fi
+        IFS='|' read -r _format _field2 _field3 _field4 _field5 _field6 _field7 _field8 _extra < "$_record" || return 1
+        case "$_format" in
+                v3)
+                        SS_BN_RECORD_VERSION=3
+                        SS_BN_TOKEN=$_field2
+                        SS_BN_EXPECTED=$_field3
+                        SS_BN_SUITE_EXPECTED=$_field4
+                        SS_BN_ORIGINAL_EXPECTED=$_field5
+                        SS_BN_TIMEOUT=$_field6
+                        SS_BN_STARTED=$_field7
+                        SS_BN_PORTS=$_field8
+                        [ -z "$_extra" ] && [ -n "$SS_BN_PORTS" ] || return 1
+                        [ "$SS_BN_PORTS" != none ] || SS_BN_PORTS=
+                        ss_bn_valid_managed_ports "$SS_BN_PORTS" || return 1
+                        ss_bn_valid_checksum "$SS_BN_SUITE_EXPECTED" || return 1
+                        ss_bn_valid_checksum "$SS_BN_ORIGINAL_EXPECTED" || return 1
+                        ;;
+                v2)
+                        SS_BN_RECORD_VERSION=2
+                        SS_BN_TOKEN=$_field2
+                        SS_BN_EXPECTED=$_field3
+                        SS_BN_SUITE_EXPECTED=$_field4
+                        SS_BN_ORIGINAL_EXPECTED=
+                        SS_BN_TIMEOUT=$_field5
+                        SS_BN_STARTED=$_field6
+                        SS_BN_PORTS=$_field7
+                        [ -z "$_field8" ] && [ -z "$_extra" ] && [ -n "$SS_BN_PORTS" ] || return 1
+                        [ "$SS_BN_PORTS" != none ] || SS_BN_PORTS=
+                        ss_bn_valid_managed_ports "$SS_BN_PORTS" || return 1
+                        ss_bn_valid_checksum "$SS_BN_SUITE_EXPECTED" || return 1
+                        ;;
+                *)
+                        # Legacy v1 records use a lowercase hex/random token.
+                        case "$_format" in ''|*[!a-f0-9]*) return 1 ;; esac
+                        SS_BN_RECORD_VERSION=1
+                        SS_BN_TOKEN=$_format
+                        SS_BN_EXPECTED=$_field2
+                        SS_BN_SUITE_EXPECTED=
+                        SS_BN_ORIGINAL_EXPECTED=
+                        SS_BN_TIMEOUT=$_field3
+                        SS_BN_STARTED=$_field4
+                        SS_BN_PORTS=
+                        [ -z "$_field5" ] && [ -z "$_field6" ] && [ -z "$_field7" ] && [ -z "$_field8" ] && [ -z "$_extra" ] || return 1
+                        ;;
+        esac
         case "$SS_BN_TOKEN" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
         ss_bn_valid_checksum "$SS_BN_EXPECTED" || return 1
         case "$SS_BN_TIMEOUT" in ''|*[!0-9]*) return 1 ;; esac
         case "$SS_BN_STARTED" in ''|*[!0-9]*) return 1 ;; esac
         [ "$SS_BN_TIMEOUT" -ge 30 ] && [ "$SS_BN_TIMEOUT" -le 600 ] && [ "$SS_BN_STARTED" -ge 0 ] 2>/dev/null
 }
+
 ss_bn_now() {
         if [ -r /proc/uptime ]; then awk '{ printf "%d\n", $1 }' /proc/uptime; else date +%s; fi
 }
@@ -559,7 +587,11 @@ ss_bn_restore_record() {
         [ -z "$_expected_token" ] || [ "$_expected_token" = "$SS_BN_TOKEN" ] || { printf 'Bridge-network transaction token mismatch.\n' >&2; return 1; }
         case "$_record" in "$SS_BN_ACTIVE") _record_backup=$SS_BN_ACTIVE_BACKUP ;; *) _record_backup=$SS_BN_BACKUP ;; esac
         _current=$(ss_bn_checksum) || return 1
-        _original=$(cksum "$_record_backup" 2>/dev/null | awk '{ print $1 ":" $2 }') || return 1
+        _original=$(ss_bn_file_checksum "$_record_backup") || return 1
+        if [ "$SS_BN_RECORD_VERSION" = 3 ] && [ "$_original" != "$SS_BN_ORIGINAL_EXPECTED" ]; then
+                printf 'Bridge-network recovery snapshot checksum mismatch; refusing to restore unverified network configuration.\n' >&2
+                return 1
+        fi
         _managed_ports=$SS_BN_PORTS
         if [ -z "$_managed_ports" ] && [ "$SS_BN_RECORD_VERSION" = 1 ]; then
                 _managed_ports=$(ss_bn_policy_ports) || return 1
@@ -659,6 +691,7 @@ ss_bn_apply() {
         }
         _snapshot_tmp=$(mktemp "${SS_BN_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
         cp -p "$SS_BN_CONFIG" "$_snapshot_tmp" || { rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1; }
+        _original_checksum=$(ss_bn_file_checksum "$_snapshot_tmp") || { rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1; }
         "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
         if ! ss_bn_apply_network_changes; then
                 "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
@@ -687,7 +720,7 @@ ss_bn_apply() {
                 ss_bn_unlock; return 1
         fi
         _token=$(ss_bn_token); _started=$(ss_bn_now)
-        if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_suite_checksum" "$_timeout" "$_started" "$_managed_ports"; then
+        if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_suite_checksum" "$_original_checksum" "$_timeout" "$_started" "$_managed_ports"; then
                 if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
                 ss_bn_unlock; return 1
         fi
