@@ -150,7 +150,8 @@ local function ipv6(value)
         local _, double_count = address:gsub("::", "")
         if double_count > 1 then return false end
         local has_double = address:find("::", 1, true) ~= nil
-        if not has_double and (address:sub(1, 1) == ":" or address:sub(-1) == ":") then return false end
+        if address:sub(1, 1) == ":" and address:sub(1, 2) ~= "::" then return false end
+        if address:sub(-1) == ":" and address:sub(-2) ~= "::" then return false end
         local groups = 0
         for group in address:gmatch("[^:]+") do
                 if #group > 4 or not group:match("^[%x]+$") then return false end
@@ -258,14 +259,14 @@ function M.interface(section_id, values, known_network_interfaces)
                 -- at least one family enabled for this mwan4 interface. Host
                 -- names remain supported because mwan4 resolves them at runtime.
                 if ip:find(":", 1, true) then
-                        if not ipv6(ip) then
+                        if ip:find("/", 1, true) or not ipv6(ip) then
                                 return nil, "Tracking address '" .. ip .. "' is not a valid numeric IPv6 address."
                         end
                         if not tracking_families.ipv6 then
                                 return nil, "IPv6 tracking address '" .. ip .. "' requires the IPv6 family to be enabled."
                         end
                 elseif ip:match("^[0-9%.]+$") then
-                        if not ipv4(ip) then
+                        if ip:find("/", 1, true) or not ipv4(ip) then
                                 return nil, "Tracking address '" .. ip .. "' is not a valid numeric IPv4 address."
                         end
                         if not tracking_families.ipv4 then
@@ -275,7 +276,7 @@ function M.interface(section_id, values, known_network_interfaces)
                         local hostname = ip
                         if hostname:sub(-1) == "." then hostname = hostname:sub(1, -2) end
                         if hostname == "" or #hostname > 253 or hostname:sub(1, 1) == "."
-                                or hostname:find("%.%.") then
+                                or hostname:sub(-1) == "." or hostname:find("%.%.") then
                                 return nil, "Tracking address '" .. ip .. "' is not a valid DNS host name."
                         end
                         for label in hostname:gmatch("[^.]+") do

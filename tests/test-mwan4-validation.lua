@@ -77,6 +77,30 @@ expect_bad(validation.interface("wan", {
         enabled = "1", family = { "ipv4" }, track_ip = { "probe..example.net" },
         track_method = "ping"
 }, logical_interfaces), "malformed DNS tracking hostname")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { ":1::" },
+        track_method = "ping"
+}, logical_interfaces), "IPv6 target with stray leading colon")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "::1:" },
+        track_method = "ping"
+}, logical_interfaces), "IPv6 target with stray trailing colon")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "192.0.2.1/24" },
+        track_method = "ping"
+}, logical_interfaces), "CIDR prefix rejected as IPv4 tracking target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "2001:db8::1/64" },
+        track_method = "ping"
+}, logical_interfaces), "CIDR prefix rejected as IPv6 tracking target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "probe.example.net.." },
+        track_method = "ping"
+}, logical_interfaces), "multiple trailing dots rejected in DNS hostname")
+expect_ok(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "probe.example.net." },
+        track_method = "ping"
+}, logical_interfaces), "single DNS absolute-name trailing dot accepted")
 
 expect_bad(validation.interface("wan", {
         enabled = "0", track_ip = { "1.1.1.1" }, track_method = "shell;exec"
