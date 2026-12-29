@@ -456,7 +456,8 @@ ss_net_bridge_attr() {
 }
 
 ss_net_bridge_runtime() {
-        _ssnbr_root=\${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        _ssnbr_root=$STEALTH_SUITE_SYS_CLASS_NET
+        [ -n "$_ssnbr_root" ] || _ssnbr_root=/sys/class/net
         _ssnbr_bridges=0
         printf 'Linux bridge runtime controls (read-only kernel/sysfs state)\n'
         if [ ! -d "$_ssnbr_root" ]; then
