@@ -492,9 +492,27 @@ ss_bn_boot() {
                 ss_bn_rollback ""
                 return $?
         fi
-        if [ -e "$SS_BN_BACKUP" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
-                printf 'Bridge-network snapshot exists without a matching transaction record; refusing automatic overwrite and requiring recovery review.\n' >&2
+        if [ -e "$SS_BN_BACKUP" ]; then
+                printf 'Pending bridge-network snapshot exists without a matching transaction record; refusing automatic overwrite and requiring recovery review.\n' >&2
                 return 1
+        fi
+        if [ -e "$SS_BN_ACTIVE" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                if [ ! -f "$SS_BN_ACTIVE" ] || [ -L "$SS_BN_ACTIVE" ] ||
+                   [ ! -f "$SS_BN_ACTIVE_BACKUP" ] || [ -L "$SS_BN_ACTIVE_BACKUP" ]; then
+                        printf 'Confirmed bridge-network record and restore snapshot are incomplete or unsafe; manual recovery is required.\n' >&2
+                        return 1
+                fi
+                ss_bn_read_record "$SS_BN_ACTIVE" || {
+                        printf 'Confirmed bridge-network record is malformed; manual recovery is required.\n' >&2
+                        return 1
+                }
+                _current=$(ss_bn_checksum) || return 1
+                if [ "$_current" != "$SS_BN_EXPECTED" ]; then
+                        printf 'Confirmed bridge-network config drift detected; preserving administrator changes and keeping the restore snapshot.\n'
+                        return 0
+                fi
+                printf 'Previously confirmed bridge-network settings remain configured; no pending rollback exists.\n'
+                return 0
         fi
         printf 'No pending bridge-network rollback exists.\n'
 }
@@ -507,10 +525,20 @@ ss_bn_status() {
         if [ -r "$SS_BN_PENDING" ]; then
                 ss_bn_read_record "$SS_BN_PENDING" || { printf 'Transaction: pending record invalid\n'; return 1; }
                 printf 'Transaction: pending confirmation (%s seconds)\n' "$SS_BN_TIMEOUT"
-        elif [ -r "$SS_BN_ACTIVE" ]; then
+        elif [ -e "$SS_BN_ACTIVE" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                if [ ! -f "$SS_BN_ACTIVE" ] || [ -L "$SS_BN_ACTIVE" ] ||
+                   [ ! -f "$SS_BN_ACTIVE_BACKUP" ] || [ -L "$SS_BN_ACTIVE_BACKUP" ]; then
+                        printf 'Transaction: confirmed record/snapshot mismatch; recovery required\n'
+                        return 1
+                fi
                 ss_bn_read_record "$SS_BN_ACTIVE" || { printf 'Transaction: confirmed record invalid\n'; return 1; }
-                printf 'Transaction: confirmed; explicit restore available\n'
-        elif [ -e "$SS_BN_BACKUP" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                _current=$(ss_bn_checksum) || return 1
+                if [ "$_current" = "$SS_BN_EXPECTED" ]; then
+                        printf 'Transaction: confirmed; explicit restore available\n'
+                else
+                        printf 'Transaction: confirmed but network UCI drift detected; administrator changes preserved\n'
+                fi
+        elif [ -e "$SS_BN_BACKUP" ]; then
                 printf 'Transaction: recovery required (orphan snapshot retained)\n'
         else
                 printf 'Transaction: none\n'

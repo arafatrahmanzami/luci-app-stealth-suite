@@ -166,10 +166,22 @@ fi
 ss_bn_confirm "$TOKEN" > "$TMP/confirm.out"
 grep -F 'Bridge network settings confirmed' "$TMP/confirm.out" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
+ss_bn_boot > "$TMP/confirmed-boot.out"
+grep -F 'Previously confirmed bridge-network settings remain configured' "$TMP/confirmed-boot.out" >/dev/null
+ss_bn_status > "$TMP/confirmed-status.out"
+grep -F 'Transaction: confirmed; explicit restore available' "$TMP/confirmed-status.out" >/dev/null
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
 
 # Confirmed restore must not overwrite a subsequent administrator edit.
 cp "$TMP/network" "$TMP/network.active"
 printf 'administrator edit\n' >> "$TMP/network"
+ss_bn_boot > "$TMP/drift-boot.out"
+grep -F 'config drift detected; preserving administrator changes' "$TMP/drift-boot.out" >/dev/null
+ss_bn_status > "$TMP/drift-status.out"
+grep -F 'network UCI drift detected; administrator changes preserved' "$TMP/drift-status.out" >/dev/null
+grep -F 'administrator edit' "$TMP/network" >/dev/null
 if ss_bn_restore > "$TMP/drift-restore.out" 2>&1; then
         echo 'Confirmed restore overwrote network UCI drift' >&2; exit 1
 fi
