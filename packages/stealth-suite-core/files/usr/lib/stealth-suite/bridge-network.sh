@@ -13,6 +13,7 @@ SS_BN_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_BACKUP:-$SS_BN_STATE_DIR/network.pen
 SS_BN_ACTIVE_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP:-$SS_BN_STATE_DIR/network.confirmed.original}
 SS_BN_WATCHDOG=${STEALTH_SUITE_BRIDGE_NETWORK_WATCHDOG:-/usr/lib/stealth-suite/bridge-network-watchdog.sh}
 SS_BN_SYS_CLASS_NET=${STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET:-/sys/class/net}
+SS_BN_BRIDGE_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_BRIDGE_BIN:-bridge}
 
 ss_bn_get() {
         _section=$1 _option=$2 _default=${3:-}
@@ -207,6 +208,62 @@ ss_bn_find_port_section() {
         printf '%s\n' "$_new"
 }
 
+# netifd only sets the isolated bridge-port bit when true. It does not
+# reliably clear a previously set bit when the UCI option becomes false.
+# Use iproute2's bridge netlink operation to reconcile both states.
+ss_bn_lookup_port_section() {
+        _wanted=$1
+        _network_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || return 1
+        _sections=$(printf '%s\n' "$_network_show" | awk -F= '
+                substr($1, 1, 8) != "network." { next }
+                { section = substr($1, 9) }
+                index(section, ".") != 0 { next }
+                $2 == "device" { print section }
+        ') || return 1
+        _found= _count=0
+        _old_ifs=$IFS; IFS=' \t\n'
+        for _section in $_sections; do
+                _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
+                [ "$_name" = "$_wanted" ] || continue
+                _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
+                [ -z "$_type" ] || { IFS=$_old_ifs; return 1; }
+                _count=$((_count + 1)); _found=$_section
+        done
+        IFS=$_old_ifs
+        [ "$_count" -le 1 ] || { printf 'Multiple network device sections match bridge port %s.\n' "$_wanted" >&2; return 1; }
+        [ "$_count" -eq 0 ] || printf '%s\n' "$_found"
+}
+
+ss_bn_port_isolate_config() {
+        _section=$(ss_bn_lookup_port_section "$1") || return 1
+        if [ -n "$_section" ]; then
+                _value=$("$SS_BN_UCI_BIN" -q get "network.$_section.isolate" 2>/dev/null) || _value=0
+        else
+                _value=0
+        fi
+        [ -n "$_value" ] || _value=0
+        ss_bn_valid_bool "$_value" || return 1
+        printf '%s\n' "$_value"
+}
+
+ss_bn_sync_port_isolation() {
+        for _id in $(ss_bn_ids bridge_port_policy); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _csv=$(ss_bn_get "$_id" ports '')
+                _old_ifs=$IFS; IFS=,
+                for _port in $_csv; do
+                        _wanted=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; return 1; }
+                        if [ "$_wanted" = 1 ]; then _mode=on; else _mode=off; fi
+                        "$SS_BN_BRIDGE_BIN" link set dev "$_port" isolated "$_mode" || {
+                                IFS=$_old_ifs
+                                printf 'Could not set bridge isolation state for port %s; retaining the network snapshot for rollback.\n' "$_port" >&2
+                                return 1
+                        }
+                done
+                IFS=$_old_ifs
+        done
+}
+
 ss_bn_validate() {
         [ "$(ss_bn_get bridge_manager enabled 0)" = 1 ] || {
                 printf 'Bridge network manager is disabled; enable it explicitly before validation or apply.\n' >&2
@@ -256,6 +313,11 @@ ss_bn_validate() {
                         ss_bn_valid_ifname "$_port" || { IFS=$_old_ifs; return 1; }
                         case " $_bridge_ports " in *" $_port "*) : ;; *) IFS=$_old_ifs; printf 'Port %s is not a configured member of bridge %s.\n' "$_port" "$_bridge" >&2; return 1 ;; esac
                         ss_bn_is_bridge_port "$_bridge" "$_port" || { IFS=$_old_ifs; printf 'Port %s is not currently attached to bridge %s.\n' "$_port" "$_bridge" >&2; return 1; }
+                        command -v "$SS_BN_BRIDGE_BIN" >/dev/null 2>&1 || { IFS=$_old_ifs; printf 'Port isolation requires the iproute2 bridge utility (ip-bridge package).\n' >&2; return 1; }
+                        _configured_isolate=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; printf 'Cannot read the saved isolation state for port %s.\n' "$_port" >&2; return 1; }
+                        _runtime_isolate=$(cat "$SS_BN_SYS_CLASS_NET/$_port/brport/isolated" 2>/dev/null) || { IFS=$_old_ifs; printf 'Kernel isolation state is unavailable for port %s.\n' "$_port" >&2; return 1; }
+                        ss_bn_valid_bool "$_runtime_isolate" || { IFS=$_old_ifs; printf 'Kernel isolation state is invalid for port %s.\n' "$_port" >&2; return 1; }
+                        [ "$_configured_isolate" = "$_runtime_isolate" ] || { IFS=$_old_ifs; printf 'Port %s runtime isolation differs from network UCI; reconcile it before managing this port.\n' "$_port" >&2; return 1; }
                         case "$_seen_ports" in *"|$_bridge/$_port|"*) IFS=$_old_ifs; printf 'Port %s on bridge %s is configured by more than one policy.\n' "$_port" "$_bridge" >&2; return 1 ;; esac
                         _seen_ports="$_seen_ports$_bridge/$_port|"
                         _port_count=$((_port_count + 1))
@@ -338,6 +400,7 @@ ss_bn_restore_file() {
         cp -p "$_backup" "$_tmp" && mv "$_tmp" "$SS_BN_CONFIG" || { rm -f "$_tmp"; return 1; }
         "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
         ss_bn_network_reload || { printf 'Original network file restored, but netifd reload failed; snapshot retained.\n' >&2; return 1; }
+        ss_bn_sync_port_isolation || { printf 'Original network file restored, but bridge port isolation could not be reconciled; snapshot retained.\n' >&2; return 1; }
 }
 
 ss_bn_restore_record() {
@@ -351,6 +414,7 @@ ss_bn_restore_record() {
                 ss_bn_restore_file "$_record_backup" || return 1
         elif [ "$_current" = "$_original" ]; then
                 ss_bn_network_reload || { printf 'Network file is restored, but netifd reload still fails; recovery journal retained.\n' >&2; return 1; }
+                ss_bn_sync_port_isolation || { printf 'Network file is restored, but bridge port isolation still needs reconciliation; recovery journal retained.\n' >&2; return 1; }
         else
                 printf 'Network UCI changed after the Suite transaction; preserving administrator edits and retaining the journal.\n' >&2
                 return 1
@@ -460,7 +524,7 @@ ss_bn_apply() {
                 if ss_bn_restore_record "$SS_BN_PENDING" "$_token"; then :; else printf 'Bridge-network recovery snapshot retained at %s.\n' "$SS_BN_BACKUP" >&2; fi
                 ss_bn_unlock; return 1
         fi
-        if ! ss_bn_network_reload || ! ss_bn_verify_runtime; then
+        if ! ss_bn_network_reload || ! ss_bn_sync_port_isolation || ! ss_bn_verify_runtime; then
                 printf 'Bridge controls did not pass runtime verification; rolling back the network UCI snapshot.\n' >&2
                 ss_bn_restore_record "$SS_BN_PENDING" "$_token" || :
                 ss_bn_unlock; return 1

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=stealth-suite-core
 PKG_VERSION:=0.3.0
-PKG_RELEASE:=109
+PKG_RELEASE:=110
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Stealth Suite contributors
 include $(INCLUDE_DIR)/package.mk
@@ -17,7 +17,7 @@ define Package/stealth-suite-core
   TITLE:=Stealth Suite capability and network control core
   PKGARCH:=all
   URL:=https://github.com/arafatrahmanzami/luci-app-stealth-suite
-  DEPENDS:=+uci
+  DEPENDS:=+uci +ip-bridge
 endef
 
 define Package/stealth-suite-core/description

@@ -76,8 +76,7 @@ SHOW
         network.br_lan.multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
         network.br_lan.snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
         network.br_lan.snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
-        network.lan2_dev.isolate) printf '%s\n' "$value" > "$MOCK_SYS/lan2/brport/isolated" ;;
-        network.lan3_dev.isolate) printf '%s\n' "$value" > "$MOCK_SYS/lan3/brport/isolated" ;;
+
       esac
     done < "$MOCK_OVERRIDES"
     ;;
@@ -92,6 +91,21 @@ cat > "$TMP/bin/ubus" <<'UBUS'
 UBUS
 chmod +x "$TMP/bin/ubus"
 
+cat > "$TMP/bin/bridge" <<'BRIDGE'
+#!/bin/sh
+[ "$1" = link ] && [ "$2" = set ] && [ "$3" = dev ] && [ "$5" = isolated ] || exit 2
+case "$6" in
+        on) _value=1 ;;
+        off) _value=0 ;;
+        *) exit 2 ;;
+esac
+printf '%s\n' "$_value" > "$MOCK_SYS/$4/brport/isolated"
+printf '%s %s\n' "$4" "$_value" >> "$MOCK_BRIDGE_LOG"
+BRIDGE
+chmod +x "$TMP/bin/bridge"
+: > "$TMP/bridge.log"
+
+
 cat > "$TMP/watchdog.sh" <<'WATCHDOG'
 #!/bin/sh
 [ "${MOCK_WATCHDOG_FAIL:-0}" != 1 ] || exit 1
@@ -101,7 +115,7 @@ chmod +x "$TMP/watchdog.sh"
 
 export PATH="$TMP/bin:$PATH"
 export MOCK_NETWORK_SHOW="$TMP/network.show" MOCK_NETWORK_CONFIG="$TMP/network"
-export MOCK_OVERRIDES="$TMP/overrides" MOCK_DEFAULTS="$TMP/defaults" MOCK_SYS="$SYS"
+export MOCK_OVERRIDES="$TMP/overrides" MOCK_DEFAULTS="$TMP/defaults" MOCK_SYS="$SYS" MOCK_BRIDGE_LOG="$TMP/bridge.log"
 cat > "$TMP/defaults" <<'DEFAULTS'
 stealth-suite.bridge_manager.enabled=1
 stealth-suite.bridge_manager.confirm_timeout=60
@@ -120,6 +134,7 @@ DEFAULTS
 
 export STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN=uci
 export STEALTH_SUITE_BRIDGE_NETWORK_UBUS_BIN=ubus
+export STEALTH_SUITE_BRIDGE_NETWORK_BRIDGE_BIN=bridge
 export STEALTH_SUITE_BRIDGE_NETWORK_CONFIG="$TMP/network"
 export STEALTH_SUITE_BRIDGE_NETWORK_STATE_DIR="$TMP/state-dir"
 export STEALTH_SUITE_BRIDGE_NETWORK_TMP="$TMP/tmp"
@@ -189,6 +204,10 @@ export MOCK_NETWORK_SHOW
 
 ss_bn_apply > "$TMP/apply.out"
 grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
+[ "$(cat "$SYS/lan2/brport/isolated")" = 1 ]
+[ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
+grep -F 'lan2 1' "$TMP/bridge.log" >/dev/null
+grep -F 'lan3 1' "$TMP/bridge.log" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
 [ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_snooping")" = 1 ]
@@ -242,6 +261,10 @@ cp "$TMP/network.active" "$TMP/network"
 
 ss_bn_restore > "$TMP/restore.out"
 grep -F 'Original network UCI configuration restored' "$TMP/restore.out" >/dev/null
+[ "$(cat "$SYS/lan2/brport/isolated")" = 0 ]
+[ "$(cat "$SYS/lan3/brport/isolated")" = 0 ]
+grep -F 'lan2 0' "$TMP/bridge.log" >/dev/null
+grep -F 'lan3 0' "$TMP/bridge.log" >/dev/null
 printf 'original network config\n' > "$TMP/expected-network"
 cmp -s "$TMP/network" "$TMP/expected-network"
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
