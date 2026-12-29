@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Verified package baseline (2026-12-28):** branch head `350b3c672064641994d816abbae42ca08e538803` passed host run `52356252924` and dual-SDK run `52356252937`. Host checks passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and offline source-bundle verification. Verified versions: DNS r25, core r99, LuCI r77, meta r12. OpenWrt 25.12.7 MT7620 APK artifact `18076091480`; OpenWrt 24.10.8 MT7620 IPK artifact `18074444620`; exact-head source bundle `18075817722`. Internal package/source manifests passed SHA-256 verification; IPK control records declare `Architecture: all`. X-WRT/MIR3 and other firmware targets remain unverified. OpenWrt 24.10 reached EOL in September 2026. Do not install OpenWrt SDK artifacts on X-WRT/MIR3 without its exact SDK/kernel/package ABI and device acceptance.
+> **Verified package baseline (2026-12-29):** branch head `8305d59a65627d34e68f1ed15fba453226e3ee97` passed host run `52430924415` and dual-SDK run `52430924401`. Host checks passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and offline source-bundle verification. Verified versions: DNS r25, core r100, LuCI r78, meta r12. OpenWrt 25.12.7 MT7620 APK artifact `18106288755`; OpenWrt 24.10.8 MT7620 IPK artifact `18107066986`; exact-head source bundle `18107248768`. Internal package/source manifests passed SHA-256 verification; IPK control records declare `Architecture: all`. X-WRT/MIR3 and other firmware targets remain unverified. OpenWrt 24.10 reached EOL in September 2026. Do not install OpenWrt SDK artifacts on X-WRT/MIR3 without its exact SDK/kernel/package ABI and device acceptance.
 
 ## 1. Identify firmware and package manager
 
@@ -25,15 +25,16 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The verified 25.12.7 `ramips/mt7620` APK set is DNS r25, core r99, LuCI r77 and meta r12 from commit `350b3c6`, in artifact `18076091480`. The matching 24.10.8 IPKs are in artifact `18074444620`; the exact-head source bundle is `18075817722`. No GitHub Release/tag has been published yet.
+The verified 25.12.7 `ramips/mt7620` APK set is DNS r25, core r100, LuCI r78 and meta r12 from commit `8305d59`, in artifact `18106288755`. The matching 24.10.8 IPKs are in artifact `18107066986`; the exact-head source bundle is `18107248768`. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
 ```sh
 sha256sum -c SHA256SUMS
-scp stealth-adblock-0.1.0-r25.apk
-    stealth-suite-core-0.3.0-r99.apk
-    luci-app-stealth-suite-0.1.0-r77.apk
+scp \
+    stealth-adblock-0.1.0-r25.apk \
+    stealth-suite-core-0.3.0-r100.apk \
+    luci-app-stealth-suite-0.1.0-r78.apk \
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
 ```
@@ -42,9 +43,9 @@ On the router, install the three functional packages:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r19.apk \
-  /tmp/stealth-suite-core-0.3.0-r82.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r71.apk
+  /tmp/stealth-adblock-0.1.0-r25.apk \
+  /tmp/stealth-suite-core-0.3.0-r100.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r78.apk
 ```
 
 The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
@@ -57,16 +58,16 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-The verified OpenWrt 24.10.8 `ramips/mt7620` IPK set is DNS r25, core r99, LuCI r77 and meta r12 from commit `350b3c6`, in artifact `18074444620`. All four packages declare `Architecture: all` and passed SHA-256 verification; the APK and source-bundle artifacts are `18076091480` and `18075817722`. Other releases/targets still require their exact matching SDK.
+The verified OpenWrt 24.10.8 `ramips/mt7620` IPK set is DNS r25, core r100, LuCI r78 and meta r12 from commit `8305d59`, in artifact `18107066986`. All four packages declare `Architecture: all` and passed SHA-256 verification; the APK and source-bundle artifacts are `18106288755` and `18107248768`. Other releases/targets still require their exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r25_all.ipk
-  /tmp/stealth-suite-core_0.3.0-r99_all.ipk
-  /tmp/luci-app-stealth-suite_0.1.0-r77_all.ipk
+  /tmp/stealth-adblock_0.1.0-r25_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r100_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r78_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:
