@@ -170,6 +170,17 @@ network.br_lan=device
 network.br_lan.name='br-lan'
 network.br_lan.type='bridge'
 network.br_lan.ports='lan1 eth0.10'
+network.br_lan.stp='1'
+network.br_lan.igmp_snooping='1'
+network.br_lan.multicast_querier='0'
+network.br_lan.vlan_filtering='1'
+network.br_lan.snoop_igmp_version='3'
+network.br_lan.snoop_mld_version='2'
+network.@bridge-vlan[0]=bridge-vlan
+network.@bridge-vlan[0].device='br-lan'
+network.@bridge-vlan[0].vlan='10'
+network.@bridge-vlan[0].mcast_snooping='1'
+network.@bridge-vlan[0].mcast_querier='0'
 network.vlan10=device
 network.vlan10.name='br-lan.10'
 network.vlan10.type='8021q'
@@ -204,6 +215,8 @@ CLI="$CORE/usr/sbin/stealth-suite"
 grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/null
+grep -F 'section=br_lan type=device name=br-lan device=- ports=lan1 eth0.10 parent=- vid=- vlan=- stp=1 igmp_snooping=1 multicast_querier=0 vlan_filtering=1 snoop_igmp_version=3 snoop_mld_version=2 mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
+grep -F 'section=@bridge-vlan[0] type=bridge-vlan name=- device=br-lan ports=- parent=- vid=- vlan=10 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=1 mcast_querier=0' "$TMP/interfaces" >/dev/null
 grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan2 kind=bridge-port' "$TMP/interfaces" >/dev/null

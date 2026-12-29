@@ -24,7 +24,11 @@ ss_net_uci_topology() {
                         section=substr(key,1,dot-1); option=substr(key,dot+1)
                         if (option=="proto" || option=="device" || option=="ifname" || option=="name" ||
                             option=="type" || option=="ports" || option=="vid" || option=="vlan" ||
-                            option=="metric" || option=="defaultroute") values[section SUBSEP option]=value($0)
+                            option=="metric" || option=="defaultroute" || option=="stp" ||
+                            option=="igmp_snooping" || option=="multicast_querier" ||
+                            option=="vlan_filtering" || option=="snoop_igmp_version" ||
+                            option=="snoop_mld_version" || option=="mcast_snooping" ||
+                            option=="mcast_querier") values[section SUBSEP option]=value($0)
                 }
                 END {
                         print "Logical netifd interfaces (selected non-secret UCI fields)"
@@ -36,11 +40,15 @@ ss_net_uci_topology() {
                         for (section in kinds) {
                                 kind=kinds[section]
                                 if (kind=="device" || kind=="bridge-vlan" || kind=="switch" || kind=="switch_vlan")
-                                        printf "  section=%s type=%s name=%s device=%s ports=%s parent=%s vid=%s vlan=%s\n",
+                                        printf "  section=%s type=%s name=%s device=%s ports=%s parent=%s vid=%s vlan=%s stp=%s igmp_snooping=%s multicast_querier=%s vlan_filtering=%s snoop_igmp_version=%s snoop_mld_version=%s mcast_snooping=%s mcast_querier=%s\n",
                                           safe(section), safe(kind), safe(values[section SUBSEP "name"]),
                                           safe(values[section SUBSEP "device"]), safe(values[section SUBSEP "ports"]),
                                           safe(values[section SUBSEP "ifname"]), safe(values[section SUBSEP "vid"]),
-                                          safe(values[section SUBSEP "vlan"])
+                                          safe(values[section SUBSEP "vlan"]), safe(values[section SUBSEP "stp"]),
+                                          safe(values[section SUBSEP "igmp_snooping"]), safe(values[section SUBSEP "multicast_querier"]),
+                                          safe(values[section SUBSEP "vlan_filtering"]), safe(values[section SUBSEP "snoop_igmp_version"]),
+                                          safe(values[section SUBSEP "snoop_mld_version"]), safe(values[section SUBSEP "mcast_snooping"]),
+                                          safe(values[section SUBSEP "mcast_querier"])
                         }
                 }
         '
