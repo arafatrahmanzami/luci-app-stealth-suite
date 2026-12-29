@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r40` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r39` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r45` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r45` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -31,7 +31,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The latest fully CI-verified code checkpoint is `c2c73011430ab62c3ce2e704eab3ca0ad1888d41` (`c2c7301`) on `recovered/stealth-suite-20261221`. Host run [51705172631](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS build plus live UDP/TCP query matrix, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification. SDK run [51705172680](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) passed all four-package builds for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. The offline source bundle artifact [`17815549914`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) contains the complete history and all expected refs; ZIP SHA-256 `25e486f802fadccea0c6de78f530e85125923c12dc4fa436bd32f9d48c735a36` (inner Git bundle SHA-256 `f09ca805248f1602e611b13655d12106d7d23db78480597bd97fdcc29d9966db`). IPK artifact [`17816799192`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `c26fbee9cadc410dc5fa217907729cce44f4ae7817276c834a9964903b45fdb0`; APK artifact [`17817027546`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) has ZIP SHA-256 `25edb5ad2afb483b127ce267b89db2f996def7fde7db3c5f82b974efa1d5a4c9`. Verified package versions are DNS `r4`, core `r40`, LuCI `r39`, and meta `r12`; all four IPK control records declare `Architecture: all`. No tag-triggered GitHub Release has been published. See [Current status](docs/current-status.md).
+The current source head is `de8b5ea4ccbcd7a6114f64d0e32b714eb51a1824` (`de8b5ea`) on `recovered/stealth-suite-20261221`. Host run [52592169284](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284) passed native nftables syntax/capability, POSIX shell/Lua/feed, real pinned SmartDNS UDP/TCP query tests, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification; source artifact [18175041941](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284). SDK run [52592169238](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) passed all four APK package builds for OpenWrt 25.12.7 `ramips/mt7620`, artifact [18175153087](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238); the same-head OpenWrt 24.10.8 IPK build is still in progress. Current package versions: DNS `r4`, core `r45`, LuCI `r45`, meta `r12`.
 
 **CI-verified source/package set:** DNS `r4`, core `r40`, LuCI `r39`, and meta `r12` are included in the artifacts above. The installation commands below use these verified versions.
 
@@ -81,7 +81,7 @@ The following are **not implemented or not target-verified**. They must not be i
 - A standalone Stealth Suite-owned PCC/weighted-balancing dataplane and mark allocator are not implemented. The native mwan4 editor exposes weighted routes, sticky source-affinity rules, health-check settings and failover strategies; the installed upstream mwan4 service owns runtime marks, routing, probes and failover. The ownership ledger is administrator-maintained documentation, not automatic collision prevention.
 - mwan3 UCI configuration editing is implemented for interfaces, weighted members, policies and traffic rules. Runtime health probes, mark ownership, firewall changes and service reload remain with upstream mwan3 and are not managed by Stealth Suite.
 - Exact-version live coexistence tests for PBR + mwan4 and other WAN managers.
-- Integrated QoS classifiers, PCC-to-SQM coupling, rate policing and traffic counters. A guarded SQM configuration editor is present, but upstream sqm-scripts owns qdisc creation and live queue behavior.
+- Full hierarchical per-device bandwidth guarantees, rate policing and PCC-to-SQM orchestration. Partial QoS exists: forward-only MAC/MAC-group DSCP tagging, allowlisted CAKE diffserv/host-isolation options in the guarded SQM editor, and read-only live nftables packet/byte counters per rule. Upstream sqm-scripts still owns qdisc creation/runtime; counters are not historical or per-flow telemetry.
 - Advanced NAT pools/hairpin behavior, WAN-zone policy management, bridge/VLAN management, bridge-family rules and Raw bridge ingress. Basic family-aware IPv6 NAT is implemented, but target-kernel acceptance is still required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
 - Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
@@ -110,8 +110,8 @@ OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independe
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r40.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r39.apk
+  /tmp/stealth-suite-core-0.3.0-r45.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r45.apk
 ```
 
 The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
@@ -132,8 +132,8 @@ After confirming dependencies are available from the correct 24.10 feed:
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r40_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r39_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r45_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r45_all.ipk
 ```
 
 The `stealth-suite` IPK is optional. To install the convenience meta-package too:
