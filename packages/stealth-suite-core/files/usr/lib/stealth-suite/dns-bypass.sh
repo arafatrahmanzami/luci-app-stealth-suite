@@ -115,6 +115,15 @@ ss_bypass_tunnel_inventory() {
                         _ssbi_driver=$(basename "$_ssbi_driver")
                 fi
                 _ssbi_kind=$(ss_net_link_kind "$_ssbi_name" "$_ssbi_path" "$_ssbi_detail" "$_ssbi_driver")
+                # Keep conventional tunnel interface names recognizable when
+                # iproute2 detail metadata is absent or truncated.
+                case "$_ssbi_name" in
+                        wg[0-9]*) _ssbi_kind=wireguard ;;
+                        tun[0-9]*) _ssbi_kind=tun ;;
+                        tap[0-9]*) _ssbi_kind=tap ;;
+                        tailscale[0-9]*) _ssbi_kind=tailscale-overlay ;;
+                        zt[0-9]*) _ssbi_kind=zerotier-overlay ;;
+                esac
                 case "$_ssbi_kind:$_ssbi_name" in
                         wireguard:*|tun:*|tap:*|gre-tunnel:*|ipip-tunnel:*|sit-tunnel:*|gretap:*|erspan-tunnel:*|vxlan:*|geneve:*|macsec:*|*:wg[0-9]*|*:tun[0-9]*|*:tap[0-9]*|*:tailscale[0-9]*|*:zt[0-9]*|*:ipsec[0-9]*)
                                 printf '  interface=%s kind=%s state=%s\n' "$_ssbi_name" "$_ssbi_kind" "$(cat "$_ssbi_path/operstate" 2>/dev/null || printf unknown)"
