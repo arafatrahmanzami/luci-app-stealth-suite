@@ -42,8 +42,11 @@ export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
 export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
 export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
 CLI="$CORE/usr/sbin/stealth-suite"
-"$CLI" --help | grep -F 'stealth-suite dns-bypass inspect' >/dev/null
-"$CLI" dns-bypass inspect > "$TMP/report"
+run_cli() {
+  if [ "${STEALTH_SUITE_TEST_BUSYBOX:-0}" = 1 ]; then busybox ash "$CLI" "$@"; else "$CLI" "$@"; fi
+}
+run_cli --help | grep -F 'stealth-suite dns-bypass inspect' >/dev/null
+run_cli dns-bypass inspect > "$TMP/report"
 grep -F 'dns-proxy/resolver package: https-dns-proxy' "$TMP/report" >/dev/null
 grep -F 'vpn/tunnel package: wireguard-tools' "$TMP/report" >/dev/null
 grep -F 'process=openvpn' "$TMP/report" >/dev/null
