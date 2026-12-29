@@ -4,13 +4,13 @@
 **A modular, low-overhead DNS protection and network-policy suite with a native LuCI interface.**
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 > [!IMPORTANT]
-> **Current development candidate:** branch `work/resolve-outstanding-20261225`, DNS `0.1.0-r25`, core `0.3.0-r118`, LuCI `0.1.0-r82`, meta `0.3.0-r12`. The preceding commit `62912af9de55d414127bb179e4a5fb505bd4d756` passed the complete host workflow [52479198924](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52479198924) and both MT7620 SDK builds in [52479198985](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52479198985) (OpenWrt 24.10.8 IPK and 25.12.7 APK). Candidate `c1fd71465dfb04d608b3fd680e22c1faf050cba2` contains bridge transaction v3 journals with bridge-only policy fingerprints, original-snapshot checksums, affected-port journaling, v3 confirmation, drift reporting and post-netlink kernel read-back; it requires fresh exact-head host and dual-SDK checks. The bridge output hook is exposed at priority `200`; the egress port is selected before Linux invokes `NF_BR_LOCAL_OUT`. The opt-in netifd manager configures STP, IGMP/MLD snooping/querier/versions and per-port isolation with protected snapshots, Apply/Confirm, timed rollback, boot recovery and drift checks. This is not X-WRT/MIR3 ABI or live-router acceptance. Do not install on the MIR3 until its exact firmware/kernel/package ABI and physical behavior are verified. No production tag or GitHub Release exists.
+> **Current exact-head candidate:** branch `work/resolve-outstanding-20261225`, commit `895bfd4661b2696a3ae79e5e2935af73b8a63c3c`; DNS `0.1.0-r25`, core `0.3.0-r121`, LuCI `0.1.0-r82`, meta `0.3.0-r12`. Host workflow [52510016696](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016696) and dual-SDK workflow [52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642) both passed on this exact commit. Host gates include native nftables, POSIX/Lua/feed tests, Chromium companion, real SmartDNS/Unbound parsers, BusyBox ash/awk and offline Git-bundle verification. Both OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK jobs built all four packages and verified their embedded `SHA256SUMS`. The current bridge manager includes v3 integrity-bound journals, v3 confirmation, policy-drift checks, kernel sysfs read-back and restore corruption refusal. The PCC health worker now starts only when an enabled IPv4/IPv6 probe target exists. These CI builds do not certify X-WRT/MIR3 package ABI, target-kernel packet paths, switch VLAN topology or physical router performance. No production tag or GitHub Release exists.
 ## Package set on the work branch
 | Package | Version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r25` | DNS feeds, local rules, resolver adapters, opt-in DoH endpoint feed source, privacy-preserving dnsmasq statistics and persistent sinkhole-response observations |
-| `stealth-suite-core` | `0.3.0-r118` (candidate; exact-head CI pending) | Shared diagnostics, recovery, route-correlated WAN discovery, firewall/NAT, bridge-family hooks and transactional netifd bridge controls, PCC, fw4 flow-offload defaults, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r82` (candidate; exact-head CI pending) | Unified LuCI management interface; PBR/mwan4, bounded CAKE controls, typed fw4 manager, bridge firewall and netifd bridge manager |
+| `stealth-suite-core` | `0.3.0-r121` (exact-head host + dual-SDK CI passed) | Shared diagnostics, recovery, route-correlated WAN discovery, firewall/NAT, bridge-family hooks and transactional netifd bridge controls, PCC, fw4 flow-offload defaults, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r82` (exact-head host + dual-SDK CI passed) | Unified LuCI management interface; PBR/mwan4, bounded CAKE controls, typed fw4 manager, bridge firewall and netifd bridge manager |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 The package metadata declares `Architecture: all`. These packages ship shell, Lua, UCI and data files, not CPU-specific application binaries. This does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family.
 ## Optional browser companion
@@ -26,16 +26,25 @@ The repository default branch is **`dev/initial-core`**. There is no branch name
 The branch contains standard DoT/DoQ and administrator-selected extra-port guards scoped to routed-client and router-output groups, plus bridge-forward TCP/UDP port rules and an opt-in DoH endpoint feed source. These are port/endpoint controls, not payload inspection: HTTPS DoH, unlisted ports and arbitrary VPN tunnels are not universally detectable. The bridge firewall has a separate owned `bridge stealth_suite_bridge` table with early prerouting (`-300`), input/forward/postrouting (`-200`) and local output (`200`) filter hooks. Early prerouting is a bridge-family filter chain at raw priority, not a distinct nftables bridge raw-chain type. The bridge selects egress before `NF_BR_LOCAL_OUT`, allowing output filtering to match its selected port. A separate opt-in netifd manager configures bridge STP, IGMP/MLD snooping, multicast querier and snooping versions, plus per-port isolation. Its v3 journal binds the network checksum, bridge-only Suite policy fingerprint, original network snapshot checksum and exact affected-port list; it detects concurrent policy changes, refuses stale confirmation, restores recorded ports after a policy is disabled, and verifies bridge netlink changes against kernel sysfs values. It does not configure bridge VLAN membership, VLAN IDs, trunks or automatic switch/VLAN segmentation; per-port isolation is not VLAN separation. PCC supports weighted IPv4 and optional IPv6 classification, family-separated routing and rollback, independent IPv4/IPv6 ICMP checks and a default-off procd health monitor. Per-device PCC source-MAC pinning is not authenticated identity or bandwidth fairness. Discovery correlates all-table IPv4/IPv6 default-route candidates and multipath nexthops with live netdev evidence without asserting reachability. Flow-offload inventory and the separate typed fw4 manager remain opt-in and do not prove hardware acceleration.
 DNS `r25` includes the privacy-preserving dnsmasq requester history, opt-in DoH endpoint feed source, Network DNS Audit bridge-counter join, read-only tunnel/overlay interface inventory and persistent partial sinkhole-response counts: configured bridge-forward TCP/UDP drop rules are matched to exact Suite-owned runtime markers, action, instrumentation state and per-rule packet/byte counters. Missing instrumentation is reported as unknown/not-instrumented, not zero. IPv4 DHCP-lease and IPv6 neighbour `lladdr` correlation remains opt-in and best-effort; queried domain names are not retained. Counters are per-rule cumulative and may overlap; they do not detect HTTPS DoH payloads, VPN tunnels or unlisted ports.
 ## Build and verification status
-The last exact-head full verification is commit `62912af9de55d414127bb179e4a5fb505bd4d756`: host run `52479198924` and dual-SDK run `52479198985` both completed successfully on 2026-12-29. Candidate `c1fd71465dfb04d608b3fd680e22c1faf050cba2` is newer and requires exact-head host plus OpenWrt 24.10.8 IPK and 25.12.7 APK workflows before release. Package versions shown above are candidates, not release artifacts. These builds do not certify X-WRT/MIR3 ABI or live routing/bridge behavior.
-The separately versioned browser companion is `0.1.0`; it is not an OpenWrt package and adds no router runtime.
-| Firmware / build | Package format | Current acceptance |
+**Exact-head verification:** commit `895bfd4661b2696a3ae79e5e2935af73b8a63c3c` passed host workflow [52510016696](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016696) and dual-SDK workflow [52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642) on 2026-12-29. Host gates passed native nftables syntax/capability checks, POSIX shell/Lua/feed tests, the optional Chromium companion tests, real SmartDNS parsing/startup, real Unbound parsing, BusyBox ash/awk tests and offline Git-bundle creation/verification. SDK jobs built and checked all four packages on both targets.
+
+| Package | Version |
+|---|---:|
+| `stealth-adblock` | `0.1.0-r25` |
+| `stealth-suite-core` | `0.3.0-r121` |
+| `luci-app-stealth-suite` | `0.1.0-r82` |
+| `stealth-suite` | `0.3.0-r12` |
+
+| Firmware / build | Package format | Exact-head artifact |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Passed on implementation commit `8305d59` in SDK run `52430924401`; artifact `18106288755`. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Passed on implementation commit `8305d59` in SDK run `52430924401`; artifact `18107066986`. |
-| X-WRT / MIR3 | X-WRT package format | Not certified; no router has been modified. |
-| Other releases / targets | APK/IPK | Not certified unless included in the exact SDK matrix and accepted on target hardware. |
-No tag-triggered GitHub Release has been published. Do not install older artifacts as if they contained the current PCC implementation.
- 
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | [Download CI artifact](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139264980) — artifact ID `18139264980`; ZIP SHA-256 `c9633254c4e747c49465890f93116d26b4c7895f9c64bb354c829a8777724f4a`. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | [Download CI artifact](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139712592) — artifact ID `18139712592`; ZIP SHA-256 `ede1f4de722839ac7df84d4aa0b7c62dd8d23f9fc98d31ba8e1006f255665031`. |
+| Host source bundle | Git bundle + checksums + companion archive | [Download source bundle](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016696/artifacts/18141355904) — artifact ID `18141355904`. |
+| X-WRT / MIR3 | X-WRT package format | Not certified; exact firmware/kernel/package ABI and physical target tests are still outstanding. |
+
+Both downloaded package ZIPs were inspected: each contains exactly four matching versioned packages and a `SHA256SUMS` file; all eight package hashes verified successfully. The artifacts are unsigned CI outputs, not production releases. They are for the stated OpenWrt SDK targets only and must not be treated as MIR3/X-WRT packages.
+
+The separately versioned browser companion remains `0.1.0`; it is not an OpenWrt package and adds no router runtime. No production tag or GitHub Release has been published.
 ## Implemented functionality
 ### DNS protection
 - Multiple configurable feeds with block/allow actions, categories, bounded downloads, optional SHA-256 verification and local cache.
@@ -96,37 +105,37 @@ See [Current status](docs/current-status.md), [Requirements traceability](docs/r
 ## Installation
 Choose the method by the firmware's package manager, not by the router CPU alone. Do not mix APK and IPK files, and do not install a package built for another OpenWrt release or derivative.
 ### OpenWrt 25.12.x and later — APK
-OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
-**Artifact warning:** The only fully verified download artifacts currently referenced below are from historical baseline commit `8305d59` (core r100, LuCI r78). They do **not** include the newer bridge hooks, netifd bridge controls or r118/r82 candidate. Do not install these baseline artifacts to test the new bridge manager. The current r118/r82 candidate must first pass exact-head host, OpenWrt 24.10.8 IPK and 25.12.7 APK workflows, then matching artifacts must be produced.
-### Historical OpenWrt 25.12.x baseline — APK (superseded; no current candidate artifact yet)
-3. Copy the four APK files to the router, for example with `scp`.
-4. Install the packages from the local files:
+The exact-head 25.12.7 `ramips/mt7620` build is an unsigned CI artifact. Download [the APK bundle from workflow run 52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139712592), verify the included `SHA256SUMS`, and extract the four files. Copy them to the router over SSH and install only on the matching OpenWrt 25.12.x firmware:
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r25.apk \
-  /tmp/stealth-suite-core-0.3.0-r100.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r78.apk
+  /tmp/stealth-suite-core-0.3.0-r121.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r82.apk
 ```
-The `stealth-suite` meta-package is optional. Install it too only when you want the convenience package:
+The `stealth-suite` meta-package is optional:
 ```sh
 apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
 ```
-The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an untrusted third-party repository to make this command work. Dependencies must be available from the router's configured, trusted OpenWrt feeds.
+Do not install this OpenWrt artifact on X-WRT or the live MIR3; neither ABI nor live packet behavior has been certified.
+### Previous APK baseline (historical only)
+The former r100/r78 APK examples are retained in repository history only. Do not install them; use the exact-head r121/r82 artifact above.
+
 ### OpenWrt 24.10.x and earlier OPKG releases — IPK
-### Historical OpenWrt 24.10.x baseline — IPK (superseded; no current candidate artifact yet)
-After confirming dependencies are available from the correct 24.10 feed:
+The exact-head 24.10.8 `ramips/mt7620` build is an unsigned CI artifact. Download [the IPK bundle from workflow run 52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139264980), verify the included `SHA256SUMS`, and extract the four files. Copy them to the router over SSH and install only on matching OpenWrt 24.10.x firmware:
 ```sh
-opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r25_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r100_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r78_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r121_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r82_all.ipk
 ```
-The `stealth-suite` IPK is optional. To install the convenience meta-package too:
+The `stealth-suite` meta-package is optional:
 ```sh
 opkg install /tmp/stealth-suite_0.3.0-r12_all.ipk
 ```
-Do not try to install the 25.12 APK files with `opkg`, or IPK files with `apk`.
+Do not install the APK files with `opkg`, or the IPK files with `apk`. Do not install these OpenWrt artifacts on X-WRT or the live MIR3.
+### Previous IPK baseline (historical only)
+The former r100/r78 IPK examples are retained in repository history only. Do not install them; use the exact-head r121/r82 artifact above.
+
 ### Build from source / X-WRT
 Copy the four directories under `packages/` into a matching OpenWrt/X-WRT source tree or feed. Select the packages in `make menuconfig` and compile with that tree's own toolchain. The current GitHub SDK workflow is an OpenWrt build, not an X-WRT build. X-WRT package format, package ABI, LuCI/ucode versions, kernel build and resolver integration must be checked against the exact firmware. Do not use the official OpenWrt 25.12.7 artifact as proof of X-WRT compatibility.
 For source builds, from the buildroot:
