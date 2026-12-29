@@ -47,6 +47,10 @@ SHOW
     [ -n "$value" ] || value=$(awk -F= -v k="$key" '$1==k {v=substr($0,index($0,"=")+1)} END {if(v!="") print v}' "$MOCK_DEFAULTS")
     [ -n "$value" ] || value=$(awk -F= -v k="$key" '$1==k {v=substr($0,index($0,"=")+1)} END {if(v!="") print v}' "$MOCK_NETWORK_SHOW")
     [ -n "$value" ] || exit 1
+    # UCI show serializes scalar values with quotes; uci get returns the raw value.
+    case "$value" in
+      \'*\') value=${value#\\'}; value=${value%\\'} ;;
+    esac
     printf '%s\n' "$value"
     ;;
   changes)
