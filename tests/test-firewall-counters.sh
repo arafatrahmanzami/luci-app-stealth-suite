@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
-printf '%s\\n' "$*" >> "$TEST_NFT_LOG"
+printf '%s\n' "$*" >> "$TEST_NFT_LOG"
 case "$*" in
   '-a list table inet stealth_suite')
     if [ "${SS_TEST_NFT_ABSENT:-0}" = 1 ]; then
@@ -54,4 +54,4 @@ grep -F 'aggregate per-rule packet/byte totals' "$TMP/report" >/dev/null
 SS_TEST_NFT_ABSENT=1 run_cli firewall counters > "$TMP/absent"
 grep -F 'owned table inet stealth_suite is not present' "$TMP/absent" >/dev/null
 [ "$(wc -l < "$TEST_NFT_LOG")" -eq 1 ]
-printf 'read-only bounded firewall packet/byte counters and missing-table handling: PASS\\n'
+printf 'read-only bounded firewall packet/byte counters and missing-table handling: PASS\n'
