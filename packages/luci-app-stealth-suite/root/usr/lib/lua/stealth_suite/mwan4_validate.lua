@@ -149,7 +149,20 @@ local function ipv6(value)
                 address, prefix = value:sub(1, slash - 1), value:sub(slash + 1)
                 if prefix == "" or not prefix:match("^%d+$") then return false end
         end
-        if not address or address == "" or address:find("[^%x:]", 1) then return false end
+        if not address or address == "" then return false end
+        -- RFC 4291 permits an IPv4 dotted-decimal tail (two 16-bit groups).
+        -- Validate that tail with the strict IPv4 parser, then count it as
+        -- two hexadecimal groups for the ordinary IPv6 compression checks.
+        if address:find("%.") then
+                local tail = address:match("([^:]+)$")
+                if not tail then return false end
+                local prefix_part = address:sub(1, #address - #tail)
+                if prefix_part == "" or prefix_part:sub(-1) ~= ":" or not ipv4(tail) then
+                        return false
+                end
+                address = prefix_part .. "0:0"
+        end
+        if address:find("[^%x:]", 1) then return false end
         if address:find(":::", 1, true) then return false end
         local _, double_count = address:gsub("::", "")
         if double_count > 1 then return false end
