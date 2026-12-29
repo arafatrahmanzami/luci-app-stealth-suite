@@ -27,8 +27,14 @@ local cake_option_groups = {
 
 local function validate_cake_options(value, label)
         if value == nil or value == "" or (type(value) == "string" and value:match("^%s*$")) then return true end
-        local ok, err = text(value, label or "CAKE options", 256, false)
-        if not ok then return nil, err end
+        if type(value) ~= "string" then return nil, (label or "CAKE options") .. " must be text." end
+        if #value > 256 then return nil, (label or "CAKE options") .. " is too long." end
+        for i = 1, #value do
+                local byte = value:byte(i)
+                if byte < 32 or byte == 127 then
+                        return nil, (label or "CAKE options") .. " must not contain control characters."
+                end
+        end
         local seen, selected_groups = {}, {}
         local count = 0
         for token in value:gmatch("%S+") do
