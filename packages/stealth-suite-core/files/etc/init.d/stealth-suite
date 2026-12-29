@@ -9,11 +9,18 @@ SS_PCC_STATE=$(printenv STEALTH_SUITE_PCC_STATE_DIR 2>/dev/null)
 SS_PCC_PENDING=$SS_PCC_STATE/pending
 SS_PCC_ACTIVE=$SS_PCC_STATE/active
 SS_FW4_MANAGER_PENDING=${STEALTH_SUITE_FW4_MANAGER_PENDING:-/etc/stealth-suite/fw4-manager/pending}
+SS_BRIDGE_NETWORK_PENDING=${STEALTH_SUITE_BRIDGE_NETWORK_PENDING:-/etc/stealth-suite/bridge-network/pending}
+SS_BRIDGE_NETWORK_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_BACKUP:-/etc/stealth-suite/bridge-network/network.pending.original}
+SS_BRIDGE_NETWORK_ACTIVE_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP:-/etc/stealth-suite/bridge-network/network.confirmed.original}
 
 start() {
         if [ -r "$SS_PCC_PENDING" ]; then
                 "$SS_CORE_CLI" multiwan pcc rollback >/tmp/stealth-suite-pcc-rollback.log 2>&1 || \
                         logger -t stealth-suite "pending PCC rollback failed; inspect rollback log"
+        fi
+        if [ -e "$SS_BRIDGE_NETWORK_PENDING" ] || [ -e "$SS_BRIDGE_NETWORK_BACKUP" ] || [ -e "$SS_BRIDGE_NETWORK_ACTIVE_BACKUP" ]; then
+                "$SS_CORE_CLI" bridge-network boot >/tmp/stealth-suite-bridge-network-rollback.log 2>&1 || \
+                        logger -t stealth-suite "bridge network recovery needs attention; inspect rollback log"
         fi
         if [ -r "$SS_FW4_MANAGER_PENDING" ]; then
                 "$SS_CORE_CLI" fw4-manager boot >/tmp/stealth-suite-fw4-manager-rollback.log 2>&1 || \

@@ -50,7 +50,8 @@ for file in \
   "$ROOT/tests/test-presence-eval.sh" \
   "$ROOT/tests/fw4-manager-acceptance.sh" \
   "$ROOT/tests/fw4-manager-watchdog-smoke.sh" \
-  "$ROOT/tests/fw4-manager-boot-smoke.sh"; do
+  "$ROOT/tests/fw4-manager-boot-smoke.sh" \
+  "$ROOT/tests/test-bridge-network-manager.sh"; do
   sh -n "$file"
   if command -v busybox >/dev/null 2>&1; then busybox ash -n "$file"; fi
 done

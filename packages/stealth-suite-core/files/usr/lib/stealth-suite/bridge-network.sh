@@ -1,0 +1,533 @@
+#!/bin/sh
+# Transactional netifd bridge controls. All edits are allowlisted UCI options;
+# no direct bridge/sysfs mutation and no arbitrary network UCI writes.
+SS_BN_UCI_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN:-uci}
+SS_BN_UBUS_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_UBUS_BIN:-ubus}
+SS_BN_CONFIG=${STEALTH_SUITE_BRIDGE_NETWORK_CONFIG:-/etc/config/network}
+SS_BN_STATE_DIR=${STEALTH_SUITE_BRIDGE_NETWORK_STATE_DIR:-/etc/stealth-suite/bridge-network}
+SS_BN_TMP=${STEALTH_SUITE_BRIDGE_NETWORK_TMP:-/tmp/stealth-suite-bridge-network}
+SS_BN_LOCK=${STEALTH_SUITE_BRIDGE_NETWORK_LOCK:-/var/lock/stealth-suite-bridge-network.lock}
+SS_BN_PENDING=${STEALTH_SUITE_BRIDGE_NETWORK_PENDING:-$SS_BN_STATE_DIR/pending}
+SS_BN_ACTIVE=${STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE:-$SS_BN_STATE_DIR/active}
+SS_BN_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_BACKUP:-$SS_BN_STATE_DIR/network.pending.original}
+SS_BN_ACTIVE_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP:-$SS_BN_STATE_DIR/network.confirmed.original}
+SS_BN_WATCHDOG=${STEALTH_SUITE_BRIDGE_NETWORK_WATCHDOG:-/usr/lib/stealth-suite/bridge-network-watchdog.sh}
+SS_BN_SYS_CLASS_NET=${STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET:-/sys/class/net}
+
+ss_bn_get() {
+        _section=$1 _option=$2 _default=${3:-}
+        _value=$("$SS_BN_UCI_BIN" -q get "stealth-suite.$_section.$_option" 2>/dev/null) || _value=
+        [ -n "$_value" ] && { printf '%s\n' "$_value"; return 0; }
+        printf '%s\n' "$_default"
+}
+
+ss_bn_ids() {
+        _type=$1
+        "$SS_BN_UCI_BIN" -q show stealth-suite 2>/dev/null |
+                sed -n "s/^stealth-suite\\.\\([A-Za-z0-9_-][A-Za-z0-9_-]*\\)=$_type$/\\1/p"
+}
+
+ss_bn_valid_id() {
+        case "$1" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+        awk -v v="$1" 'BEGIN { exit (length(v) > 24) }'
+}
+
+ss_bn_valid_ifname() {
+        case "$1" in ''|*[!A-Za-z0-9_.:%-]*) return 1 ;; esac
+        awk -v v="$1" 'BEGIN { exit (length(v) > 15) }'
+}
+
+ss_bn_valid_bool() {
+        case "$1" in 0|1) return 0 ;; *) return 1 ;; esac
+}
+
+ss_bn_valid_version() {
+        _kind=$1 _value=$2
+        case "$_kind:$_value" in igmp:2|igmp:3|mld:1|mld:2) return 0 ;; *) return 1 ;; esac
+}
+
+ss_bn_valid_ports_csv() {
+        [ -n "$1" ] || return 1
+        awk -F, '
+                NF < 1 || NF > 16 { exit 1 }
+                {
+                        for (i = 1; i <= NF; i++) {
+                                if ($i == "" || length($i) > 15 || $i !~ /^[A-Za-z0-9_.:%-]+$/) exit 1
+                                for (j = 1; j < i; j++) if ($j == $i) exit 1
+                        }
+                }
+        ' <<EOF_PORTS
+$1
+EOF_PORTS
+}
+
+ss_bn_checksum() {
+        [ -f "$SS_BN_CONFIG" ] && [ ! -L "$SS_BN_CONFIG" ] || return 1
+        cksum "$SS_BN_CONFIG" | awk '{ print $1 ":" $2 }'
+}
+
+ss_bn_prepare() {
+        umask 077
+        for _path in "$SS_BN_STATE_DIR" "$SS_BN_TMP" "$SS_BN_LOCK" "$SS_BN_PENDING" "$SS_BN_ACTIVE" "$SS_BN_BACKUP" "$SS_BN_ACTIVE_BACKUP" "$SS_BN_CONFIG"; do
+                [ ! -L "$_path" ] || { printf 'Refusing symlinked bridge-network manager path: %s\n' "$_path" >&2; return 1; }
+        done
+        [ -f "$SS_BN_CONFIG" ] || { printf 'Network UCI file is unavailable; refusing bridge management.\n' >&2; return 1; }
+        mkdir -p "$SS_BN_STATE_DIR" "$SS_BN_TMP" || return 1
+        chmod 700 "$SS_BN_STATE_DIR" "$SS_BN_TMP" 2>/dev/null || :
+}
+
+ss_bn_lock() {
+        [ ! -L "$SS_BN_LOCK" ] || return 1
+        mkdir "$SS_BN_LOCK" 2>/dev/null || {
+                printf 'Another bridge-network transaction is running or its lock needs inspection.\n' >&2
+                return 1
+        }
+        printf '%s\n' "$$" > "$SS_BN_LOCK/pid" || { rmdir "$SS_BN_LOCK" 2>/dev/null || :; return 1; }
+}
+
+ss_bn_unlock() {
+        rm -f "$SS_BN_LOCK/pid" 2>/dev/null || :
+        rmdir "$SS_BN_LOCK" 2>/dev/null || :
+}
+
+ss_bn_clean_config() {
+        _changes=$("$SS_BN_UCI_BIN" -q changes network 2>/dev/null) || {
+                printf 'Cannot inspect pending network UCI edits; refusing to write.\n' >&2
+                return 1
+        }
+        [ -z "$_changes" ] || {
+                printf 'Uncommitted network UCI edits exist. Commit or revert them before using bridge controls.\n' >&2
+                return 1
+        }
+        _changes=$("$SS_BN_UCI_BIN" -q changes stealth-suite 2>/dev/null) || {
+                printf 'Cannot inspect pending Stealth Suite UCI edits; refusing to write.\n' >&2
+                return 1
+        }
+        [ -z "$_changes" ] || {
+                printf 'Uncommitted Stealth Suite UCI edits exist. Commit or revert them before using bridge controls.\n' >&2
+                return 1
+        }
+}
+
+ss_bn_find_bridge_section() {
+        _wanted=$1
+        ss_bn_valid_ifname "$_wanted" || return 1
+        _found= _count=0
+        _sections=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -F= '
+                substr($1, 1, 8) != "network." { next }
+                { section = substr($1, 9) }
+                index(section, ".") != 0 { next }
+                $2 == "device" || $2 == "bridge" { print section }
+        ') || return 1
+        for _section in $_sections; do
+                _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
+                [ "$_name" = "$_wanted" ] || continue
+                _section_type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _section_type=
+                _uci_type=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | grep -F -x "network.$_section=device" >/dev/null 2>&1 && printf device || printf bridge)
+                if [ "$_uci_type" = bridge ] || [ "$_section_type" = bridge ]; then
+                        _count=$((_count + 1)); _found=$_section
+                fi
+        done
+        [ "$_count" -eq 1 ] || return 1
+        printf '%s\n' "$_found"
+}
+
+ss_bn_bridge_ports() {
+        _section=$1
+        _ports=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -v key="network.$_section.ports" '
+                BEGIN { quote=sprintf("%c",39) }
+                index($0,key"=") == 1 {
+                        value=substr($0,length(key)+2)
+                        sub("^"quote,"",value); sub(quote"$","",value)
+                        if (value ~ /^[A-Za-z0-9_.:%-]+$/) print value
+                        else bad=1
+                }
+                END { if (bad) exit 1 }
+        ' | tr '\n' ' ') || return 1
+        [ -n "$_ports" ] || return 1
+        printf '%s\n' "$_ports"
+}
+
+ss_bn_is_bridge_port() {
+        _bridge=$1 _port=$2
+        _bridgedir="$SS_BN_SYS_CLASS_NET/$_bridge/bridge"
+        _portdir="$SS_BN_SYS_CLASS_NET/$_port"
+        [ -d "$_bridgedir" ] && [ -d "$_portdir" ] || return 1
+        [ -L "$_portdir/master" ] || return 1
+        _master=$(readlink "$_portdir/master" 2>/dev/null) || return 1
+        [ "$(basename "$_master")" = "$_bridge" ] || return 1
+        [ -d "$_portdir/brport" ]
+}
+
+ss_bn_find_port_section() {
+        _wanted=$1
+        _found= _count=0
+        _sections=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -F= '
+                substr($1, 1, 8) != "network." { next }
+                { section = substr($1, 9) }
+                index(section, ".") != 0 { next }
+                $2 == "device" { print section }
+        ') || return 1
+        _old_ifs=$IFS; IFS=' 	
+'
+        for _section in $_sections; do
+                _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
+                [ "$_name" = "$_wanted" ] || continue
+                _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
+                [ -z "$_type" ] || {
+                        printf 'Port %s has a non-generic UCI device type; refusing to override it.\n' "$_wanted" >&2
+                        return 1
+                }
+                _count=$((_count + 1)); _found=$_section
+        done
+        IFS=$_old_ifs
+        [ "$_count" -le 1 ] || { printf 'Multiple network device sections match bridge port %s.\n' "$_wanted" >&2; return 1; }
+        if [ "$_count" -eq 1 ]; then printf '%s\n' "$_found"; return 0; fi
+        _new=$("$SS_BN_UCI_BIN" -q add network device 2>/dev/null) || return 1
+        case "$_new" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+        "$SS_BN_UCI_BIN" -q set "network.$_new.name=$_wanted" || return 1
+        printf '%s\n' "$_new"
+}
+
+ss_bn_validate() {
+        [ "$(ss_bn_get bridge_manager enabled 0)" = 1 ] || {
+                printf 'Bridge network manager is disabled; enable it explicitly before validation or apply.\n' >&2
+                return 1
+        }
+        _control_count=0 _port_count=0 _seen_bridges='|' _seen_ports='|'
+        for _id in $(ss_bn_ids bridge_control); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _bridge_section=$(ss_bn_find_bridge_section "$_bridge") || {
+                        printf 'Bridge control %s requires one named netifd bridge device section for %s.\n' "$_id" "$_bridge" >&2
+                        return 1
+                }
+                [ -d "$SS_BN_SYS_CLASS_NET/$_bridge/bridge" ] || {
+                        printf 'Bridge %s is not currently present in sysfs.\n' "$_bridge" >&2; return 1
+                }
+                case "$_seen_bridges" in *"|$_bridge|"*) printf 'Only one bridge_control section per bridge is supported (%s).\n' "$_bridge" >&2; return 1 ;; esac
+                _seen_bridges="$_seen_bridges$_bridge|"
+                _any=0
+                for _field in stp igmp_snooping multicast_querier snoop_igmp_version snoop_mld_version; do
+                        _value=$(ss_bn_get "$_id" "$_field" '')
+                        [ -n "$_value" ] || continue
+                        _any=1
+                        case "$_field" in
+                                stp|igmp_snooping|multicast_querier) ss_bn_valid_bool "$_value" || { printf 'Bridge control %s has invalid %s value.\n' "$_id" "$_field" >&2; return 1; } ;;
+                                snoop_igmp_version) ss_bn_valid_version igmp "$_value" || { printf 'IGMP snooping version must be 2 or 3.\n' >&2; return 1; } ;;
+                                snoop_mld_version) ss_bn_valid_version mld "$_value" || { printf 'MLD snooping version must be 1 or 2.\n' >&2; return 1; } ;;
+                        esac
+                done
+                [ "$_any" -eq 1 ] || { printf 'Bridge control %s has no settings to manage.\n' "$_id" >&2; return 1; }
+                _control_count=$((_control_count + 1))
+        done
+        for _id in $(ss_bn_ids bridge_port_policy); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _bridge_section=$(ss_bn_find_bridge_section "$_bridge") || {
+                        printf 'Port policy %s requires one named netifd bridge device section for %s.\n' "$_id" "$_bridge" >&2
+                        return 1
+                }
+                _value=$(ss_bn_get "$_id" isolate '')
+                ss_bn_valid_bool "$_value" || { printf 'Port policy %s isolate must be 0 or 1.\n' "$_id" >&2; return 1; }
+                _csv=$(ss_bn_get "$_id" ports '')
+                ss_bn_valid_ports_csv "$_csv" || { printf 'Port policy %s needs a comma-separated list of 1-16 unique Linux bridge ports.\n' "$_id" >&2; return 1; }
+                _bridge_ports=$(ss_bn_bridge_ports "$_bridge_section") || { printf 'Bridge %s has no explicit netifd ports list; refusing isolation changes.\n' "$_bridge" >&2; return 1; }
+                _old_ifs=$IFS; IFS=,
+                for _port in $_csv; do
+                        ss_bn_valid_ifname "$_port" || { IFS=$_old_ifs; return 1; }
+                        case " $_bridge_ports " in *" $_port "*) : ;; *) IFS=$_old_ifs; printf 'Port %s is not a configured member of bridge %s.\n' "$_port" "$_bridge" >&2; return 1 ;; esac
+                        ss_bn_is_bridge_port "$_bridge" "$_port" || { IFS=$_old_ifs; printf 'Port %s is not currently attached to bridge %s.\n' "$_port" "$_bridge" >&2; return 1; }
+                        case "$_seen_ports" in *"|$_bridge/$_port|"*) IFS=$_old_ifs; printf 'Port %s on bridge %s is configured by more than one policy.\n' "$_port" "$_bridge" >&2; return 1 ;; esac
+                        _seen_ports="$_seen_ports$_bridge/$_port|"
+                        _port_count=$((_port_count + 1))
+                done
+                IFS=$_old_ifs
+        done
+        [ "$((_control_count + _port_count))" -gt 0 ] || { printf 'No enabled bridge controls or port-isolation policies are configured.\n' >&2; return 1; }
+        printf 'Bridge controls validated: %s bridge setting section(s), %s bridge-port policy member(s).\n' "$_control_count" "$_port_count"
+}
+
+ss_bn_write_record() {
+        _path=$1 _token=$2 _checksum=$3 _timeout=$4 _started=$5
+        _tmp="$_path.tmp.$$"
+        [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
+        printf '%s|%s|%s|%s\n' "$_token" "$_checksum" "$_timeout" "$_started" > "$_tmp" || return 1
+        chmod 600 "$_tmp" || { rm -f "$_tmp"; return 1; }
+        mv "$_tmp" "$_path" || { rm -f "$_tmp"; return 1; }
+}
+
+ss_bn_read_record() {
+        _record=$1
+        [ -f "$_record" ] && [ ! -L "$_record" ] || return 1
+        IFS='|' read -r SS_BN_TOKEN SS_BN_EXPECTED SS_BN_TIMEOUT SS_BN_STARTED < "$_record" || return 1
+        case "$SS_BN_TOKEN" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+        case "$SS_BN_EXPECTED" in *[!0-9:]*) return 1 ;; esac
+        case "$SS_BN_TIMEOUT:$SS_BN_STARTED" in *[!0-9:]*) return 1 ;; esac
+        [ "$SS_BN_TIMEOUT" -ge 30 ] && [ "$SS_BN_TIMEOUT" -le 600 ] && [ "$SS_BN_STARTED" -ge 0 ] 2>/dev/null
+}
+
+ss_bn_now() {
+        if [ -r /proc/uptime ]; then awk '{ printf "%d\n", $1 }' /proc/uptime; else date +%s; fi
+}
+
+ss_bn_network_reload() {
+        command -v "$SS_BN_UBUS_BIN" >/dev/null 2>&1 || { printf 'ubus is unavailable; refusing to claim network configuration was applied.\n' >&2; return 1; }
+        "$SS_BN_UBUS_BIN" call network reload >/dev/null 2>&1 || { printf 'netifd network reload failed.\n' >&2; return 1; }
+}
+
+ss_bn_verify_runtime() {
+        for _id in $(ss_bn_ids bridge_control); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _dir="$SS_BN_SYS_CLASS_NET/$_bridge/bridge"
+                [ -d "$_dir" ] || { printf 'Bridge %s disappeared after network reload.\n' "$_bridge" >&2; return 1; }
+                for _pair in stp:stp_state igmp_snooping:multicast_snooping multicast_querier:multicast_querier snoop_igmp_version:multicast_igmp_version snoop_mld_version:multicast_mld_version; do
+                        _field=${_pair%%:*}; _file=${_pair#*:}; _wanted=$(ss_bn_get "$_id" "$_field" '')
+                        [ -n "$_wanted" ] || continue
+                        [ -r "$_dir/$_file" ] || { printf 'Kernel bridge attribute %s is unavailable on %s.\n' "$_file" "$_bridge" >&2; return 1; }
+                        _actual=$(cat "$_dir/$_file" 2>/dev/null) || return 1
+                        [ "$_actual" = "$_wanted" ] || { printf 'Bridge %s runtime %s is %s, expected %s.\n' "$_bridge" "$_field" "$_actual" "$_wanted" >&2; return 1; }
+                done
+        done
+        for _id in $(ss_bn_ids bridge_port_policy); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _wanted=$(ss_bn_get "$_id" isolate '')
+                _csv=$(ss_bn_get "$_id" ports '')
+                _old_ifs=$IFS; IFS=,
+                for _port in $_csv; do
+                        ss_bn_is_bridge_port "$_bridge" "$_port" || { IFS=$_old_ifs; printf 'Bridge port %s is no longer attached to bridge %s after network reload.\n' "$_port" "$_bridge" >&2; return 1; }
+                        _file="$SS_BN_SYS_CLASS_NET/$_port/brport/isolated"
+                        [ -r "$_file" ] || { IFS=$_old_ifs; printf 'Kernel bridge-port isolation attribute is unavailable on %s.\n' "$_port" >&2; return 1; }
+                        _actual=$(cat "$_file" 2>/dev/null) || { IFS=$_old_ifs; return 1; }
+                        [ "$_actual" = "$_wanted" ] || { IFS=$_old_ifs; printf 'Bridge port %s isolation is %s, expected %s.\n' "$_port" "$_actual" "$_wanted" >&2; return 1; }
+                done
+                IFS=$_old_ifs
+        done
+}
+
+ss_bn_restore_file() {
+        _backup=${1:-$SS_BN_BACKUP}
+        [ -f "$_backup" ] && [ ! -L "$_backup" ] || { printf 'Bridge-network snapshot is missing or unsafe; refusing to restore.\n' >&2; return 1; }
+        _tmp="${SS_BN_CONFIG}.stealth-suite.$$"
+        [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
+        cp -p "$_backup" "$_tmp" && mv "$_tmp" "$SS_BN_CONFIG" || { rm -f "$_tmp"; return 1; }
+        "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
+        ss_bn_network_reload || { printf 'Original network file restored, but netifd reload failed; snapshot retained.\n' >&2; return 1; }
+}
+
+ss_bn_restore_record() {
+        _record=$1 _expected_token=$2
+        ss_bn_read_record "$_record" || { printf 'Bridge-network transaction record is missing, unsafe or malformed.\n' >&2; return 1; }
+        [ -z "$_expected_token" ] || [ "$_expected_token" = "$SS_BN_TOKEN" ] || { printf 'Bridge-network transaction token mismatch.\n' >&2; return 1; }
+        case "$_record" in "$SS_BN_ACTIVE") _record_backup=$SS_BN_ACTIVE_BACKUP ;; *) _record_backup=$SS_BN_BACKUP ;; esac
+        _current=$(ss_bn_checksum) || return 1
+        _original=$(cksum "$_record_backup" 2>/dev/null | awk '{ print $1 ":" $2 }') || return 1
+        if [ "$_current" = "$SS_BN_EXPECTED" ]; then
+                ss_bn_restore_file "$_record_backup" || return 1
+        elif [ "$_current" = "$_original" ]; then
+                ss_bn_network_reload || { printf 'Network file is restored, but netifd reload still fails; recovery journal retained.\n' >&2; return 1; }
+        else
+                printf 'Network UCI changed after the Suite transaction; preserving administrator edits and retaining the journal.\n' >&2
+                return 1
+        fi
+        rm -f "$_record_backup" "$_record" || return 1
+        printf 'Original network UCI configuration restored and netifd reloaded.\n'
+}
+
+ss_bn_token() {
+        _token=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+        case "$_token" in ''|*[!a-f0-9]*) _token="$(date +%s)$$" ;; esac
+        printf '%s\n' "$_token"
+}
+
+ss_bn_start_watchdog() {
+        _token=$1 _timeout=$2 _ready="$SS_BN_TMP/watchdog-ready.$$"
+        rm -f "$_ready"
+        [ -x "$SS_BN_WATCHDOG" ] || { printf 'Bridge-network rollback watchdog is unavailable.\n' >&2; return 1; }
+        sh "$SS_BN_WATCHDOG" "$_token" "$_timeout" "$_ready" >/dev/null 2>&1 &
+        _pid=$!
+        _tries=0
+        while [ "$_tries" -lt 20 ]; do
+                [ -r "$_ready" ] && { _got=$(cat "$_ready" 2>/dev/null); [ "$_got" = "$_token" ] && { rm -f "$_ready"; return 0; }; }
+                kill -0 "$_pid" 2>/dev/null || break
+                sleep 0.1
+                _tries=$((_tries + 1))
+        done
+        rm -f "$_ready"
+        printf 'Bridge-network watchdog did not become ready; refusing to leave the network edit pending.\n' >&2
+        return 1
+}
+
+ss_bn_apply_network_changes() {
+        for _id in $(ss_bn_ids bridge_control); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _section=$(ss_bn_find_bridge_section "$_bridge") || return 1
+                for _field in stp igmp_snooping multicast_querier snoop_igmp_version snoop_mld_version; do
+                        _value=$(ss_bn_get "$_id" "$_field" '')
+                        [ -n "$_value" ] || continue
+                        "$SS_BN_UCI_BIN" -q set "network.$_section.$_field=$_value" || return 1
+                done
+        done
+        for _id in $(ss_bn_ids bridge_port_policy); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _bridge=$(ss_bn_get "$_id" bridge '')
+                _section=$(ss_bn_find_bridge_section "$_bridge") || return 1
+                _ports=$(ss_bn_bridge_ports "$_section") || return 1
+                _isolate=$(ss_bn_get "$_id" isolate '')
+                _csv=$(ss_bn_get "$_id" ports '')
+                _old_ifs=$IFS; IFS=,
+                for _port in $_csv; do
+                        case " $_ports " in *" $_port "*) : ;; *) IFS=$_old_ifs; return 1 ;; esac
+                        _port_section=$(ss_bn_find_port_section "$_port") || { IFS=$_old_ifs; return 1; }
+                        "$SS_BN_UCI_BIN" -q set "network.$_port_section.isolate=$_isolate" || { IFS=$_old_ifs; return 1; }
+                done
+                IFS=$_old_ifs
+        done
+}
+
+ss_bn_apply() {
+        ss_bn_prepare && ss_bn_lock || return 1
+        if [ -e "$SS_BN_PENDING" ] || [ -e "$SS_BN_BACKUP" ]; then
+                printf 'A bridge-network transaction is pending or its snapshot needs recovery.\n' >&2
+                ss_bn_unlock; return 1
+        fi
+        ss_bn_clean_config || { ss_bn_unlock; return 1; }
+        if [ -e "$SS_BN_ACTIVE" ]; then
+                ss_bn_read_record "$SS_BN_ACTIVE" || { printf 'Confirmed bridge-network record is invalid; refusing to replace it.\n' >&2; ss_bn_unlock; return 1; }
+                _active_checksum=$(ss_bn_checksum) || { ss_bn_unlock; return 1; }
+                [ "$_active_checksum" = "$SS_BN_EXPECTED" ] || { printf 'Network config drifted since confirmation; preserving the administrator edit.\n' >&2; ss_bn_unlock; return 1; }
+                [ -f "$SS_BN_ACTIVE_BACKUP" ] && [ ! -L "$SS_BN_ACTIVE_BACKUP" ] || { printf 'Confirmed bridge-network snapshot is missing or unsafe.\n' >&2; ss_bn_unlock; return 1; }
+        elif [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                printf 'A confirmed bridge-network snapshot exists without its record; manual recovery is required.\n' >&2
+                ss_bn_unlock; return 1
+        fi
+        _timeout=$(ss_bn_get bridge_manager confirm_timeout 90)
+        case "$_timeout" in ''|*[!0-9]*) printf 'Invalid bridge-network confirmation timeout.\n' >&2; ss_bn_unlock; return 1 ;; esac
+        [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'Bridge-network confirmation timeout must be 30-600 seconds.\n' >&2; ss_bn_unlock; return 1; }
+        if ! ss_bn_validate; then ss_bn_unlock; return 1; fi
+        _snapshot_tmp=$(mktemp "${SS_BN_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
+        cp -p "$SS_BN_CONFIG" "$_snapshot_tmp" || { rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1; }
+        "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
+        if ! ss_bn_apply_network_changes; then
+                "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
+                rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1
+        fi
+        if ! mv "$_snapshot_tmp" "$SS_BN_BACKUP"; then
+                "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
+                rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1
+        fi
+        if ! "$SS_BN_UCI_BIN" -q commit network; then
+                "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
+                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+                ss_bn_unlock; return 1
+        fi
+        _new_checksum=$(ss_bn_checksum) || {
+                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+                ss_bn_unlock; return 1
+        }
+        _token=$(ss_bn_token); _started=$(ss_bn_now)
+        if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_timeout" "$_started"; then
+                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+                ss_bn_unlock; return 1
+        fi
+        if ! ss_bn_start_watchdog "$_token" "$_timeout"; then
+                if ss_bn_restore_record "$SS_BN_PENDING" "$_token"; then :; else printf 'Bridge-network recovery snapshot retained at %s.\n' "$SS_BN_BACKUP" >&2; fi
+                ss_bn_unlock; return 1
+        fi
+        if ! ss_bn_network_reload || ! ss_bn_verify_runtime; then
+                printf 'Bridge controls did not pass runtime verification; rolling back the network UCI snapshot.\n' >&2
+                ss_bn_restore_record "$SS_BN_PENDING" "$_token" || :
+                ss_bn_unlock; return 1
+        fi
+        ss_bn_unlock
+        printf 'Bridge network settings applied with timed rollback. Confirm using: stealth-suite bridge-network confirm %s\n' "$_token"
+        printf 'Confirmation timeout: %s seconds. Verify wired/wireless management access, loop prevention and multicast before confirming.\n' "$_timeout"
+}
+
+ss_bn_confirm() {
+        ss_bn_prepare && ss_bn_lock || return 1
+        ss_bn_read_record "$SS_BN_PENDING" || { printf 'No valid pending bridge-network transaction exists.\n' >&2; ss_bn_unlock; return 1; }
+        [ -z "${1:-}" ] || [ "$1" = "$SS_BN_TOKEN" ] || { printf 'Bridge-network transaction token mismatch.\n' >&2; ss_bn_unlock; return 1; }
+        _now=$(ss_bn_now); _deadline=$((SS_BN_STARTED + SS_BN_TIMEOUT))
+        [ "$_now" -lt "$_deadline" ] || { printf 'Confirmation deadline expired; rolling back.\n' >&2; ss_bn_restore_record "$SS_BN_PENDING" "$SS_BN_TOKEN"; _rc=$?; ss_bn_unlock; return "$_rc"; }
+        _current=$(ss_bn_checksum) || { ss_bn_unlock; return 1; }
+        [ "$_current" = "$SS_BN_EXPECTED" ] || { printf 'Network configuration drifted; refusing confirmation.\n' >&2; ss_bn_unlock; return 1; }
+        ss_bn_clean_config || { ss_bn_unlock; return 1; }
+        ss_bn_verify_runtime || { printf 'Bridge runtime no longer matches the staged settings; refusing confirmation.\n' >&2; ss_bn_unlock; return 1; }
+        _next=$(mktemp "${SS_BN_ACTIVE_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
+        cp -p "$SS_BN_BACKUP" "$_next" || { rm -f "$_next"; ss_bn_unlock; return 1; }
+        _previous=
+        if [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                [ -f "$SS_BN_ACTIVE_BACKUP" ] && [ ! -L "$SS_BN_ACTIVE_BACKUP" ] || { rm -f "$_next"; ss_bn_unlock; return 1; }
+                _previous=$(mktemp "${SS_BN_ACTIVE_BACKUP}.previous.XXXXXX") || { rm -f "$_next"; ss_bn_unlock; return 1; }
+                if ! mv "$SS_BN_ACTIVE_BACKUP" "$_previous"; then rm -f "$_next" "$_previous"; ss_bn_unlock; return 1; fi
+        fi
+        if ! mv "$_next" "$SS_BN_ACTIVE_BACKUP"; then [ -z "$_previous" ] || mv "$_previous" "$SS_BN_ACTIVE_BACKUP"; rm -f "$_next"; ss_bn_unlock; return 1; fi
+        if ! mv "$SS_BN_PENDING" "$SS_BN_ACTIVE"; then rm -f "$SS_BN_ACTIVE_BACKUP"; [ -z "$_previous" ] || mv "$_previous" "$SS_BN_ACTIVE_BACKUP"; ss_bn_unlock; return 1; fi
+        [ -z "$_previous" ] || rm -f "$_previous"
+        rm -f "$SS_BN_BACKUP" || { printf 'Confirmed bridge controls are active, but the pending snapshot needs cleanup.\n' >&2; ss_bn_unlock; return 1; }
+        ss_bn_unlock
+        printf 'Bridge network settings confirmed. Previous network snapshot is available through restore.\n'
+}
+
+ss_bn_rollback() {
+        ss_bn_prepare && ss_bn_lock || return 1
+        _expected=${1:-}
+        ss_bn_restore_record "$SS_BN_PENDING" "$_expected"
+        _rc=$?; ss_bn_unlock; return "$_rc"
+}
+
+ss_bn_restore() {
+        ss_bn_prepare && ss_bn_lock || return 1
+        _expected=${1:-}
+        ss_bn_restore_record "$SS_BN_ACTIVE" "$_expected"
+        _rc=$?; ss_bn_unlock; return "$_rc"
+}
+
+ss_bn_boot() {
+        if [ -e "$SS_BN_PENDING" ]; then
+                ss_bn_rollback ""
+                return $?
+        fi
+        if [ -e "$SS_BN_BACKUP" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                printf 'Bridge-network snapshot exists without a matching transaction record; refusing automatic overwrite and requiring recovery review.\n' >&2
+                return 1
+        fi
+        printf 'No pending bridge-network rollback exists.\n'
+}
+
+ss_bn_status() {
+        ss_bn_prepare || return 1
+        printf 'Stealth Suite bridge network controls\n'
+        printf 'Netifd/UCI ownership only; no direct sysfs writes.\n'
+        printf 'Bridge controls: %s configured section(s); port isolation policies: %s section(s).\n' "$(ss_bn_ids bridge_control | wc -l | tr -d ' ')" "$(ss_bn_ids bridge_port_policy | wc -l | tr -d ' ')"
+        if [ -r "$SS_BN_PENDING" ]; then
+                ss_bn_read_record "$SS_BN_PENDING" || { printf 'Transaction: pending record invalid\n'; return 1; }
+                printf 'Transaction: pending confirmation (%s seconds)\n' "$SS_BN_TIMEOUT"
+        elif [ -r "$SS_BN_ACTIVE" ]; then
+                ss_bn_read_record "$SS_BN_ACTIVE" || { printf 'Transaction: confirmed record invalid\n'; return 1; }
+                printf 'Transaction: confirmed; explicit restore available\n'
+        elif [ -e "$SS_BN_BACKUP" ] || [ -e "$SS_BN_ACTIVE_BACKUP" ]; then
+                printf 'Transaction: recovery required (orphan snapshot retained)\n'
+        else
+                printf 'Transaction: none\n'
+        fi
+        printf 'Network config checksum: %s\n' "$(ss_bn_checksum 2>/dev/null || printf unavailable)"
+}
+
+ss_bn_dispatch() {
+        _command=${1:-status}; shift 1 2>/dev/null || :
+        case "$_command" in
+                status) ss_bn_status ;;
+                validate) ss_bn_prepare && ss_bn_clean_config && ss_bn_validate ;;
+                apply) ss_bn_apply ;;
+                confirm) ss_bn_confirm "${1:-}" ;;
+                rollback) ss_bn_rollback "${1:-}" ;;
+                restore) ss_bn_restore "${1:-}" ;;
+                boot) ss_bn_boot ;;
+                *) printf 'bridge-network requires status, validate, apply, confirm, rollback, restore or boot.\n' >&2; return 2 ;;
+        esac
+}

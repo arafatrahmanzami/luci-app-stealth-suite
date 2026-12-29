@@ -17,6 +17,7 @@ function index()
                 entry({"admin", "network", "stealth-suite", "firewall"}, cbi("stealth-suite/firewall"), _("Firewall & NAT"), 20).dependent = true
                 entry({"admin", "network", "stealth-suite", "fw4-manager"}, cbi("stealth-suite/fw4-manager"), _("fw4 UCI Manager"), 22).dependent = true
                 entry({"admin", "network", "stealth-suite", "bridge"}, cbi("stealth-suite/bridge"), _("Bridge & VLAN Filtering"), 21).dependent = true
+                entry({"admin", "network", "stealth-suite", "bridge-control"}, cbi("stealth-suite/bridge-control"), _("Bridge Network Controls"), 23).dependent = true
                 entry({"admin", "network", "stealth-suite", "conntrack"}, cbi("stealth-suite/conntrack"), _("Connection Tracking"), 25).dependent = true
                 entry({"admin", "network", "stealth-suite", "multiwan"}, cbi("stealth-suite/multiwan"), _("Routing & Multi-WAN"), 30).dependent = true
                 if has_pbr then

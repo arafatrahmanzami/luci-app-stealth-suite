@@ -1,0 +1,257 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+
+SYS="$TMP/sys/class/net"
+STATE="$TMP/state"
+mkdir -p "$TMP/bin" "$SYS/br-lan/bridge" "$SYS/lan2/brport" "$SYS/lan3/brport" \
+        "$TMP/state-dir" "$TMP/tmp" "$TMP/lock-parent"
+printf 'stp_state=0\nmulticast_snooping=0\nmulticast_querier=0\nmulticast_igmp_version=2\nmulticast_mld_version=1\n' > "$STATE"
+printf '0\n' > "$SYS/br-lan/bridge/stp_state"
+printf '0\n' > "$SYS/br-lan/bridge/multicast_snooping"
+printf '0\n' > "$SYS/br-lan/bridge/multicast_querier"
+printf '2\n' > "$SYS/br-lan/bridge/multicast_igmp_version"
+printf '1\n' > "$SYS/br-lan/bridge/multicast_mld_version"
+printf '0\n' > "$SYS/lan2/brport/isolated"
+printf '0\n' > "$SYS/lan3/brport/isolated"
+ln -s ../br-lan "$SYS/lan2/master"
+ln -s ../br-lan "$SYS/lan3/master"
+printf 'original network config\n' > "$TMP/network"
+printf "network.br_lan=device\nnetwork.br_lan.name=br-lan\nnetwork.br_lan.type=bridge\nnetwork.br_lan.ports='lan1'\nnetwork.br_lan.ports='lan2'\nnetwork.br_lan.ports='lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\n" > "$TMP/network.show"
+printf 'stp=1\nigmp_snooping=1\nmulticast_querier=1\nsnoop_igmp_version=3\nsnoop_mld_version=2\nisolate=1\n' > "$TMP/expected"
+: > "$TMP/overrides"
+
+cat > "$TMP/bin/uci" <<'UCI'
+#!/bin/sh
+[ "${1:-}" = -q ] && shift
+cmd=${1:-}; shift 2>/dev/null || :
+case "$cmd" in
+  show)
+    pkg=${1:-}
+    if [ "$pkg" = network ]; then
+      cat "$MOCK_NETWORK_SHOW"
+    elif [ "$pkg" = stealth-suite ]; then
+      cat <<'SHOW'
+stealth-suite.bridge_manager=module
+stealth-suite.lan_control=bridge_control
+stealth-suite.guest_ports=bridge_port_policy
+SHOW
+    else exit 1; fi
+    ;;
+  get)
+    key=${1:-}
+    value=$(awk -F= -v k="$key" '$1==k {v=substr($0,index($0,"=")+1)} END {if(v!="") print v}' "$MOCK_OVERRIDES")
+    [ -n "$value" ] || value=$(awk -F= -v k="$key" '$1==k {v=substr($0,index($0,"=")+1)} END {if(v!="") print v}' "$MOCK_DEFAULTS")
+    [ -n "$value" ] || value=$(awk -F= -v k="$key" '$1==k {v=substr($0,index($0,"=")+1)} END {if(v!="") print v}' "$MOCK_NETWORK_SHOW")
+    [ -n "$value" ] || exit 1
+    printf '%s\n' "$value"
+    ;;
+  changes)
+    if [ "${1:-}" = network ] && [ "${MOCK_NETWORK_STAGED:-0}" = 1 ]; then
+      echo 'network.device[0].isolate=1'
+    fi
+    exit 0
+    ;;
+  revert)
+    : > "$MOCK_OVERRIDES"
+    ;;
+  set)
+    pair=${1:-}
+    key=${pair%%=*}; value=${pair#*=}
+    [ -n "$key" ] && [ "$key" != "$pair" ] || exit 1
+    awk -F= -v k="$key" '$1!=k {print}' "$MOCK_OVERRIDES" > "$MOCK_OVERRIDES.next"
+    printf '%s=%s\n' "$key" "$value" >> "$MOCK_OVERRIDES.next"
+    mv "$MOCK_OVERRIDES.next" "$MOCK_OVERRIDES"
+    ;;
+  add) [ "${1:-}" = network ] && [ "${2:-}" = device ] || exit 1; echo unused_cfg ;;
+  commit)
+    [ "${1:-}" = network ] || exit 1
+    cat "$MOCK_OVERRIDES" >> "$MOCK_NETWORK_CONFIG"
+    while IFS='=' read -r key value; do
+      case "$key" in
+        network.br_lan.stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
+        network.br_lan.igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
+        network.br_lan.multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
+        network.br_lan.snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
+        network.br_lan.snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
+        network.lan2_dev.isolate) printf '%s\n' "$value" > "$MOCK_SYS/lan2/brport/isolated" ;;
+        network.lan3_dev.isolate) printf '%s\n' "$value" > "$MOCK_SYS/lan3/brport/isolated" ;;
+      esac
+    done < "$MOCK_OVERRIDES"
+    ;;
+  *) echo "unsupported mock uci command: $cmd $*" >&2; exit 1 ;;
+esac
+UCI
+chmod +x "$TMP/bin/uci"
+
+cat > "$TMP/bin/ubus" <<'UBUS'
+#!/bin/sh
+[ "${1:-}" = call ] && [ "${2:-}" = network ] && [ "${3:-}" = reload ]
+UBUS
+chmod +x "$TMP/bin/ubus"
+
+cat > "$TMP/watchdog.sh" <<'WATCHDOG'
+#!/bin/sh
+[ "${MOCK_WATCHDOG_FAIL:-0}" != 1 ] || exit 1
+printf '%s\n' "$1" > "$3"
+WATCHDOG
+chmod +x "$TMP/watchdog.sh"
+
+export PATH="$TMP/bin:$PATH"
+export MOCK_NETWORK_SHOW="$TMP/network.show" MOCK_NETWORK_CONFIG="$TMP/network"
+export MOCK_OVERRIDES="$TMP/overrides" MOCK_DEFAULTS="$TMP/defaults" MOCK_SYS="$SYS"
+cat > "$TMP/defaults" <<'DEFAULTS'
+stealth-suite.bridge_manager.enabled=1
+stealth-suite.bridge_manager.confirm_timeout=60
+stealth-suite.lan_control.enabled=1
+stealth-suite.lan_control.bridge=br-lan
+stealth-suite.lan_control.stp=1
+stealth-suite.lan_control.igmp_snooping=1
+stealth-suite.lan_control.multicast_querier=1
+stealth-suite.lan_control.snoop_igmp_version=3
+stealth-suite.lan_control.snoop_mld_version=2
+stealth-suite.guest_ports.enabled=1
+stealth-suite.guest_ports.bridge=br-lan
+stealth-suite.guest_ports.ports=lan2,lan3
+stealth-suite.guest_ports.isolate=1
+DEFAULTS
+
+export STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN=uci
+export STEALTH_SUITE_BRIDGE_NETWORK_UBUS_BIN=ubus
+export STEALTH_SUITE_BRIDGE_NETWORK_CONFIG="$TMP/network"
+export STEALTH_SUITE_BRIDGE_NETWORK_STATE_DIR="$TMP/state-dir"
+export STEALTH_SUITE_BRIDGE_NETWORK_TMP="$TMP/tmp"
+export STEALTH_SUITE_BRIDGE_NETWORK_LOCK="$TMP/lock-parent/manager.lock"
+export STEALTH_SUITE_BRIDGE_NETWORK_PENDING="$TMP/state-dir/pending"
+export STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE="$TMP/state-dir/active"
+export STEALTH_SUITE_BRIDGE_NETWORK_BACKUP="$TMP/state-dir/network.pending.original"
+export STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP="$TMP/state-dir/network.confirmed.original"
+export STEALTH_SUITE_BRIDGE_NETWORK_WATCHDOG="$TMP/watchdog.sh"
+export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
+
+. "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh"
+
+ss_bn_validate > "$TMP/validate.out"
+grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null
+
+ss_bn_apply > "$TMP/apply.out"
+grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+[ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
+[ "$(cat "$SYS/br-lan/bridge/multicast_snooping")" = 1 ]
+[ "$(cat "$SYS/br-lan/bridge/multicast_querier")" = 1 ]
+[ "$(cat "$SYS/br-lan/bridge/multicast_igmp_version")" = 3 ]
+[ "$(cat "$SYS/br-lan/bridge/multicast_mld_version")" = 2 ]
+[ "$(cat "$SYS/lan2/brport/isolated")" = 1 ]
+[ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
+
+# Runtime verification must reject a selected port moved to a different bridge.
+mv "$SYS/lan2/master" "$TMP/lan2.master.original"
+mkdir -p "$SYS/br-other/bridge"
+ln -s ../br-other "$SYS/lan2/master"
+if ss_bn_verify_runtime > "$TMP/moved-port.out" 2>&1; then
+        echo 'Bridge network manager accepted a port moved to another bridge' >&2; exit 1
+fi
+grep -F 'no longer attached to bridge br-lan' "$TMP/moved-port.out" >/dev/null
+rm -f "$SYS/lan2/master"
+mv "$TMP/lan2.master.original" "$SYS/lan2/master"
+
+TOKEN=$(awk -F'|' '{print $1}' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING")
+if ss_bn_confirm wrong-token > "$TMP/wrong-token.out" 2>&1; then
+        echo 'Bridge network manager accepted a wrong confirmation token' >&2; exit 1
+fi
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+ss_bn_confirm "$TOKEN" > "$TMP/confirm.out"
+grep -F 'Bridge network settings confirmed' "$TMP/confirm.out" >/dev/null
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
+
+# Confirmed restore must not overwrite a subsequent administrator edit.
+cp "$TMP/network" "$TMP/network.active"
+printf 'administrator edit\n' >> "$TMP/network"
+if ss_bn_restore > "$TMP/drift-restore.out" 2>&1; then
+        echo 'Confirmed restore overwrote network UCI drift' >&2; exit 1
+fi
+grep -F 'preserving administrator edits' "$TMP/drift-restore.out" >/dev/null
+grep -F 'administrator edit' "$TMP/network" >/dev/null
+cp "$TMP/network.active" "$TMP/network"
+
+ss_bn_restore > "$TMP/restore.out"
+grep -F 'Original network UCI configuration restored' "$TMP/restore.out" >/dev/null
+printf 'original network config\n' > "$TMP/expected-network"
+cmp -s "$TMP/network" "$TMP/expected-network"
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
+
+# Reboot recovery rolls back an unconfirmed network configuration.
+ss_bn_apply > "$TMP/boot-apply.out"
+[ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+ss_bn_boot > "$TMP/boot-rollback.out"
+grep -F 'Original network UCI configuration restored' "$TMP/boot-rollback.out" >/dev/null
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+cmp -s "$TMP/network" "$TMP/expected-network"
+
+# A failed watchdog handshake must restore the committed network file.
+MOCK_WATCHDOG_FAIL=1
+export MOCK_WATCHDOG_FAIL
+if ss_bn_apply > "$TMP/watchdog-fail.out" 2>&1; then
+        echo 'Bridge network manager applied without a ready rollback watchdog' >&2; exit 1
+fi
+unset MOCK_WATCHDOG_FAIL
+printf 'original network config\n' > "$TMP/expected-network"
+cmp -s "$TMP/network" "$TMP/expected-network"
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP" ]
+
+# An orphan snapshot must be reported at boot, never silently ignored.
+printf 'recovery snapshot\n' > "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP"
+if ss_bn_boot > "$TMP/orphan-boot.out" 2>&1; then
+        echo 'Bridge network boot silently ignored an orphaned snapshot' >&2; exit 1
+fi
+grep -F 'without a matching transaction record' "$TMP/orphan-boot.out" >/dev/null
+rm -f "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP"
+
+# Refuse network writes when a separate administrator UCI edit is staged.
+MOCK_NETWORK_STAGED=1
+export MOCK_NETWORK_STAGED
+if ss_bn_apply > "$TMP/staged-edit.out" 2>&1; then
+        echo 'Bridge manager applied over staged network UCI changes' >&2; exit 1
+fi
+grep -F 'Uncommitted network UCI edits exist' "$TMP/staged-edit.out" >/dev/null
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_BACKUP" ]
+unset MOCK_NETWORK_STAGED
+
+# Fail closed on invalid protocol versions, port membership and isolation values.
+awk -F= '$1!="stealth-suite.lan_control.snoop_mld_version" {print} $1=="stealth-suite.lan_control.snoop_mld_version" {print $1"=3"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+if ss_bn_validate > "$TMP/invalid-version.out" 2>&1; then
+        echo 'Invalid MLD version was accepted' >&2; exit 1
+fi
+grep -F 'MLD snooping version must be 1 or 2' "$TMP/invalid-version.out" >/dev/null
+awk -F= '$1!="stealth-suite.lan_control.snoop_mld_version" {print} $1=="stealth-suite.lan_control.snoop_mld_version" {print $1"=2"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+
+awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2,wan0"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+if ss_bn_validate > "$TMP/invalid-port.out" 2>&1; then
+        echo 'Non-member port passed bridge isolation validation' >&2; exit 1
+fi
+grep -F 'is not a configured member of bridge br-lan' "$TMP/invalid-port.out" >/dev/null
+
+awk -F= '$1!="stealth-suite.guest_ports.ports" && $1!="stealth-suite.guest_ports.isolate" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2,lan3"} $1=="stealth-suite.guest_ports.isolate" {print $1"=2"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+if ss_bn_validate > "$TMP/invalid-isolate.out" 2>&1; then
+        echo 'Invalid isolate value was accepted' >&2; exit 1
+fi
+grep -F 'isolate must be 0 or 1' "$TMP/invalid-isolate.out" >/dev/null
+
+awk -F= '$1!="stealth-suite.bridge_manager.enabled" {print} $1=="stealth-suite.bridge_manager.enabled" {print $1"=0"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+if ss_bn_validate > "$TMP/disabled.out" 2>&1; then
+        echo 'Disabled bridge network manager validated' >&2; exit 1
+fi
+grep -F 'manager is disabled' "$TMP/disabled.out" >/dev/null
+
+printf 'Bridge network manager validation, transactional apply/confirm/restore and fail-closed checks passed.\n'

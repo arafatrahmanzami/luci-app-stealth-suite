@@ -261,6 +261,7 @@ run_cli() {
 
 run_cli --help | grep -F 'stealth-suite multiwan inspect' >/dev/null
 run_cli --help | grep -F 'stealth-suite bridge status' >/dev/null
+run_cli --help | grep -F 'stealth-suite bridge-network status' >/dev/null
 run_cli bridge status > "$TMP/bridge-status"
 grep -F 'Bridge-family table: absent' "$TMP/bridge-status" >/dev/null
 run_cli --help | grep -F 'stealth-suite devices' >/dev/null
@@ -426,13 +427,15 @@ grep -F 'CrowdSec bouncer' "$TMP/status" >/dev/null
 [ ! -s "$TMP/mutations" ] || { cat "$TMP/mutations" >&2; exit 1; }
 
 # Every installed core module must be in the package manifest.
-for module in lib capabilities inventory routing tunables conntrack firewall bridge backup; do
+for module in lib capabilities inventory routing tunables conntrack firewall bridge bridge-network backup; do
   [ -r "$CORE/usr/lib/stealth-suite/$module.sh" ]
   grep -F "files/usr/lib/stealth-suite/$module.sh" "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 done
 [ -x "$CORE/usr/lib/stealth-suite/firewall-watchdog.sh" ]
 [ -x "$CORE/usr/lib/stealth-suite/bridge-watchdog.sh" ]
+[ -x "$CORE/usr/lib/stealth-suite/bridge-network-watchdog.sh" ]
 grep -F 'files/usr/lib/stealth-suite/bridge-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
+grep -F 'files/usr/lib/stealth-suite/bridge-network-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 grep -F 'files/usr/lib/stealth-suite/firewall-watchdog.sh' "$ROOT/packages/stealth-suite-core/Makefile" >/dev/null
 [ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/core-backup.lua" ]
 [ -r "$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/view/stealth-suite/core-backup-output.htm" ]
