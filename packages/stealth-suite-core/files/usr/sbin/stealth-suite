@@ -7,6 +7,7 @@ SS_LIB_DIR=${STEALTH_SUITE_LIB_DIR:-/usr/lib/stealth-suite}
 . "$SS_LIB_DIR/capabilities.sh"
 . "$SS_LIB_DIR/inventory.sh"
 . "$SS_LIB_DIR/discovery.sh"
+. "$SS_LIB_DIR/dns-bypass.sh"
 . "$SS_LIB_DIR/routing.sh"
 . "$SS_LIB_DIR/tunables.sh"
 . "$SS_LIB_DIR/conntrack.sh"
@@ -25,6 +26,7 @@ Usage:
   stealth-suite capabilities [--json]
   stealth-suite interfaces
   stealth-suite wan discover
+  stealth-suite dns-bypass inspect
   stealth-suite devices
   stealth-suite firewall status|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
@@ -84,6 +86,10 @@ main() {
                         ;;
                 wan-zone) ss_wz_dispatch "${1:-status}" "${2:-}" ;;
                 devices) ss_devices ;;
+                dns-bypass)
+                        [ "${1:-}" = inspect ] || { printf 'dns-bypass requires inspect\n' >&2; return 2; }
+                        ss_bypass_inspect
+                        ;;
                 firewall)
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
                         ;;
@@ -133,6 +139,7 @@ main() {
                         printf '\n[Routes]\n'; ss_route_dump || :
                         printf '\n[Tunables]\n'; ss_tunables_list
                         printf '\n[Presence]\n'; ss_presence_inspect
+                        printf '\n[DNS/VPN bypass]\n'; ss_bypass_inspect
                         ;;
                 *) usage >&2; return 2 ;;
         esac

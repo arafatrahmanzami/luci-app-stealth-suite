@@ -16,6 +16,13 @@ local wan = candidates:option(DummyValue, "_wan_discovery", translate("Detected 
 wan.rawhtml = false
 wan.default = sys.exec("/usr/sbin/stealth-suite wan discover 2>&1") or translate("WAN discovery is unavailable.")
 
+local bypass = m:section(SimpleSection)
+bypass.title = translate("Encrypted DNS and VPN bypass diagnostics")
+bypass.description = translate("Read-only local evidence from installed proxy/VPN packages, running process names, listening sockets, tunnel-capable interfaces and nftables port expressions. This cannot reliably identify remote HTTPS DoH endpoints or DNS inside VPN tunnels.")
+local bypass_report = bypass:option(DummyValue, "_dns_vpn_bypass", translate("Local bypass exposure report"))
+bypass_report.rawhtml = false
+bypass_report.default = sys.exec("/usr/sbin/stealth-suite dns-bypass inspect 2>&1") or translate("DNS/VPN bypass diagnostics are unavailable.")
+
 local devices = m:section(SimpleSection)
 devices.title = translate("Client/device inventory")
 devices.description = translate("DHCP leases, IPv4/IPv6 neighbor entries and Wi-Fi associations are joined by MAC address. Saved administrator labels are shown when available. This inventory is read-only and does not authenticate clients or enforce policies.")

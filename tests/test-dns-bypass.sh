@@ -1,0 +1,61 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+CORE="$ROOT/packages/stealth-suite-core/files"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+mkdir -p "$TMP/bin" "$TMP/proc/123" "$TMP/proc/124" "$TMP/sys/class/net/wg0" "$TMP/sys/class/net/tun0" "$TMP/sys/class/net/br-lan/bridge"
+printf 'openvpn\n' > "$TMP/proc/123/comm"
+printf 'dnscrypt-proxy\n' > "$TMP/proc/124/comm"
+printf 'up\n' > "$TMP/sys/class/net/wg0/operstate"
+printf 'up\n' > "$TMP/sys/class/net/tun0/operstate"
+printf '1\n' > "$TMP/sys/class/net/wg0/type"
+printf '65534\n' > "$TMP/sys/class/net/tun0/type"
+cat > "$TMP/bin/apk" <<'APK'
+#!/bin/sh
+[ "$1" = info ] && [ "$2" = -e ] || exit 2
+case "$3" in https-dns-proxy|wireguard-tools) exit 0;; *) exit 1;; esac
+APK
+cat > "$TMP/bin/ip" <<'IP'
+#!/bin/sh
+case "$*" in
+  '-d -o link show dev wg0') echo '2: wg0: <POINTOPOINT,UP> mtu 1420 wireguard' ;;
+  '-d -o link show dev tun0') echo '3: tun0: <POINTOPOINT,UP> mtu 1500 tun' ;;
+  '-d -o link show dev br-lan') echo '4: br-lan: <BROADCAST,UP>' ;;
+  *) echo "unexpected ip query: $*" >&2; exit 3 ;;
+esac
+IP
+cat > "$TMP/bin/ss" <<'SS'
+#!/bin/sh
+[ "$*" = '-H -lntu' ] || exit 2
+printf '%s\n' 'udp UNCONN 0 0 127.0.0.1:53 0.0.0.0:*' 'tcp LISTEN 0 128 127.0.0.1:853 0.0.0.0:*' 'tcp LISTEN 0 128 0.0.0.0:443 0.0.0.0:*'
+SS
+cat > "$TMP/bin/nft" <<'NFT'
+#!/bin/sh
+[ "$*" = '-a list ruleset' ] || exit 2
+printf '%s\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
+NFT
+chmod +x "$TMP/bin/"*
+export PATH="$TMP/bin:/usr/bin:/bin"
+export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
+export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
+export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
+export STEALTH_SUITE_CONFIG="$CORE/etc/config/stealth-suite"
+CLI="$CORE/usr/sbin/stealth-suite"
+"$CLI" --help | grep -F 'stealth-suite dns-bypass inspect' >/dev/null
+"$CLI" dns-bypass inspect > "$TMP/report"
+grep -F 'dns-proxy/resolver package: https-dns-proxy' "$TMP/report" >/dev/null
+grep -F 'vpn/tunnel package: wireguard-tools' "$TMP/report" >/dev/null
+grep -F 'process=openvpn' "$TMP/report" >/dev/null
+grep -F 'process=dnscrypt-proxy' "$TMP/report" >/dev/null
+grep -F 'tcp/853 listener detected' "$TMP/report" >/dev/null
+grep -F 'udp/53 listener detected' "$TMP/report" >/dev/null
+grep -F 'tcp/443 listener detected' "$TMP/report" >/dev/null
+grep -F 'interface=wg0 kind=wireguard state=up' "$TMP/report" >/dev/null
+grep -F 'interface=tun0 kind=tun state=up' "$TMP/report" >/dev/null
+grep -F 'destination-port 53 expressions: 1' "$TMP/report" >/dev/null
+grep -F 'destination-port 853 expressions: 1' "$TMP/report" >/dev/null
+grep -F 'destination-port 443 expressions: 1' "$TMP/report" >/dev/null
+grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null
+grep -F 'No configuration, firewall rule, route, package or service is modified' "$TMP/report" >/dev/null
+printf 'read-only encrypted-DNS/VPN bypass diagnostics: PASS\n'
