@@ -430,6 +430,93 @@ ss_net_flow_offload() {
         printf 'Flowtable declarations and flags show configured nft intent only; hardware dataplane support/effectiveness is not inferred.\n'
 }
 
+
+# Read current Linux bridge controls from sysfs. This intentionally reports
+# kernel-applied state rather than assuming the saved netifd UCI matches it.
+ss_net_bridge_attr() {
+        _ssnba_file=$1
+        _ssnba_kind=$2
+        [ -r "$_ssnba_file" ] || { printf 'unknown'; return 0; }
+        _ssnba_value=$(cat "$_ssnba_file" 2>/dev/null) || _ssnba_value=
+        case "$_ssnba_kind" in
+                bool)
+                        case "$_ssnba_value" in 0|1) printf '%s' "$_ssnba_value" ;; *) printf 'unknown' ;; esac
+                        ;;
+                port_state)
+                        case "$_ssnba_value" in 0|1|2|3|4) printf '%s' "$_ssnba_value" ;; *) printf 'unknown' ;; esac
+                        ;;
+                multicast_router)
+                        case "$_ssnba_value" in 0|1|2|3) printf '%s' "$_ssnba_value" ;; *) printf 'unknown' ;; esac
+                        ;;
+                uint)
+                        case "$_ssnba_value" in ''|*[!0-9]*) printf 'unknown' ;; *) printf '%s' "$_ssnba_value" ;; esac
+                        ;;
+                *) printf 'unknown' ;;
+        esac
+}
+
+ss_net_bridge_runtime() {
+        _ssnbr_root=\${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        _ssnbr_bridges=0
+        printf 'Linux bridge runtime controls (read-only kernel/sysfs state)\n'
+        if [ ! -d "$_ssnbr_root" ]; then
+                printf '  bridge runtime state unavailable (%s)\n' "$_ssnbr_root"
+                return 0
+        fi
+        for _ssnbr_bridge_path in "$_ssnbr_root"/*/bridge; do
+                [ -d "$_ssnbr_bridge_path" ] || continue
+                _ssnbr_name=$(basename "$(dirname "$_ssnbr_bridge_path")")
+                case "$_ssnbr_name" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                _ssnbr_bridges=$((_ssnbr_bridges + 1))
+                if [ "$_ssnbr_bridges" -gt 32 ]; then
+                        printf '  bridge inventory capped at 32 bridges\n'
+                        break
+                fi
+                _ssnbr_stp=$(ss_net_bridge_attr "$_ssnbr_bridge_path/stp_state" bool)
+                _ssnbr_vlan=$(ss_net_bridge_attr "$_ssnbr_bridge_path/vlan_filtering" bool)
+                _ssnbr_snoop=$(ss_net_bridge_attr "$_ssnbr_bridge_path/multicast_snooping" bool)
+                _ssnbr_querier=$(ss_net_bridge_attr "$_ssnbr_bridge_path/multicast_querier" bool)
+                _ssnbr_pvid=$(ss_net_bridge_attr "$_ssnbr_bridge_path/default_pvid" uint)
+                printf '  bridge=%s stp_state=%s vlan_filtering=%s multicast_snooping_igmp_mld=%s multicast_querier=%s default_pvid=%s\n' \
+                        "$_ssnbr_name" "$_ssnbr_stp" "$_ssnbr_vlan" "$_ssnbr_snoop" "$_ssnbr_querier" "$_ssnbr_pvid"
+                _ssnbr_ports=0
+                for _ssnbr_port_link in "$_ssnbr_root/$_ssnbr_name/brif"/*; do
+                        [ -e "$_ssnbr_port_link" ] || continue
+                        _ssnbr_port=$(basename "$_ssnbr_port_link")
+                        case "$_ssnbr_port" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                        _ssnbr_ports=$((_ssnbr_ports + 1))
+                        if [ "$_ssnbr_ports" -gt 64 ]; then
+                                printf '    bridge=%s port_inventory_capped=64\n' "$_ssnbr_name"
+                                break
+                        fi
+                        _ssnbr_port_path="$_ssnbr_root/$_ssnbr_port/brport"
+                        _ssnbr_state=$(ss_net_bridge_attr "$_ssnbr_port_path/state" port_state)
+                        case "$_ssnbr_state" in
+                                0) _ssnbr_state_name=disabled ;;
+                                1) _ssnbr_state_name=listening ;;
+                                2) _ssnbr_state_name=learning ;;
+                                3) _ssnbr_state_name=forwarding ;;
+                                4) _ssnbr_state_name=blocking ;;
+                                *) _ssnbr_state_name=unknown ;;
+                        esac
+                        _ssnbr_hairpin=$(ss_net_bridge_attr "$_ssnbr_port_path/hairpin_mode" bool)
+                        _ssnbr_isolated=$(ss_net_bridge_attr "$_ssnbr_port_path/isolated" bool)
+                        _ssnbr_learning=$(ss_net_bridge_attr "$_ssnbr_port_path/learning" bool)
+                        _ssnbr_bpdu_guard=$(ss_net_bridge_attr "$_ssnbr_port_path/bpdu_guard" bool)
+                        _ssnbr_root_block=$(ss_net_bridge_attr "$_ssnbr_port_path/root_block" bool)
+                        _ssnbr_mcast_flood=$(ss_net_bridge_attr "$_ssnbr_port_path/multicast_flood" bool)
+                        _ssnbr_fast_leave=$(ss_net_bridge_attr "$_ssnbr_port_path/multicast_fast_leave" bool)
+                        _ssnbr_mcast_router=$(ss_net_bridge_attr "$_ssnbr_port_path/multicast_router" multicast_router)
+                        printf '    bridge_port=%s bridge=%s state=%s(%s) hairpin_mode=%s isolated=%s learning=%s bpdu_guard=%s root_block=%s multicast_flood=%s multicast_fast_leave=%s multicast_router=%s\n' \
+                                "$_ssnbr_port" "$_ssnbr_name" "$_ssnbr_state" "$_ssnbr_state_name" \
+                                "$_ssnbr_hairpin" "$_ssnbr_isolated" "$_ssnbr_learning" "$_ssnbr_bpdu_guard" \
+                                "$_ssnbr_root_block" "$_ssnbr_mcast_flood" "$_ssnbr_fast_leave" "$_ssnbr_mcast_router"
+                done
+        done
+        [ "$_ssnbr_bridges" -gt 0 ] || printf '  no Linux bridge devices with readable bridge sysfs directories found\n'
+        printf '  unknown means the kernel/sysfs attribute is unavailable or unreadable; this is applied runtime state, not saved UCI intent.\n'
+}
+
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
         _ssnt_swconfig=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
@@ -438,6 +525,8 @@ ss_net_topology_tools() {
         _ssnt_iwinfo=${STEALTH_SUITE_IWINFO_BIN:-iwinfo}
         printf 'Bridge VLAN membership (read-only)\n'
         if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" vlan show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; bridge ports are shown from sysfs\n'; fi
+        printf 'Bridge multicast database (read-only; current IGMP/MLD group-port entries)\n'
+        if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" mdb show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; multicast database cannot be queried\n'; fi
         printf 'Switch/DSA discovery\n'
         if ss_has "$_ssnt_swconfig"; then
                 _ssnt_switch_list=$("$_ssnt_swconfig" list 2>&1 || :)
@@ -473,6 +562,7 @@ ss_net_discover() {
         ss_netifd_dump
         printf '\n'; ss_net_uci_topology
         printf '\n'; ss_net_interfaces_sysfs
+        printf '\n'; ss_net_bridge_runtime
         printf '\n'; ss_net_usb_modems
         printf '\n'; ss_net_default_routes
         printf '\n'; ss_net_flow_offload

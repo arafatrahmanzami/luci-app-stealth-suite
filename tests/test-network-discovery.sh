@@ -19,7 +19,11 @@ printf 'RM5xx Cellular Modem\n' > "$TMP/sys/bus/usb/devices/1-1/product"
 ln -s "$TMP/drivers/qmi_wwan" "$TMP/sys/bus/usb/devices/1-1:1.0/driver"
 ln -s "$TMP/devices/usb1/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0/device"
 ln -s "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0/device"
-: > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/stp_state"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_snooping"
+printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_querier"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/default_pvid"
 for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
@@ -30,6 +34,17 @@ for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-
   printf '1500\n' > "$TMP/sys/class/net/$1/mtu"
   printf '02:00:00:00:00:01\n' > "$TMP/sys/class/net/$1/address"
 done
+printf '3\n' > "$TMP/sys/class/net/lan1/brport/state"
+printf '0\n' > "$TMP/sys/class/net/lan1/brport/hairpin_mode"
+printf '0\n' > "$TMP/sys/class/net/lan1/brport/isolated"
+printf '1\n' > "$TMP/sys/class/net/lan1/brport/learning"
+printf '0\n' > "$TMP/sys/class/net/lan1/brport/bpdu_guard"
+printf '0\n' > "$TMP/sys/class/net/lan1/brport/root_block"
+printf '1\n' > "$TMP/sys/class/net/lan1/brport/multicast_flood"
+printf '0\n' > "$TMP/sys/class/net/lan1/brport/multicast_fast_leave"
+printf '1\n' > "$TMP/sys/class/net/lan1/brport/multicast_router"
+printf '4\n' > "$TMP/sys/class/net/lan2/brport/state"
+printf '1\n' > "$TMP/sys/class/net/lan2/brport/isolated"
 printf 'lan1\n' > "$TMP/sys/class/net/lan1/phys_port_name"
 printf '0x1\n' > "$TMP/sys/class/net/lan1/phys_switch_id"
 ln -s "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net/lan1/master"
@@ -111,8 +126,11 @@ esac
 IW
 cat > "$TMP/bin/bridge" <<'BRIDGE'
 #!/bin/sh
-[ "$*" = 'vlan show' ] || exit 2
-printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
+case "$*" in
+  'vlan show') printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10' ;;
+  'mdb show') printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp' 'dev br-lan port lan2 grp ff3e::1234 temp' ;;
+  *) exit 2 ;;
+esac
 BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
@@ -212,6 +230,11 @@ grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
 grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
+grep -F 'bridge=br-lan stp_state=1 vlan_filtering=1 multicast_snooping_igmp_mld=1 multicast_querier=0 default_pvid=1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge_port=lan1 bridge=br-lan state=3(forwarding) hairpin_mode=0 isolated=0 learning=1 bpdu_guard=0 root_block=0 multicast_flood=1 multicast_fast_leave=0 multicast_router=1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge_port=lan2 bridge=br-lan state=4(blocking) hairpin_mode=unknown isolated=1' "$TMP/interfaces" >/dev/null
+grep -F 'dev br-lan port lan1 grp 239.1.1.1 temp' "$TMP/interfaces" >/dev/null
+grep -F 'dev br-lan port lan2 grp ff3e::1234 temp' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 grep -F 'uci_flow_offloading_software=enabled' "$TMP/interfaces" >/dev/null
 grep -F 'uci_flow_offloading_hardware=enabled' "$TMP/interfaces" >/dev/null
