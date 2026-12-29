@@ -281,8 +281,9 @@ ss_bn_find_port_section() {
                 index(section, ".") != 0 { next }
                 $2 == "device" { print section }
         ') || return 1
-        _old_ifs=$IFS; IFS=' 	
-'
+        _old_ifs=$IFS
+        IFS=$(printf ' \011\012.')
+        IFS=${IFS%.}
         for _section in $_sections; do
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
@@ -315,7 +316,9 @@ ss_bn_lookup_port_section() {
                 $2 == "device" { print section }
         ') || return 1
         _found= _count=0
-        _old_ifs=$IFS; IFS=' \t\n'
+        _old_ifs=$IFS
+        IFS=$(printf ' \011\012.')
+        IFS=${IFS%.}
         for _section in $_sections; do
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue

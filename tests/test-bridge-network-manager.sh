@@ -154,6 +154,17 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh"
 
+# Resolve newline-separated UCI device sections and preserve a pre-existing
+# per-port isolate value rather than silently treating an unread section as false.
+cp "$TMP/network.show" "$TMP/network.port-isolate"
+printf "network.lan2_dev.isolate='1'\\n" >> "$TMP/network.port-isolate"
+MOCK_NETWORK_SHOW="$TMP/network.port-isolate"
+export MOCK_NETWORK_SHOW
+[ "$(ss_bn_port_isolate_config lan2)" = 1 ]
+[ "$(ss_bn_port_isolate_config lan3)" = 0 ]
+MOCK_NETWORK_SHOW="$TMP/network.show"
+export MOCK_NETWORK_SHOW
+
 # The transaction fingerprint covers bridge-manager inputs, not unrelated Suite options.
 _before_suite_sum=$(ss_bn_suite_checksum)
 printf 'stealth-suite.firewall=module\nstealth-suite.firewall.enabled=1\n' >> "$MOCK_DEFAULTS"
@@ -215,13 +226,27 @@ ss_bn_lock
 ss_bn_unlock
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK" ]
 ss_bn_lock
-if ss_bn_lock; then
+if ss_bn_lock > "$TMP/live-lock.out" 2>&1; then
         echo 'Bridge manager acquired its own live lock twice' >&2; exit 1
 fi
+grep -F "Another bridge-network transaction is still running (PID $$)." "$TMP/live-lock.out" >/dev/null
 ss_bn_unlock
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK" ] || {
+        echo 'Bridge manager failed to remove its released lock directory' >&2
+        ls -la "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK" >&2 || :
+        exit 1
+}
 
-ss_bn_validate > "$TMP/validate.out"
-grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null
+if ! ss_bn_validate > "$TMP/validate.out" 2>&1; then
+        echo 'Bridge manager validation unexpectedly failed:' >&2
+        cat "$TMP/validate.out" >&2
+        exit 1
+fi
+if ! grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null; then
+        echo 'Bridge manager validation returned an unexpected inventory:' >&2
+        cat "$TMP/validate.out" >&2
+        exit 1
+fi
 
 # Reject the entire bridge membership list if any configured port entry is invalid.
 cp "$TMP/network.show" "$TMP/network.invalid"
