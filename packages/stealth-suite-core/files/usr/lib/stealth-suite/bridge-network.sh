@@ -33,6 +33,7 @@ ss_bn_valid_id() {
 }
 
 ss_bn_valid_ifname() {
+        case "$1" in .|..) return 1 ;; esac
         case "$1" in ''|*[!A-Za-z0-9_.:%-]*) return 1 ;; esac
         awk -v v="$1" 'BEGIN { exit (length(v) > 15) }'
 }
@@ -52,7 +53,7 @@ ss_bn_valid_ports_csv() {
                 NF < 1 || NF > 16 { exit 1 }
                 {
                         for (i = 1; i <= NF; i++) {
-                                if ($i == "" || length($i) > 15 || $i !~ /^[A-Za-z0-9_.:%-]+$/) exit 1
+                                if ($i == "" || $i == "." || $i == ".." || length($i) > 15 || $i !~ /^[A-Za-z0-9_.:%-]+$/) exit 1
                                 for (j = 1; j < i; j++) if ($j == $i) exit 1
                         }
                 }
@@ -78,11 +79,26 @@ ss_bn_prepare() {
 
 ss_bn_lock() {
         [ ! -L "$SS_BN_LOCK" ] || return 1
-        mkdir "$SS_BN_LOCK" 2>/dev/null || {
-                printf 'Another bridge-network transaction is running or its lock needs inspection.\n' >&2
-                return 1
-        }
-        printf '%s\n' "$$" > "$SS_BN_LOCK/pid" || { rmdir "$SS_BN_LOCK" 2>/dev/null || :; return 1; }
+        if ! mkdir "$SS_BN_LOCK" 2>/dev/null; then
+                [ -d "$SS_BN_LOCK" ] && [ ! -L "$SS_BN_LOCK" ] || return 1
+                if [ -e "$SS_BN_LOCK/pid" ] || [ -L "$SS_BN_LOCK/pid" ]; then
+                        [ -f "$SS_BN_LOCK/pid" ] && [ ! -L "$SS_BN_LOCK/pid" ] || return 1
+                        _owner=$(cat "$SS_BN_LOCK/pid" 2>/dev/null) || return 1
+                        case "$_owner" in ''|*[!0-9]*) return 1 ;; esac
+                        [ "$_owner" -gt 1 ] 2>/dev/null || return 1
+                        if kill -0 "$_owner" 2>/dev/null; then
+                                printf 'Another bridge-network transaction is still running (PID %s).\n' "$_owner" >&2
+                                return 1
+                        fi
+                        rm -f "$SS_BN_LOCK/pid" || return 1
+                fi
+                rmdir "$SS_BN_LOCK" 2>/dev/null || {
+                        printf 'Bridge-network lock contains unexpected state; manual inspection is required.\n' >&2
+                        return 1
+                }
+                mkdir "$SS_BN_LOCK" 2>/dev/null || return 1
+        fi
+        printf '%s\n' "$" > "$SS_BN_LOCK/pid" || { rm -f "$SS_BN_LOCK/pid"; rmdir "$SS_BN_LOCK" 2>/dev/null || :; return 1; }
 }
 
 ss_bn_unlock() {
@@ -263,8 +279,13 @@ ss_bn_read_record() {
         [ -f "$_record" ] && [ ! -L "$_record" ] || return 1
         IFS='|' read -r SS_BN_TOKEN SS_BN_EXPECTED SS_BN_TIMEOUT SS_BN_STARTED < "$_record" || return 1
         case "$SS_BN_TOKEN" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
-        case "$SS_BN_EXPECTED" in *[!0-9:]*) return 1 ;; esac
-        case "$SS_BN_TIMEOUT:$SS_BN_STARTED" in *[!0-9:]*) return 1 ;; esac
+        case "$SS_BN_EXPECTED" in *:*) : ;; *) return 1 ;; esac
+        _record_sum=${SS_BN_EXPECTED%%:*}
+        _record_bytes=${SS_BN_EXPECTED#*:}
+        case "$_record_sum" in ''|*[!0-9]*) return 1 ;; esac
+        case "$_record_bytes" in ''|*[!0-9]*) return 1 ;; esac
+        case "$SS_BN_TIMEOUT" in ''|*[!0-9]*) return 1 ;; esac
+        case "$SS_BN_STARTED" in ''|*[!0-9]*) return 1 ;; esac
         [ "$SS_BN_TIMEOUT" -ge 30 ] && [ "$SS_BN_TIMEOUT" -le 600 ] && [ "$SS_BN_STARTED" -ge 0 ] 2>/dev/null
 }
 

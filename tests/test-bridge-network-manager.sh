@@ -133,6 +133,36 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh"
 
+# Dot and dot-dot are not valid interface identifiers or safe path components.
+for _bad_ifname in . ..; do
+        if ss_bn_valid_ifname "$_bad_ifname"; then
+                echo "Bridge manager accepted unsafe interface name: $_bad_ifname" >&2; exit 1
+        fi
+done
+if ss_bn_valid_ports_csv 'lan2,..'; then
+        echo 'Bridge manager accepted dot-dot in a bridge port list' >&2; exit 1
+fi
+printf 'malformed|:10|60|1\n' > "$TMP/malformed-record"
+if ss_bn_read_record "$TMP/malformed-record"; then
+        echo 'Bridge manager accepted an empty cksum field' >&2; exit 1
+fi
+printf 'malformed|10:20|6x|1\n' > "$TMP/malformed-record"
+if ss_bn_read_record "$TMP/malformed-record"; then
+        echo 'Bridge manager accepted a malformed timeout field' >&2; exit 1
+fi
+
+# Recover only an unmistakably stale lock; reject a live lock owner.
+mkdir "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK"
+printf '99999999\n' > "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK/pid"
+ss_bn_lock
+ss_bn_unlock
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK" ]
+ss_bn_lock
+if ss_bn_lock; then
+        echo 'Bridge manager acquired its own live lock twice' >&2; exit 1
+fi
+ss_bn_unlock
+
 ss_bn_validate > "$TMP/validate.out"
 grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null
 

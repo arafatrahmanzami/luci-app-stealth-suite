@@ -58,7 +58,7 @@ local bridge = controls:option(Value, "bridge", translate("Bridge device"))
 bridge.placeholder = "br-lan"
 bridge.rmempty = false
 function bridge.validate(self, value)
-        if type(value) ~= "string" or #value < 1 or #value > 15 or not value:match("^[A-Za-z0-9_.:%-]+$") then
+        if type(value) ~= "string" or #value < 1 or #value > 15 or value == "." or value == ".." or not value:match("^[A-Za-z0-9_.:%-]+$") then
                 return nil, translate("Enter a valid Linux bridge interface name.")
         end
         return value
