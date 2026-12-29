@@ -1,3 +1,13 @@
+## 2026-12-29 — bridge egress postrouting filter hook (core r100 / LuCI r78)
+
+- Exact implementation commit `8305d59a65627d34e68f1ed15fba453226e3ee97` passed host run [52430924415](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924415) and dual-SDK run [52430924401](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924401).
+- The bridge-family renderer now exposes `postrouting` as a filter hook at priority `-200`, after the forwarding-database decision. It requires a currently verified egress bridge port and rejects ingress-port selectors. It reuses existing packet selectors, static MAC groups, ordering, owned table and timed Apply/Confirm/rollback safeguards.
+- LuCI makes ingress optional only for postrouting, requires egress there, and rejects an ingress selector; existing prerouting/input/forward validations are preserved. Bridge `output` is not exposed because it runs before physical bridge egress selection.
+- Tests cover chain generation, egress matching, invalid ingress matching, missing/invalid egress, refusal to emit an output chain, UI selector validation, native nftables syntax, POSIX and BusyBox behavior.
+- Package set: DNS `0.1.0-r25`, core `0.3.0-r100`, LuCI `0.1.0-r78`, meta `0.3.0-r12`.
+- OpenWrt 24.10.8 MT7620 IPK artifact `18107066986` (SHA-256 `9852a3acc7bd1b9ca1870ea5c11723a6d16c4620e33c0a7b2f12c373bbdb2cc5`); OpenWrt 25.12.7 MT7620 APK artifact `18106288755` (SHA-256 `5db0b88e7583a9e7567fc67ed46e0171ab2d3d280a44143a5a37bd296a65a79d`); exact-head source bundle `18107248768` (SHA-256 `9adb1043917788db22fed12dbf2bb37b0c6e3423ca55378a35e30f9eb0178220`).
+- No router install, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI, live bridge/routing behavior, automatic VLAN isolation and target resource acceptance remain unverified.
+
 # Changelog
 
 ## 2026-12-28 — route-correlated WAN discovery and early bridge ingress filtering (core r98/r99, LuCI r77)
