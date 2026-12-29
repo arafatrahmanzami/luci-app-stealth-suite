@@ -30,9 +30,9 @@ The current code checkpoint is `de8b5ea4ccbcd7a6114f64d0e32b714eb51a1824` (`de8b
 
 - Host run [52592169284](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS UDP/TCP query tests, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification.
 - SDK run [52592169238](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) passed all four-package builds and artifact verification for OpenWrt 25.12.7 `ramips/mt7620` APK and OpenWrt 24.10.8 `ramips/mt7620` IPK.
-- OpenWrt 25.12.7 APK artifact [17817027546](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680), ZIP SHA-256 `25edb5ad2afb483b127ce267b89db2f996def7fde7db3c5f82b974efa1d5a4c9`.
-- OpenWrt 24.10.8 IPK artifact [17816799192](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680), ZIP SHA-256 `c26fbee9cadc410dc5fa217907729cce44f4ae7817276c834a9964903b45fdb0`.
-- Offline source bundle artifact [17815549914](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631), ZIP SHA-256 `25e486f802fadccea0c6de78f530e85125923c12dc4fa436bd32f9d48c735a36`; inner Git bundle SHA-256 `f09ca805248f1602e611b13655d12106d7d23db78480597bd97fdcc29d9966db`. A fresh empty repository verified the complete bundle and checked out the recovery branch at `c2c73011430ab62c3ce2e704eab3ca0ad1888d41`.
+- OpenWrt 25.12.7 APK artifact [18175153087](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`.
+- OpenWrt 24.10.8 IPK artifact [18173209797](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`.
+- Offline source bundle artifact [18175041941](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284), ZIP SHA-256 `e8c1193a5d834479f3ef1041d4c390f6f0848147817e8d496ee0b72e65df2071`.
 
 The verified package set is DNS `0.1.0-r4`, core `0.3.0-r45`, LuCI `0.1.0-r45`, and meta `0.3.0-r12`. Both four-package SDK artifacts are verified; all IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
 
