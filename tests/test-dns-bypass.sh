@@ -35,7 +35,16 @@ cat > "$TMP/bin/nft" <<'NFT'
 [ "$*" = '-a list ruleset' ] || exit 2
 printf '%s\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
 NFT
-chmod +x "$TMP/bin/"*
+
+cat > "$TMP/bin/uci" <<'UCI'
+#!/bin/sh
+[ "$1" = -q ] && [ "$2" = get ] || exit 2
+case "$3" in
+  stealth-suite.firewall.encrypted_dns_block_dot) echo 1 ;;
+  stealth-suite.firewall.encrypted_dns_block_doq) echo 0 ;;
+  *) echo "unexpected UCI key: $3" >&2; exit 3 ;;
+esac
+UCIchmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:/usr/bin:/bin"
 export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
@@ -59,6 +68,8 @@ grep -F 'interface=tun0 kind=tun state=up' "$TMP/report" >/dev/null
 grep -F 'destination-port 53 expressions: 1' "$TMP/report" >/dev/null
 grep -F 'destination-port 853 expressions: 1' "$TMP/report" >/dev/null
 grep -F 'destination-port 443 expressions: 1' "$TMP/report" >/dev/null
+grep -F 'Configured Suite DoT guard: 1' "$TMP/report" >/dev/null
+grep -F 'Configured Suite DoQ guard: 0' "$TMP/report" >/dev/null
 grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null
 grep -F 'No configuration, firewall rule, route, package or service is modified' "$TMP/report" >/dev/null
 printf 'read-only encrypted-DNS/VPN bypass diagnostics: PASS\n'

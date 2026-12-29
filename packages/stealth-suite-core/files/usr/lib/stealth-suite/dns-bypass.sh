@@ -170,8 +170,8 @@ ss_bypass_inspect() {
         printf '\n'
         ss_bypass_firewall_port_inventory
         printf '\n'
-        printf 'Configured Suite DoT guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.module.encrypted_dns_block_dot 0)"
-        printf 'Configured Suite DoQ guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.module.encrypted_dns_block_doq 0)"
+        printf 'Configured Suite DoT guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_dot 0)"
+        printf 'Configured Suite DoQ guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_doq 0)"
         printf 'Boundary: TCP/853 and UDP/853 guards cannot block HTTPS-based DoH, arbitrary ports, VPN-carried DNS, router-originated traffic or same-bridge traffic.\n'
         printf 'No configuration, firewall rule, route, package or service is modified by this command.\n'
 }
