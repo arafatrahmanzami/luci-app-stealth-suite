@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
@@ -292,7 +292,7 @@ grep -F 'no longer attached to bridge br-lan' "$TMP/moved-port.out" >/dev/null
 rm -f "$SYS/lan2/master"
 mv "$TMP/lan2.master.original" "$SYS/lan2/master"
 
-TOKEN=$(awk -F'|' '{print $1}' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING")
+TOKEN=$(awk -F'|' '{if ($1 == "v3") print $2; else print $1}' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING")
 if ss_bn_confirm wrong-token > "$TMP/wrong-token.out" 2>&1; then
         echo 'Bridge network manager accepted a wrong confirmation token' >&2; exit 1
 fi
