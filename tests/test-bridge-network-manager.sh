@@ -104,7 +104,7 @@ case "$6" in
         off) _value=0 ;;
         *) exit 2 ;;
 esac
-printf '%s\n' "$_value" > "$MOCK_SYS/$4/brport/isolated"
+[ "${MOCK_BRIDGE_NOOP:-0}" = 1 ] || printf '%s\n' "$_value" > "$MOCK_SYS/$4/brport/isolated"
 printf '%s %s\n' "$4" "$_value" >> "$MOCK_BRIDGE_LOG"
 BRIDGE
 chmod +x "$TMP/bin/bridge"
@@ -316,6 +316,17 @@ printf 'original network config\n' > "$TMP/expected-network"
 cmp -s "$TMP/network" "$TMP/expected-network"
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
+
+# A successful bridge netlink exit is not sufficient: verify the kernel value.
+printf '1\n' > "$SYS/lan2/brport/isolated"
+MOCK_BRIDGE_NOOP=1
+export MOCK_BRIDGE_NOOP
+if ss_bn_sync_port_isolation network 'lan2,lan3' > "$TMP/noop-isolation.out" 2>&1; then
+        echo 'Bridge manager accepted a bridge netlink no-op without kernel read-back' >&2; exit 1
+fi
+grep -F 'isolation remained 1 after requesting 0' "$TMP/noop-isolation.out" >/dev/null
+unset MOCK_BRIDGE_NOOP
+printf '0\n' > "$SYS/lan2/brport/isolated"
 
 # Reboot recovery rolls back an unconfirmed network configuration.
 ss_bn_apply > "$TMP/boot-apply.out"

@@ -343,6 +343,14 @@ ss_bn_set_port_isolation() {
                 printf 'Could not set bridge isolation state for port %s; retaining the network snapshot for rollback.\n' "$_port" >&2
                 return 1
         }
+        _file="$SS_BN_SYS_CLASS_NET/$_port/brport/isolated"
+        [ -r "$_file" ] || { printf 'Kernel bridge isolation state is unavailable after changing port %s.\n' "$_port" >&2; return 1; }
+        _actual=$(cat "$_file" 2>/dev/null) || return 1
+        ss_bn_valid_bool "$_actual" || { printf 'Kernel bridge isolation state is invalid after changing port %s.\n' "$_port" >&2; return 1; }
+        [ "$_actual" = "$_wanted" ] || {
+                printf 'Kernel bridge port %s isolation remained %s after requesting %s; recovery snapshot retained.\n' "$_port" "$_actual" "$_wanted" >&2
+                return 1
+        }
 }
 
 ss_bn_sync_port_isolation() {
