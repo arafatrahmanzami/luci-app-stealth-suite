@@ -280,12 +280,21 @@ mv "$TMP/defaults.before-drift" "$TMP/defaults"
 
 ss_bn_confirm "$TOKEN" > "$TMP/confirm.out"
 grep -F 'Bridge network settings confirmed' "$TMP/confirm.out" >/dev/null
+[ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+grep -F 'v3|' "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
 ss_bn_boot > "$TMP/confirmed-boot.out"
 grep -F 'Previously confirmed bridge-network settings remain configured' "$TMP/confirmed-boot.out" >/dev/null
 ss_bn_status > "$TMP/confirmed-status.out"
 grep -F 'Transaction: confirmed; explicit restore available' "$TMP/confirmed-status.out" >/dev/null
+# Active v3 records must report bridge policy drift, but retain explicit restore.
+cp "$TMP/defaults" "$TMP/defaults.before-active-drift"
+awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+ss_bn_status > "$TMP/active-suite-drift.out"
+grep -F 'Suite policy drift detected; explicit restore remains available' "$TMP/active-suite-drift.out" >/dev/null
+mv "$TMP/defaults.before-active-drift" "$TMP/defaults"
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP" ]
 

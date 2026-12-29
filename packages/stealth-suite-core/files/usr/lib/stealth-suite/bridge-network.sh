@@ -746,7 +746,7 @@ ss_bn_confirm() {
         [ "$_now" -lt "$_deadline" ] || { printf 'Confirmation deadline expired; rolling back.\n' >&2; ss_bn_restore_record "$SS_BN_PENDING" "$SS_BN_TOKEN"; _rc=$?; ss_bn_unlock; return "$_rc"; }
         _current=$(ss_bn_checksum) || { ss_bn_unlock; return 1; }
         [ "$_current" = "$SS_BN_EXPECTED" ] || { printf 'Network configuration drifted; refusing confirmation.\n' >&2; ss_bn_unlock; return 1; }
-        [ "$SS_BN_RECORD_VERSION" = 2 ] || { printf 'Pending bridge transaction uses a legacy journal; allow its watchdog rollback and re-apply.\n' >&2; ss_bn_unlock; return 1; }
+        [ "$SS_BN_RECORD_VERSION" = 3 ] || { printf 'Pending bridge transaction uses a legacy journal; allow its watchdog rollback and re-apply.\n' >&2; ss_bn_unlock; return 1; }
         _suite_current=$(ss_bn_suite_checksum) || { ss_bn_unlock; return 1; }
         [ "$_suite_current" = "$SS_BN_SUITE_EXPECTED" ] || { printf 'Stealth Suite bridge policy changed after Apply; refusing confirmation. Roll back and re-apply the current policy.\n' >&2; ss_bn_unlock; return 1; }
         ss_bn_clean_config || { ss_bn_unlock; return 1; }
@@ -830,7 +830,7 @@ ss_bn_status() {
                 _suite_current=$(ss_bn_suite_checksum 2>/dev/null) || _suite_current=
                 if [ "$_current" != "$SS_BN_EXPECTED" ]; then
                         printf 'Transaction: confirmed but network UCI drift detected; administrator changes preserved\n'
-                elif [ "$SS_BN_RECORD_VERSION" = 2 ] && [ "$_suite_current" != "$SS_BN_SUITE_EXPECTED" ]; then
+                elif [ "$SS_BN_RECORD_VERSION" -ge 2 ] && [ "$_suite_current" != "$SS_BN_SUITE_EXPECTED" ]; then
                         printf 'Transaction: confirmed but Suite policy drift detected; explicit restore remains available\n'
                 else
                         printf 'Transaction: confirmed; explicit restore available\n'
