@@ -15,7 +15,15 @@ if [ -n "$_ready" ]; then
         printf '%s\n' "$_token" > "$_ready" || exit 1
 fi
 sleep "$_timeout" || exit 0
-[ -r "$SS_BN_PENDING" ] || exit 0
-IFS='|' read -r _pending_token _rest < "$SS_BN_PENDING"
-[ "$_pending_token" = "$_token" ] || exit 0
-exec "$SS_BN_CLI" bridge-network rollback "$_token"
+_attempt=0
+while [ "$_attempt" -lt 10 ]; do
+        [ -r "$SS_BN_PENDING" ] || exit 0
+        IFS='|' read -r _pending_token _rest < "$SS_BN_PENDING"
+        [ "$_pending_token" = "$_token" ] || exit 0
+        "$SS_BN_CLI" bridge-network rollback "$_token" && exit 0
+        _attempt=$((_attempt + 1))
+        [ "$_attempt" -lt 10 ] || break
+        sleep 1 || exit 1
+done
+logger -t stealth-suite "bridge-network watchdog could not roll back token $_token; manual recovery required"
+exit 1

@@ -18,6 +18,25 @@ local function invoke(args, log_path)
         return rc, fs.readfile(log_path) or ""
 end
 
+local manager = m:section(NamedSection, "bridge_manager", "module", translate("Manager safety"))
+manager.addremove = false
+manager.description = translate("The manager is disabled by default. Enable it explicitly before validating or applying bridge network changes. All network edits use a snapshot, a timed rollback watchdog and runtime verification.")
+local manager_enabled = manager:option(Flag, "enabled", translate("Enable bridge network manager"))
+manager_enabled.default = "0"
+manager_enabled.rmempty = false
+
+local confirm_timeout = manager:option(Value, "confirm_timeout", translate("Confirmation timeout (seconds)"))
+confirm_timeout.default = "90"
+confirm_timeout.rmempty = false
+confirm_timeout.description = translate("Choose 30 to 600 seconds. Use a longer window on remote or wireless administration links.")
+function confirm_timeout.validate(self, value)
+        local seconds = tonumber(value)
+        if not seconds or seconds % 1 ~= 0 or seconds < 30 or seconds > 600 then
+                return nil, translate("Confirmation timeout must be a whole number from 30 to 600 seconds.")
+        end
+        return tostring(seconds)
+end
+
 local state = m:section(SimpleSection)
 state.title = translate("Transaction status")
 local function refresh_status()
