@@ -1,14 +1,14 @@
-## Current verified implementation checkpoint — 2026-12-28
+## Current verified implementation checkpoint — 2026-12-29
 
-The verified implementation commit is `350b3c672064641994d816abbae42ca08e538803` on `work/resolve-outstanding-20261225`.
+The verified implementation commit is `8305d59a65627d34e68f1ed15fba453226e3ee97` on `work/resolve-outstanding-20261225`.
 
-- Host run [52356252924](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252924) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk including bridge early-prerouting/input/forward tests, and exact-head Git-bundle verification.
-- SDK run [52356252937](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252937) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
-- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r99`, LuCI `0.1.0-r77`, meta `0.3.0-r12`.
-- IPK artifact `18074444620` (SHA-256 `b535d0ce6c00ce8a22ff864ad4fc29ee5e6f7bfd1d1e0eea96a0ea8ace2d986a`); APK artifact `18076091480` (SHA-256 `095871a03769a1fbe5ba53eb10b5b4da0d17a5755dfaaab415e7443ce29cd6be`); exact-head source bundle `18075817722` (SHA-256 `862e0432c071189b7831e06043ab9674233913b62e1e044de968b505823f1561`). Internal package/source manifests pass; a fresh clone resolves to the exact branch head.
-- Core r98 added read-only WAN route-to-netdev correlation for IPv4/IPv6 default routes, including multipath nexthops and link/parent/bridge-master evidence. These are candidates only, not upstream reachability or an instruction to configure a WAN.
-- Core r99 / LuCI r77 added bridge-family early `prerouting` filtering at priority `-300` before the FDB decision, alongside existing input/forward hooks at `-200`. Prerouting refuses egress selectors; the native nftables/POSIX/BusyBox tests passed.
+- Host run [52430924415](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924415) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk including bridge postrouting tests, and exact-head Git-bundle verification.
+- SDK run [52430924401](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924401) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r100`, LuCI `0.1.0-r78`, meta `0.3.0-r12`.
+- IPK artifact `18107066986` (SHA-256 `9852a3acc7bd1b9ca1870ea5c11723a6d16c4620e33c0a7b2f12c373bbdb2cc5`); APK artifact `18106288755` (SHA-256 `5db0b88e7583a9e7567fc67ed46e0171ab2d3d280a44143a5a37bd296a65a79d`); exact-head source bundle `18107248768` (SHA-256 `9adb1043917788db22fed12dbf2bb37b0c6e3423ca55378a35e30f9eb0178220`). All inner package/source manifests pass; a fresh clone resolves to the exact branch head.
+- Core r100 / LuCI r78 add bridge-family `postrouting` filtering at priority `-200`. The postrouting hook requires a sysfs-verified egress bridge port and rejects ingress selectors. Early `prerouting` remains at `-300`; `input`/`forward` remain at `-200`. The bridge `output` hook is deliberately not exposed because the physical egress port is not yet selected.
 - This is an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
+
 ## CAKE SQM advanced controls — r71 verified
 
 LuCI package release `0.1.0-r71` introduced bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.
