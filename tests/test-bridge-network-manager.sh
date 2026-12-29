@@ -136,6 +136,7 @@ export STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN=uci
 export STEALTH_SUITE_BRIDGE_NETWORK_UBUS_BIN=ubus
 export STEALTH_SUITE_BRIDGE_NETWORK_BRIDGE_BIN=bridge
 export STEALTH_SUITE_BRIDGE_NETWORK_CONFIG="$TMP/network"
+export STEALTH_SUITE_BRIDGE_NETWORK_SUITE_CONFIG="$TMP/defaults"
 export STEALTH_SUITE_BRIDGE_NETWORK_STATE_DIR="$TMP/state-dir"
 export STEALTH_SUITE_BRIDGE_NETWORK_TMP="$TMP/tmp"
 export STEALTH_SUITE_BRIDGE_NETWORK_LOCK="$TMP/lock-parent/manager.lock"
@@ -211,6 +212,7 @@ grep -F 'lan3 1' "$TMP/bridge.log" >/dev/null
 grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
 grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+grep -F 'v2|' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" >/dev/null
 [ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_snooping")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_querier")" = 1 ]
@@ -235,6 +237,16 @@ if ss_bn_confirm wrong-token > "$TMP/wrong-token.out" 2>&1; then
         echo 'Bridge network manager accepted a wrong confirmation token' >&2; exit 1
 fi
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
+# A committed Suite policy edit after Apply must not be confirmed under the old token.
+cp "$TMP/defaults" "$TMP/defaults.before-drift"
+awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+if ss_bn_confirm "$TOKEN" > "$TMP/suite-drift-confirm.out" 2>&1; then
+        echo 'Bridge network manager confirmed after the Suite policy changed' >&2; exit 1
+fi
+grep -F 'Stealth Suite bridge policy changed after Apply' "$TMP/suite-drift-confirm.out" >/dev/null
+mv "$TMP/defaults.before-drift" "$TMP/defaults"
+
 ss_bn_confirm "$TOKEN" > "$TMP/confirm.out"
 grep -F 'Bridge network settings confirmed' "$TMP/confirm.out" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
@@ -261,8 +273,14 @@ grep -F 'preserving administrator edits' "$TMP/drift-restore.out" >/dev/null
 grep -F 'administrator edit' "$TMP/network" >/dev/null
 cp "$TMP/network.active" "$TMP/network"
 
+# Restore must use the journaled port list even if the Suite policy was disabled after confirmation.
+cp "$TMP/defaults" "$TMP/defaults.before-restore"
+awk -F= '$1!="stealth-suite.guest_ports.enabled" {print} $1=="stealth-suite.guest_ports.enabled" {print $1"=0"}' "$TMP/defaults" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$TMP/defaults"
+
 ss_bn_restore > "$TMP/restore.out"
 grep -F 'Original network UCI configuration restored' "$TMP/restore.out" >/dev/null
+mv "$TMP/defaults.before-restore" "$TMP/defaults"
 [ "$(cat "$SYS/lan2/brport/isolated")" = 0 ]
 [ "$(cat "$SYS/lan3/brport/isolated")" = 0 ]
 grep -F 'lan2 0' "$TMP/bridge.log" >/dev/null

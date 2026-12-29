@@ -4,6 +4,7 @@
 SS_BN_UCI_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN:-uci}
 SS_BN_UBUS_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_UBUS_BIN:-ubus}
 SS_BN_CONFIG=${STEALTH_SUITE_BRIDGE_NETWORK_CONFIG:-/etc/config/network}
+SS_BN_SUITE_CONFIG=${STEALTH_SUITE_BRIDGE_NETWORK_SUITE_CONFIG:-/etc/config/stealth-suite}
 SS_BN_STATE_DIR=${STEALTH_SUITE_BRIDGE_NETWORK_STATE_DIR:-/etc/stealth-suite/bridge-network}
 SS_BN_TMP=${STEALTH_SUITE_BRIDGE_NETWORK_TMP:-/tmp/stealth-suite-bridge-network}
 SS_BN_LOCK=${STEALTH_SUITE_BRIDGE_NETWORK_LOCK:-/var/lock/stealth-suite-bridge-network.lock}
@@ -63,14 +64,54 @@ $1
 EOF_PORTS
 }
 
+ss_bn_valid_managed_ports() {
+        [ -n "$1" ] || return 0
+        awk -F, '
+                NF < 1 || NF > 64 { exit 1 }
+                {
+                        for (i = 1; i <= NF; i++) {
+                                if ($i == "" || $i == "." || $i == ".." || length($i) > 15 || $i !~ /^[A-Za-z0-9_.:%-]+$/) exit 1
+                                for (j = 1; j < i; j++) if ($j == $i) exit 1
+                        }
+                }
+        ' <<EOF_MANAGED_PORTS
+$1
+EOF_MANAGED_PORTS
+}
+
+ss_bn_policy_ports() {
+        _ports= _seen='|' _count=0
+        for _id in $(ss_bn_ids bridge_port_policy); do
+                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                _csv=$(ss_bn_get "$_id" ports '')
+                ss_bn_valid_ports_csv "$_csv" || return 1
+                _old_ifs=$IFS; IFS=,
+                for _port in $_csv; do
+                        ss_bn_valid_ifname "$_port" || { IFS=$_old_ifs; return 1; }
+                        case "$_seen" in *"|$_port|"*) IFS=$_old_ifs; printf 'Bridge port %s appears in more than one managed isolation policy.\n' "$_port" >&2; return 1 ;; esac
+                        _seen="$_seen$_port|"
+                        _ports=${_ports:+$_ports,}$_port
+                        _count=$((_count + 1))
+                        [ "$_count" -le 64 ] || { IFS=$_old_ifs; printf 'Managed bridge-port inventory exceeds 64 ports.\n' >&2; return 1; }
+                done
+                IFS=$_old_ifs
+        done
+        printf '%s\n' "$_ports"
+}
+
 ss_bn_checksum() {
         [ -f "$SS_BN_CONFIG" ] && [ ! -L "$SS_BN_CONFIG" ] || return 1
         cksum "$SS_BN_CONFIG" | awk '{ print $1 ":" $2 }'
 }
 
+ss_bn_suite_checksum() {
+        [ -f "$SS_BN_SUITE_CONFIG" ] && [ ! -L "$SS_BN_SUITE_CONFIG" ] || return 1
+        cksum "$SS_BN_SUITE_CONFIG" | awk '{ print $1 ":" $2 }'
+}
+
 ss_bn_prepare() {
         umask 077
-        for _path in "$SS_BN_STATE_DIR" "$SS_BN_TMP" "$SS_BN_LOCK" "$SS_BN_PENDING" "$SS_BN_ACTIVE" "$SS_BN_BACKUP" "$SS_BN_ACTIVE_BACKUP" "$SS_BN_CONFIG"; do
+        for _path in "$SS_BN_STATE_DIR" "$SS_BN_TMP" "$SS_BN_LOCK" "$SS_BN_PENDING" "$SS_BN_ACTIVE" "$SS_BN_BACKUP" "$SS_BN_ACTIVE_BACKUP" "$SS_BN_CONFIG" "$SS_BN_SUITE_CONFIG"; do
                 [ ! -L "$_path" ] || { printf 'Refusing symlinked bridge-network manager path: %s\n' "$_path" >&2; return 1; }
         done
         [ -f "$SS_BN_CONFIG" ] || { printf 'Network UCI file is unavailable; refusing bridge management.\n' >&2; return 1; }
@@ -246,28 +287,44 @@ ss_bn_port_isolate_config() {
         printf '%s\n' "$_value"
 }
 
+ss_bn_set_port_isolation() {
+        _port=$1 _wanted=$2
+        ss_bn_valid_ifname "$_port" && ss_bn_valid_bool "$_wanted" || return 1
+        if [ "$_wanted" = 1 ]; then _mode=on; else _mode=off; fi
+        "$SS_BN_BRIDGE_BIN" link set dev "$_port" isolated "$_mode" || {
+                printf 'Could not set bridge isolation state for port %s; retaining the network snapshot for rollback.\n' "$_port" >&2
+                return 1
+        }
+}
+
 ss_bn_sync_port_isolation() {
         _source=${1:-network}
-        case "$_source" in suite|network) ;; *) printf 'Invalid bridge isolation reconciliation source.\n' >&2; return 1 ;; esac
-        for _id in $(ss_bn_ids bridge_port_policy); do
-                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
-                _csv=$(ss_bn_get "$_id" ports '')
-                _old_ifs=$IFS; IFS=,
-                for _port in $_csv; do
-                        case "$_source" in
-                                suite) _wanted=$(ss_bn_get "$_id" isolate '') ;;
-                                network) _wanted=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; return 1; } ;;
-                        esac
-                        ss_bn_valid_bool "$_wanted" || { IFS=$_old_ifs; printf 'Invalid desired bridge isolation state for port %s.\n' "$_port" >&2; return 1; }
-                        if [ "$_wanted" = 1 ]; then _mode=on; else _mode=off; fi
-                        "$SS_BN_BRIDGE_BIN" link set dev "$_port" isolated "$_mode" || {
+        case "$_source" in
+                suite)
+                        for _id in $(ss_bn_ids bridge_port_policy); do
+                                [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
+                                _wanted=$(ss_bn_get "$_id" isolate '')
+                                _csv=$(ss_bn_get "$_id" ports '')
+                                _old_ifs=$IFS; IFS=,
+                                for _port in $_csv; do
+                                        ss_bn_set_port_isolation "$_port" "$_wanted" || { IFS=$_old_ifs; return 1; }
+                                done
                                 IFS=$_old_ifs
-                                printf 'Could not set bridge isolation state for port %s; retaining the network snapshot for rollback.\n' "$_port" >&2
-                                return 1
-                        }
-                done
-                IFS=$_old_ifs
-        done
+                        done
+                        ;;
+                network)
+                        _csv=${2:-}
+                        [ -n "$_csv" ] || return 0
+                        ss_bn_valid_managed_ports "$_csv" || { printf 'Saved bridge-port journal is malformed; refusing partial restore.\n' >&2; return 1; }
+                        _old_ifs=$IFS; IFS=,
+                        for _port in $_csv; do
+                                _wanted=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; return 1; }
+                                ss_bn_set_port_isolation "$_port" "$_wanted" || { IFS=$_old_ifs; return 1; }
+                        done
+                        IFS=$_old_ifs
+                        ;;
+                *) printf 'Invalid bridge isolation reconciliation source.\n' >&2; return 1 ;;
+        esac
 }
 
 ss_bn_validate() {
@@ -335,24 +392,53 @@ ss_bn_validate() {
 }
 
 ss_bn_write_record() {
-        _path=$1 _token=$2 _checksum=$3 _timeout=$4 _started=$5
+        _path=$1 _token=$2 _checksum=$3 _suite_checksum=$4 _timeout=$5 _started=$6 _ports=${7:-}
+        ss_bn_valid_managed_ports "$_ports" || return 1
+        [ -n "$_ports" ] || _ports=none
         _tmp="$_path.tmp.$$"
         [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
-        printf '%s|%s|%s|%s\n' "$_token" "$_checksum" "$_timeout" "$_started" > "$_tmp" || return 1
+        printf 'v2|%s|%s|%s|%s|%s|%s\n' "$_token" "$_checksum" "$_suite_checksum" "$_timeout" "$_started" "$_ports" > "$_tmp" || return 1
         chmod 600 "$_tmp" || { rm -f "$_tmp"; return 1; }
         mv "$_tmp" "$_path" || { rm -f "$_tmp"; return 1; }
+}
+
+ss_bn_valid_checksum() {
+        case "$1" in *:*) ;; *) return 1 ;; esac
+        _sum=${1%%:*}; _bytes=${1#*:}
+        case "$_sum" in ''|*[!0-9]*) return 1 ;; esac
+        case "$_bytes" in ''|*[!0-9]*) return 1 ;; esac
 }
 
 ss_bn_read_record() {
         _record=$1
         [ -f "$_record" ] && [ ! -L "$_record" ] || return 1
-        IFS='|' read -r SS_BN_TOKEN SS_BN_EXPECTED SS_BN_TIMEOUT SS_BN_STARTED < "$_record" || return 1
+        [ "$(wc -l < "$_record" 2>/dev/null)" = 1 ] || return 1
+        IFS='|' read -r _format _field2 _field3 _field4 _field5 _field6 _field7 _extra < "$_record" || return 1
+        if [ "$_format" = v2 ]; then
+                SS_BN_RECORD_VERSION=2
+                SS_BN_TOKEN=$_field2
+                SS_BN_EXPECTED=$_field3
+                SS_BN_SUITE_EXPECTED=$_field4
+                SS_BN_TIMEOUT=$_field5
+                SS_BN_STARTED=$_field6
+                SS_BN_PORTS=$_field7
+                [ -z "$_extra" ] || return 1
+                [ "$SS_BN_PORTS" != none ] || SS_BN_PORTS=
+                ss_bn_valid_managed_ports "$SS_BN_PORTS" || return 1
+                ss_bn_valid_checksum "$SS_BN_SUITE_EXPECTED" || return 1
+        else
+                # Legacy records remain readable for safe rollback after upgrade.
+                SS_BN_RECORD_VERSION=1
+                SS_BN_TOKEN=$_format
+                SS_BN_EXPECTED=$_field2
+                SS_BN_TIMEOUT=$_field3
+                SS_BN_STARTED=$_field4
+                SS_BN_SUITE_EXPECTED=
+                SS_BN_PORTS=
+                [ -z "$_field5" ] && [ -z "$_field6" ] && [ -z "$_field7" ] && [ -z "$_extra" ] || return 1
+        fi
         case "$SS_BN_TOKEN" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
-        case "$SS_BN_EXPECTED" in *:*) : ;; *) return 1 ;; esac
-        _record_sum=${SS_BN_EXPECTED%%:*}
-        _record_bytes=${SS_BN_EXPECTED#*:}
-        case "$_record_sum" in ''|*[!0-9]*) return 1 ;; esac
-        case "$_record_bytes" in ''|*[!0-9]*) return 1 ;; esac
+        ss_bn_valid_checksum "$SS_BN_EXPECTED" || return 1
         case "$SS_BN_TIMEOUT" in ''|*[!0-9]*) return 1 ;; esac
         case "$SS_BN_STARTED" in ''|*[!0-9]*) return 1 ;; esac
         [ "$SS_BN_TIMEOUT" -ge 30 ] && [ "$SS_BN_TIMEOUT" -le 600 ] && [ "$SS_BN_STARTED" -ge 0 ] 2>/dev/null
@@ -400,13 +486,14 @@ ss_bn_verify_runtime() {
 
 ss_bn_restore_file() {
         _backup=${1:-$SS_BN_BACKUP}
+        _managed_ports=${2:-}
         [ -f "$_backup" ] && [ ! -L "$_backup" ] || { printf 'Bridge-network snapshot is missing or unsafe; refusing to restore.\n' >&2; return 1; }
         _tmp="${SS_BN_CONFIG}.stealth-suite.$$"
         [ ! -e "$_tmp" ] && [ ! -L "$_tmp" ] || return 1
         cp -p "$_backup" "$_tmp" && mv "$_tmp" "$SS_BN_CONFIG" || { rm -f "$_tmp"; return 1; }
         "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
         ss_bn_network_reload || { printf 'Original network file restored, but netifd reload failed; snapshot retained.\n' >&2; return 1; }
-        ss_bn_sync_port_isolation || { printf 'Original network file restored, but bridge port isolation could not be reconciled; snapshot retained.\n' >&2; return 1; }
+        ss_bn_sync_port_isolation network "$_managed_ports" || { printf 'Original network file restored, but bridge port isolation could not be reconciled; snapshot retained.\n' >&2; return 1; }
 }
 
 ss_bn_restore_record() {
@@ -416,11 +503,15 @@ ss_bn_restore_record() {
         case "$_record" in "$SS_BN_ACTIVE") _record_backup=$SS_BN_ACTIVE_BACKUP ;; *) _record_backup=$SS_BN_BACKUP ;; esac
         _current=$(ss_bn_checksum) || return 1
         _original=$(cksum "$_record_backup" 2>/dev/null | awk '{ print $1 ":" $2 }') || return 1
+        _managed_ports=$SS_BN_PORTS
+        if [ -z "$_managed_ports" ] && [ "$SS_BN_RECORD_VERSION" = 1 ]; then
+                _managed_ports=$(ss_bn_policy_ports) || return 1
+        fi
         if [ "$_current" = "$SS_BN_EXPECTED" ]; then
-                ss_bn_restore_file "$_record_backup" || return 1
+                ss_bn_restore_file "$_record_backup" "$_managed_ports" || return 1
         elif [ "$_current" = "$_original" ]; then
                 ss_bn_network_reload || { printf 'Network file is restored, but netifd reload still fails; recovery journal retained.\n' >&2; return 1; }
-                ss_bn_sync_port_isolation || { printf 'Network file is restored, but bridge port isolation still needs reconciliation; recovery journal retained.\n' >&2; return 1; }
+                ss_bn_sync_port_isolation network "$_managed_ports" || { printf 'Network file is restored, but bridge port isolation still needs reconciliation; recovery journal retained.\n' >&2; return 1; }
         else
                 printf 'Network UCI changed after the Suite transaction; preserving administrator edits and retaining the journal.\n' >&2
                 return 1
@@ -501,6 +592,8 @@ ss_bn_apply() {
         case "$_timeout" in ''|*[!0-9]*) printf 'Invalid bridge-network confirmation timeout.\n' >&2; ss_bn_unlock; return 1 ;; esac
         [ "$_timeout" -ge 30 ] && [ "$_timeout" -le 600 ] || { printf 'Bridge-network confirmation timeout must be 30-600 seconds.\n' >&2; ss_bn_unlock; return 1; }
         if ! ss_bn_validate; then ss_bn_unlock; return 1; fi
+        _managed_ports=$(ss_bn_policy_ports) || { ss_bn_unlock; return 1; }
+        _suite_checksum=$(ss_bn_suite_checksum) || { printf 'Cannot checksum Suite policy configuration; refusing an unbound bridge transaction.\n' >&2; ss_bn_unlock; return 1; }
         _snapshot_tmp=$(mktemp "${SS_BN_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
         cp -p "$SS_BN_CONFIG" "$_snapshot_tmp" || { rm -f "$_snapshot_tmp"; ss_bn_unlock; return 1; }
         "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
@@ -514,16 +607,16 @@ ss_bn_apply() {
         fi
         if ! "$SS_BN_UCI_BIN" -q commit network; then
                 "$SS_BN_UCI_BIN" -q revert network >/dev/null 2>&1 || :
-                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+                if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
                 ss_bn_unlock; return 1
         fi
         _new_checksum=$(ss_bn_checksum) || {
-                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+                if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
                 ss_bn_unlock; return 1
         }
         _token=$(ss_bn_token); _started=$(ss_bn_now)
-        if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_timeout" "$_started"; then
-                if ss_bn_restore_file "$SS_BN_BACKUP"; then rm -f "$SS_BN_BACKUP"; fi
+        if ! ss_bn_write_record "$SS_BN_PENDING" "$_token" "$_new_checksum" "$_suite_checksum" "$_timeout" "$_started" "$_managed_ports"; then
+                if ss_bn_restore_file "$SS_BN_BACKUP" "$_managed_ports"; then rm -f "$SS_BN_BACKUP"; fi
                 ss_bn_unlock; return 1
         fi
         if ! ss_bn_start_watchdog "$_token" "$_timeout"; then
@@ -548,6 +641,9 @@ ss_bn_confirm() {
         [ "$_now" -lt "$_deadline" ] || { printf 'Confirmation deadline expired; rolling back.\n' >&2; ss_bn_restore_record "$SS_BN_PENDING" "$SS_BN_TOKEN"; _rc=$?; ss_bn_unlock; return "$_rc"; }
         _current=$(ss_bn_checksum) || { ss_bn_unlock; return 1; }
         [ "$_current" = "$SS_BN_EXPECTED" ] || { printf 'Network configuration drifted; refusing confirmation.\n' >&2; ss_bn_unlock; return 1; }
+        [ "$SS_BN_RECORD_VERSION" = 2 ] || { printf 'Pending bridge transaction uses a legacy journal; allow its watchdog rollback and re-apply.\n' >&2; ss_bn_unlock; return 1; }
+        _suite_current=$(ss_bn_suite_checksum) || { ss_bn_unlock; return 1; }
+        [ "$_suite_current" = "$SS_BN_SUITE_EXPECTED" ] || { printf 'Stealth Suite bridge policy changed after Apply; refusing confirmation. Roll back and re-apply the current policy.\n' >&2; ss_bn_unlock; return 1; }
         ss_bn_clean_config || { ss_bn_unlock; return 1; }
         ss_bn_verify_runtime || { printf 'Bridge runtime no longer matches the staged settings; refusing confirmation.\n' >&2; ss_bn_unlock; return 1; }
         _next=$(mktemp "${SS_BN_ACTIVE_BACKUP}.next.XXXXXX") || { ss_bn_unlock; return 1; }
@@ -626,10 +722,13 @@ ss_bn_status() {
                 fi
                 ss_bn_read_record "$SS_BN_ACTIVE" || { printf 'Transaction: confirmed record invalid\n'; return 1; }
                 _current=$(ss_bn_checksum) || return 1
-                if [ "$_current" = "$SS_BN_EXPECTED" ]; then
-                        printf 'Transaction: confirmed; explicit restore available\n'
-                else
+                _suite_current=$(ss_bn_suite_checksum 2>/dev/null) || _suite_current=
+                if [ "$_current" != "$SS_BN_EXPECTED" ]; then
                         printf 'Transaction: confirmed but network UCI drift detected; administrator changes preserved\n'
+                elif [ "$SS_BN_RECORD_VERSION" = 2 ] && [ "$_suite_current" != "$SS_BN_SUITE_EXPECTED" ]; then
+                        printf 'Transaction: confirmed but Suite policy drift detected; explicit restore remains available\n'
+                else
+                        printf 'Transaction: confirmed; explicit restore available\n'
                 fi
         elif [ -e "$SS_BN_BACKUP" ]; then
                 printf 'Transaction: recovery required (orphan snapshot retained)\n'
