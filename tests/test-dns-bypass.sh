@@ -44,7 +44,8 @@ case "$3" in
   stealth-suite.firewall.encrypted_dns_block_doq) echo 0 ;;
   *) echo "unexpected UCI key: $3" >&2; exit 3 ;;
 esac
-UCIchmod +x "$TMP/bin/"*
+UCI
+chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:/usr/bin:/bin"
 export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_PROC_ROOT="$TMP/proc"
