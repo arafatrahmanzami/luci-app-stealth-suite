@@ -208,6 +208,8 @@ grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
 [ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
 grep -F 'lan2 1' "$TMP/bridge.log" >/dev/null
 grep -F 'lan3 1' "$TMP/bridge.log" >/dev/null
+grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
+grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
 [ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
 [ "$(cat "$SYS/br-lan/bridge/multicast_snooping")" = 1 ]
@@ -265,6 +267,8 @@ grep -F 'Original network UCI configuration restored' "$TMP/restore.out" >/dev/n
 [ "$(cat "$SYS/lan3/brport/isolated")" = 0 ]
 grep -F 'lan2 0' "$TMP/bridge.log" >/dev/null
 grep -F 'lan3 0' "$TMP/bridge.log" >/dev/null
+! grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
+! grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
 printf 'original network config\n' > "$TMP/expected-network"
 cmp -s "$TMP/network" "$TMP/expected-network"
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]

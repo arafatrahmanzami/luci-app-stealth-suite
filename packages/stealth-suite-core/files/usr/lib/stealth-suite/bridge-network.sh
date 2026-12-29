@@ -247,12 +247,18 @@ ss_bn_port_isolate_config() {
 }
 
 ss_bn_sync_port_isolation() {
+        _source=${1:-network}
+        case "$_source" in suite|network) ;; *) printf 'Invalid bridge isolation reconciliation source.\n' >&2; return 1 ;; esac
         for _id in $(ss_bn_ids bridge_port_policy); do
                 [ "$(ss_bn_get "$_id" enabled 0)" = 1 ] || continue
                 _csv=$(ss_bn_get "$_id" ports '')
                 _old_ifs=$IFS; IFS=,
                 for _port in $_csv; do
-                        _wanted=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; return 1; }
+                        case "$_source" in
+                                suite) _wanted=$(ss_bn_get "$_id" isolate '') ;;
+                                network) _wanted=$(ss_bn_port_isolate_config "$_port") || { IFS=$_old_ifs; return 1; } ;;
+                        esac
+                        ss_bn_valid_bool "$_wanted" || { IFS=$_old_ifs; printf 'Invalid desired bridge isolation state for port %s.\n' "$_port" >&2; return 1; }
                         if [ "$_wanted" = 1 ]; then _mode=on; else _mode=off; fi
                         "$SS_BN_BRIDGE_BIN" link set dev "$_port" isolated "$_mode" || {
                                 IFS=$_old_ifs
@@ -524,7 +530,7 @@ ss_bn_apply() {
                 if ss_bn_restore_record "$SS_BN_PENDING" "$_token"; then :; else printf 'Bridge-network recovery snapshot retained at %s.\n' "$SS_BN_BACKUP" >&2; fi
                 ss_bn_unlock; return 1
         fi
-        if ! ss_bn_network_reload || ! ss_bn_sync_port_isolation || ! ss_bn_verify_runtime; then
+        if ! ss_bn_network_reload || ! ss_bn_sync_port_isolation suite || ! ss_bn_verify_runtime; then
                 printf 'Bridge controls did not pass runtime verification; rolling back the network UCI snapshot.\n' >&2
                 ss_bn_restore_record "$SS_BN_PENDING" "$_token" || :
                 ss_bn_unlock; return 1
