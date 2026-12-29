@@ -121,7 +121,11 @@ local function ipv4(value)
                 address, prefix = value:sub(1, slash - 1), value:sub(slash + 1)
                 if prefix == "" or not prefix:match("^%d+$") then return false end
         end
-        if address == "" then return false end
+        -- Tokenization skips empty fields, so reject empty IPv4 octets first.
+        if address == "" or address:sub(1, 1) == "."
+                or address:sub(-1) == "." or address:find("..", 1, true) then
+                return false
+        end
         local count = 0
         for part in address:gmatch("[^%.]+") do
                 count = count + 1
