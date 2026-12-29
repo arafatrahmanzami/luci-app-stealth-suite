@@ -54,6 +54,10 @@ expect_ok(validation.interface("wan", {
         track_method = "ping"
 }, logical_interfaces), "IPv6 tracking target")
 expect_ok(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "::ffff:192.0.2.1" },
+        track_method = "ping"
+}, logical_interfaces), "IPv4-embedded IPv6 tracking target")
+expect_ok(validation.interface("wan", {
         enabled = "1", family = { "ipv4", "ipv6" },
         track_ip = { "192.0.2.1", "2001:db8::1" }, track_method = "ping"
 }, logical_interfaces), "dual-stack tracking targets")
@@ -85,6 +89,10 @@ expect_bad(validation.interface("wan", {
         enabled = "1", family = { "ipv6" }, track_ip = { "2001:::1" },
         track_method = "ping"
 }, logical_interfaces), "malformed numeric IPv6 target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "::ffff:192..0.2.1" },
+        track_method = "ping"
+}, logical_interfaces), "malformed embedded IPv4 tail rejected in IPv6 tracking target")
 expect_bad(validation.interface("wan", {
         enabled = "1", family = { "ipv4" }, track_ip = { "probe..example.net" },
         track_method = "ping"
@@ -145,6 +153,9 @@ expect_ok(validation.rule("default_rule_v4", {
 expect_ok(validation.rule("ipv6_host", {
         family = { "ipv6" }, dest_ip = "2001:db8::1", use_strategy = "balanced"
 }, strategies, network), "plain IPv6 parsing")
+expect_ok(validation.rule("ipv6_embedded_v4", {
+        family = { "ipv6" }, dest_ip = "::ffff:192.0.2.1/128", use_strategy = "balanced"
+}, strategies, network), "IPv4-embedded IPv6 CIDR traffic selector")
 expect_bad(validation.rule("rule", {
         family = { "ipv4" }, dest_ip = "2001:db8::/32", use_strategy = "balanced"
 }, strategies, network), "family mismatch")
@@ -157,6 +168,9 @@ expect_bad(validation.rule("rule", {
 expect_bad(validation.rule("rule", {
         family = { "ipv4" }, dest_ip = "192..0.2.1/24", use_strategy = "balanced"
 }, strategies, network), "empty IPv4 octet in CIDR traffic selector")
+expect_bad(validation.rule("rule", {
+        family = { "ipv6" }, dest_ip = "::ffff:192..0.2.1/128", use_strategy = "balanced"
+}, strategies, network), "malformed embedded IPv4 tail rejected in IPv6 CIDR selector")
 expect_bad(validation.rule("rule", {
         family = { "ipv4" }, src_iface = "missing", dest_ip = "203.0.113.1", use_strategy = "balanced"
 }, strategies, network), "unknown source interface")
