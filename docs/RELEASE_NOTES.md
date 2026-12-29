@@ -28,8 +28,8 @@ Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This
 ## Verified package set
 
 - `stealth-adblock` — `0.1.0-r25`
-- `stealth-suite-core` — `0.3.0-r96`
-- `luci-app-stealth-suite` — `0.1.0-r76`
+- `stealth-suite-core` — `0.3.0-r99`
+- `luci-app-stealth-suite` — `0.1.0-r77`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
 All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
