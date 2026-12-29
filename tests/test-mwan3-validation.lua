@@ -92,6 +92,10 @@ expect_bad(validation.rule("bad_rule", {
         family = "ipv4", proto = "tcp", dest_ip = "2001:db8::1",
         use_policy = "balanced"
 }, policies, networks), "family mismatch")
+expect_bad(validation.rule("mixed_family", {
+        family = "any", src_ip = "192.0.2.1", dest_ip = "2001:db8::1",
+        use_policy = "balanced"
+}, policies, networks), "mwan3 adapter rejects mixed-family endpoints")
 
 expect_bad(validation.rule("bad_rule", {
         family = "ipv4", proto = "tcp", dest_ip = "203.0.113.1",
