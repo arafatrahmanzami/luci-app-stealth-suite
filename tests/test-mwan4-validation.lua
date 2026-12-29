@@ -70,6 +70,18 @@ expect_bad(validation.interface("wan", {
         track_method = "ping"
 }, logical_interfaces), "malformed numeric IPv4 target")
 expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "192..0.2.1" },
+        track_method = "ping"
+}, logical_interfaces), "empty IPv4 octet in numeric tracking target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { ".192.0.2.1" },
+        track_method = "ping"
+}, logical_interfaces), "leading empty IPv4 octet in numeric tracking target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "192.0.2.1." },
+        track_method = "ping"
+}, logical_interfaces), "trailing empty IPv4 octet in numeric tracking target")
+expect_bad(validation.interface("wan", {
         enabled = "1", family = { "ipv6" }, track_ip = { "2001:::1" },
         track_method = "ping"
 }, logical_interfaces), "malformed numeric IPv6 target")
@@ -142,6 +154,9 @@ expect_bad(validation.rule("rule", {
 expect_bad(validation.rule("rule", {
         family = { "ipv4" }, dest_ip = "203.0.113.1/", use_strategy = "balanced"
 }, strategies, network), "empty prefix")
+expect_bad(validation.rule("rule", {
+        family = { "ipv4" }, dest_ip = "192..0.2.1/24", use_strategy = "balanced"
+}, strategies, network), "empty IPv4 octet in CIDR traffic selector")
 expect_bad(validation.rule("rule", {
         family = { "ipv4" }, src_iface = "missing", dest_ip = "203.0.113.1", use_strategy = "balanced"
 }, strategies, network), "unknown source interface")
