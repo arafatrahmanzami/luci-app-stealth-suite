@@ -136,6 +136,17 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 ss_bn_validate > "$TMP/validate.out"
 grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null
 
+# Reject the entire bridge membership list if any configured port entry is invalid.
+cp "$TMP/network.show" "$TMP/network.invalid"
+printf "network.br_lan.ports='bad port'\\n" >> "$TMP/network.invalid"
+MOCK_NETWORK_SHOW="$TMP/network.invalid"
+export MOCK_NETWORK_SHOW
+if ss_bn_bridge_ports br-lan > "$TMP/invalid-bridge-ports.out" 2>&1; then
+        echo 'Bridge network manager accepted a malformed bridge port list' >&2; exit 1
+fi
+MOCK_NETWORK_SHOW="$TMP/network.show"
+export MOCK_NETWORK_SHOW
+
 ss_bn_apply > "$TMP/apply.out"
 grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
@@ -265,6 +276,8 @@ if ss_bn_validate > "$TMP/disabled.out" 2>&1; then
         echo 'Disabled bridge network manager validated' >&2; exit 1
 fi
 grep -F 'manager is disabled' "$TMP/disabled.out" >/dev/null
+grep -F 'SS_BRIDGE_NETWORK_ACTIVE=' "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite" >/dev/null
+grep -F '[ -e "$SS_BRIDGE_NETWORK_ACTIVE" ]' "$ROOT/packages/stealth-suite-core/files/etc/init.d/stealth-suite" >/dev/null
 
 # The actual watchdog retries a transient lock/command failure at expiry.
 mkdir -p "$TMP/watchdog-bin" "$TMP/watchdog-state" "$TMP/watchdog-tmp"

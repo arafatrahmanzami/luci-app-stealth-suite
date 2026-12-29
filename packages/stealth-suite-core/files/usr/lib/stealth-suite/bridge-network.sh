@@ -134,7 +134,8 @@ ss_bn_find_bridge_section() {
 
 ss_bn_bridge_ports() {
         _section=$1
-        _ports=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -v key="network.$_section.ports" '
+        _network_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || return 1
+        _ports=$(printf '%s\\n' "$_network_show" | awk -v key="network.$_section.ports" '
                 BEGIN { quote=sprintf("%c",39) }
                 index($0,key"=") == 1 {
                         value=substr($0,length(key)+2)
@@ -143,11 +144,11 @@ ss_bn_bridge_ports() {
                         else bad=1
                 }
                 END { if (bad) exit 1 }
-        ' | tr '\n' ' ') || return 1
+        ') || return 1
+        _ports=$(printf '%s\\n' "$_ports" | tr '\\n' ' ') || return 1
         [ -n "$_ports" ] || return 1
-        printf '%s\n' "$_ports"
+        printf '%s\\n' "$_ports"
 }
-
 ss_bn_is_bridge_port() {
         _bridge=$1 _port=$2
         _bridgedir="$SS_BN_SYS_CLASS_NET/$_bridge/bridge"
