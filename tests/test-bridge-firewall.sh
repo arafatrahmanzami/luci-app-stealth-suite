@@ -32,6 +32,7 @@ case "${1:-}" in
     echo 'stealth-suite.router_ipv6=bridge_rule'
     echo 'stealth-suite.early_ingress=bridge_rule'
     echo 'stealth-suite.egress_postrouting=bridge_rule'
+    echo 'stealth-suite.local_output=bridge_rule'
     echo 'stealth-suite.trusted_devices=mac_group'
     echo 'stealth-suite.iot_devices=mac_group'
     echo "stealth-suite.trusted_devices.member='02:00:00:00:00:10'"
@@ -56,7 +57,7 @@ case "${1:-}" in
       stealth-suite.guest_to_iot.vlan_id) echo "${SS_TEST_BRIDGE_VLAN-22}" ;;
       stealth-suite.guest_to_iot.protocol) echo "${SS_TEST_BRIDGE_PROTOCOL:-}" ;;
       stealth-suite.guest_to_iot.dport) echo "${SS_TEST_BRIDGE_DPORT:-}" ;;
-      stealth-suite.guest_to_iot.action) echo drop ;;
+      stealth-suite.guest_to_iot.action) echo "${SS_TEST_BRIDGE_ACTION:-drop}" ;;
       stealth-suite.guest_to_iot.order) echo 100 ;;
       stealth-suite.early_ingress.enabled) echo "${SS_TEST_BRIDGE_PREROUTING_ENABLED:-0}" ;;
       stealth-suite.early_ingress.chain) echo prerouting ;;
@@ -70,7 +71,7 @@ case "${1:-}" in
       stealth-suite.early_ingress.vlan_id) echo 33 ;;
       stealth-suite.early_ingress.protocol) echo '' ;;
       stealth-suite.early_ingress.dport) echo '' ;;
-      stealth-suite.early_ingress.action) echo drop ;;
+      stealth-suite.early_ingress.action) echo "${SS_TEST_BRIDGE_PREROUTING_ACTION:-drop}" ;;
       stealth-suite.early_ingress.order) echo 50 ;;
       stealth-suite.egress_postrouting.enabled) echo "${SS_TEST_BRIDGE_POSTROUTING_ENABLED:-0}" ;;
       stealth-suite.egress_postrouting.chain) echo postrouting ;;
@@ -86,6 +87,20 @@ case "${1:-}" in
       stealth-suite.egress_postrouting.dport) echo '' ;;
       stealth-suite.egress_postrouting.action) echo drop ;;
       stealth-suite.egress_postrouting.order) echo 70 ;;
+      stealth-suite.local_output.enabled) echo "${SS_TEST_BRIDGE_OUTPUT_ENABLED:-0}" ;;
+      stealth-suite.local_output.chain) echo output ;;
+      stealth-suite.local_output.iifname) echo "${SS_TEST_BRIDGE_OUTPUT_IIF:-}" ;;
+      stealth-suite.local_output.oifname) echo "${SS_TEST_BRIDGE_OUTPUT_OIF-lan3}" ;;
+      stealth-suite.local_output.src_mac) echo '' ;;
+      stealth-suite.local_output.dst_mac) echo '' ;;
+      stealth-suite.local_output.src_mac_group) echo '' ;;
+      stealth-suite.local_output.dst_mac_group) echo '' ;;
+      stealth-suite.local_output.ethertype) echo '' ;;
+      stealth-suite.local_output.vlan_id) echo 34 ;;
+      stealth-suite.local_output.protocol) echo '' ;;
+      stealth-suite.local_output.dport) echo '' ;;
+      stealth-suite.local_output.action) echo "${SS_TEST_BRIDGE_OUTPUT_ACTION:-drop}" ;;
+      stealth-suite.local_output.order) echo 60 ;;
       stealth-suite.router_ipv6.enabled) echo "${SS_TEST_BRIDGE_INPUT_ENABLED:-1}" ;;
       stealth-suite.router_ipv6.chain) echo input ;;
       stealth-suite.router_ipv6.iifname) echo lan2 ;;
@@ -409,6 +424,88 @@ fi
 grep -F 'requires a valid egress bridge-port device' "$TMP/postrouting-oif-missing.out" >/dev/null
 unset SS_TEST_BRIDGE_POSTROUTING_OIF
 
+# Local output runs after the bridge has selected its physical egress port.
+# Unlike prerouting, it uses the bridge output filter priority (200).
+SS_TEST_BRIDGE_OUTPUT_ENABLED=1
+export SS_TEST_BRIDGE_OUTPUT_ENABLED
+run_cli validate > "$TMP/output-validate.out"
+run_cli render > "$TMP/output.nft"
+grep -F 'type filter hook output priority 200; policy accept;' "$TMP/output.nft" >/dev/null
+grep -F 'oifname "lan3" vlan id 34 counter drop comment "stealth-suite-bridge-rule:local_output"' "$TMP/output.nft" >/dev/null
+! grep -F 'chain output_raw {' "$TMP/output.nft" >/dev/null
+if [ -n "$_REAL_NFT" ]; then
+  if "$_REAL_NFT" -c -f "$TMP/output.nft" > "$TMP/output-native.log" 2>&1; then
+    :
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/output-native.log"; then
+    echo 'Native bridge output parser reached kernel permission boundary; capability check skipped.'
+  else
+    cat "$TMP/output-native.log" >&2
+    exit 1
+  fi
+fi
+SS_TEST_BRIDGE_OUTPUT_IIF=lan2
+export SS_TEST_BRIDGE_OUTPUT_IIF
+if run_cli validate > "$TMP/output-iif-invalid.out" 2>&1; then
+  echo 'bridge output accepted an ingress-port selector' >&2
+  exit 1
+fi
+grep -F 'cannot select an ingress bridge port; this hook requires an egress port' "$TMP/output-iif-invalid.out" >/dev/null
+unset SS_TEST_BRIDGE_OUTPUT_IIF
+SS_TEST_BRIDGE_OUTPUT_OIF=
+export SS_TEST_BRIDGE_OUTPUT_OIF
+if run_cli validate > "$TMP/output-oif-missing.out" 2>&1; then
+  echo 'bridge output accepted a missing egress-port selector' >&2
+  exit 1
+fi
+grep -F 'requires a valid egress bridge-port device' "$TMP/output-oif-missing.out" >/dev/null
+SS_TEST_BRIDGE_OUTPUT_OIF=eth0
+export SS_TEST_BRIDGE_OUTPUT_OIF
+if run_cli validate > "$TMP/output-nonbridge-oif-invalid.out" 2>&1; then
+  echo 'bridge output accepted an interface that is not a bridge port' >&2
+  exit 1
+fi
+grep -F 'egress device is not currently a member of a Linux bridge' "$TMP/output-nonbridge-oif-invalid.out" >/dev/null
+unset SS_TEST_BRIDGE_OUTPUT_OIF SS_TEST_BRIDGE_OUTPUT_ENABLED
+
+# Notrack is permitted only at early ingress before the bridge conntrack hook.
+SS_TEST_BRIDGE_PREROUTING_ENABLED=1
+SS_TEST_BRIDGE_PREROUTING_ACTION=notrack
+export SS_TEST_BRIDGE_PREROUTING_ENABLED SS_TEST_BRIDGE_PREROUTING_ACTION
+run_cli validate > "$TMP/prerouting-notrack-validate.out"
+run_cli render > "$TMP/prerouting-notrack.nft"
+grep -F 'type filter hook prerouting priority -300; policy accept;' "$TMP/prerouting-notrack.nft" >/dev/null
+grep -F 'iifname "lan2" vlan id 33 notrack counter comment "stealth-suite-bridge-rule:early_ingress"' "$TMP/prerouting-notrack.nft" >/dev/null
+if [ -n "$_REAL_NFT" ]; then
+  if "$_REAL_NFT" -c -f "$TMP/prerouting-notrack.nft" > "$TMP/prerouting-notrack-native.log" 2>&1; then
+    :
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/prerouting-notrack-native.log"; then
+    echo 'Native bridge notrack parser reached kernel permission boundary; capability check skipped.'
+  else
+    cat "$TMP/prerouting-notrack-native.log" >&2
+    exit 1
+  fi
+fi
+unset SS_TEST_BRIDGE_PREROUTING_ENABLED SS_TEST_BRIDGE_PREROUTING_ACTION
+
+# Notrack is rejected on bridge hooks that run after connection tracking,
+# including local output (the IP stack may already have tracked the packet).
+SS_TEST_BRIDGE_OUTPUT_ENABLED=1
+SS_TEST_BRIDGE_OUTPUT_ACTION=notrack
+export SS_TEST_BRIDGE_OUTPUT_ENABLED SS_TEST_BRIDGE_OUTPUT_ACTION
+if run_cli validate > "$TMP/output-notrack-invalid.out" 2>&1; then
+  echo 'bridge output accepted notrack after routed output processing' >&2
+  exit 1
+fi
+grep -F 'may use notrack only in prerouting' "$TMP/output-notrack-invalid.out" >/dev/null
+unset SS_TEST_BRIDGE_OUTPUT_ENABLED SS_TEST_BRIDGE_OUTPUT_ACTION
+SS_TEST_BRIDGE_ACTION=notrack
+export SS_TEST_BRIDGE_ACTION
+if run_cli validate > "$TMP/forward-notrack-invalid.out" 2>&1; then
+  echo 'bridge forward accepted notrack after connection tracking' >&2
+  exit 1
+fi
+grep -F 'may use notrack only in prerouting' "$TMP/forward-notrack-invalid.out" >/dev/null
+unset SS_TEST_BRIDGE_ACTION
 # Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
 run_cli apply > "$TMP/apply.out"
 grep -F 'table bridge stealth_suite_bridge' "$SS_TEST_NFT_STATE" >/dev/null

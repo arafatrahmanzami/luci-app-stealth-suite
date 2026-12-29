@@ -6,7 +6,7 @@ local m = Map("stealth-suite", translate("Bridge & VLAN Filtering"),
 
 local intro = m:section(SimpleSection)
 intro.title = translate("Bridge firewall status and safety")
-intro.description = translate("Bridge rules can filter at early prerouting (before the forwarding-database decision), input to the router, or forwarding between bridge ports. Early prerouting sees ingress frames before the egress port is selected, so it cannot use an egress-port selector. These rules do not replace routed inet firewall rules; the physical ingress port device is the selector. All policies are disabled by default and require a separate timed Apply/Confirm transaction.")
+intro.description = translate("Bridge rules can filter early ingress, input to the router, inter-port forwarding, local output from the router to a bridge port, and bridge postrouting. The output hook runs after the bridge selects its physical egress port, so output rules require that port. Prerouting runs before the forwarding-database decision and cannot select egress. Notrack is limited to early prerouting, before bridge connection tracking; it bypasses connection-state processing and may affect NAT or other stateful policies. These rules do not replace routed inet firewall rules. All policies are disabled by default and require a separate timed Apply/Confirm transaction.")
 intro.description = intro.description .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite bridge status 2>&1") or "")
 
 local module = m:section(NamedSection, "bridge_firewall", "module", translate("Bridge firewall module"))
@@ -43,7 +43,7 @@ local rules = m:section(TypedSection, "bridge_rule", translate("Explicit bridge 
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Early prerouting runs before the forwarding-database decision at priority -300; input, forward and postrouting filters run at priority -200. Prerouting/input/forward use an ingress bridge port; postrouting uses an egress bridge port after the forwarding-database decision. Prerouting cannot select egress, while postrouting cannot select ingress. The local output hook is intentionally not exposed because it runs before the physical bridge egress port is selected. Accept in an early hook only leaves that chain; later applicable bridge hooks still run. Each enabled rule also needs a MAC, trusted-device MAC group, EtherType, VLAN or TCP/UDP destination-port selector. Existing enabled static MAC groups from Firewall & NAT can be reused. Group matching remains MAC-based, not authenticated identity or switch-level VLAN isolation. Transport selectors match ports only; they do not inspect TLS/QUIC payloads.")
+rules.description = translate("Rules are evaluated in ascending order within each bridge hook. Prerouting uses priority -300; input, forward and postrouting use priority -200; local-output filtering uses bridge output filter priority 200. Prerouting selects an ingress bridge port before the forwarding-database decision. Output and postrouting select the physical egress port after the bridge chooses it. Input/forward use ingress and may use egress only on forward. The notrack action is valid only in prerouting, before bridge connection tracking; it cannot undo connection tracking already performed by the routed IP stack on local output. Accept in one bridge base chain does not override later base chains or inet/fw4 policy. Each enabled rule also needs a MAC, trusted-device MAC group, EtherType, VLAN or TCP/UDP destination-port selector. Existing enabled static MAC groups from Firewall & NAT can be reused. Group matching remains MAC-based, not authenticated identity or switch-level VLAN isolation. Transport selectors match ports only; they do not inspect TLS/QUIC payloads.")
 
 local rule_name = rules:option(Value, "name", translate("Display name"))
 rule_name.rmempty = true
@@ -68,6 +68,7 @@ local chain = rules:option(ListValue, "chain", translate("Bridge hook"))
 chain:value("prerouting", translate("Early ingress (before forwarding-database lookup)"))
 chain:value("input", translate("Input to router"))
 chain:value("forward", translate("Forward between bridge ports"))
+chain:value("output", translate("Local output (router to selected bridge port)"))
 chain:value("postrouting", translate("Bridge postrouting (egress port selected)"))
 chain.default = "forward"
 chain.rmempty = false
@@ -84,9 +85,9 @@ function ingress.validate(self, value)
         return value
 end
 
-local egress = rules:option(ListValue, "oifname", translate("Egress bridge port (forward/postrouting)"))
+local egress = rules:option(ListValue, "oifname", translate("Egress bridge port (forward/output/postrouting)"))
 egress.rmempty = true
-egress.description = translate("Optional in forward; required for postrouting; prohibited for prerouting and input.")
+egress.description = translate("Optional in forward; required for output and postrouting; prohibited for prerouting and input.")
 egress:value("", translate("(any egress port)"))
 for name in pairs(ports) do egress:value(name, name) end
 function egress.validate(self, value)
@@ -188,8 +189,10 @@ end
 local action = rules:option(ListValue, "action", translate("Action"))
 action:value("drop", translate("Drop"))
 action:value("accept", translate("Accept"))
+action:value("notrack", translate("Notrack (skip bridge connection tracking)"))
 action.default = "drop"
 action.rmempty = false
+action.description = translate("Notrack is a raw-stage action, valid only in early prerouting before bridge connection tracking. Matching packets bypass connection tracking; this can make conntrack state, NAT and stateful firewall behavior unavailable for them.")
 
 local parse_rules = rules.parse
 function rules.parse(self, ...)
@@ -208,15 +211,16 @@ function rules.parse(self, ...)
                         local vid = m.uci:get("stealth-suite", section, "vlan_id") or ""
                         local proto = m.uci:get("stealth-suite", section, "protocol") or ""
                         local port = m.uci:get("stealth-suite", section, "dport") or ""
-                        if hook ~= "prerouting" and hook ~= "input" and hook ~= "forward" and hook ~= "postrouting" then
-                                chain:add_error(section, "invalid", translate("Select prerouting, input, forward or postrouting."))
+                        local rule_action = m.uci:get("stealth-suite", section, "action") or "drop"
+                        if hook ~= "prerouting" and hook ~= "input" and hook ~= "forward" and hook ~= "output" and hook ~= "postrouting" then
+                                chain:add_error(section, "invalid", translate("Select prerouting, input, forward, output or postrouting."))
                         end
-                        if hook == "postrouting" then
+                        if hook == "output" or hook == "postrouting" then
                                 if iif ~= "" then
-                                        ingress:add_error(section, "invalid", translate("Postrouting rules cannot select an ingress port."))
+                                        ingress:add_error(section, "invalid", translate("Output and postrouting rules cannot select an ingress port."))
                                 end
                                 if not ports[oif] then
-                                        egress:add_error(section, "invalid", translate("Select an existing egress bridge port for postrouting."))
+                                        egress:add_error(section, "invalid", translate("Select an existing egress bridge port for output/postrouting."))
                                 end
                         elseif not ports[iif] then
                                 ingress:add_error(section, "invalid", translate("An existing ingress bridge port is required."))
@@ -239,6 +243,9 @@ function rules.parse(self, ...)
                         end
                         if dst ~= "" and dst_group ~= "" then
                                 dst_mac_group:add_error(section, "invalid", translate("Use either a destination MAC or destination MAC group, not both."))
+                        end
+                        if rule_action == "notrack" and hook ~= "prerouting" then
+                                action:add_error(section, "invalid", translate("Notrack is only valid in early prerouting, before bridge connection tracking."))
                         end
                         if src == "" and dst == "" and src_group == "" and dst_group == "" and ether == "" and vid == "" and proto == "" then
                                 src_mac:add_error(section, "invalid", translate("Add at least one MAC, trusted-device MAC group, EtherType, VLAN or transport-port match."))

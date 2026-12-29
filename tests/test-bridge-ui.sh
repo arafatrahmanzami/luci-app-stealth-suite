@@ -9,11 +9,13 @@ grep -F 'bridge_firewall' "$PAGE" >/dev/null
 grep -F 'bridge_rule' "$PAGE" >/dev/null
 grep -F 'prerouting' "$PAGE" >/dev/null
 grep -F 'chain:value("postrouting"' "$PAGE" >/dev/null
-! grep -F 'chain:value("output"' "$PAGE" >/dev/null
-grep -F 'Egress bridge port (forward/postrouting)' "$PAGE" >/dev/null
-grep -F 'Select an existing egress bridge port for postrouting.' "$PAGE" >/dev/null
+grep -F 'chain:value("output"' "$PAGE" >/dev/null
+grep -F 'Egress bridge port (forward/output/postrouting)' "$PAGE" >/dev/null
+grep -F 'Select an existing egress bridge port for output/postrouting.' "$PAGE" >/dev/null
+grep -F 'notrack' "$PAGE" >/dev/null
+grep -F 'cannot undo connection tracking already performed by the routed IP stack' "$PAGE" >/dev/null
 grep -F 'before the forwarding-database decision' "$PAGE" >/dev/null
-grep -F 'later applicable bridge hooks still run' "$PAGE" >/dev/null
+grep -F 'does not override later base chains' "$PAGE" >/dev/null
 grep -F 'physical ingress port' "$PAGE" >/dev/null
 grep -F 'Transport protocol (optional)' "$PAGE" >/dev/null
 grep -F 'Transport destination port/range' "$PAGE" >/dev/null

@@ -253,7 +253,7 @@ ss_br_validate_rules() {
                 _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
                 _order=$(ss_br_get "$_id" order 1000)
-                case "$_chain" in prerouting|input|forward|postrouting) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
+                case "$_chain" in prerouting|input|forward|output|postrouting) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
                 case "$_chain" in
                         prerouting)
                                 [ -z "$_oif" ] || {
@@ -271,7 +271,7 @@ ss_br_validate_rules() {
                                 ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
                                 ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
                                 ;;
-                        postrouting)
+                        output|postrouting)
                                 [ -z "$_iif" ] || {
                                         printf 'Bridge %s rule %s cannot select an ingress bridge port; this hook requires an egress port.\n' "$_chain" "$_id" >&2
                                         return 1
@@ -341,7 +341,16 @@ ss_br_validate_rules() {
                         printf 'Bridge rule %s needs a MAC, EtherType, VLAN or TCP/UDP destination-port match in addition to its ingress device.\n' "$_id" >&2
                         return 1
                 }
-                case "$_action" in accept|drop) ;; *) printf 'Bridge rule %s action must be accept or drop.\n' "$_id" >&2; return 1 ;; esac
+                case "$_action" in
+                        accept|drop) : ;;
+                        notrack)
+                                [ "$_chain" = prerouting ] || {
+                                        printf 'Bridge rule %s may use notrack only in prerouting, before bridge connection tracking.\n' "$_id" >&2
+                                        return 1
+                                }
+                                ;;
+                        *) printf 'Bridge rule %s action must be accept, drop or notrack.\n' "$_id" >&2; return 1 ;;
+                esac
                 ss_br_valid_uint "$_order" 0 65535 || { printf 'Bridge rule %s order must be 0-65535.\n' "$_id" >&2; return 1; }
         done
         [ "$_count" -gt 0 ] || { printf 'At least one enabled bridge rule is required.\n' >&2; return 1; }
@@ -357,7 +366,12 @@ ss_br_emit_chain() {
         done | sort -k1,1n -k2,2)
         [ -n "$_list" ] || return 0
         _priority=-200
-        [ "$_chain" != prerouting ] || _priority=-300
+        case "$_chain" in
+                prerouting) _priority=-300 ;;
+                output) _priority=200 ;;
+                input|forward|postrouting) : ;;
+                *) return 1 ;;
+        esac
         printf '  chain %s {\n' "$_chain"
         printf '    type filter hook %s priority %s; policy accept;\n' "$_chain" "$_priority"
         printf '%s\n' "$_list" | while read -r _ord _id; do
@@ -399,7 +413,11 @@ ss_br_emit_chain() {
                         udp) printf ' meta l4proto udp udp dport %s' "$_dport" ;;
                         tcp_udp) printf ' meta l4proto { tcp, udp } th dport %s' "$_dport" ;;
                 esac
-                printf ' counter %s comment "stealth-suite-bridge-rule:%s"\n' "$_action" "$_id"
+                if [ "$_action" = notrack ]; then
+                        printf ' notrack counter comment "stealth-suite-bridge-rule:%s"\n' "$_id"
+                else
+                        printf ' counter %s comment "stealth-suite-bridge-rule:%s"\n' "$_action" "$_id"
+                fi
         done
         printf '  }\n'
 }
@@ -416,6 +434,7 @@ ss_br_render_file() {
                 ss_br_emit_chain prerouting
                 ss_br_emit_chain input
                 ss_br_emit_chain forward
+                ss_br_emit_chain output
                 ss_br_emit_chain postrouting
                 printf '}\n'
         } > "$_out"

@@ -10,6 +10,13 @@
 
 # Changelog
 
+## 2026-12-29 — bridge local-output filtering and early notrack (core r101, LuCI r79)
+
+- Added the bridge-family local-output hook to the independently owned `bridge stealth_suite_bridge` table. The bridge selects the physical egress port before `NF_BR_LOCAL_OUT`; the backend therefore requires and sysfs-validates an egress bridge-port selector and rejects ingress selectors for this hook.
+- Local-output filtering uses the bridge output filter priority (`200`), after the bridge destination-NAT priority. Existing prerouting/input/forward/postrouting hooks retain their established behavior. `notrack` is limited to early bridge prerouting before bridge connection tracking; it is rejected on output, input, forward and postrouting.
+- Added regression coverage for output chain rendering, selected egress requirements, non-bridge/ingress rejection, prerouting `notrack`, later-hook rejection, and LuCI selectors. The same bridge regression scripts pass under the normal shell and BusyBox `ash`; native nftables and SDK CI remain the release gates for this increment.
+- Package releases: core `0.3.0-r101`, LuCI `0.1.0-r79`. No router was modified; X-WRT/MIR3 ABI and live dataplane acceptance remain deferred until the matching environment is supplied.
+
 ## 2026-12-28 — route-correlated WAN discovery and early bridge ingress filtering (core r98/r99, LuCI r77)
 
 - Exact implementation commit `350b3c672064641994d816abbae42ca08e538803` passed host run [52356252924](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252924) and dual-SDK run [52356252937](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252937).
