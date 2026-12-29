@@ -31,6 +31,7 @@ case "${1:-}" in
     echo 'stealth-suite.guest_to_iot=bridge_rule'
     echo 'stealth-suite.router_ipv6=bridge_rule'
     echo 'stealth-suite.early_ingress=bridge_rule'
+    echo 'stealth-suite.egress_postrouting=bridge_rule'
     echo 'stealth-suite.trusted_devices=mac_group'
     echo 'stealth-suite.iot_devices=mac_group'
     echo "stealth-suite.trusted_devices.member='02:00:00:00:00:10'"
@@ -71,6 +72,20 @@ case "${1:-}" in
       stealth-suite.early_ingress.dport) echo '' ;;
       stealth-suite.early_ingress.action) echo drop ;;
       stealth-suite.early_ingress.order) echo 50 ;;
+      stealth-suite.egress_postrouting.enabled) echo "${SS_TEST_BRIDGE_POSTROUTING_ENABLED:-0}" ;;
+      stealth-suite.egress_postrouting.chain) echo postrouting ;;
+      stealth-suite.egress_postrouting.iifname) echo "${SS_TEST_BRIDGE_POSTROUTING_IIF:-}" ;;
+      stealth-suite.egress_postrouting.oifname) echo "${SS_TEST_BRIDGE_POSTROUTING_OIF-lan3}" ;;
+      stealth-suite.egress_postrouting.src_mac) echo '' ;;
+      stealth-suite.egress_postrouting.dst_mac) echo '' ;;
+      stealth-suite.egress_postrouting.src_mac_group) echo '' ;;
+      stealth-suite.egress_postrouting.dst_mac_group) echo '' ;;
+      stealth-suite.egress_postrouting.ethertype) echo '' ;;
+      stealth-suite.egress_postrouting.vlan_id) echo 35 ;;
+      stealth-suite.egress_postrouting.protocol) echo '' ;;
+      stealth-suite.egress_postrouting.dport) echo '' ;;
+      stealth-suite.egress_postrouting.action) echo drop ;;
+      stealth-suite.egress_postrouting.order) echo 70 ;;
       stealth-suite.router_ipv6.enabled) echo "${SS_TEST_BRIDGE_INPUT_ENABLED:-1}" ;;
       stealth-suite.router_ipv6.chain) echo input ;;
       stealth-suite.router_ipv6.iifname) echo lan2 ;;
@@ -357,6 +372,42 @@ fi
 grep -F 'cannot select an egress bridge port before the forwarding-database decision' "$TMP/prerouting-oif-invalid.out" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_BRIDGE_PREROUTING_ENABLED SS_TEST_BRIDGE_PREROUTING_OIF
+
+# Bridge postrouting runs after the forwarding-database decision, so the
+# egress bridge port is available and mandatory; ingress matching is invalid.
+SS_TEST_BRIDGE_POSTROUTING_ENABLED=1
+export SS_TEST_BRIDGE_POSTROUTING_ENABLED
+run_cli validate > "$TMP/postrouting-validate.out"
+run_cli render > "$TMP/postrouting.nft"
+grep -F 'type filter hook postrouting priority -200; policy accept;' "$TMP/postrouting.nft" >/dev/null
+grep -F 'oifname "lan3" vlan id 35 counter drop comment "stealth-suite-bridge-rule:egress_postrouting"' "$TMP/postrouting.nft" >/dev/null
+! grep -F 'chain output {' "$TMP/postrouting.nft" >/dev/null
+if [ -n "$_REAL_NFT" ]; then
+  if "$_REAL_NFT" -c -f "$TMP/postrouting.nft" > "$TMP/postrouting-native.log" 2>&1; then
+    :
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/postrouting-native.log"; then
+    echo 'Native bridge postrouting parser reached kernel permission boundary; capability check skipped.'
+  else
+    cat "$TMP/postrouting-native.log" >&2
+    exit 1
+  fi
+fi
+SS_TEST_BRIDGE_POSTROUTING_IIF=lan2
+export SS_TEST_BRIDGE_POSTROUTING_IIF
+if run_cli validate > "$TMP/postrouting-iif-invalid.out" 2>&1; then
+  echo 'bridge postrouting accepted an ingress-port selector' >&2
+  exit 1
+fi
+grep -F 'cannot select an ingress bridge port; this hook requires an egress port' "$TMP/postrouting-iif-invalid.out" >/dev/null
+unset SS_TEST_BRIDGE_POSTROUTING_IIF
+SS_TEST_BRIDGE_POSTROUTING_OIF=
+export SS_TEST_BRIDGE_POSTROUTING_OIF
+if run_cli validate > "$TMP/postrouting-oif-missing.out" 2>&1; then
+  echo 'bridge postrouting accepted a missing egress-port selector' >&2
+  exit 1
+fi
+grep -F 'requires a valid egress bridge-port device' "$TMP/postrouting-oif-missing.out" >/dev/null
+unset SS_TEST_BRIDGE_POSTROUTING_OIF
 
 # Apply is isolated to bridge stealth_suite_bridge; confirm then explicit restore.
 run_cli apply > "$TMP/apply.out"

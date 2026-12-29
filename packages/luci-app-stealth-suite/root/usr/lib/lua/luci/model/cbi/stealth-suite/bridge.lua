@@ -43,7 +43,7 @@ local rules = m:section(TypedSection, "bridge_rule", translate("Explicit bridge 
 rules.anonymous = false
 rules.addremove = true
 rules.template = "cbi/tblsection"
-rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Early prerouting runs before the bridge forwarding-database decision at priority -300; input and forward filtering run later at priority -200. Prerouting can only select ingress ports, not egress ports; accept there only leaves this early chain, so later input/forward hooks still apply. Each enabled rule must name an ingress bridge port and at least one MAC, trusted-device MAC group, EtherType, VLAN or TCP/UDP destination-port selector. Existing enabled static MAC groups from Firewall & NAT can be reused. Group matching remains MAC-based, not authenticated identity or switch-level VLAN isolation. Transport selectors match ports only; they do not inspect TLS/QUIC payloads.")
+rules.description = translate("Rules are evaluated in ascending order in the selected bridge hook. Early prerouting runs before the forwarding-database decision at priority -300; input, forward and postrouting filters run at priority -200. Prerouting/input/forward use an ingress bridge port; postrouting uses an egress bridge port after the forwarding-database decision. Prerouting cannot select egress, while postrouting cannot select ingress. The local output hook is intentionally not exposed because it runs before the physical bridge egress port is selected. Accept in an early hook only leaves that chain; later applicable bridge hooks still run. Each enabled rule also needs a MAC, trusted-device MAC group, EtherType, VLAN or TCP/UDP destination-port selector. Existing enabled static MAC groups from Firewall & NAT can be reused. Group matching remains MAC-based, not authenticated identity or switch-level VLAN isolation. Transport selectors match ports only; they do not inspect TLS/QUIC payloads.")
 
 local rule_name = rules:option(Value, "name", translate("Display name"))
 rule_name.rmempty = true
@@ -68,23 +68,25 @@ local chain = rules:option(ListValue, "chain", translate("Bridge hook"))
 chain:value("prerouting", translate("Early ingress (before forwarding-database lookup)"))
 chain:value("input", translate("Input to router"))
 chain:value("forward", translate("Forward between bridge ports"))
+chain:value("postrouting", translate("Bridge postrouting (egress port selected)"))
 chain.default = "forward"
 chain.rmempty = false
 
-local ingress = rules:option(ListValue, "iifname", translate("Ingress bridge port"))
-ingress.rmempty = false
+local ingress = rules:option(ListValue, "iifname", translate("Ingress bridge port (prerouting/input/forward)"))
+ingress.rmempty = true
 ingress:value("", translate("-- select physical ingress port --"))
 for name in pairs(ports) do ingress:value(name, name) end
 function ingress.validate(self, value)
+        if value == nil or value == "" then return value end
         if type(value) ~= "string" or not ports[value] then
                 return nil, translate("Select an existing Linux bridge-port device.")
         end
         return value
 end
 
-local egress = rules:option(ListValue, "oifname", translate("Egress bridge port (forward only)"))
+local egress = rules:option(ListValue, "oifname", translate("Egress bridge port (forward/postrouting)"))
 egress.rmempty = true
-egress.description = translate("Used only by the forward hook. Leave blank for early prerouting or input-to-router rules.")
+egress.description = translate("Optional in forward; required for postrouting; prohibited for prerouting and input.")
 egress:value("", translate("(any egress port)"))
 for name in pairs(ports) do egress:value(name, name) end
 function egress.validate(self, value)
@@ -206,10 +208,17 @@ function rules.parse(self, ...)
                         local vid = m.uci:get("stealth-suite", section, "vlan_id") or ""
                         local proto = m.uci:get("stealth-suite", section, "protocol") or ""
                         local port = m.uci:get("stealth-suite", section, "dport") or ""
-                        if hook ~= "prerouting" and hook ~= "input" and hook ~= "forward" then
-                                chain:add_error(section, "invalid", translate("Select prerouting, input or forward."))
+                        if hook ~= "prerouting" and hook ~= "input" and hook ~= "forward" and hook ~= "postrouting" then
+                                chain:add_error(section, "invalid", translate("Select prerouting, input, forward or postrouting."))
                         end
-                        if not ports[iif] then
+                        if hook == "postrouting" then
+                                if iif ~= "" then
+                                        ingress:add_error(section, "invalid", translate("Postrouting rules cannot select an ingress port."))
+                                end
+                                if not ports[oif] then
+                                        egress:add_error(section, "invalid", translate("Select an existing egress bridge port for postrouting."))
+                                end
+                        elseif not ports[iif] then
                                 ingress:add_error(section, "invalid", translate("An existing ingress bridge port is required."))
                         end
                         if hook == "prerouting" and oif ~= "" then

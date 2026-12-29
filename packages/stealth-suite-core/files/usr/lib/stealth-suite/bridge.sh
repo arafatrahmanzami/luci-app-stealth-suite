@@ -253,27 +253,47 @@ ss_br_validate_rules() {
                 _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
                 _order=$(ss_br_get "$_id" order 1000)
-                case "$_chain" in prerouting|input|forward) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
+                case "$_chain" in prerouting|input|forward|postrouting) ;; *) printf 'Bridge rule %s has an invalid hook.\n' "$_id" >&2; return 1 ;; esac
                 case "$_chain" in
                         prerouting)
                                 [ -z "$_oif" ] || {
                                         printf 'Bridge prerouting rule %s cannot select an egress bridge port before the forwarding-database decision.\n' "$_id" >&2
                                         return 1
                                 }
+                                ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
+                                ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
                                 ;;
                         input)
                                 [ -z "$_oif" ] || {
                                         printf 'Bridge input rule %s cannot select an egress bridge port.\n' "$_id" >&2
                                         return 1
                                 }
+                                ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
+                                ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
+                                ;;
+                        postrouting)
+                                [ -z "$_iif" ] || {
+                                        printf 'Bridge %s rule %s cannot select an ingress bridge port; this hook requires an egress port.\n' "$_chain" "$_id" >&2
+                                        return 1
+                                }
+                                ss_br_valid_ifname "$_oif" || {
+                                        printf 'Bridge %s rule %s requires a valid egress bridge-port device.\n' "$_chain" "$_id" >&2
+                                        return 1
+                                }
+                                ss_br_is_bridge_port "$_oif" || {
+                                        printf 'Bridge rule %s egress device is not currently a member of a Linux bridge.\n' "$_id" >&2
+                                        return 1
+                                }
+                                ;;
+                        *)
+                                ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
+                                ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
+                                if [ -n "$_oif" ]; then
+                                        ss_br_valid_ifname "$_oif" || { printf 'Bridge rule %s has an invalid egress device.\n' "$_id" >&2; return 1; }
+                                        ss_br_is_bridge_port "$_oif" || { printf 'Bridge rule %s egress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
+                                fi
                                 ;;
                 esac
-                ss_br_valid_ifname "$_iif" || { printf 'Bridge rule %s requires a valid ingress bridge-port device.\n' "$_id" >&2; return 1; }
-                ss_br_is_bridge_port "$_iif" || { printf 'Bridge rule %s ingress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
-                if [ -n "$_oif" ]; then
-                        ss_br_valid_ifname "$_oif" || { printf 'Bridge rule %s has an invalid egress device.\n' "$_id" >&2; return 1; }
-                        ss_br_is_bridge_port "$_oif" || { printf 'Bridge rule %s egress device is not currently a member of a Linux bridge.\n' "$_id" >&2; return 1; }
-                fi
                 if [ -n "$_src" ]; then ss_br_valid_mac "$_src" || { printf 'Bridge rule %s has an invalid source MAC.\n' "$_id" >&2; return 1; }; fi
                 if [ -n "$_dst" ]; then ss_br_valid_mac "$_dst" || { printf 'Bridge rule %s has an invalid destination MAC.\n' "$_id" >&2; return 1; }; fi
                 if [ -n "$_src" ] && [ -n "$_src_group" ]; then
@@ -353,8 +373,14 @@ ss_br_emit_chain() {
                 _protocol=$(ss_br_get "$_id" protocol '')
                 _dport=$(ss_br_get "$_id" dport '')
                 _action=$(ss_br_get "$_id" action drop)
-                printf '    iifname "%s"' "$_iif"
-                [ -z "$_oif" ] || printf ' oifname "%s"' "$_oif"
+                [ -z "$_iif" ] || printf '    iifname "%s"' "$_iif"
+                [ -z "$_oif" ] || {
+                        if [ -n "$_iif" ]; then
+                                printf ' oifname "%s"' "$_oif"
+                        else
+                                printf '    oifname "%s"' "$_oif"
+                        fi
+                }
                 [ -z "$_src" ] || printf ' ether saddr %s' "$_src"
                 [ -z "$_dst" ] || printf ' ether daddr %s' "$_dst"
                 [ -z "$_src_group" ] || printf ' ether saddr @ss_br_mac_%s' "$_src_group"
@@ -390,6 +416,7 @@ ss_br_render_file() {
                 ss_br_emit_chain prerouting
                 ss_br_emit_chain input
                 ss_br_emit_chain forward
+                ss_br_emit_chain postrouting
                 printf '}\n'
         } > "$_out"
 }

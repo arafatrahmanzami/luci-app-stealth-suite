@@ -8,8 +8,12 @@ CORE="$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite"
 grep -F 'bridge_firewall' "$PAGE" >/dev/null
 grep -F 'bridge_rule' "$PAGE" >/dev/null
 grep -F 'prerouting' "$PAGE" >/dev/null
+grep -F 'chain:value("postrouting"' "$PAGE" >/dev/null
+! grep -F 'chain:value("output"' "$PAGE" >/dev/null
+grep -F 'Egress bridge port (forward/postrouting)' "$PAGE" >/dev/null
+grep -F 'Select an existing egress bridge port for postrouting.' "$PAGE" >/dev/null
 grep -F 'before the forwarding-database decision' "$PAGE" >/dev/null
-grep -F 'later input/forward hooks still apply' "$PAGE" >/dev/null
+grep -F 'later applicable bridge hooks still run' "$PAGE" >/dev/null
 grep -F 'physical ingress port' "$PAGE" >/dev/null
 grep -F 'Transport protocol (optional)' "$PAGE" >/dev/null
 grep -F 'Transport destination port/range' "$PAGE" >/dev/null
