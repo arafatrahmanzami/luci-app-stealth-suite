@@ -27,6 +27,8 @@ grep -q 'has_mwan3_extended_rule_selectors' "$PAGE"
 grep -F 'native manager only warns when these overlap' "$PAGE" >/dev/null
 grep -F 'intro.description .. "\n\n"' "$PAGE" >/dev/null
 grep -q 'has_mwan3_address_lists' "$PAGE"
+grep -q 'or translate("Existing destination IP set")' "$PAGE"
+grep -q 'Destination nftables set (inet mwan3)' "$PAGE"
 grep -q 'extended_rule_selectors = has_mwan3_extended_rule_selectors' "$PAGE"
 grep -q '"ipset_src", "fwmark", "fwmask"' "$PAGE"
 grep -q 'flush_conntrack:value("ifup"' "$PAGE"

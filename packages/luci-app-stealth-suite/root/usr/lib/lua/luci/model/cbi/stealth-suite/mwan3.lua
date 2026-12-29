@@ -300,9 +300,14 @@ local dest_ip = rules:option(Value, "dest_ip", translate("Destination IP / prefi
 dest_ip.rmempty = true
 local dest_port = rules:option(Value, "dest_port", translate("Destination port / range"))
 dest_port.rmempty = true
-local ipset = rules:option(Value, "ipset", translate("Destination nftables set (inet mwan3)"))
+local ipset_label = has_mwan3_extended_rule_selectors
+        and translate("Destination nftables set (inet mwan3)")
+        or translate("Existing destination IP set")
+local ipset = rules:option(Value, "ipset", ipset_label)
 ipset.rmempty = true
-ipset.description = translate("Existing destination-address nft set in table inet mwan3; its element type must match the rule address family.")
+ipset.description = has_mwan3_extended_rule_selectors
+        and translate("Existing destination-address nft set in table inet mwan3; its element type must match the rule address family.")
+        or translate("Existing destination IP set supported by this installed manager. The set must already exist and use the same address family as the rule.")
 if has_mwan3_extended_rule_selectors then
         local ipset_src = rules:option(Value, "ipset_src", translate("Source nftables set (inet mwan3)"))
         ipset_src.rmempty = true
