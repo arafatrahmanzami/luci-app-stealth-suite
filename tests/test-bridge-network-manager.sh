@@ -138,10 +138,10 @@ grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/vali
 
 # Reject the entire bridge membership list if any configured port entry is invalid.
 cp "$TMP/network.show" "$TMP/network.invalid"
-printf "network.br_lan.ports='bad port'\\n" >> "$TMP/network.invalid"
+printf "network.br_lan.ports='bad port'\n" >> "$TMP/network.invalid"
 MOCK_NETWORK_SHOW="$TMP/network.invalid"
 export MOCK_NETWORK_SHOW
-if ss_bn_bridge_ports br-lan > "$TMP/invalid-bridge-ports.out" 2>&1; then
+if ss_bn_bridge_ports br_lan > "$TMP/invalid-bridge-ports.out" 2>&1; then
         echo 'Bridge network manager accepted a malformed bridge port list' >&2; exit 1
 fi
 MOCK_NETWORK_SHOW="$TMP/network.show"
