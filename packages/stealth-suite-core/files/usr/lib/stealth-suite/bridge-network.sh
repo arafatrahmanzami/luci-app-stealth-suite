@@ -289,6 +289,7 @@ ss_bn_find_port_section() {
                 [ "$_name" = "$_wanted" ] || continue
                 _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
                 [ -z "$_type" ] || {
+                        IFS=$_old_ifs
                         printf 'Port %s has a non-generic UCI device type; refusing to override it.\n' "$_wanted" >&2
                         return 1
                 }

@@ -157,7 +157,7 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 # Resolve newline-separated UCI device sections and preserve a pre-existing
 # per-port isolate value rather than silently treating an unread section as false.
 cp "$TMP/network.show" "$TMP/network.port-isolate"
-printf "network.lan2_dev.isolate='1'\\n" >> "$TMP/network.port-isolate"
+printf "network.lan2_dev.isolate='1'\n" >> "$TMP/network.port-isolate"
 MOCK_NETWORK_SHOW="$TMP/network.port-isolate"
 export MOCK_NETWORK_SHOW
 [ "$(ss_bn_port_isolate_config lan2)" = 1 ]
