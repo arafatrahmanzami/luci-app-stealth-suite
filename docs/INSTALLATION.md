@@ -25,7 +25,7 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from Actions artifact (`18175153087` for source head `de8b5ea`), verify the checksums on your computer, then copy the package files to the router using SCP. No GitHub Release/tag has been published yet.
+The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from Actions artifact [`18175153087`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) for source head `de8b5ea`; verify the checksums on your computer, then copy the package files to the router using SCP. ZIP SHA-256: `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
@@ -57,7 +57,7 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-These releases use OPKG and `.ipk` packages. The same-head OpenWrt 24.10.8 `ramips/mt7620` IPK build for `de8b5ea` is still in progress and is not yet available. Do not use older `r40`/`r39` packages as though they include the current source changes. Other 24.10 releases/targets require their exact matching SDK.
+These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for source head `de8b5ea` passed compilation, `Architecture: all` control-metadata checks and SHA-256 verification; download artifact [`18173209797`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`. Other 24.10 releases/targets still require the exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
