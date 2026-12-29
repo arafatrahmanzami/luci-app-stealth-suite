@@ -416,6 +416,8 @@ CONFIG
       stealth-suite.dscp_egress.iif_group) echo '' ;;
       stealth-suite.dscp_egress.oifname) [ "${SS_TEST_DSCP_NO_INTERFACES:-0}" = 1 ] && echo '' || echo eth0.2 ;;
       stealth-suite.dscp_egress.oif_group) echo '' ;;
+      stealth-suite.dscp_egress.src_mac) echo "${SS_TEST_DSCP_SRC_MAC:-}" ;;
+      stealth-suite.dscp_egress.src_mac_group) echo "${SS_TEST_DSCP_SRC_MAC_GROUP:-}" ;;
       stealth-suite.dscp_egress.src_addr) echo '' ;;
       stealth-suite.dscp_egress.dst_addr) echo '' ;;
       stealth-suite.dscp_egress.src_list) echo '' ;;
@@ -909,15 +911,14 @@ SS_TEST_DSCP_SRC_MAC_GROUP=trusted_devices
 export SS_TEST_DSCP_SRC_MAC_GROUP
 : > "$SS_TEST_NFT_LOG"
 run_cli firewall render > "$TMP/dscp-mac-group.nft"
-grep -F 'ether saddr @ss_mac_trusted_devices' "$TMP/dscp-mac-group.nft" >/dev/null
-grep -F 'ip dscp set 46' "$TMP/dscp-mac-group.nft" >/dev/null
+grep -F 'ether saddr @ss_mac_trusted_devices' "$TMP/dscp-mac-group.nft" | grep -F 'ip dscp set 46' >/dev/null
 unset SS_TEST_DSCP_SRC_MAC_GROUP
 
 SS_TEST_DSCP_SRC_MAC=02:00:00:00:00:10
 export SS_TEST_DSCP_SRC_MAC
 : > "$SS_TEST_NFT_LOG"
 run_cli firewall render > "$TMP/dscp-mac.nft"
-grep -F 'ether saddr 02:00:00:00:00:10' "$TMP/dscp-mac.nft" >/dev/null
+grep -F 'ether saddr 02:00:00:00:00:10' "$TMP/dscp-mac.nft" | grep -F 'ip dscp set 46' >/dev/null
 unset SS_TEST_DSCP_SRC_MAC
 
 : > "$SS_TEST_NFT_LOG"
