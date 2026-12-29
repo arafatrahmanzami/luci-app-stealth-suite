@@ -44,6 +44,40 @@ expect_bad(validation.interface("wan", {
 expect_ok(validation.interface("disabled_wan", {
         enabled = "0", track_ip = {}, reliability = "2", track_method = "ping"
 }), "disabled interface can retain tracking defaults")
+
+expect_ok(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "1.1.1.1", "probe.example.net" },
+        track_method = "ping"
+}, logical_interfaces), "IPv4 numeric and hostname tracking targets")
+expect_ok(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "2001:db8::1" },
+        track_method = "ping"
+}, logical_interfaces), "IPv6 tracking target")
+expect_ok(validation.interface("wan", {
+        enabled = "1", family = { "ipv4", "ipv6" },
+        track_ip = { "192.0.2.1", "2001:db8::1" }, track_method = "ping"
+}, logical_interfaces), "dual-stack tracking targets")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "192.0.2.1" },
+        track_method = "ping"
+}, logical_interfaces), "IPv4 target rejected on IPv6-only interface")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "2001:db8::1" },
+        track_method = "ping"
+}, logical_interfaces), "IPv6 target rejected on IPv4-only interface")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "999.999.999.999" },
+        track_method = "ping"
+}, logical_interfaces), "malformed numeric IPv4 target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv6" }, track_ip = { "2001:::1" },
+        track_method = "ping"
+}, logical_interfaces), "malformed numeric IPv6 target")
+expect_bad(validation.interface("wan", {
+        enabled = "1", family = { "ipv4" }, track_ip = { "probe..example.net" },
+        track_method = "ping"
+}, logical_interfaces), "malformed DNS tracking hostname")
+
 expect_bad(validation.interface("wan", {
         enabled = "0", track_ip = { "1.1.1.1" }, track_method = "shell;exec"
 }), "unsupported tracking method")

@@ -37,7 +37,8 @@ The editor never guesses that a Linux parent, bridge port, VLAN member or
 physical NIC is itself a logical WAN.
 
 The UI validates section identifiers and references, logical-network mapping,
-flush_conntrack values, family/address consistency, tracking reliability
+flush_conntrack values, family/address consistency for numeric tracking targets
+and traffic selectors, DNS hostname syntax for tracking targets, tracking reliability
 versus target count, route metrics/weights,
 strategy route references, rule protocol/port combinations and mark-mask
 overlap. It intentionally does not expose version-specific mwan4 options that

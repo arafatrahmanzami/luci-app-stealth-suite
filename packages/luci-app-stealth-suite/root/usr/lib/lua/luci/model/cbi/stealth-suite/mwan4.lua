@@ -151,7 +151,7 @@ flush_conntrack.description = translate("Optional native mwan4 events that flush
 
 local track_ip = interfaces:option(DynamicList, "track_ip", translate("Tracking targets"))
 track_ip.rmempty = true
-track_ip.description = translate("Add independent reachability targets for each WAN. mwan4 considers the interface online according to the required-success count and down/up thresholds below; use stable external targets, not the WAN gateway alone.")
+track_ip.description = translate("Add independent reachability targets for each WAN. Numeric IPv4/IPv6 targets must match the selected address family; DNS host names are also accepted and are resolved by mwan4 at runtime. Use stable external targets, not the WAN gateway alone.")
 
 local reliability = interfaces:option(Value, "reliability", translate("Required successful targets"))
 reliability.datatype = "uinteger"
