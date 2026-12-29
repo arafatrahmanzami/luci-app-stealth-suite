@@ -38,6 +38,7 @@ stealth-suite.bridge_manager=module
 stealth-suite.lan_control=bridge_control
 stealth-suite.guest_ports=bridge_port_policy
 SHOW
+      cat "$MOCK_DEFAULTS"
     else exit 1; fi
     ;;
   get)
@@ -149,6 +150,18 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh"
 
+# The transaction fingerprint covers bridge-manager inputs, not unrelated Suite options.
+_before_suite_sum=$(ss_bn_suite_checksum)
+printf 'stealth-suite.firewall=module\nstealth-suite.firewall.enabled=1\n' >> "$MOCK_DEFAULTS"
+_after_suite_sum=$(ss_bn_suite_checksum)
+[ "$_before_suite_sum" = "$_after_suite_sum" ]
+awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2"}' "$MOCK_DEFAULTS" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$MOCK_DEFAULTS"
+_changed_suite_sum=$(ss_bn_suite_checksum)
+[ "$_changed_suite_sum" != "$_after_suite_sum" ]
+awk -F= '$1!="stealth-suite.guest_ports.ports" {print} $1=="stealth-suite.guest_ports.ports" {print $1"=lan2,lan3"}' "$MOCK_DEFAULTS" > "$TMP/defaults.next"
+mv "$TMP/defaults.next" "$MOCK_DEFAULTS"
+
 # Dot and dot-dot are not valid interface identifiers or safe path components.
 for _bad_ifname in . ..; do
         if ss_bn_valid_ifname "$_bad_ifname"; then
@@ -165,6 +178,14 @@ fi
 printf 'malformed|10:20|6x|1\n' > "$TMP/malformed-record"
 if ss_bn_read_record "$TMP/malformed-record"; then
         echo 'Bridge manager accepted a malformed timeout field' >&2; exit 1
+fi
+printf 'v2|abc123|10:20|30:40|60|0|\n' > "$TMP/malformed-record"
+if ss_bn_read_record "$TMP/malformed-record"; then
+        echo 'Bridge manager accepted a truncated v2 port journal' >&2; exit 1
+fi
+printf 'v3|abc123|10:20|30:40|60|0|lan2\n' > "$TMP/malformed-record"
+if ss_bn_read_record "$TMP/malformed-record"; then
+        echo 'Bridge manager treated an unknown journal version as legacy' >&2; exit 1
 fi
 
 # An empty lock directory can be a live process between mkdir and PID write.

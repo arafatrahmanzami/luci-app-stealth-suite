@@ -106,7 +106,43 @@ ss_bn_checksum() {
 
 ss_bn_suite_checksum() {
         [ -f "$SS_BN_SUITE_CONFIG" ] && [ ! -L "$SS_BN_SUITE_CONFIG" ] || return 1
-        cksum "$SS_BN_SUITE_CONFIG" | awk '{ print $1 ":" $2 }'
+        _show=$("$SS_BN_UCI_BIN" -q show stealth-suite 2>/dev/null) || return 1
+        _tmp=$(mktemp "$SS_BN_TMP/bridge-policy.XXXXXX") || return 1
+        printf '%s\n' "$_show" | awk '
+                {
+                        saved[NR]=$0
+                        eq=index($0, "=")
+                        if (!eq) next
+                        key=substr($0, 1, eq-1)
+                        prefix="stealth-suite."
+                        if (substr(key, 1, length(prefix)) != prefix) next
+                        rest=substr(key, length(prefix)+1)
+                        dot=index(rest, ".")
+                        if (dot == 0) section_type[rest]=substr($0, eq+1)
+                }
+                END {
+                        prefix="stealth-suite."
+                        for (i=1; i<=NR; i++) {
+                                line=saved[i]
+                                eq=index(line, "=")
+                                if (!eq) continue
+                                key=substr(line, 1, eq-1)
+                                if (substr(key, 1, length(prefix)) != prefix) continue
+                                rest=substr(key, length(prefix)+1)
+                                dot=index(rest, ".")
+                                section=(dot == 0 ? rest : substr(rest, 1, dot-1))
+                                if (section == "bridge_manager" ||
+                                    section_type[section] == "bridge_control" ||
+                                    section_type[section] == "bridge_port_policy")
+                                        print line
+                        }
+                }
+        ' > "$_tmp" || { rm -f "$_tmp"; return 1; }
+        _sum=$(cksum "$_tmp") || { rm -f "$_tmp"; return 1; }
+        rm -f "$_tmp" || return 1
+        set -- $_sum
+        [ "$#" -ge 2 ] || return 1
+        printf '%s:%s\n' "$1" "$2"
 }
 
 ss_bn_prepare() {
@@ -422,12 +458,14 @@ ss_bn_read_record() {
                 SS_BN_TIMEOUT=$_field5
                 SS_BN_STARTED=$_field6
                 SS_BN_PORTS=$_field7
-                [ -z "$_extra" ] || return 1
+                [ -z "$_extra" ] && [ -n "$SS_BN_PORTS" ] || return 1
                 [ "$SS_BN_PORTS" != none ] || SS_BN_PORTS=
                 ss_bn_valid_managed_ports "$SS_BN_PORTS" || return 1
                 ss_bn_valid_checksum "$SS_BN_SUITE_EXPECTED" || return 1
         else
-                # Legacy records remain readable for safe rollback after upgrade.
+                # Only the original lowercase-hex token schema is accepted as v1;
+                # unknown future version markers must never be downgraded.
+                case "$_format" in ''|*[!a-f0-9]*) return 1 ;; esac
                 SS_BN_RECORD_VERSION=1
                 SS_BN_TOKEN=$_format
                 SS_BN_EXPECTED=$_field2
@@ -443,7 +481,6 @@ ss_bn_read_record() {
         case "$SS_BN_STARTED" in ''|*[!0-9]*) return 1 ;; esac
         [ "$SS_BN_TIMEOUT" -ge 30 ] && [ "$SS_BN_TIMEOUT" -le 600 ] && [ "$SS_BN_STARTED" -ge 0 ] 2>/dev/null
 }
-
 ss_bn_now() {
         if [ -r /proc/uptime ]; then awk '{ printf "%d\n", $1 }' /proc/uptime; else date +%s; fi
 }
