@@ -266,4 +266,29 @@ if ss_bn_validate > "$TMP/disabled.out" 2>&1; then
 fi
 grep -F 'manager is disabled' "$TMP/disabled.out" >/dev/null
 
+# The actual watchdog retries a transient lock/command failure at expiry.
+mkdir -p "$TMP/watchdog-bin" "$TMP/watchdog-state" "$TMP/watchdog-tmp"
+cat > "$TMP/watchdog-bin/sleep" <<'SLEEP'
+#!/bin/sh
+exit 0
+SLEEP
+cat > "$TMP/watchdog-bin/cli" <<'CLI'
+#!/bin/sh
+[ "$1" = bridge-network ] && [ "$2" = rollback ] && [ "$3" = retrytoken ] || exit 2
+_count=$(cat "$MOCK_WATCHDOG_COUNT" 2>/dev/null || echo 0)
+_count=$((_count + 1))
+printf '%s\n' "$_count" > "$MOCK_WATCHDOG_COUNT"
+[ "$_count" -ge 2 ]
+CLI
+chmod +x "$TMP/watchdog-bin/sleep" "$TMP/watchdog-bin/cli"
+printf 'retrytoken|1:2|30|0\n' > "$TMP/watchdog-state/pending"
+export MOCK_WATCHDOG_COUNT="$TMP/watchdog-state/count"
+PATH="$TMP/watchdog-bin:$PATH" \
+STEALTH_SUITE_BRIDGE_NETWORK_PENDING="$TMP/watchdog-state/pending" \
+STEALTH_SUITE_BRIDGE_NETWORK_TMP="$TMP/watchdog-tmp" \
+STEALTH_SUITE_CLI_BIN="$TMP/watchdog-bin/cli" \
+        sh "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network-watchdog.sh" \
+        retrytoken 30 "$TMP/watchdog-tmp/ready"
+[ "$(cat "$MOCK_WATCHDOG_COUNT")" = 2 ]
+
 printf 'Bridge network manager validation, transactional apply/confirm/restore and fail-closed checks passed.\n'

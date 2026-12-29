@@ -2,6 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/bridge.lua"
+CONTROL_PAGE="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/model/cbi/stealth-suite/bridge-control.lua"
 CONTROLLER="$ROOT/packages/luci-app-stealth-suite/root/usr/lib/lua/luci/controller/stealth_suite.lua"
 CORE="$ROOT/packages/stealth-suite-core/files/usr/sbin/stealth-suite"
 [ -r "$PAGE" ]
@@ -28,5 +29,11 @@ grep -F 'VLAN ID from 1 to 4094' "$PAGE" >/dev/null
 grep -F 'do not replace routed inet firewall rules' "$PAGE" >/dev/null
 grep -F 'MAC-based, not authenticated identity' "$PAGE" >/dev/null
 grep -F '"bridge"' "$CONTROLLER" >/dev/null
+[ -r "$CONTROL_PAGE" ]
+grep -F 'NamedSection, "bridge_manager", "module"' "$CONTROL_PAGE" >/dev/null
+grep -F 'Enable bridge network manager' "$CONTROL_PAGE" >/dev/null
+grep -F 'confirm_timeout' "$CONTROL_PAGE" >/dev/null
+grep -F 'seconds < 30 or seconds > 600' "$CONTROL_PAGE" >/dev/null
+grep -F 'Enable it explicitly before validating or applying' "$CONTROL_PAGE" >/dev/null
 grep -F 'stealth-suite bridge status' "$CORE" >/dev/null
 printf 'Bridge firewall LuCI editor, physical-port validation and CLI menu integration: PASS\n'
