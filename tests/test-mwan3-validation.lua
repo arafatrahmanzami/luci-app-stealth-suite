@@ -151,6 +151,22 @@ expect_bad(validation.rule("mark_pair", {
 expect_bad(validation.rule("bad_set", {
         ipset_src = "source-set;flush", use_policy = "balanced"
 }, policies, networks), "invalid source nft set name")
+expect_ok(validation.rule("legacy_single", {
+        src_ip = "192.0.2.10", dest_ip = "203.0.113.10", use_policy = "balanced"
+}, policies, networks, { address_lists = false, extended_rule_selectors = false }),
+        "legacy manager retains single-address rule validation")
+expect_bad(validation.rule("legacy_list", {
+        src_ip = "192.0.2.10,198.51.100.10", use_policy = "balanced"
+}, policies, networks, { address_lists = false, extended_rule_selectors = false }),
+        "comma-separated list rejected when manager helper is absent")
+expect_bad(validation.rule("legacy_mark", {
+        fwmark = "0x100", fwmask = "0xFF00", use_policy = "balanced"
+}, policies, networks, { address_lists = true, extended_rule_selectors = false }),
+        "nft-only mark selector rejected when runtime markers are absent")
+expect_bad(validation.rule("legacy_set", {
+        ipset_src = "clients", use_policy = "balanced"
+}, policies, networks, { address_lists = true, extended_rule_selectors = false }),
+        "nft-only source set rejected when runtime markers are absent")
 
 expect_bad(validation.rule("bad_rule", {
         family = "ipv4", proto = "tcp", dest_ip = "203.0.113.1",

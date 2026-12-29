@@ -45,7 +45,7 @@ function M.policy(section, values, known_members)
         return base.strategy(section, input, known_members)
 end
 
-function M.rule(section, values, known_policies, known_interfaces)
+function M.rule(section, values, known_policies, known_interfaces, capabilities)
         local ok, err = id(section, "mwan3 rule ID")
         if not ok then return nil, err end
         local input = copy(values)
@@ -57,7 +57,12 @@ function M.rule(section, values, known_policies, known_interfaces)
                 end
                 input.proto = "all"
         end
-        return base.rule(section, input, known_policies, known_interfaces, { allow_mwan3 = true })
+        capabilities = capabilities or {}
+        return base.rule(section, input, known_policies, known_interfaces, {
+                allow_mwan3 = true,
+                allow_address_lists = capabilities.address_lists ~= false,
+                allow_mwan3_selectors = capabilities.extended_rule_selectors ~= false
+        })
 end
 
 return M

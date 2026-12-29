@@ -18,6 +18,28 @@ local intro = m:section(SimpleSection)
 intro.title = translate("mwan3 configuration ownership")
 intro.description = translate("Configure tracked WAN interfaces, weighted members, policies and traffic rules using native mwan3 UCI sections. Back up /etc/config/mwan3 before changing active policies. Stealth Suite does not start, stop or reload mwan3. Keep its mark mask disjoint from PBR and every other configured mark consumer.")
 
+-- Expose nftables-only selectors only when the installed manager source actually
+-- implements them. Do not infer compatibility from package names or version text.
+local mwan3_source = fs.readfile("/lib/mwan3/mwan3.sh") or ""
+local has_mwan3_address_lists = fs.access("/usr/bin/mwan3ipcheck")
+        and mwan3_source:find("MWAN3IPCHECK", 1, true) ~= nil
+        and mwan3_source:find("grep -q ','", 1, true) ~= nil
+local has_mwan3_extended_rule_selectors =
+        mwan3_source:find("config_get ipset_src", 1, true) ~= nil
+        and mwan3_source:find("config_get fwmark", 1, true) ~= nil
+        and mwan3_source:find("config_get fwmask", 1, true) ~= nil
+        and mwan3_source:find("meta mark & $fwmask == $fwmark", 1, true) ~= nil
+        and mwan3_source:find("ip saddr @$ipset_src", 1, true) ~= nil
+
+local feature_notes = {}
+if not has_mwan3_address_lists then
+        feature_notes[#feature_notes + 1] = translate("The installed manager does not expose the comma-separated address-list helper; single addresses/CIDRs remain available.")
+end
+if not has_mwan3_extended_rule_selectors then
+        feature_notes[#feature_notes + 1] = translate("The installed manager does not expose nftables source-set/fwmark selectors; those controls are hidden and existing unsupported values are rejected.")
+end
+if #feature_notes > 0 then intro.description = intro.description .. "\\n\\n" .. table.concat(feature_notes, " ") end
+
 local function collect_names(package, section_type)
         local names = {}
         m.uci:foreach(package, section_type, function(section) names[section[".name"]] = true end)
@@ -264,7 +286,9 @@ proto.rmempty = true
 
 local src_ip = rules:option(Value, "src_ip", translate("Source IP / prefix"))
 src_ip.rmempty = true
-src_ip.description = translate("mwan3 accepts comma-separated IPv4 or IPv6 addresses/CIDRs. Every item in one list must use the same family.")
+src_ip.description = has_mwan3_address_lists
+        and translate("This installed manager accepts comma-separated IPv4 or IPv6 addresses/CIDRs. Every item in one list must use the same family.")
+        or translate("This manager accepts one IPv4 or IPv6 address/CIDR per field.")
 local src_iface = rules:option(ListValue, "src_iface", translate("Source logical interface"))
 src_iface:value("", translate("Any"))
 for name in pairs(known_network) do src_iface:value(name, name) end
@@ -279,15 +303,17 @@ dest_port.rmempty = true
 local ipset = rules:option(Value, "ipset", translate("Destination nftables set (inet mwan3)"))
 ipset.rmempty = true
 ipset.description = translate("Existing destination-address nft set in table inet mwan3; its element type must match the rule address family.")
-local ipset_src = rules:option(Value, "ipset_src", translate("Source nftables set (inet mwan3)"))
-ipset_src.rmempty = true
-ipset_src.description = translate("Existing source-address nft set in table inet mwan3; its element type must match the rule address family.")
-local fwmark = rules:option(Value, "fwmark", translate("External packet mark"))
-fwmark.rmempty = true
-fwmark.description = translate("Match an externally assigned packet mark using decimal or 0x-prefixed hexadecimal notation.")
-local fwmask = rules:option(Value, "fwmask", translate("External packet mark mask"))
-fwmask.rmempty = true
-fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected.")
+if has_mwan3_extended_rule_selectors then
+        local ipset_src = rules:option(Value, "ipset_src", translate("Source nftables set (inet mwan3)"))
+        ipset_src.rmempty = true
+        ipset_src.description = translate("Existing source-address nft set in table inet mwan3; its element type must match the rule address family.")
+        local fwmark = rules:option(Value, "fwmark", translate("External packet mark"))
+        fwmark.rmempty = true
+        fwmark.description = translate("Match an externally assigned packet mark using decimal or 0x-prefixed hexadecimal notation.")
+        local fwmask = rules:option(Value, "fwmask", translate("External packet mark mask"))
+        fwmask.rmempty = true
+        fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected.")
+end
 local use_policy = rules:option(ListValue, "use_policy", translate("Target policy"))
 use_policy.rmempty = false
 for name in pairs(known_policies) do use_policy:value(name, name) end
@@ -311,7 +337,10 @@ function rules.parse(self, ...)
                                 "dest_ip", "dest_port", "ipset", "ipset_src", "fwmark", "fwmask",
                                 "use_policy", "sticky", "timeout", "logging"
                         })
-                        local ok, err = validation.rule(section, values, policies_now, networks_now)
+                        local ok, err = validation.rule(section, values, policies_now, networks_now, {
+                                address_lists = has_mwan3_address_lists,
+                                extended_rule_selectors = has_mwan3_extended_rule_selectors
+                        })
                         if not ok then use_policy:add_error(section, "invalid", translate(err)) end
                 end
         end

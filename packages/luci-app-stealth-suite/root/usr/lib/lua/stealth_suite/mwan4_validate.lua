@@ -460,9 +460,11 @@ function M.rule(section_id, values, known_strategies, known_interfaces, options)
         if type(values) ~= "table" then return nil, "Rule settings are missing." end
         options = options or {}
         local allow_mwan3 = options.allow_mwan3 == true
-        if not allow_mwan3 and ((values.ipset_src or "") ~= ""
+        local allow_address_lists = allow_mwan3 and options.allow_address_lists ~= false
+        local allow_mwan3_selectors = allow_mwan3 and options.allow_mwan3_selectors ~= false
+        if not allow_mwan3_selectors and ((values.ipset_src or "") ~= ""
                 or (values.fwmark or "") ~= "" or (values.fwmask or "") ~= "") then
-                return nil, "Source nft sets and external fwmark selectors are supported only by the mwan3 editor."
+                return nil, "The installed mwan3 backend does not expose source nft sets or external fwmark selectors."
         end
         ok, err = boolean(values.enabled, "Rule enabled flag")
         if not ok then return nil, err end
@@ -475,14 +477,14 @@ function M.rule(section_id, values, known_strategies, known_interfaces, options)
         local dest_ip = values.dest_ip or ""
         local source_family, destination_family
         if #selected_families == 1 then
-                ok, source_family = address_list(src_ip, selected_families[1], "Source address", allow_mwan3)
+                ok, source_family = address_list(src_ip, selected_families[1], "Source address", allow_address_lists)
                 if not ok then return nil, source_family end
-                ok, destination_family = address_list(dest_ip, selected_families[1], "Destination address", allow_mwan3)
+                ok, destination_family = address_list(dest_ip, selected_families[1], "Destination address", allow_address_lists)
                 if not ok then return nil, destination_family end
         else
-                ok, source_family = address_list(src_ip, nil, "Source address", allow_mwan3)
+                ok, source_family = address_list(src_ip, nil, "Source address", allow_address_lists)
                 if not ok then return nil, source_family end
-                ok, destination_family = address_list(dest_ip, nil, "Destination address", allow_mwan3)
+                ok, destination_family = address_list(dest_ip, nil, "Destination address", allow_address_lists)
                 if not ok then return nil, destination_family end
         end
         if source_family and destination_family and source_family ~= destination_family then
@@ -502,7 +504,7 @@ function M.rule(section_id, values, known_strategies, known_interfaces, options)
                 return nil, "Select TCP or UDP when using source or destination ports."
         end
         local ipset = values.ipset or ""
-        local ipset_src = allow_mwan3 and (values.ipset_src or "") or ""
+        local ipset_src = allow_mwan3_selectors and (values.ipset_src or "") or ""
         ok, err = firewall_set_name(ipset, "Destination nft set name")
         if not ok then return nil, err end
         ok, err = firewall_set_name(ipset_src, "Source nft set name")
@@ -510,7 +512,7 @@ function M.rule(section_id, values, known_strategies, known_interfaces, options)
         local fwmark, fwmask = values.fwmark or "", values.fwmask or ""
         local has_mark = fwmark ~= "" or fwmask ~= ""
         if has_mark then
-                if not allow_mwan3 then return nil, "External fwmark matching is supported only by the mwan3 editor." end
+                if not allow_mwan3_selectors then return nil, "The installed mwan3 backend does not support external fwmark matching." end
                 if fwmark == "" or fwmask == "" then return nil, "fwmark and fwmask must be configured together." end
                 local mark_value
                 mark_value, err = parse_mark_value(fwmark, "fwmark", true)
