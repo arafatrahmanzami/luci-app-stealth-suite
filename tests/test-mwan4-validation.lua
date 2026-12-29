@@ -153,6 +153,12 @@ expect_ok(validation.rule("default_rule_v4", {
 expect_ok(validation.rule("ipv6_host", {
         family = { "ipv6" }, dest_ip = "2001:db8::1", use_strategy = "balanced"
 }, strategies, network), "plain IPv6 parsing")
+expect_bad(validation.rule("mixed_family", {
+        src_ip = "192.0.2.1", dest_ip = "2001:db8::1", use_strategy = "balanced"
+}, strategies, network), "mixed IPv4 source and IPv6 destination cannot be rendered")
+expect_bad(validation.rule("mixed_family", {
+        src_ip = "2001:db8::1", dest_ip = "192.0.2.1", use_strategy = "balanced"
+}, strategies, network), "mixed IPv6 source and IPv4 destination cannot be rendered")
 expect_ok(validation.rule("v6_embed_v4", {
         family = { "ipv6" }, dest_ip = "::ffff:192.0.2.1/128", use_strategy = "balanced"
 }, strategies, network), "IPv4-embedded IPv6 CIDR traffic selector")
