@@ -317,7 +317,7 @@ if has_mwan3_extended_rule_selectors then
         fwmark.description = translate("Match an externally assigned packet mark using decimal or 0x-prefixed hexadecimal notation.")
         local fwmask = rules:option(Value, "fwmask", translate("External packet mark mask"))
         fwmask.rmempty = true
-        fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected. Keep this mask disjoint from mwan3 internal MMX_MASK, PBR and other mark consumers; the native manager only warns when these overlap.")
+        fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected. Stealth Suite rejects overlap with the detected mwan3 MMX_MASK and PBR fw_mask. Reserve masks used by other custom services separately.")
 end
 local use_policy = rules:option(ListValue, "use_policy", translate("Target policy"))
 use_policy.rmempty = false
@@ -335,6 +335,12 @@ function rules.parse(self, ...)
         parse_rules(self, ...)
         local policies_now = collect_names("mwan3", "policy")
         local networks_now = network_interfaces()
+        local mwan3_internal_mask = m.uci:get("mwan3", "globals", "mmx_mask") or "0x3F00"
+        local pbr_mask
+        if fs.access("/etc/config/pbr") then
+                local pbr_cursor = require("luci.model.uci").cursor()
+                pbr_mask = pbr_cursor:get("pbr", "config", "fw_mask") or "00ff0000"
+        end
         for _, section in ipairs(self:cfgsections()) do
                 if (m.uci:get("mwan3", section, "isp_split") or "0") ~= "1" then
                         local values = values_for(section, {
@@ -346,7 +352,24 @@ function rules.parse(self, ...)
                                 address_lists = has_mwan3_address_lists,
                                 extended_rule_selectors = has_mwan3_extended_rule_selectors
                         })
-                        if not ok then use_policy:add_error(section, "invalid", translate(err)) end
+                        if not ok then
+                                use_policy:add_error(section, "invalid", translate(err))
+                        elseif has_mwan3_extended_rule_selectors and (values.fwmark or "") ~= "" then
+                                local overlap, overlap_err = validation.mark_values_overlap(values.fwmask or "", mwan3_internal_mask)
+                                if overlap == nil then
+                                        use_policy:add_error(section, "invalid", translate("Cannot safely compare this rule's fwmask with mwan3 MMX_MASK: ") .. translate(overlap_err))
+                                elseif overlap then
+                                        use_policy:add_error(section, "invalid", translate("This rule's fwmask overlaps mwan3 internal MMX_MASK; choose a disjoint mask."))
+                                end
+                                if pbr_mask then
+                                        local pbr_overlap, pbr_err = validation.mark_values_overlap(values.fwmask or "", pbr_mask)
+                                        if pbr_overlap == nil then
+                                                use_policy:add_error(section, "invalid", translate("Cannot safely compare this rule's fwmask with PBR fw_mask: ") .. translate(pbr_err))
+                                        elseif pbr_overlap then
+                                                use_policy:add_error(section, "invalid", translate("This rule's fwmask overlaps PBR fw_mask; choose a disjoint mask."))
+                                        end
+                                end
+                        end
                 end
         end
 end

@@ -3,6 +3,7 @@ local M = {}
 
 function M.mask(value) return base.mask(value) end
 function M.masks_overlap(first, second) return base.masks_overlap(first, second) end
+function M.mark_values_overlap(first, second) return base.mark_values_overlap(first, second) end
 
 local function id(value, label)
         return base.identifier(value, label or "mwan3 section ID", 15)

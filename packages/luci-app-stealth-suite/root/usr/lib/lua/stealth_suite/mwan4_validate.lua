@@ -270,6 +270,24 @@ local function mark_fits_mask(mark, mask)
         return true
 end
 
+-- Compare decimal/hex packet selectors against configuration masks without
+-- relying on Lua bit libraries unavailable on some supported firmware builds.
+function M.mark_values_overlap(selector_mask, configured_mask)
+        local selector, err = parse_mark_value(selector_mask, "External packet mask", false)
+        if selector == nil then return nil, err end
+        local configured_text = tostring(configured_mask or "")
+        if not configured_text:match("^0[xX]") then configured_text = "0x" .. configured_text end
+        local configured
+        configured, err = parse_mark_value(configured_text, "Configured packet mask", false)
+        if configured == nil then return nil, err end
+        for _ = 1, 32 do
+                if selector % 2 == 1 and configured % 2 == 1 then return true end
+                selector = math.floor(selector / 2)
+                configured = math.floor(configured / 2)
+        end
+        return false
+end
+
 local function firewall_set_name(value, label)
         if value == nil or value == "" then return true end
         local ok, err = text(value, 31, true, label or "Firewall set name")

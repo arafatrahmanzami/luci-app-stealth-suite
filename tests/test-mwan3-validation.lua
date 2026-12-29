@@ -11,6 +11,14 @@ expect_ok(validation.mask("0x3F00"), "valid mwan3 mark mask")
 expect_ok(validation.masks_overlap("0x3F00", "00ff0000") == false, "disjoint PBR and mwan3 masks")
 expect_ok(validation.masks_overlap("0x3F00", "00003F00") == true, "overlapping masks")
 expect_bad(validation.mask("0x00000000"), "zero mark mask")
+expect_ok(validation.mark_values_overlap("256", "0x100") == true,
+        "decimal selector mask overlaps a hexadecimal manager mask")
+expect_ok(validation.mark_values_overlap("0x10000", "00ff0000") == true,
+        "unprefixed hexadecimal PBR masks compare as hexadecimal")
+expect_ok(validation.mark_values_overlap("0x100", "0x200") == false,
+        "disjoint selector and manager masks")
+expect_bad(validation.mark_values_overlap("0x100", "invalid"),
+        "malformed configured selector mask")
 
 local interfaces = { wan = true, wanb = true }
 local members = { wan_m1_w3 = true, wanb_m1_w2 = true }
