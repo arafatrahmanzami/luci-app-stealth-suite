@@ -8,11 +8,11 @@ local linklayers = { none = true, ethernet = true, atm = true }
 local ecn_modes = { ECN = true, NOECN = true }
 
 local cake_option_tokens = {
-        diffserv3 = true, diffserv4 = true, diffserv8 = true, besteffort = true, precedence = true,
+        diffserv3 = true, diffserv4 = true, diffserv8 = true, besteffort = true,
         flowblind = true, srchost = true, dsthost = true, hosts = true, flows = true,
         ["dual-srchost"] = true, ["dual-dsthost"] = true, ["triple-isolate"] = true,
         nat = true, nonat = true, wash = true, nowash = true,
-        ["ack-filter"] = true, ["ack-filter-aggressive"] = true,
+        ["ack-filter"] = true, ["ack-filter-aggressive"] = true, ["no-ack-filter"] = true,
         ["split-gso"] = true, ["no-split-gso"] = true
 }
 local cake_option_groups = {
@@ -21,7 +21,7 @@ local cake_option_groups = {
                 ["dual-srchost"] = true, ["dual-dsthost"] = true, ["triple-isolate"] = true },
         nat = { nat = true, nonat = true },
         wash = { wash = true, nowash = true },
-        ack = { ["ack-filter"] = true, ["ack-filter-aggressive"] = true },
+        ack = { ["ack-filter"] = true, ["ack-filter-aggressive"] = true, ["no-ack-filter"] = true },
         gso = { ["split-gso"] = true, ["no-split-gso"] = true }
 }
 

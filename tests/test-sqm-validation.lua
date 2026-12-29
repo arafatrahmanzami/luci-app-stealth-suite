@@ -31,7 +31,7 @@ expect_ok(validation.queue("wan", basic, interfaces, scripts), "valid CAKE queue
 
 local classified = {}
 for key, value in pairs(basic) do classified[key] = value end
-classified.eqdisc_opts = "diffserv4 dual-srchost nat ack-filter split-gso"
+classified.eqdisc_opts = "diffserv4 dual-srchost nat no-ack-filter split-gso"
 classified.iqdisc_opts = "diffserv4 dual-dsthost nat wash"
 expect_ok(validation.queue("wan", classified, interfaces, scripts), "allowlisted CAKE diffserv, host-isolation and shaping options")
 
