@@ -761,6 +761,11 @@ wan_zone_operation("confirm", translate("Confirm fw4 zone policy"), "apply")
 wan_zone_operation("rollback", translate("Roll back pending fw4 zone policy"), "reset")
 wan_zone_operation("restore", translate("Restore previously confirmed fw4 zone policy"), "reset")
 
+local counters = m:section(SimpleSection)
+counters.title = translate("Live packet and byte counters")
+counters.description = (sys.exec("/usr/sbin/stealth-suite firewall counters 2>&1") or translate("Live counters are unavailable.")) ..
+        "\n\n" .. translate("Counters are read-only aggregate totals for each nftables rule. A per-client DSCP rule has its own counter; shared rules aggregate all matching clients. Values reset when the rule is recreated. This page does not poll or reset counters.")
+
 local output = m:section(SimpleSection)
 output.title = translate("Runtime ownership and transaction status")
 output.description = (sys.exec("/usr/sbin/stealth-suite firewall status 2>&1") or "") .. "\n\n" .. (sys.exec("/usr/sbin/stealth-suite wan-zone status 2>&1") or "") .. "\n\n" .. (sys.exec("cat " .. util.shellquote(log_path) .. " 2>/dev/null") or "")

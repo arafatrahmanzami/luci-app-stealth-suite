@@ -33,3 +33,7 @@ grep -F 'mangle_rules:option(Value, "src_mac"' "$PAGE" >/dev/null
 grep -F 'mangle_rules:option(Value, "src_mac_group"' "$PAGE" >/dev/null
 grep -F 'Client source MAC (forward DSCP only)' "$PAGE" >/dev/null
 printf 'per-client forward-only DSCP MAC selector UI: PASS\\n'
+
+grep -F '/usr/sbin/stealth-suite firewall counters' "$PAGE" >/dev/null
+grep -F 'Live packet and byte counters' "$PAGE" >/dev/null
+printf 'live firewall counter report UI wiring: PASS\\n'

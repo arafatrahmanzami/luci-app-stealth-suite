@@ -1945,6 +1945,36 @@ ss_fw_group_status() {
         done
 }
 
+ss_fw_counters() {
+        if ! ss_has "$SS_NFT_BIN"; then
+                printf 'Live firewall counters unavailable: nftables command is not installed.\n'
+                return 0
+        fi
+        _ss_counter_dump=$("$SS_NFT_BIN" -a list table inet stealth_suite 2>/dev/null) || {
+                printf 'No live counters available: owned table inet stealth_suite is not present.\n'
+                return 0
+        }
+        printf 'Live nftables rule counters (inet stealth_suite)\n'
+        printf '%s\n' "$_ss_counter_dump" | awk '
+                /counter packets [0-9][0-9]* bytes [0-9][0-9]*/ {
+                        line = $0
+                        sub(/^[[:space:]]*/, "", line)
+                        count++
+                        if (shown < 128) {
+                                printf "  %s\n", substr(line, 1, 512)
+                                shown++
+                        }
+                }
+                END {
+                        printf "Counter-bearing rules observed: %d", count + 0
+                        if (count > 128) printf " (first 128 shown)"
+                        printf "\n"
+                        if (count == 0) print "No packet/byte counters are present in the owned table."
+                }
+        '
+        printf 'Counters are aggregate per-rule packet/byte totals, not per-flow or rate measurements.\n'
+}
+
 ss_fw_status() {
         ss_fw_prepare_dirs || return 1
         _state=$(ss_fw_table_state "$SS_FW_TMP/status.nft") || _state=error
@@ -1971,6 +2001,7 @@ ss_fw_dispatch() {
         _subcommand=${1:-status}; shift 2>/dev/null || :
         case "$_subcommand" in
                 status) ss_fw_status ;;
+                counters) ss_fw_counters ;;
                 render)
                         ss_fw_prepare_dirs || return 1
                         ss_fw_render_file "$SS_FW_TMP/render.nft" || return 1
@@ -1983,6 +2014,6 @@ ss_fw_dispatch() {
                 boot) ss_fw_boot_apply ;;
                 hotplug) ss_fw_hotplug_reconcile "${1:-}" ;;
                 disable) ss_fw_disable ;;
-                *) printf 'firewall requires status, render, validate, apply, confirm, rollback, disable, boot or hotplug\n' >&2; return 2 ;;
+                *) printf 'firewall requires status, render, counters, validate, apply, confirm, rollback, disable, boot or hotplug\n' >&2; return 2 ;;
         esac
 }

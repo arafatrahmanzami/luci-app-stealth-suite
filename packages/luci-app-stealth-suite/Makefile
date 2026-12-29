@@ -7,7 +7,7 @@ LUCI_TITLE:=Stealth Suite Network Protection & Control
 LUCI_DESCRIPTION:=Modular OpenWrt firewall, network, routing and DNS protection suite
 LUCI_DEPENDS:=+luci-base +luci-compat +stealth-suite-core +stealth-adblock
 LUCI_PKGARCH:=all
-PKG_RELEASE:=44
+PKG_RELEASE:=45
 
 include $(TOPDIR)/feeds/luci/luci.mk
 
