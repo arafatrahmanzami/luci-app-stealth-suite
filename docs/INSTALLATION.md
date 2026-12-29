@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Verified r71 package baseline:** branch head `64f97bd78cd7dc28747b8dfdbc1689c7843efac9` passed host run `52220697905` and dual-SDK run `52220697907`. Host tests passed native nftables, POSIX/Lua/feed including CAKE validation, browser companion, real SmartDNS, Unbound, BusyBox ash/awk and source bundle. SDK artifacts: OpenWrt 25.12.7 MT7620 APK `18020576330`; OpenWrt 24.10.8 MT7620 IPK `18018774872`. Verified versions: DNS r19, core r82, LuCI r71, meta r12; IPK controls declare `Architecture: all`. Exact-head source artifact `18019414435`. X-WRT/MIR3 and other firmware targets remain unverified. OpenWrt 24.10 reached EOL in September 2026. Do not install OpenWrt SDK artifacts on X-WRT/MIR3 without its exact SDK/kernel/package ABI and device acceptance.
+> **Verified package baseline (2026-12-28):** branch head `350b3c672064641994d816abbae42ca08e538803` passed host run `52356252924` and dual-SDK run `52356252937`. Host checks passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and offline source-bundle verification. Verified versions: DNS r25, core r99, LuCI r77, meta r12. OpenWrt 25.12.7 MT7620 APK artifact `18076091480`; OpenWrt 24.10.8 MT7620 IPK artifact `18074444620`; exact-head source bundle `18075817722`. Internal package/source manifests passed SHA-256 verification; IPK control records declare `Architecture: all`. X-WRT/MIR3 and other firmware targets remain unverified. OpenWrt 24.10 reached EOL in September 2026. Do not install OpenWrt SDK artifacts on X-WRT/MIR3 without its exact SDK/kernel/package ABI and device acceptance.
 
 ## 1. Identify firmware and package manager
 
@@ -25,15 +25,15 @@ Do not assume that either archive includes the active resolver's external packag
 
 ## 3. OpenWrt 25.12.x and later — APK
 
-The verified 25.12 APK set is LuCI r71 from commit `64f97bd` in artifact `18020576330`; it includes the PBR/mwan4 strategy validation and bounded CAKE advanced controls. Matching 24.10.8 IPKs are in artifact `18018774872`. No GitHub Release/tag has been published yet.
+The verified 25.12.7 `ramips/mt7620` APK set is DNS r25, core r99, LuCI r77 and meta r12 from commit `350b3c6`, in artifact `18076091480`. The matching 24.10.8 IPKs are in artifact `18074444620`; the exact-head source bundle is `18075817722`. No GitHub Release/tag has been published yet.
 
 Example verification and copy commands from a Linux workstation:
 
 ```sh
 sha256sum -c SHA256SUMS
-scp stealth-adblock-0.1.0-r19.apk \
-    stealth-suite-core-0.3.0-r82.apk \
-    luci-app-stealth-suite-0.1.0-r71.apk \
+scp stealth-adblock-0.1.0-r25.apk
+    stealth-suite-core-0.3.0-r99.apk
+    luci-app-stealth-suite-0.1.0-r77.apk
     root@ROUTER_IP:/tmp/
 scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
 ```
@@ -57,16 +57,16 @@ These candidate APKs are unsigned. `--allow-untrusted` is required for local ins
 
 ## 4. OpenWrt 24.10.x and older OPKG releases — IPK
 
-The verified OpenWrt 24.10.8 `ramips/mt7620` IPK set is LuCI r71 from commit `64f97bd` in artifact `18018774872`; it includes PBR/mwan4 and CAKE controls. Other 24.10 releases/targets still require their exact matching SDK.
+The verified OpenWrt 24.10.8 `ramips/mt7620` IPK set is DNS r25, core r99, LuCI r77 and meta r12 from commit `350b3c6`, in artifact `18074444620`. All four packages declare `Architecture: all` and passed SHA-256 verification; the APK and source-bundle artifacts are `18076091480` and `18075817722`. Other releases/targets still require their exact matching SDK.
 
 Copy the IPKs to the device and install them:
 
 ```sh
 opkg update
 opkg install \
-  /tmp/stealth-adblock_0.1.0-r19_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r82_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r71_all.ipk
+  /tmp/stealth-adblock_0.1.0-r25_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r99_all.ipk
+  /tmp/luci-app-stealth-suite_0.1.0-r77_all.ipk
 ```
 
 The optional aggregate package can be installed separately if the matching IPK was built:

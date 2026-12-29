@@ -1,14 +1,14 @@
 ## Current verified implementation checkpoint — 2026-12-28
 
-The verified implementation commit is `3d8680ffcbdc24dc6eeca56768f3532098a2c7dd` on `work/resolve-outstanding-20261225`.
+The verified implementation commit is `350b3c672064641994d816abbae42ca08e538803` on `work/resolve-outstanding-20261225`.
 
-- Host run [52348401016](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348401016) passed native nftables, POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk including bridge firewall/UI and UCI-drift regressions, and exact-head Git-bundle verification.
-- SDK run [52348400911](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348400911) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
-- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r96`, LuCI `0.1.0-r76`, meta `0.3.0-r12`.
-- IPK artifact `18070664982` (SHA-256 `e7d92d8c547bf579505b0dfb06487d31a009003dd1f97ef1758cafad582a8393`); APK artifact `18074060031` (SHA-256 `b9af581ec062b3591b047fc0c167e3e0356123265b8a257c1309ea868e77e9d1`); exact-head source bundle `18073386468` (SHA-256 `67aade92fc025833aafb02bc484bc4dd82d03693a93cc8e51200302ab96a6b39`). Source bundle verification passed.
-- Bridge input/forward rules reuse existing enabled static MAC groups and use bridge-local sets. Apply/Confirm fingerprints committed Stealth Suite UCI and refuses confirmation after staged or committed drift; rollback remains available. MAC groups are static selectors, not authentication or switch/VLAN isolation.
+- Host run [52356252924](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252924) passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk including bridge early-prerouting/input/forward tests, and exact-head Git-bundle verification.
+- SDK run [52356252937](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252937) built/checksummed all four packages for OpenWrt 24.10.8 MT7620 IPK and 25.12.7 MT7620 APK.
+- Verified package set: DNS `0.1.0-r25`, core `0.3.0-r99`, LuCI `0.1.0-r77`, meta `0.3.0-r12`.
+- IPK artifact `18074444620` (SHA-256 `b535d0ce6c00ce8a22ff864ad4fc29ee5e6f7bfd1d1e0eea96a0ea8ace2d986a`); APK artifact `18076091480` (SHA-256 `095871a03769a1fbe5ba53eb10b5b4da0d17a5755dfaaab415e7443ce29cd6be`); exact-head source bundle `18075817722` (SHA-256 `862e0432c071189b7831e06043ab9674233913b62e1e044de968b505823f1561`). Internal package/source manifests pass; a fresh clone resolves to the exact branch head.
+- Core r98 added read-only WAN route-to-netdev correlation for IPv4/IPv6 default routes, including multipath nexthops and link/parent/bridge-master evidence. These are candidates only, not upstream reachability or an instruction to configure a WAN.
+- Core r99 / LuCI r77 added bridge-family early `prerouting` filtering at priority `-300` before the FDB decision, alongside existing input/forward hooks at `-200`. Prerouting refuses egress selectors; the native nftables/POSIX/BusyBox tests passed.
 - This is an OpenWrt host/SDK checkpoint, not X-WRT/MIR3 hardware certification, complete SafeShield/RouterOS/pfSense parity or a production release. No tag or GitHub Release exists. No router or OpenLink state was changed.
-
 ## CAKE SQM advanced controls — r71 verified
 
 LuCI package release `0.1.0-r71` introduced bounded CAKE ingress/egress options through upstream SQM `iqdisc_opts` and `eqdisc_opts`: host isolation, NAT awareness, DiffServ preset, wash, ACK filtering, GSO splitting and ingress-only autorate when download shaping is active. The controls require both the CAKE qdisc and advanced-options switch. Host regressions cover valid combinations, conflicts, unsupported/shell-like tokens, fwmark rejection, direction/rate restrictions, non-CAKE qdisc rejection and preservation of out-of-band values when the editor is disabled. Upstream `sqm-scripts` remains the qdisc/service owner; Stealth Suite does not restart or manage the SQM service. The exact host and both SDK workflows passed; see `docs/sqm-integration.md`.

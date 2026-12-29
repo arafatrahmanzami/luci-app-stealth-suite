@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-28 — route-correlated WAN discovery and early bridge ingress filtering (core r98/r99, LuCI r77)
+
+- Exact implementation commit `350b3c672064641994d816abbae42ca08e538803` passed host run [52356252924](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252924) and dual-SDK run [52356252937](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52356252937).
+- Core r98 correlates all-table IPv4/IPv6 default routes with the live netdev inventory, preserving per-route table, gateway, metric, protocol, source, multipath weight, link kind, operstate, carrier, parent and bridge master. The report is strictly read-only: route presence is not reachability, routes are not selected, and nothing is configured or modified.
+- Core r99 adds a separately owned bridge-family `prerouting` filter chain at priority `-300`, before the forwarding-database decision. Existing bridge input/forward filter hooks remain at `-200`. LuCI exposes the early-ingress hook and rejects egress-port selectors there because the destination bridge port is not yet known. A prerouting accept only leaves this early chain; subsequent bridge input/forward policy still applies.
+- Regressions cover IPv4/IPv6 defaults, weighted multipath, PPPoE/cellular/bridge-port route correlation, BusyBox compatibility, bridge prerouting rendering and rejection of invalid egress matching. Host CI additionally passed native nftables, POSIX/Lua/feed, browser, real resolver and exact source-bundle checks.
+- Package set: DNS `0.1.0-r25`, core `0.3.0-r99`, LuCI `0.1.0-r77`, meta `0.3.0-r12`.
+- OpenWrt 24.10.8 MT7620 IPK artifact `18074444620` (SHA-256 `b535d0ce6c00ce8a22ff864ad4fc29ee5e6f7bfd1d1e0eea96a0ea8ace2d986a`); OpenWrt 25.12.7 MT7620 APK artifact `18076091480` (SHA-256 `095871a03769a1fbe5ba53eb10b5b4da0d17a5755dfaaab415e7443ce29cd6be`); exact-head source bundle `18075817722` (SHA-256 `862e0432c071189b7831e06043ab9674233913b62e1e044de968b505823f1561`).
+- No router install, OpenLink change, production tag or GitHub Release was performed. X-WRT/MIR3 ABI, live bridge/routing behavior, automatic VLAN isolation, STP/IGMP/MLD and target resource acceptance remain unverified.
+
 ## 2026-12-28 — bridge trusted-device MAC groups and UCI drift guard (core r96 / LuCI r76)
 
 - Implementation commit `3d8680ffcbdc24dc6eeca56768f3532098a2c7dd` passed host run [52348401016](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348401016) and dual-SDK run [52348400911](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52348400911). Host checks passed native nftables, POSIX/Lua/feed, Chromium, real dnsmasq/Unbound, SmartDNS, BusyBox ash/awk—including bridge tests—and offline Git-bundle verification.
