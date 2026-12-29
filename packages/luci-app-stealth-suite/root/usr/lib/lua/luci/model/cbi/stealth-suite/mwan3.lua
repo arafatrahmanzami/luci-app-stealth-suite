@@ -38,7 +38,7 @@ end
 if not has_mwan3_extended_rule_selectors then
         feature_notes[#feature_notes + 1] = translate("The installed manager does not expose nftables source-set/fwmark selectors; those controls are hidden and existing unsupported values are rejected.")
 end
-if #feature_notes > 0 then intro.description = intro.description .. "\\n\\n" .. table.concat(feature_notes, " ") end
+if #feature_notes > 0 then intro.description = intro.description .. "\n\n" .. table.concat(feature_notes, " ") end
 
 local function collect_names(package, section_type)
         local names = {}
@@ -312,7 +312,7 @@ if has_mwan3_extended_rule_selectors then
         fwmark.description = translate("Match an externally assigned packet mark using decimal or 0x-prefixed hexadecimal notation.")
         local fwmask = rules:option(Value, "fwmask", translate("External packet mark mask"))
         fwmask.rmempty = true
-        fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected.")
+        fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected. Keep this mask disjoint from mwan3 internal MMX_MASK, PBR and other mark consumers; the native manager only warns when these overlap.")
 end
 local use_policy = rules:option(ListValue, "use_policy", translate("Target policy"))
 use_policy.rmempty = false
