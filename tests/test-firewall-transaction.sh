@@ -899,6 +899,52 @@ fi
 grep -F 'must select at least one interface or interface group' "$TMP/dscp-no-interface.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 
+# Keep the rule enabled across client MAC selector cases.
+SS_TEST_DSCP_ENABLED=1
+SS_TEST_DSCP_CHAIN=forward
+export SS_TEST_DSCP_ENABLED SS_TEST_DSCP_CHAIN
+
+# Routed clients can be assigned DSCP classes by explicit MAC or enabled MAC group.
+SS_TEST_DSCP_SRC_MAC_GROUP=trusted_devices
+export SS_TEST_DSCP_SRC_MAC_GROUP
+: > "$SS_TEST_NFT_LOG"
+run_cli firewall render > "$TMP/dscp-mac-group.nft"
+grep -F 'ether saddr @ss_mac_trusted_devices' "$TMP/dscp-mac-group.nft" >/dev/null
+grep -F 'ip dscp set 46' "$TMP/dscp-mac-group.nft" >/dev/null
+unset SS_TEST_DSCP_SRC_MAC_GROUP
+
+SS_TEST_DSCP_SRC_MAC=02:00:00:00:00:10
+export SS_TEST_DSCP_SRC_MAC
+: > "$SS_TEST_NFT_LOG"
+run_cli firewall render > "$TMP/dscp-mac.nft"
+grep -F 'ether saddr 02:00:00:00:00:10' "$TMP/dscp-mac.nft" >/dev/null
+unset SS_TEST_DSCP_SRC_MAC
+
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_DSCP_CHAIN=postrouting SS_TEST_DSCP_SRC_MAC_GROUP=trusted_devices run_cli firewall render > "$TMP/dscp-mac-hook.log" 2>&1; then
+  echo 'source-MAC DSCP selector was accepted outside forward hook' >&2
+  exit 1
+fi
+grep -F 'Source-MAC selectors are supported only in forward mangle rules' "$TMP/dscp-mac-hook.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_DSCP_SRC_MAC=02:00:00:00:00:zz run_cli firewall render > "$TMP/dscp-mac-invalid.log" 2>&1; then
+  echo 'malformed source-MAC DSCP selector was accepted' >&2
+  exit 1
+fi
+grep -F 'Invalid source MAC address in mangle rule' "$TMP/dscp-mac-invalid.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+: > "$SS_TEST_NFT_LOG"
+if SS_TEST_DSCP_SRC_MAC=02:00:00:00:00:10 SS_TEST_DSCP_SRC_MAC_GROUP=trusted_devices run_cli firewall render > "$TMP/dscp-mac-conflict.log" 2>&1; then
+  echo 'simultaneous explicit and group MAC selectors were accepted' >&2
+  exit 1
+fi
+grep -F 'cannot select both an explicit source MAC and a MAC group' "$TMP/dscp-mac-conflict.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_DSCP_ENABLED SS_TEST_DSCP_CHAIN
+
 # DSCP rules use the same explicit per-hook order validation.
 : > "$SS_TEST_NFT_LOG"
 if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_ORDER=65536 run_cli firewall render > "$TMP/bad-dscp-order.log" 2>&1; then

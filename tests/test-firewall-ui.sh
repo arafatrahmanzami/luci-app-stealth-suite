@@ -27,3 +27,9 @@ grep -F 'later fw4 rules may still reject them' "$PAGE" >/dev/null
 grep -F 'portal_protocol:value("tcp_udp"' "$PAGE" >/dev/null
 grep -F 'portal_port.validate' "$PAGE" >/dev/null
 printf 'captive-portal input-exception LuCI wiring and scope disclosure: PASS\n'
+
+
+grep -F 'mangle_rules:option(Value, "src_mac"' "$PAGE" >/dev/null
+grep -F 'mangle_rules:option(Value, "src_mac_group"' "$PAGE" >/dev/null
+grep -F 'Client source MAC (forward DSCP only)' "$PAGE" >/dev/null
+printf 'per-client forward-only DSCP MAC selector UI: PASS\\n'

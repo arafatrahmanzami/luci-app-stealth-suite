@@ -29,6 +29,12 @@ local basic = {
 }
 expect_ok(validation.queue("wan", basic, interfaces, scripts), "valid CAKE queue")
 
+local classified = {}
+for key, value in pairs(basic) do classified[key] = value end
+classified.eqdisc_opts = "diffserv4 dual-srchost nat ack-filter split-gso"
+classified.iqdisc_opts = "diffserv4 dual-dsthost nat wash"
+expect_ok(validation.queue("wan", classified, interfaces, scripts), "allowlisted CAKE diffserv, host-isolation and shaping options")
+
 local disabled = {
         enabled = "0", interface = "", download = "0", upload = "0",
         qdisc = "fq_codel", script = "", linklayer = "none"
@@ -80,5 +86,30 @@ expect_bad(validation.unique_enabled_interfaces({
         { enabled = "1", interface = "eth0" },
         { enabled = "1", interface = "eth0" }
 }), "duplicate enabled device")
+
+local cake_bad = {}
+for key, value in pairs(classified) do cake_bad[key] = value end
+cake_bad.eqdisc_opts = "diffserv4 diffserv8"
+expect_bad(validation.queue("wan", cake_bad, interfaces, scripts), "conflicting CAKE diffserv modes")
+
+cake_bad = {}
+for key, value in pairs(classified) do cake_bad[key] = value end
+cake_bad.eqdisc_opts = "dual-srchost dual-dsthost"
+expect_bad(validation.queue("wan", cake_bad, interfaces, scripts), "conflicting CAKE host-isolation modes")
+
+cake_bad = {}
+for key, value in pairs(classified) do cake_bad[key] = value end
+cake_bad.iqdisc_opts = "nat nonat"
+expect_bad(validation.queue("wan", cake_bad, interfaces, scripts), "conflicting CAKE NAT modes")
+
+cake_bad = {}
+for key, value in pairs(classified) do cake_bad[key] = value end
+cake_bad.eqdisc_opts = "diffserv4;reboot"
+expect_bad(validation.queue("wan", cake_bad, interfaces, scripts), "CAKE option shell-token injection")
+
+cake_bad = {}
+for key, value in pairs(classified) do cake_bad[key] = value end
+cake_bad.eqdisc_opts = "diffserv4 diffserv4"
+expect_bad(validation.queue("wan", cake_bad, interfaces, scripts), "duplicate CAKE option")
 
 print("SQM validation: PASS")

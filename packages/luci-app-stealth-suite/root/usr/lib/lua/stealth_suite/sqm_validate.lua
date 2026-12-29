@@ -7,6 +7,50 @@ local qdiscs = {
 local linklayers = { none = true, ethernet = true, atm = true }
 local ecn_modes = { ECN = true, NOECN = true }
 
+local cake_option_tokens = {
+        diffserv3 = true, diffserv4 = true, diffserv8 = true, besteffort = true, precedence = true,
+        flowblind = true, srchost = true, dsthost = true, hosts = true, flows = true,
+        ["dual-srchost"] = true, ["dual-dsthost"] = true, ["triple-isolate"] = true,
+        nat = true, nonat = true, wash = true, nowash = true,
+        ["ack-filter"] = true, ["ack-filter-aggressive"] = true,
+        ["split-gso"] = true, ["no-split-gso"] = true
+}
+local cake_option_groups = {
+        diffserv = { diffserv3 = true, diffserv4 = true, diffserv8 = true, besteffort = true, precedence = true },
+        isolation = { flowblind = true, srchost = true, dsthost = true, hosts = true, flows = true,
+                ["dual-srchost"] = true, ["dual-dsthost"] = true, ["triple-isolate"] = true },
+        nat = { nat = true, nonat = true },
+        wash = { wash = true, nowash = true },
+        ack = { ["ack-filter"] = true, ["ack-filter-aggressive"] = true },
+        gso = { ["split-gso"] = true, ["no-split-gso"] = true }
+}
+
+local function validate_cake_options(value, label)
+        if value == nil or value == "" or (type(value) == "string" and value:match("^%s*$")) then return true end
+        local ok, err = text(value, label or "CAKE options", 256, false)
+        if not ok then return nil, err end
+        local seen, selected_groups = {}, {}
+        local count = 0
+        for token in value:gmatch("%S+") do
+                count = count + 1
+                if count > 16 then return nil, (label or "CAKE options") .. " may contain no more than 16 options." end
+                if not cake_option_tokens[token] then
+                        return nil, (label or "CAKE options") .. " contains an unsupported option: " .. token .. "."
+                end
+                if seen[token] then return nil, (label or "CAKE options") .. " must not contain duplicate options." end
+                seen[token] = true
+                for group, members in pairs(cake_option_groups) do
+                        if members[token] then
+                                if selected_groups[group] then
+                                        return nil, (label or "CAKE options") .. " contains conflicting " .. group .. " options."
+                                end
+                                selected_groups[group] = token
+                        end
+                end
+        end
+        return true
+end
+
 local function boolean(value, label)
         if value == nil or value == "" or value == "0" or value == "1" then return true end
         return nil, (label or "Flag") .. " must be 0 or 1."
@@ -46,6 +90,10 @@ end
 
 function M.rate(value, label)
         return integer(value, label or "Rate", 0, 10000000, false)
+end
+
+function M.cake_options(value, label)
+        return validate_cake_options(value, label)
 end
 
 function M.interface(value, known_interfaces)
@@ -98,6 +146,12 @@ function M.queue(section_id, values, known_interfaces, known_scripts)
                 return nil, "Unsupported SQM qdisc. Use cake, fq_codel, fq_codel_mq, pie, sfq or codel."
         end
         if values.enabled == "1" and qdisc == "" then return nil, "Enabled SQM queues require a qdisc." end
+        if qdisc == "cake" then
+                ok, err = validate_cake_options(values.eqdisc_opts, "CAKE egress options")
+                if not ok then return nil, err end
+                ok, err = validate_cake_options(values.iqdisc_opts, "CAKE ingress options")
+                if not ok then return nil, err end
+        end
 
         local script = values.script or ""
         if script ~= "" then

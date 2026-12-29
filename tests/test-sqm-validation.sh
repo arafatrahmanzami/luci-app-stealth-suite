@@ -17,3 +17,8 @@ if grep -Eq 'sys.exec|/etc/init.d/sqm (start|stop|restart|reload)|sqm (start|sto
         exit 1
 fi
 printf 'SQM LuCI integration: PASS\n'
+
+grep -F 'Value, "eqdisc_opts"' "$PAGE" >/dev/null
+grep -F 'Value, "iqdisc_opts"' "$PAGE" >/dev/null
+grep -F 'allowlisted CAKE options' "$PAGE" >/dev/null
+printf 'CAKE advanced options UI and allowlist: PASS\\n'

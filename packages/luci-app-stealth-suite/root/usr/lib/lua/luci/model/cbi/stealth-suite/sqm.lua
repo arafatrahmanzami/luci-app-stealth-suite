@@ -107,6 +107,30 @@ local advanced = queues:option(Flag, "qdisc_advanced", translate("Enable support
 advanced.default = "0"
 advanced.rmempty = true
 
+local egress_cake_opts = queues:option(Value, "eqdisc_opts", translate("CAKE upload / egress options"))
+egress_cake_opts.rmempty = true
+egress_cake_opts.placeholder = "diffserv4 dual-srchost nat ack-filter"
+egress_cake_opts.description = translate("Space-separated, allowlisted CAKE options. Diffserv controls how existing DSCP marks map to CAKE tins; host isolation controls per-host fairness. Forward DSCP rules can tag a routed client or MAC group. No arbitrary tc/shell commands are accepted.")
+egress_cake_opts:depends("qdisc", "cake")
+function egress_cake_opts.validate(self, value)
+        if value == nil or value == "" then return value end
+        local ok, err = validation.cake_options(value, translate("CAKE egress options"))
+        if not ok then return nil, translate(err) end
+        return value
+end
+
+local ingress_cake_opts = queues:option(Value, "iqdisc_opts", translate("CAKE download / ingress options"))
+ingress_cake_opts.rmempty = true
+ingress_cake_opts.placeholder = "diffserv4 dual-dsthost nat wash"
+ingress_cake_opts.description = translate("Space-separated, allowlisted CAKE options for the download/IFB qdisc. Choose a diffserv mode only when the ingress policy preserves DSCP marks.")
+ingress_cake_opts:depends("qdisc", "cake")
+function ingress_cake_opts.validate(self, value)
+        if value == nil or value == "" then return value end
+        local ok, err = validation.cake_options(value, translate("CAKE ingress options"))
+        if not ok then return nil, translate(err) end
+        return value
+end
+
 local squash_dscp = queues:option(Flag, "squash_dscp", translate("Squash DSCP"))
 squash_dscp.default = "0"
 squash_dscp.rmempty = true
@@ -142,7 +166,7 @@ function queues.parse(self, ...)
                 local values = {}
                 for _, key in ipairs({
                         "enabled", "interface", "download", "upload", "qdisc", "script",
-                        "linklayer", "overhead", "tcMTU", "qdisc_advanced", "squash_dscp",
+                        "linklayer", "overhead", "tcMTU", "qdisc_advanced", "eqdisc_opts", "iqdisc_opts", "squash_dscp",
                         "squash_ingress", "ingress_ecn", "egress_ecn", "debug_logging", "verbosity"
                 }) do values[key] = m.uci:get("sqm", section, key) end
                 local ok, err = validation.queue(section, values, interfaces, scripts)

@@ -371,7 +371,7 @@ local mangle_rules = m:section(TypedSection, "mangle_rule", translate("DSCP / TC
 mangle_rules.anonymous = false
 mangle_rules.addremove = true
 mangle_rules.template = "cbi/tblsection"
-mangle_rules.description = translate("Optional per-interface DSCP marking and TCP SYN MSS ceiling at mangle + 1 priority. DSCP is 0-63. The MSS ceiling is 536-65535 and only lowers TCP SYN packets whose existing advertised MSS is above that value; smaller MSS values are not increased. These controls do not create queues or enable SQM. Rules are disabled by default and use the same validation, timed confirmation and rollback workflow.")
+mangle_rules.description = translate("Optional per-interface or per-client DSCP marking and TCP SYN MSS ceiling at mangle + 1 priority. DSCP is 0-63. The MSS ceiling is 536-65535 and only lowers TCP SYN packets whose existing advertised MSS is above that value; smaller MSS values are not increased. Forward-only client MAC selectors can tag a device or enabled MAC group for CAKE diffserv classification when SQM is configured accordingly. These controls do not create queues or enable SQM. Rules are disabled by default and use the same validation, timed confirmation and rollback workflow.")
 local mangle_name = mangle_rules:option(Value, "name", translate("Name"))
 mangle_name.rmempty = false
 local mangle_enabled = mangle_rules:option(Flag, "enabled", translate("Enabled"))
@@ -401,6 +401,28 @@ mangle_oif.placeholder = "eth0.2"
 mangle_oif.rmempty = true
 add_group_selector(mangle_rules, "iif_group", translate("Input interface-group ID"))
 add_group_selector(mangle_rules, "oif_group", translate("Output interface-group ID"))
+local mangle_src_mac = mangle_rules:option(Value, "src_mac", translate("Client source MAC (forward DSCP only)"))
+mangle_src_mac.rmempty = true
+mangle_src_mac:depends("chain", "forward")
+mangle_src_mac:depends("action", "set_dscp")
+function mangle_src_mac.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                return nil, translate("Enter a MAC address as six two-digit hexadecimal octets.")
+        end
+        return value:lower()
+end
+local mangle_src_mac_group = mangle_rules:option(Value, "src_mac_group", translate("Client MAC group (forward DSCP only)"))
+mangle_src_mac_group.rmempty = true
+mangle_src_mac_group:depends("chain", "forward")
+mangle_src_mac_group:depends("action", "set_dscp")
+function mangle_src_mac_group.validate(self, value)
+        if value == nil or value == "" then return value end
+        if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                return nil, translate("Use a MAC-group section ID containing only letters, digits and underscores.")
+        end
+        return value
+end
 local mangle_src = mangle_rules:option(Value, "src_addr", translate("Source IPv4 / IPv6 address or prefix"))
 mangle_src.placeholder = "192.0.2.0/24 or 2001:db8::/32"
 mangle_src.rmempty = true
