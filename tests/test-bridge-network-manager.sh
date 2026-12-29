@@ -49,7 +49,7 @@ SHOW
     [ -n "$value" ] || exit 1
     # UCI show serializes scalar values with quotes; uci get returns the raw value.
     case "$value" in
-      \'*\') value=${value#\\'}; value=${value%\\'} ;;
+      \'*\') value=${value#\'}; value=${value%\'} ;;
     esac
     printf '%s\n' "$value"
     ;;
