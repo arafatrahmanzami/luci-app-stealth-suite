@@ -2,7 +2,7 @@
 
 **Last fully verified baseline:** commit `8305d59a65627d34e68f1ed15fba453226e3ee97`, host run [52430924415](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924415) and dual-SDK run [52430924401](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924401). These historical results do not certify the newer bridge manager or subsequent hardening.
 
-**Current candidate packages:** DNS `0.1.0-r25`; core `0.3.0-r108`; LuCI `0.1.0-r82`; meta `0.3.0-r12`. These versions are candidates and require exact-head host and both SDK checks before release.
+**Current candidate packages:** DNS `0.1.0-r25`; core `0.3.0-r109`; LuCI `0.1.0-r82`; meta `0.3.0-r12`. These versions are candidates and require exact-head host and both SDK checks before release.
 
 **Latest SDK evidence:** candidate parent `c64cf31a85074dc41d1f1328fae0e734a50ee945` passed both MT7620 SDK jobs in run [52447707823](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52447707823), building the four packages for OpenWrt 24.10.8 IPK and 25.12.7 APK. Host run [52447707887](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52447707887) was still running the POSIX/Lua/feed suite at the last check. The r108/r82 candidate is newer than c64 and needs fresh exact-head checks.
 

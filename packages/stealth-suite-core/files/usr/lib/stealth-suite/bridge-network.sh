@@ -81,24 +81,25 @@ ss_bn_lock() {
         [ ! -L "$SS_BN_LOCK" ] || return 1
         if ! mkdir "$SS_BN_LOCK" 2>/dev/null; then
                 [ -d "$SS_BN_LOCK" ] && [ ! -L "$SS_BN_LOCK" ] || return 1
-                if [ -e "$SS_BN_LOCK/pid" ] || [ -L "$SS_BN_LOCK/pid" ]; then
-                        [ -f "$SS_BN_LOCK/pid" ] && [ ! -L "$SS_BN_LOCK/pid" ] || return 1
-                        _owner=$(cat "$SS_BN_LOCK/pid" 2>/dev/null) || return 1
-                        case "$_owner" in ''|*[!0-9]*) return 1 ;; esac
-                        [ "$_owner" -gt 1 ] 2>/dev/null || return 1
-                        if kill -0 "$_owner" 2>/dev/null; then
-                                printf 'Another bridge-network transaction is still running (PID %s).\n' "$_owner" >&2
-                                return 1
-                        fi
-                        rm -f "$SS_BN_LOCK/pid" || return 1
+                [ -f "$SS_BN_LOCK/pid" ] && [ ! -L "$SS_BN_LOCK/pid" ] || {
+                        printf 'Bridge-network lock has no safe owner PID; manual inspection is required.\n' >&2
+                        return 1
+                }
+                _owner=$(cat "$SS_BN_LOCK/pid" 2>/dev/null) || return 1
+                case "$_owner" in ''|*[!0-9]*) return 1 ;; esac
+                [ "$_owner" -gt 1 ] 2>/dev/null || return 1
+                if kill -0 "$_owner" 2>/dev/null; then
+                        printf 'Another bridge-network transaction is still running (PID %s).\n' "$_owner" >&2
+                        return 1
                 fi
+                rm -f "$SS_BN_LOCK/pid" || return 1
                 rmdir "$SS_BN_LOCK" 2>/dev/null || {
                         printf 'Bridge-network lock contains unexpected state; manual inspection is required.\n' >&2
                         return 1
                 }
                 mkdir "$SS_BN_LOCK" 2>/dev/null || return 1
         fi
-        printf '%s\n' "$" > "$SS_BN_LOCK/pid" || { rm -f "$SS_BN_LOCK/pid"; rmdir "$SS_BN_LOCK" 2>/dev/null || :; return 1; }
+        printf '%s\n' "$$" > "$SS_BN_LOCK/pid" || { rm -f "$SS_BN_LOCK/pid"; rmdir "$SS_BN_LOCK" 2>/dev/null || :; return 1; }
 }
 
 ss_bn_unlock() {

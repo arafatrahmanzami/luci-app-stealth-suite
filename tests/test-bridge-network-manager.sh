@@ -151,6 +151,16 @@ if ss_bn_read_record "$TMP/malformed-record"; then
         echo 'Bridge manager accepted a malformed timeout field' >&2; exit 1
 fi
 
+# An empty lock directory can be a live process between mkdir and PID write.
+# Refuse it rather than racing the process that owns the new directory.
+mkdir "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK"
+if ss_bn_lock > "$TMP/empty-lock.out" 2>&1; then
+        echo 'Bridge manager removed an ownerless lock directory' >&2; exit 1
+fi
+grep -F 'no safe owner PID' "$TMP/empty-lock.out" >/dev/null
+[ -d "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK" ]
+rmdir "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK"
+
 # Recover only an unmistakably stale lock; reject a live lock owner.
 mkdir "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK"
 printf '99999999\n' > "$STEALTH_SUITE_BRIDGE_NETWORK_LOCK/pid"
