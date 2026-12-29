@@ -189,5 +189,15 @@ expect_bad(validation.rule("rule_identifier_too_long", {
 expect_bad(validation.rule("rule", {
         dest_ip = "203.0.113.1; flush ruleset", use_strategy = "balanced"
 }, strategies, network), "nft injection in address")
+expect_bad(validation.rule("mwan3_only", {
+        dest_ip = "203.0.113.1", ipset_src = "clients", use_strategy = "balanced"
+}, strategies, network), "mwan4 rejects mwan3-only source nft set")
+expect_bad(validation.rule("mwan3_only", {
+        dest_ip = "203.0.113.1", fwmark = "0x100", fwmask = "0xFF00",
+        use_strategy = "balanced"
+}, strategies, network), "mwan4 rejects external fwmark selectors")
+expect_bad(validation.rule("comma_list", {
+        dest_ip = "203.0.113.1,198.51.100.1", use_strategy = "balanced"
+}, strategies, network), "mwan4 retains single-address selector syntax")
 
 print("mwan4 validation: PASS")

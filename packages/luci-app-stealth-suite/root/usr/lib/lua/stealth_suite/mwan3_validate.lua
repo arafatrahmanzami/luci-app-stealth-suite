@@ -57,7 +57,7 @@ function M.rule(section, values, known_policies, known_interfaces)
                 end
                 input.proto = "all"
         end
-        return base.rule(section, input, known_policies, known_interfaces)
+        return base.rule(section, input, known_policies, known_interfaces, { allow_mwan3 = true })
 end
 
 return M

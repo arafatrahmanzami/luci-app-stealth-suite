@@ -203,6 +203,83 @@ local function address(value, family, label)
         return true
 end
 
+-- mwan3-nft accepts comma-separated address lists. Its native parser
+-- requires every item to be valid and from the same address family. Keep
+-- this extension opt-in so the mwan4 editor remains strict and single-address.
+local function address_list(value, family, label, allow_multiple)
+        if value == nil or value == "" then return true, nil end
+        if type(value) ~= "string" then
+                return nil, (label or "Address") .. " must be text."
+        end
+        if not allow_multiple or not value:find(",", 1, true) then
+                local ok, err = address(value, family, label)
+                if not ok then return nil, err end
+                return true, ipv4(value) and "ipv4" or "ipv6"
+        end
+        local ok, err = text(value, 512, true, label or "Address list")
+        if not ok then return nil, err end
+        local common_family, count = nil, 0
+        for token in (value .. ","):gmatch("(.-),") do
+                token = token:gsub("^%s+", ""):gsub("%s+$", "")
+                if token == "" then return nil, (label or "Address list") .. " contains an empty entry." end
+                count = count + 1
+                if count > 32 then return nil, (label or "Address list") .. " may contain no more than 32 entries." end
+                ok, err = address(token, family, label)
+                if not ok then return nil, err end
+                local item_family = ipv4(token) and "ipv4" or "ipv6"
+                if common_family and common_family ~= item_family then
+                        return nil, (label or "Address list") .. " must contain only one address family."
+                end
+                common_family = item_family
+        end
+        return true, common_family
+end
+
+local function parse_mark_value(value, label, allow_zero)
+        if type(value) ~= "string" and type(value) ~= "number" then
+                return nil, (label or "fwmark") .. " must be decimal or hexadecimal."
+        end
+        local str = tostring(value)
+        local number
+        if str:match("^0[xX][%x]+$") then
+                local hex = str:sub(3):gsub("^0+", "")
+                if hex == "" then hex = "0" end
+                if #hex > 8 then return nil, (label or "fwmark") .. " must fit in an unsigned 32-bit value." end
+                number = tonumber(str:sub(3), 16)
+        elseif str:match("^%d+$") then
+                local decimal = str:gsub("^0+", "")
+                if decimal == "" then decimal = "0" end
+                if #decimal > 10 then return nil, (label or "fwmark") .. " must fit in an unsigned 32-bit value." end
+                number = tonumber(str, 10)
+        else
+                return nil, (label or "fwmark") .. " must be an unsigned decimal or 0x-prefixed hexadecimal value."
+        end
+        if not number or number > 4294967295 or number < 0 then
+                return nil, (label or "fwmark") .. " must fit in an unsigned 32-bit value."
+        end
+        if not allow_zero and number == 0 then return nil, (label or "fwmask") .. " must be non-zero." end
+        return number
+end
+
+local function mark_fits_mask(mark, mask)
+        for _ = 1, 32 do
+                if mark % 2 == 1 and mask % 2 == 0 then return false end
+                mark = math.floor(mark / 2)
+                mask = math.floor(mask / 2)
+        end
+        return true
+end
+
+local function firewall_set_name(value, label)
+        if value == nil or value == "" then return true end
+        local ok, err = text(value, 31, true, label or "Firewall set name")
+        if not ok then return nil, err end
+        if not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                return nil, (label or "Firewall set name") .. " must be a simple nftables identifier."
+        end
+        return true
+end
+
 local function port_list(value, label)
         if value == nil or value == "" then return true end
         local ok, err = text(value, 256, false, label or "Port list")
@@ -377,10 +454,18 @@ function M.strategy(section_id, values, known_routes)
         return true
 end
 
-function M.rule(section_id, values, known_strategies, known_interfaces)
+function M.rule(section_id, values, known_strategies, known_interfaces, options)
         local ok, err = identifier(section_id, "mwan4 rule ID", 15)
         if not ok then return nil, err end
         if type(values) ~= "table" then return nil, "Rule settings are missing." end
+        options = options or {}
+        local allow_mwan3 = options.allow_mwan3 == true
+        if not allow_mwan3 and ((values.ipset_src or "") ~= ""
+                or (values.fwmark or "") ~= "" or (values.fwmask or "") ~= "") then
+                return nil, "Source nft sets and external fwmark selectors are supported only by the mwan3 editor."
+        end
+        ok, err = boolean(values.enabled, "Rule enabled flag")
+        if not ok then return nil, err end
         local selected_families
         selected_families, err = unique_list(values.family, families, "rule family", 2)
         if not selected_families then return nil, err end
@@ -388,21 +473,19 @@ function M.rule(section_id, values, known_strategies, known_interfaces)
         if not protocols[proto] then return nil, "Rule protocol must be all, tcp or udp." end
         local src_ip = values.src_ip or ""
         local dest_ip = values.dest_ip or ""
+        local source_family, destination_family
         if #selected_families == 1 then
-                ok, err = address(src_ip, selected_families[1], "Source address")
-                if not ok then return nil, err end
-                ok, err = address(dest_ip, selected_families[1], "Destination address")
-                if not ok then return nil, err end
+                ok, source_family = address_list(src_ip, selected_families[1], "Source address", allow_mwan3)
+                if not ok then return nil, source_family end
+                ok, destination_family = address_list(dest_ip, selected_families[1], "Destination address", allow_mwan3)
+                if not ok then return nil, destination_family end
         else
-                ok, err = address(src_ip, nil, "Source address")
-                if not ok then return nil, err end
-                ok, err = address(dest_ip, nil, "Destination address")
-                if not ok then return nil, err end
+                ok, source_family = address_list(src_ip, nil, "Source address", allow_mwan3)
+                if not ok then return nil, source_family end
+                ok, destination_family = address_list(dest_ip, nil, "Destination address", allow_mwan3)
+                if not ok then return nil, destination_family end
         end
-        -- mwan4 emits separate IPv4 and IPv6 rules. A selector pair with
-        -- opposite families is silently skipped for both render passes.
-        -- Reject it here instead of saving a rule that can never match.
-        if src_ip ~= "" and dest_ip ~= "" and (ipv4(src_ip) ~= ipv4(dest_ip)) then
+        if source_family and destination_family and source_family ~= destination_family then
                 return nil, "Source and destination addresses must use the same IP family."
         end
         local src_iface = values.src_iface or ""
@@ -419,11 +502,24 @@ function M.rule(section_id, values, known_strategies, known_interfaces)
                 return nil, "Select TCP or UDP when using source or destination ports."
         end
         local ipset = values.ipset or ""
-        if ipset ~= "" then
-                ok, err = text(ipset, 31, true, "Firewall set name")
-                if not ok then return nil, err end
-                if not ipset:match("^[A-Za-z_][A-Za-z0-9_]*$") then
-                        return nil, "Firewall set name must be a simple nftables identifier."
+        local ipset_src = allow_mwan3 and (values.ipset_src or "") or ""
+        ok, err = firewall_set_name(ipset, "Destination nft set name")
+        if not ok then return nil, err end
+        ok, err = firewall_set_name(ipset_src, "Source nft set name")
+        if not ok then return nil, err end
+        local fwmark, fwmask = values.fwmark or "", values.fwmask or ""
+        local has_mark = fwmark ~= "" or fwmask ~= ""
+        if has_mark then
+                if not allow_mwan3 then return nil, "External fwmark matching is supported only by the mwan3 editor." end
+                if fwmark == "" or fwmask == "" then return nil, "fwmark and fwmask must be configured together." end
+                local mark_value
+                mark_value, err = parse_mark_value(fwmark, "fwmark", true)
+                if mark_value == nil then return nil, err end
+                local mask_value
+                mask_value, err = parse_mark_value(fwmask, "fwmask", false)
+                if mask_value == nil then return nil, err end
+                if not mark_fits_mask(mark_value, mask_value) then
+                        return nil, "fwmark contains bits outside fwmask; the selector would never match."
                 end
         end
         local strategy = values.use_strategy or ""
@@ -437,8 +533,9 @@ function M.rule(section_id, values, known_strategies, known_interfaces)
         local timeout
         timeout, err = integer(values.timeout, 600, 1, 604800, "Sticky timeout")
         if not timeout then return nil, err end
-        if src_ip == "" and dest_ip == "" and src_iface == "" and src_port == "" and dest_port == "" and ipset == "" then
-                return nil, "Add a source/destination address, source interface, port or IP set selector."
+        if src_ip == "" and dest_ip == "" and src_iface == "" and src_port == "" and dest_port == ""
+                and ipset == "" and ipset_src == "" and not has_mark then
+                return nil, "Add a source/destination address, source interface, port, IP set or fwmark selector."
         end
         return true
 end

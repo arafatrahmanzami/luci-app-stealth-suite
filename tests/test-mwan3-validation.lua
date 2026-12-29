@@ -96,6 +96,61 @@ expect_bad(validation.rule("mixed_family", {
         family = "any", src_ip = "192.0.2.1", dest_ip = "2001:db8::1",
         use_policy = "balanced"
 }, policies, networks), "mwan3 adapter rejects mixed-family endpoints")
+expect_ok(validation.rule("native_extended", {
+        enabled = "1", family = "ipv4", proto = "tcp",
+        src_ip = "192.0.2.10, 198.51.100.10",
+        dest_ip = "203.0.113.10,203.0.113.11",
+        ipset_src = "clients_v4", ipset = "targets_v4",
+        fwmark = "0x100", fwmask = "0xFF00",
+        use_policy = "balanced", sticky = "1", timeout = "600"
+}, policies, networks), "native mwan3 multiple addresses, source/destination sets and mark selectors")
+expect_ok(validation.rule("mark_decimal", {
+        proto = "all", fwmark = "256", fwmask = "65280", use_policy = "balanced"
+}, policies, networks), "decimal fwmark/fwmask selector")
+expect_ok(validation.rule("icmp_native", {
+        family = "any", proto = "icmp", dest_ip = "203.0.113.1", use_policy = "balanced"
+}, policies, networks), "native ICMP-only rule remains valid")
+expect_ok(validation.rule("rule_disabled", {
+        enabled = "0", dest_ip = "203.0.113.10", use_policy = "balanced"
+}, policies, networks), "explicitly disabled native rule")
+expect_ok(validation.rule("ipv6_list", {
+        family = "ipv6", src_ip = "2001:db8::1, 2001:db8::2",
+        dest_ip = "2001:db8:1::1,2001:db8:1::2", use_policy = "balanced"
+}, policies, networks), "same-family IPv6 address lists")
+expect_bad(validation.rule("bad_list", {
+        src_ip = "192.0.2.1,,198.51.100.1", use_policy = "balanced"
+}, policies, networks), "empty entry in comma-separated address list")
+expect_bad(validation.rule("bad_list", {
+        src_ip = "192.0.2.1,2001:db8::1", use_policy = "balanced"
+}, policies, networks), "mixed-family comma-separated address list")
+expect_bad(validation.rule("bad_list", {
+        src_ip = "192.0.2.1,198.51.100.1", dest_ip = "2001:db8::1",
+        use_policy = "balanced"
+}, policies, networks), "source and destination address lists use different families")
+expect_bad(validation.rule("bad_list", {
+        enabled = "yes", dest_ip = "203.0.113.1", use_policy = "balanced"
+}, policies, networks), "rule enabled flag must be boolean")
+expect_bad(validation.rule("mark_pair", {
+        fwmark = "0x100", use_policy = "balanced"
+}, policies, networks), "fwmark requires fwmask")
+expect_bad(validation.rule("mark_pair", {
+        fwmask = "0xFF00", use_policy = "balanced"
+}, policies, networks), "fwmask requires fwmark")
+expect_bad(validation.rule("mark_pair", {
+        fwmark = "0x100", fwmask = "not-hex", use_policy = "balanced"
+}, policies, networks), "malformed fwmask")
+expect_bad(validation.rule("mark_pair", {
+        fwmark = "0x100", fwmask = "0x000000000", use_policy = "balanced"
+}, policies, networks), "fwmask wider than 32 bits")
+expect_bad(validation.rule("mark_pair", {
+        fwmark = "0x100", fwmask = "0", use_policy = "balanced"
+}, policies, networks), "zero fwmask")
+expect_bad(validation.rule("mark_pair", {
+        fwmark = "0x101", fwmask = "0xFF00", use_policy = "balanced"
+}, policies, networks), "fwmark bits outside fwmask")
+expect_bad(validation.rule("bad_set", {
+        ipset_src = "source-set;flush", use_policy = "balanced"
+}, policies, networks), "invalid source nft set name")
 
 expect_bad(validation.rule("bad_rule", {
         family = "ipv4", proto = "tcp", dest_ip = "203.0.113.1",

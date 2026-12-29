@@ -252,6 +252,11 @@ rule_family:value("", translate("Any"))
 rule_family:value("ipv4", "IPv4")
 rule_family:value("ipv6", "IPv6")
 rule_family.rmempty = true
+local rule_enabled = rules:option(Flag, "enabled", translate("Enable rule"))
+rule_enabled.default = "1"
+rule_enabled.rmempty = false
+rule_enabled.description = translate("mwan3 treats a missing enabled option as enabled. Disable a rule without deleting its selectors or first-match position.")
+
 local proto = rules:option(ListValue, "proto", translate("Protocol"))
 for _, value in ipairs({ "all", "tcp", "udp", "icmp" }) do proto:value(value, value:upper()) end
 proto.default = "all"
@@ -259,6 +264,7 @@ proto.rmempty = true
 
 local src_ip = rules:option(Value, "src_ip", translate("Source IP / prefix"))
 src_ip.rmempty = true
+src_ip.description = translate("mwan3 accepts comma-separated IPv4 or IPv6 addresses/CIDRs. Every item in one list must use the same family.")
 local src_iface = rules:option(ListValue, "src_iface", translate("Source logical interface"))
 src_iface:value("", translate("Any"))
 for name in pairs(known_network) do src_iface:value(name, name) end
@@ -270,8 +276,18 @@ local dest_ip = rules:option(Value, "dest_ip", translate("Destination IP / prefi
 dest_ip.rmempty = true
 local dest_port = rules:option(Value, "dest_port", translate("Destination port / range"))
 dest_port.rmempty = true
-local ipset = rules:option(Value, "ipset", translate("Existing firewall IP set"))
+local ipset = rules:option(Value, "ipset", translate("Destination nftables set (inet mwan3)"))
 ipset.rmempty = true
+ipset.description = translate("Existing destination-address nft set in table inet mwan3; its element type must match the rule address family.")
+local ipset_src = rules:option(Value, "ipset_src", translate("Source nftables set (inet mwan3)"))
+ipset_src.rmempty = true
+ipset_src.description = translate("Existing source-address nft set in table inet mwan3; its element type must match the rule address family.")
+local fwmark = rules:option(Value, "fwmark", translate("External packet mark"))
+fwmark.rmempty = true
+fwmark.description = translate("Match an externally assigned packet mark using decimal or 0x-prefixed hexadecimal notation.")
+local fwmask = rules:option(Value, "fwmask", translate("External packet mark mask"))
+fwmask.rmempty = true
+fwmask.description = translate("Required with External packet mark. Both fields must be supplied; mark bits outside the mask are rejected.")
 local use_policy = rules:option(ListValue, "use_policy", translate("Target policy"))
 use_policy.rmempty = false
 for name in pairs(known_policies) do use_policy:value(name, name) end
@@ -291,8 +307,9 @@ function rules.parse(self, ...)
         for _, section in ipairs(self:cfgsections()) do
                 if (m.uci:get("mwan3", section, "isp_split") or "0") ~= "1" then
                         local values = values_for(section, {
-                                "family", "proto", "src_ip", "src_iface", "src_port",
-                                "dest_ip", "dest_port", "ipset", "use_policy", "sticky", "timeout", "logging"
+                                "enabled", "family", "proto", "src_ip", "src_iface", "src_port",
+                                "dest_ip", "dest_port", "ipset", "ipset_src", "fwmark", "fwmask",
+                                "use_policy", "sticky", "timeout", "logging"
                         })
                         local ok, err = validation.rule(section, values, policies_now, networks_now)
                         if not ok then use_policy:add_error(section, "invalid", translate(err)) end
