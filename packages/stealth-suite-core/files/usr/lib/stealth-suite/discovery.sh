@@ -314,10 +314,12 @@ ss_net_bridge_l2_state() {
                                         fi
                                         _ssbp_port=$(basename "$_ssbp_port_path")
                                         case "$_ssbp_port" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                                        _ssbp_port_state_path=$_ssbp_port_path
+                                        [ -d "$_ssbp_port_path/brport" ] && _ssbp_port_state_path="$_ssbp_port_path/brport"
                                         _ssbp_fields=
                                         for _ssbp_flag in hairpin_mode isolated learning unicast_flood multicast_flood bcast_flood neigh_suppress vlan_tunnel guard root_block; do
-                                                [ -r "$_ssbp_port_path/$_ssbp_flag" ] || continue
-                                                _ssbp_flag_value=$(cat "$_ssbp_port_path/$_ssbp_flag" 2>/dev/null || :)
+                                                [ -r "$_ssbp_port_state_path/$_ssbp_flag" ] || continue
+                                                _ssbp_flag_value=$(cat "$_ssbp_port_state_path/$_ssbp_flag" 2>/dev/null || :)
                                                 case "$_ssbp_flag_value" in ''|*[!0-9]*) _ssbp_flag_value=unknown ;; esac
                                                 case "$_ssbp_flag" in
                                                         hairpin_mode) _ssbp_flag_name=hairpin ;;
