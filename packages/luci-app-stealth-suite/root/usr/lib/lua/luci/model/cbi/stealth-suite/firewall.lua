@@ -466,7 +466,7 @@ local rate_limit_rules = m:section(TypedSection, "rate_limit_rule", translate("R
 rate_limit_rules.anonymous = false
 rate_limit_rules.addremove = true
 rate_limit_rules.template = "cbi/tblsection"
-rate_limit_rules.description = translate("Optional per-host byte-rate policing for routed forwarded traffic only. Each enabled rule matches one exact IPv4 /32 or IPv6 /128 client address and one interface group. Upload is matched on the client-facing input device/source address; download on the client-facing output device/destination address. Packets above the configured rate are dropped after a byte-token-bucket burst. This is policing, not smooth shaping or fair sharing; use SQM/CAKE for shaping. It does not isolate same-bridge clients, authenticate an IP address, or follow a client's address changes. Rules are disabled by default and use the timed firewall transaction.")
+rate_limit_rules.description = translate("Optional per-host byte-rate policing for routed forwarded traffic only. Each enabled rule matches one exact IPv4 /32 or IPv6 /128 client address and one interface group. Upload can additionally match one source MAC or enabled static MAC group; download uses the exact destination IP because the final client Ethernet destination is not reliably available at the inet forward hook. MAC addresses can be spoofed or randomized and are not authenticated device identity. Packets above the configured rate are dropped after a byte-token-bucket burst. This is policing, not smooth shaping or fair sharing; use SQM/CAKE for shaping. It does not isolate same-bridge clients or follow a client's address changes. Rules are disabled by default and use the timed firewall transaction.")
 local rate_limit_name = rate_limit_rules:option(Value, "name", translate("Client / rule name"))
 rate_limit_name.rmempty = false
 local rate_limit_enabled = rate_limit_rules:option(Flag, "enabled", translate("Enabled"))
@@ -503,7 +503,7 @@ end
 local rate_limit_mac_group = rate_limit_rules:option(Value, "client_mac_group", translate("Client MAC group (upload only)"))
 rate_limit_mac_group.rmempty = true
 rate_limit_mac_group:depends("direction", "upload")
-rate_limit_mac_group.description = translate("Existing enabled static MAC group. Do not combine this with Client source MAC.")
+rate_limit_mac_group.description = translate("Existing enabled static MAC group. Do not combine this with Client source MAC. MAC groups are static match lists, not authenticated identities.")
 function rate_limit_mac_group.validate(self, value)
         if value == nil or value == "" then return value end
         if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
