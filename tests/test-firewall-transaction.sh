@@ -64,6 +64,8 @@ stealth-suite.ttl_v4=ttl_rule
 stealth-suite.ttl_v6=ttl_rule
 stealth-suite.dscp_egress=mangle_rule
 stealth-suite.mss_egress=mangle_rule
+stealth-suite.rate_upload=rate_limit_rule
+stealth-suite.rate_duplicate=rate_limit_rule
 stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
@@ -446,6 +448,22 @@ CONFIG
       stealth-suite.mss_egress.ct_state) echo '' ;;
       stealth-suite.mss_egress.action) echo clamp_mss ;;
       stealth-suite.mss_egress.value) echo "${SS_TEST_MSS_VALUE:-1360}" ;;
+      stealth-suite.rate_upload.enabled) echo "${SS_TEST_RATE_ENABLED:-0}" ;;
+      stealth-suite.rate_upload.order) echo "${SS_TEST_RATE_ORDER:-30}" ;;
+      stealth-suite.rate_upload.family) echo "${SS_TEST_RATE_FAMILY:-ipv4}" ;;
+      stealth-suite.rate_upload.direction) echo "${SS_TEST_RATE_DIRECTION:-upload}" ;;
+      stealth-suite.rate_upload.address) echo "${SS_TEST_RATE_ADDRESS:-192.0.2.100}" ;;
+      stealth-suite.rate_upload.interface_group) echo "${SS_TEST_RATE_GROUP:-lan_devices}" ;;
+      stealth-suite.rate_upload.rate_kbit) echo "${SS_TEST_RATE_KBIT:-10000}" ;;
+      stealth-suite.rate_upload.burst_kbyte) echo "${SS_TEST_RATE_BURST_KBYTE:-512}" ;;
+      stealth-suite.rate_duplicate.enabled) echo "${SS_TEST_RATE_DUPLICATE:-0}" ;;
+      stealth-suite.rate_duplicate.order) echo 31 ;;
+      stealth-suite.rate_duplicate.family) echo "${SS_TEST_RATE_FAMILY:-ipv4}" ;;
+      stealth-suite.rate_duplicate.direction) echo "${SS_TEST_RATE_DIRECTION:-upload}" ;;
+      stealth-suite.rate_duplicate.address) echo "${SS_TEST_RATE_ADDRESS:-192.0.2.100}" ;;
+      stealth-suite.rate_duplicate.interface_group) echo wan_devices ;;
+      stealth-suite.rate_duplicate.rate_kbit) echo 20000 ;;
+      stealth-suite.rate_duplicate.burst_kbyte) echo 256 ;;
       stealth-suite.blocked_v6.enabled) echo 1 ;;
       stealth-suite.blocked_v6.family) echo "${SS_TEST_BLOCKED_V6_FAMILY:-ipv6}" ;;
       stealth-suite.blocked_v6_entry.enabled) echo 1 ;;
@@ -954,6 +972,45 @@ if SS_TEST_DSCP_ENABLED=1 SS_TEST_DSCP_ORDER=65536 run_cli firewall render > "$T
 fi
 grep -F 'Invalid rule order' "$TMP/bad-dscp-order.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+
+# Routed per-host byte policers are disabled by default and use one exact
+# IPv4/IPv6 host match with an independent byte-rate token bucket per rule.
+! grep -F 'limit rate over' "$TMP/ttl-render.nft" >/dev/null
+SS_TEST_RATE_ENABLED=1 run_cli firewall render > "$TMP/rate-limit-upload.nft"
+grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop' "$TMP/rate-limit-upload.nft" >/dev/null
+
+SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_FAMILY=ipv6 SS_TEST_RATE_DIRECTION=download SS_TEST_RATE_ADDRESS=2001:db8::10 run_cli firewall render > "$TMP/rate-limit-download.nft"
+grep -F 'meta nfproto ipv6 oifname @ss_if_lan_devices ip6 daddr 2001:db8::10 limit rate over 1250000 bytes/second burst 512000 bytes counter drop' "$TMP/rate-limit-download.nft" >/dev/null
+
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_ADDRESS=192.0.2.0/24 run_cli firewall render > "$TMP/rate-limit-subnet.log" 2>&1; then
+  echo 'per-host rate policer accepted an IPv4 subnet' >&2; exit 1
+fi
+grep -F 'requires one exact, valid ipv4 host address' "$TMP/rate-limit-subnet.log" >/dev/null
+
+for _bad_rate in 0 1000001 01 bad; do
+  if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_KBIT="$_bad_rate" run_cli firewall render > "$TMP/rate-limit-bad-rate.log" 2>&1; then
+    echo "per-host rate policer accepted invalid rate $_bad_rate" >&2; exit 1
+  fi
+  grep -F 'Invalid rate in routed host policer' "$TMP/rate-limit-bad-rate.log" >/dev/null
+done
+for _bad_burst in 3 65537 01 bad; do
+  if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_BURST_KBYTE="$_bad_burst" run_cli firewall render > "$TMP/rate-limit-bad-burst.log" 2>&1; then
+    echo "per-host rate policer accepted invalid burst $_bad_burst" >&2; exit 1
+  fi
+  grep -F 'Invalid burst in routed host policer' "$TMP/rate-limit-bad-burst.log" >/dev/null
+done
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_GROUP=missing_group run_cli firewall render > "$TMP/rate-limit-bad-group.log" 2>&1; then
+  echo 'per-host rate policer accepted a missing client group' >&2; exit 1
+fi
+grep -F 'requires an enabled, non-empty interface group' "$TMP/rate-limit-bad-group.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_ORDER=65536 run_cli firewall render > "$TMP/rate-limit-bad-order.log" 2>&1; then
+  echo 'per-host rate policer accepted an invalid order' >&2; exit 1
+fi
+grep -F 'Invalid rule order' "$TMP/rate-limit-bad-order.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_DUPLICATE=1 run_cli firewall render > "$TMP/rate-limit-duplicate.log" 2>&1; then
+  echo 'duplicate per-host policers for the same direction/address were accepted' >&2; exit 1
+fi
+grep -F 'More than one routed host policer targets' "$TMP/rate-limit-duplicate.log" >/dev/null
 
 # Enabled TTL/Hop Limit rules must validate their per-hook order too.
 : > "$SS_TEST_NFT_LOG"

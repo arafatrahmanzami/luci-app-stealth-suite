@@ -130,6 +130,46 @@ ss_fw_valid_mss_value() {
         }'
 }
 
+ss_fw_valid_rate_limit_rate() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^[1-9][0-9]*$/ || length(value) > 7 || value + 0 > 1000000) exit 1
+        }'
+}
+
+ss_fw_valid_rate_limit_burst() {
+        awk -v value="$1" 'BEGIN {
+                if (value !~ /^[0-9]+$/ || length(value) > 5 || value + 0 < 4 || value + 0 > 65536) exit 1
+        }'
+}
+
+# Only exact host selectors are accepted. Subnets would share one bucket
+# across multiple clients and must instead be handled by a network shaper.
+ss_fw_rate_limit_host() {
+        _family=$1
+        _address=$2
+        case "$_family" in
+                ipv4)
+                        case "$_address" in
+                                */32) _address=${_address%/32} ;;
+                                */*) return 1 ;;
+                        esac
+                        ss_fw_valid_ipv4_cidr "$_address" || return 1
+                        [ "$_address" != 0.0.0.0 ] && [ "$_address" != 255.255.255.255 ] || return 1
+                        ;;
+                ipv6)
+                        case "$_address" in
+                                */128) _address=${_address%/128} ;;
+                                */*) return 1 ;;
+                        esac
+                        ss_fw_valid_ipv6_cidr "$_address" || return 1
+                        [ "$_address" != :: ] && [ "$_address" != ::1 ] || return 1
+                        case "$_address" in [Ff][Ff]*) return 1 ;; esac
+                        ;;
+                *) return 1 ;;
+        esac
+        printf '%s\n' "$_address"
+}
+
 ss_fw_valid_rule_order() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 5 || value + 0 > 65535) exit 1
@@ -203,6 +243,7 @@ ss_fw_ordered_sections() {
                                         case "$_order_action" in dnat|redirect) _order_section_chain=prerouting ;; snat) _order_section_chain=postrouting ;; *) printf 'Unsupported NAT action in %s.\n' "$_order_section" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;; esac
                                         ;;
                                 masquerade_rule) _order_section_chain=postrouting ;;
+                                rate_limit_rule) _order_section_chain=forward ;;
                                 *) printf 'Unsupported ordered rule type: %s\n' "$_order_type" >&2; rm -f "$_order_file" "$_sorted_file"; return 1 ;;
                         esac
                         [ "$_order_section_chain" = "$_order_chain" ] || continue
@@ -971,6 +1012,99 @@ ss_fw_render_encrypted_dns_guard() {
         fi
 }
 
+# Routed per-host byte policers. Each enabled section matches one exact host
+# and owns one independent nftables token bucket. This is packet-drop policing,
+# not tc shaping, and it does not see same-bridge traffic.
+ss_fw_rate_limit_fields() {
+        _ssrl_rule=$1
+        ss_fw_valid_id "$_ssrl_rule" || {
+                printf 'Invalid routed host policer identifier: %s\n' "$_ssrl_rule" >&2
+                return 1
+        }
+        _ssrl_family=$(ss_fw_get "$_ssrl_rule" family ipv4)
+        case "$_ssrl_family" in ipv4|ipv6) ;; *)
+                printf 'Invalid address family in routed host policer %s.\n' "$_ssrl_rule" >&2
+                return 1 ;;
+        esac
+        _ssrl_direction=$(ss_fw_get "$_ssrl_rule" direction upload)
+        case "$_ssrl_direction" in upload|download) ;; *)
+                printf 'Routed host policer %s direction must be upload or download.\n' "$_ssrl_rule" >&2
+                return 1 ;;
+        esac
+        _ssrl_group=$(ss_fw_get "$_ssrl_rule" interface_group '')
+        [ -n "$_ssrl_group" ] && ss_fw_find_interface_group "$_ssrl_group" || {
+                printf 'Routed host policer %s requires an enabled, non-empty interface group.\n' "$_ssrl_rule" >&2
+                return 1
+        }
+        _ssrl_members=$(ss_fw_resolved_group_members "$_ssrl_group") || {
+                printf 'Could not resolve interface group %s in routed host policer %s.\n' "$_ssrl_group" "$_ssrl_rule" >&2
+                return 1
+        }
+        [ -n "$_ssrl_members" ] || {
+                printf 'Interface group %s has no currently resolved devices for routed host policer %s.\n' "$_ssrl_group" "$_ssrl_rule" >&2
+                return 1
+        }
+        _ssrl_raw_address=$(ss_fw_get "$_ssrl_rule" address '')
+        _ssrl_address=$(ss_fw_rate_limit_host "$_ssrl_family" "$_ssrl_raw_address") || {
+                printf 'Routed host policer %s requires one exact, valid %s host address (/32 or /128 at most).\n' "$_ssrl_rule" "$_ssrl_family" >&2
+                return 1
+        }
+        _ssrl_rate_kbit=$(ss_fw_get "$_ssrl_rule" rate_kbit 10000)
+        ss_fw_valid_rate_limit_rate "$_ssrl_rate_kbit" || {
+                printf 'Invalid rate in routed host policer %s (expected 1-1000000 kbit/s).\n' "$_ssrl_rule" >&2
+                return 1
+        }
+        _ssrl_burst_kbyte=$(ss_fw_get "$_ssrl_rule" burst_kbyte 256)
+        ss_fw_valid_rate_limit_burst "$_ssrl_burst_kbyte" || {
+                printf 'Invalid burst in routed host policer %s (expected 4-65536 kbytes).\n' "$_ssrl_rule" >&2
+                return 1
+        }
+}
+
+ss_fw_validate_rate_limit_rules() {
+        _ssrl_seen="$SS_FW_TMP/rate-limit-targets.$"
+        : > "$_ssrl_seen" || return 1
+        for _ssrl_rule in $(ss_fw_sections rate_limit_rule); do
+                _ssrl_enabled=$(ss_fw_get "$_ssrl_rule" enabled 0)
+                case "$_ssrl_enabled" in 0|1) ;; *)
+                        printf 'Invalid enabled flag in routed host policer %s (expected 0 or 1).\n' "$_ssrl_rule" >&2
+                        rm -f "$_ssrl_seen"
+                        return 1 ;;
+                esac
+                [ "$_ssrl_enabled" = 1 ] || continue
+                ss_fw_rate_limit_fields "$_ssrl_rule" || { rm -f "$_ssrl_seen"; return 1; }
+                _ssrl_key="$_ssrl_family|$_ssrl_direction|$_ssrl_address"
+                if grep -F -x -- "$_ssrl_key" "$_ssrl_seen" >/dev/null 2>&1; then
+                        printf 'More than one routed host policer targets %s %s in the same direction; combine interfaces into one group.\n' "$_ssrl_family" "$_ssrl_address" >&2
+                        rm -f "$_ssrl_seen"
+                        return 1
+                fi
+                printf '%s\n' "$_ssrl_key" >> "$_ssrl_seen" || { rm -f "$_ssrl_seen"; return 1; }
+        done
+        rm -f "$_ssrl_seen"
+}
+
+ss_fw_render_rate_limit_rules() {
+        ss_fw_validate_rate_limit_rules || return 1
+        _ssrl_ordered=$(ss_fw_ordered_sections rate_limit_rule forward) || return 1
+        for _ssrl_rule in $_ssrl_ordered; do
+                ss_fw_rate_limit_fields "$_ssrl_rule" || return 1
+                _ssrl_rate_bytes=$((_ssrl_rate_kbit * 125))
+                _ssrl_burst_bytes=$((_ssrl_burst_kbyte * 1000))
+                if [ "$_ssrl_direction" = upload ]; then
+                        _ssrl_interface_match="iifname @ss_if_$_ssrl_group"
+                        _ssrl_address_match=saddr
+                else
+                        _ssrl_interface_match="oifname @ss_if_$_ssrl_group"
+                        _ssrl_address_match=daddr
+                fi
+                case "$_ssrl_family" in ipv4) _ssrl_l3=ip ;; ipv6) _ssrl_l3=ip6 ;; esac
+                printf '  meta nfproto %s %s %s %s %s limit rate over %s bytes/second burst %s bytes counter drop\n' \
+                        "$_ssrl_family" "$_ssrl_interface_match" "$_ssrl_l3" "$_ssrl_address_match" \
+                        "$_ssrl_address" "$_ssrl_rate_bytes" "$_ssrl_burst_bytes"
+        done
+}
+
 ss_fw_render_file() {
         _output=$1
         ss_fw_prepare_dirs || return 1
@@ -1043,6 +1177,9 @@ ss_fw_render_file() {
                 # The guard precedes generic Suite filter rules so an explicit
                 # accept rule cannot bypass this opt-in port policy.
                 ss_fw_render_encrypted_dns_guard || return 1
+                # Drop over-rate routed host traffic before generic filters;
+                # later Suite accept rules cannot bypass this policer.
+                ss_fw_render_rate_limit_rules || return 1
                 ss_fw_render_rules_for_chain forward || return 1
                 printf ' }\n'
                 printf ' chain output { type filter hook output priority -5; policy accept;\n'

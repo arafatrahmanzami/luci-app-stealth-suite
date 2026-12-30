@@ -462,6 +462,56 @@ function mangle_value.validate(self, value, section)
         return value
 end
 
+local rate_limit_rules = m:section(TypedSection, "rate_limit_rule", translate("Routed per-host rate policers"))
+rate_limit_rules.anonymous = false
+rate_limit_rules.addremove = true
+rate_limit_rules.template = "cbi/tblsection"
+rate_limit_rules.description = translate("Optional per-host byte-rate policing for routed forwarded traffic only. Each enabled rule matches one exact IPv4 /32 or IPv6 /128 client address and one interface group. Upload is matched on the client-facing input device/source address; download on the client-facing output device/destination address. Packets above the configured rate are dropped after a byte-token-bucket burst. This is policing, not smooth shaping or fair sharing; use SQM/CAKE for shaping. It does not isolate same-bridge clients, authenticate an IP address, or follow a client's address changes. Rules are disabled by default and use the timed firewall transaction.")
+local rate_limit_name = rate_limit_rules:option(Value, "name", translate("Client / rule name"))
+rate_limit_name.rmempty = false
+local rate_limit_enabled = rate_limit_rules:option(Flag, "enabled", translate("Enabled"))
+rate_limit_enabled.default = "0"
+rate_limit_enabled.rmempty = false
+add_rule_order(rate_limit_rules)
+local rate_limit_family = rate_limit_rules:option(ListValue, "family", translate("Address family"))
+rate_limit_family:value("ipv4", "IPv4")
+rate_limit_family:value("ipv6", "IPv6")
+rate_limit_family.default = "ipv4"
+rate_limit_family.rmempty = false
+local rate_limit_direction = rate_limit_rules:option(ListValue, "direction", translate("Traffic direction"))
+rate_limit_direction:value("upload", translate("Upload (client to WAN)"))
+rate_limit_direction:value("download", translate("Download (WAN to client)"))
+rate_limit_direction.default = "upload"
+rate_limit_direction.rmempty = false
+local rate_limit_address = rate_limit_rules:option(Value, "address", translate("Exact client IP address"))
+rate_limit_address.placeholder = "192.0.2.10 or 2001:db8::10"
+rate_limit_address.rmempty = false
+rate_limit_address.description = translate("One host only: IPv4 address or /32, or IPv6 address or /128. Subnets and address lists are rejected so each rule has one independent token bucket.")
+local rate_limit_group = add_group_selector(rate_limit_rules, "interface_group", translate("Client-facing interface group"))
+rate_limit_group.rmempty = false
+local rate_limit_rate = rate_limit_rules:option(Value, "rate_kbit", translate("Maximum byte rate (kbit/s)"))
+rate_limit_rate.datatype = "uinteger"
+rate_limit_rate.default = "10000"
+rate_limit_rate.rmempty = false
+function rate_limit_rate.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 1 or n > 1000000 then
+                return nil, translate("Use a whole number from 1 to 1000000 kbit/s.")
+        end
+        return value
+end
+local rate_limit_burst = rate_limit_rules:option(Value, "burst_kbyte", translate("Initial burst allowance (kbytes)"))
+rate_limit_burst.datatype = "uinteger"
+rate_limit_burst.default = "256"
+rate_limit_burst.rmempty = false
+function rate_limit_burst.validate(self, value)
+        local n = tonumber(value)
+        if not n or n ~= math.floor(n) or n < 4 or n > 65536 then
+                return nil, translate("Use a whole number from 4 to 65536 kbytes.")
+        end
+        return value
+end
+
 local portal_exceptions = m:section(TypedSection, "portal_input_exception", translate("Captive-portal router-service exceptions"))
 portal_exceptions.anonymous = false
 portal_exceptions.addremove = true
