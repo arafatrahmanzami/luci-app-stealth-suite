@@ -506,7 +506,8 @@ uci:foreach("stealth-suite", "mac_group", function(group)
         local section_id = group[".name"]
         if group.enabled == "1" and type(section_id) == "string"
                 and #section_id <= 31 and section_id:match("^[A-Za-z_][A-Za-z0-9_]*$") then
-                rate_limit_mac_group:value(section_id, group.name ~= "" and group.name or section_id)
+                local label = type(group.name) == "string" and group.name ~= "" and group.name or section_id
+                rate_limit_mac_group:value(section_id, label)
         end
 end)
 rate_limit_mac_group.rmempty = true
