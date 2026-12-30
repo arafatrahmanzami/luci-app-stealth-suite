@@ -868,6 +868,26 @@ for _bad_order in 65536 01 bad -1; do
     echo "invalid rule order ($_bad_order) was unexpectedly accepted" >&2
     exit 1
   fi
+  # The routed port-53 guard must also pass the actual nftables parser.
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-dns-port53.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native standard DNS port-53 nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-dns-port53.log"; then
+    echo 'native standard DNS port-53 nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-dns-port53.log" >&2
+    echo 'native standard DNS port-53 nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+
   grep -F 'Invalid rule order' "$TMP/bad-order.log" >/dev/null
   ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
  done
@@ -1376,6 +1396,11 @@ fi
 grep -F 'Conntrack-state matching is not supported by Raw rules' "$TMP/invalid-raw.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
+
+# Render the standard-DNS port-53 policy separately for the real nft parser.
+SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
+grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 
 # CI may provide the real nft binary separately from this test's stateful stub.
 # nft -c performs check-only validation; if the runner lacks netlink capability,
