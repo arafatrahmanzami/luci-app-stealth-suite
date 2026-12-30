@@ -24,7 +24,7 @@ grep -q 'rules:option(Value, "fwmask"' "$PAGE"
 grep -q 'fs.readfile("/lib/mwan3/mwan3.sh")' "$PAGE"
 grep -q 'fs.access("/usr/bin/mwan3ipcheck")' "$PAGE"
 grep -q 'has_mwan3_extended_rule_selectors' "$PAGE"
-grep -F 'native manager only warns when these overlap' "$PAGE" >/dev/null
+grep -F 'Stealth Suite rejects overlap with the detected mwan3 MMX_MASK and PBR fw_mask' "$PAGE" >/dev/null
 grep -F 'intro.description .. "\n\n"' "$PAGE" >/dev/null
 grep -q 'has_mwan3_address_lists' "$PAGE"
 grep -q 'or translate("Existing destination IP set")' "$PAGE"
