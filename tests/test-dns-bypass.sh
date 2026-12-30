@@ -36,7 +36,7 @@ cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
 case "$*" in
   '-a list ruleset')
-    printf '%s\\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
+    printf '%s\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
     ;;
   'list flowtables inet')
     cat <<'FLOWTABLES'
@@ -74,7 +74,7 @@ UCI
 cat > "$TMP/bin/conntrack" <<'CONNTRACK'
 #!/bin/sh
 [ "$*" = "-L" ] || exit 2
-printf '%s\\n' 'tcp 6 ... [OFFLOAD]' 'udp 17 ...' 'tcp 6 ... [OFFLOAD]'
+printf '%s\n' 'tcp 6 ... [OFFLOAD]' 'udp 17 ...' 'tcp 6 ... [OFFLOAD]'
 CONNTRACK
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:/usr/bin:/bin"
