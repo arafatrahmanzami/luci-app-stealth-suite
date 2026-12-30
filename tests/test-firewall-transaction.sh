@@ -161,6 +161,8 @@ CONFIG
        stealth-suite.firewall.vpn_wan_egress_client_group) echo "${SS_TEST_VPN_WAN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
         stealth-suite.firewall.vpn_wan_egress_wan_group) echo "${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_guard}" ;;
        stealth-suite.firewall.vpn_wan_egress_action) echo "${SS_TEST_VPN_WAN_EGRESS_ACTION:-drop}" ;;
+      firewall.@defaults[0].flow_offloading) echo "${SS_TEST_FLOW_OFFLOAD:-0}" ;;
+      firewall.@defaults[0].flow_offloading_hw) echo "${SS_TEST_FLOW_OFFLOAD_HW:-0}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
@@ -658,6 +660,17 @@ case "$*" in
     echo 'table inet fw4'
     [ ! -s "$SS_TEST_NFT_STATE" ] || echo 'table inet stealth_suite'
     ;;
+  'list flowtables inet')
+    if [ "${SS_TEST_ACTIVE_FLOWTABLE:-0}" = 1 ]; then
+      cat <<'FLOWTABLE'
+table inet fw4 {
+ flowtable ft {
+  hook ingress priority 0; devices = { eth0.2 };
+ }
+}
+FLOWTABLE
+    fi
+    ;;
   'list table inet stealth_suite')
     [ -s "$SS_TEST_NFT_STATE" ] || exit 1
     cat "$SS_TEST_NFT_STATE"
@@ -1095,6 +1108,18 @@ if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_EGR
   echo 'physical-WAN egress guard accepted a physical WAN group containing a router-owned tunnel device' >&2; exit 1
 fi
 grep -F 'overlaps the router-owned tunnel egress group at interface eth0.2' "$TMP/vpn-wan-egress-tunnel-device-overlap.log" >/dev/null
+if SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_DOT=1 SS_TEST_FLOW_OFFLOAD=1 run_cli firewall render > "$TMP/dns-guard-flow-offload.log" 2>&1; then
+  echo 'DNS port guard accepted software flow offloading' >&2; exit 1
+fi
+grep -F 'disable software and hardware flow offloading' "$TMP/dns-guard-flow-offload.log" >/dev/null
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_FLOW_OFFLOAD_HW=1 run_cli firewall render > "$TMP/tunnel-guard-hw-flow-offload.log" 2>&1; then
+  echo 'tunnel egress guard accepted hardware flow offloading' >&2; exit 1
+fi
+grep -F 'flow_offloading_hw is enabled' "$TMP/tunnel-guard-hw-flow-offload.log" >/dev/null
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_ACTIVE_FLOWTABLE=1 run_cli firewall render > "$TMP/wan-guard-active-flowtable.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted an active inet flowtable' >&2; exit 1
+fi
+grep -F 'active inet flowtable exists' "$TMP/wan-guard-active-flowtable.log" >/dev/null
 
 
 # Routed per-host byte policers are disabled by default and use one exact
