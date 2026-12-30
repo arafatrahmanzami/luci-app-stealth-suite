@@ -1,5 +1,13 @@
 # Changelog
 
+## Recovery-branch L2/QoS follow-up — 2026-12-30
+
+- Expanded read-only Layer-2 diagnostics to report bridge VLAN filtering/default PVID, STP, multicast snooping/querier, exposed per-port hairpin/isolation/learning/flood/guard flags, bridge-netfilter sysctls and the existing nftables bridge-family base-chain hooks/priorities/policies/ingress devices. No switch, bridge or bridge-family policy is changed.
+- Added a disabled-by-default routed per-host byte-rate policer for one exact IPv4 /32 or IPv6 /128 address and one interface group per upload/download direction. It drops over-rate forwarded packets after a byte burst, rejects duplicate host-direction targets (including alternate IPv6 spellings), and includes the UCI rule ID in the nftables counter comment. This is partial packet-drop policing, not a shaper, fair scheduler or guaranteed bandwidth allocator.
+- Fixed IPv4 empty-octet acceptance, added IPv4-embedded IPv6 validation for Multi-WAN selectors, rejected mixed-family WAN rule endpoints, and expanded the mwan3 editor with backend-capability-gated native selectors and configured mark-mask collision rejection.
+- The last fully green predecessor `d39c30b` passed host run [52682772009](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52682772009) and SDK run [52682772125](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52682772125), including both MT7620 SDK package formats. Current source `57af989` (core r50) is undergoing its own host and SDK checks: [host](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52683604279), [SDK](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52683604581).
+- Hardware-only bridge/VLAN enforcement, X-WRT ABI reconciliation, live MIR3 packet/performance acceptance, complete encrypted-DNS/VPN prevention, stable authenticated device identity, standalone PCC/mark allocation and smooth per-device shaping remain unverified or unimplemented.
+
 ## Recovery-branch captive-portal exceptions — 2026-12-25
 
 - Added disabled-by-default, client-interface-group-scoped router-local captive-portal input exceptions in the isolated `inet stealth_suite` table.
