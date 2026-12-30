@@ -108,12 +108,12 @@ CONFIG
       "stealth-suite.wan_devices.member='eth0.2'" \
       "stealth-suite.wan_devices.member='pppoe-wan'" \
       "stealth-suite.wan_logical.network='wan'" \
+      "stealth-suite.wan_logical.network='lte'" \
+      "stealth-suite.wan_alias.member='eth0.2'" \
       "stealth-suite.wan_guard.member='eth0.2'" \
       "stealth-suite.wan_guard.member='pppoe-wan'"
-      "stealth-suite.wan_logical.network='lte'" \
-      "stealth-suite.wan_alias.member='eth0.2'"
-    if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then echo "stealth-suite.wan_guard.member='br-lan'"; fi
-      echo "stealth-suite.wan_devices.member='br-lan'"
+    if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then
+      echo "stealth-suite.wan_guard.member='br-lan'"
     fi
     if [ "${SS_TEST_VPN_GROUP_OVERLAP:-0}" = 1 ]; then
       echo "stealth-suite.vpn_uplinks.member='br-lan'"
@@ -1056,7 +1056,7 @@ SS_TEST_VPN_WAN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-wan-egress.
 grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_guard counter drop' "$TMP/vpn-wan-egress.nft" >/dev/null
 awk '
   index($0, "chain forward {") { in_forward=1; next }
-  in_forward && /iifname @ss_if_lan_devices oifname @ss_if_wan_devices counter drop/ { guard=NR }
+  in_forward && /iifname @ss_if_lan_devices oifname @ss_if_wan_guard counter drop/ { guard=NR }
   in_forward && /tcp dport 22/ { ordinary=NR }
   in_forward && /^ *}/ { in_forward=0 }
   END { exit !(guard && ordinary && guard < ordinary) }
@@ -1491,7 +1491,7 @@ SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-render.n
 grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
-grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_devices counter drop' "$TMP/dns-port53-render.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_guard counter drop' "$TMP/dns-port53-render.nft" >/dev/null
 
 # CI may provide the real nft binary separately from this test's stateful stub.
 # nft -c performs check-only validation; if the runner lacks netlink capability,
