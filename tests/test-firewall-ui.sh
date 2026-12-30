@@ -76,3 +76,5 @@ grep -F 'vpn_wan_egress_wan_group' "$PAGE" >/dev/null
 grep -F 'every physical WAN/WWAN uplink' "$PAGE" >/dev/null
 
 grep -F 'Do not also enable the separate tunnel-egress block' "$PAGE" >/dev/null
+
+grep -F 'Existing flowtable-offloaded sessions may bypass this forward-chain rule' "$PAGE" >/dev/null
