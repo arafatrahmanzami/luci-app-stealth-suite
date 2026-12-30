@@ -16,8 +16,6 @@ cat > "$TMP/bin/apk" <<'APK'
 #!/bin/sh
 [ "$1" = info ] && [ "$2" = -e ] || exit 2
 case "$3" in https-dns-proxy|wireguard-tools) exit 0;; *) exit 1;; esac
-  'firewall.@defaults[0].flow_offloading') echo 1 ;;
-  'firewall.@defaults[0].flow_offloading_hw') echo 1 ;;
 APK
 cat > "$TMP/bin/ip" <<'IP'
 #!/bin/sh
@@ -56,6 +54,8 @@ cat > "$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 [ "$1" = -q ] && [ "$2" = get ] || exit 2
 case "$3" in
+  'firewall.@defaults[0].flow_offloading') echo 1 ;;
+  'firewall.@defaults[0].flow_offloading_hw') echo 1 ;;
   stealth-suite.firewall.vpn_tunnel_egress_enabled) echo 1 ;;
   stealth-suite.firewall.vpn_tunnel_egress_client_group) echo lan_devices ;;
   stealth-suite.firewall.vpn_tunnel_egress_tunnel_group) echo vpn_uplinks ;;
