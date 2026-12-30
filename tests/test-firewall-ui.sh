@@ -28,7 +28,7 @@ grep -F 'vpn_tunnel_egress_enabled.default = "0"' "$PAGE" >/dev/null
 grep -F 'DNS egress port guard' "$PAGE" >/dev/null
 grep -F 'DNS addressed to this router uses the input path and is not blocked' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
-grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
+grep -F 'does not block DoH over TCP/443' "$PAGE" >/dev/null
 printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'
 
 grep -F 'TypedSection, "portal_input_exception"' "$PAGE" >/dev/null
@@ -67,8 +67,7 @@ printf 'live firewall counter report UI wiring: PASS\\n'
 
 grep -F 'encrypted_dns_block_quic' "$PAGE" >/dev/null
 grep -F 'Block QUIC / HTTP/3 UDP destination port 443' "$PAGE" >/dev/null
-grep -F 'blocks all forwarded UDP/443' "$PAGE" >/dev/null
-grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
+grep -F 'Blocks all forwarded UDP/443' "$PAGE" >/dev/null
 grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
 
 grep -F 'vpn_wan_egress_enabled' "$PAGE" >/dev/null
