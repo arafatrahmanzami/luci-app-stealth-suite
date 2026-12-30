@@ -106,10 +106,12 @@ CONFIG
     printf "%s\n" \
       "stealth-suite.wan_devices.member='eth0.2'" \
       "stealth-suite.wan_devices.member='pppoe-wan'" \
-     if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then echo "stealth-suite.wan_devices.member='br-lan'"; fi
       "stealth-suite.wan_logical.network='wan'" \
       "stealth-suite.wan_logical.network='lte'" \
       "stealth-suite.wan_alias.member='eth0.2'"
+    if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then
+      echo "stealth-suite.wan_devices.member='br-lan'"
+    fi
     if [ "${SS_TEST_VPN_GROUP_OVERLAP:-0}" = 1 ]; then
       echo "stealth-suite.vpn_uplinks.member='br-lan'"
     else
