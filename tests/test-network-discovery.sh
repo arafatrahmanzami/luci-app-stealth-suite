@@ -116,8 +116,36 @@ esac
 SWCONFIG
 cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
-[ "$*" = 'list tables' ] || exit 2
-printf '%s\n' 'table inet fw4' 'table bridge ext_bridge_policy' 'table bridge vendor_l2'
+case "$*" in
+  "list tables")
+    printf '%s\n' 'table inet fw4' 'table bridge ext_bridge_policy' 'table bridge vendor_l2'
+    ;;
+  "list table bridge ext_bridge_policy")
+    cat <<'TABLE'
+table bridge ext_bridge_policy {
+        chain raw_prerouting {
+                type filter hook prerouting priority raw; policy accept;
+        }
+        chain local_output {
+                type filter hook output priority filter; policy accept;
+        }
+        chain software_forward {
+                type filter hook forward priority filter; policy drop;
+        }
+}
+TABLE
+    ;;
+  "list table bridge vendor_l2")
+    cat <<'TABLE'
+table bridge vendor_l2 {
+        chain port_ingress {
+                type filter hook ingress device "lan1" priority 0; policy accept;
+        }
+}
+TABLE
+    ;;
+  *) exit 2 ;;
+esac
 NFT
 cat > "$TMP/bin/batctl" <<'BATCTL'
 #!/bin/sh
@@ -207,6 +235,10 @@ grep -F 'bridge-nf-call-ip6tables=1' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-nf-call-arptables=0' "$TMP/interfaces" >/dev/null
 grep -F 'table=ext_bridge_policy' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-family table count=2' "$TMP/interfaces" >/dev/null
+grep -F 'table=ext_bridge_policy chain=raw_prerouting type=filter hook=prerouting priority=raw policy=accept device=none' "$TMP/interfaces" >/dev/null
+grep -F 'table=ext_bridge_policy chain=local_output type=filter hook=output priority=filter policy=accept device=none' "$TMP/interfaces" >/dev/null
+grep -F 'table=ext_bridge_policy chain=software_forward type=filter hook=forward priority=filter policy=drop device=none' "$TMP/interfaces" >/dev/null
+grep -F 'table=vendor_l2 chain=port_ingress type=filter hook=ingress priority=0 policy=accept device=lan1' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
   echo 'network password leaked into topology report' >&2; exit 1

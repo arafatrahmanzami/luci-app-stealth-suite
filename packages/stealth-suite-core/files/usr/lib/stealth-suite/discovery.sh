@@ -354,20 +354,65 @@ ss_net_bridge_l2_state() {
                 fi
         done
 
-        printf 'Existing nftables bridge-family tables (read-only)\n'
+        printf 'Existing nftables bridge-family tables and base-chain hooks (read-only)\n'
         if ss_has "$_ssbp_nft"; then
                 _ssbp_tables=$("$_ssbp_nft" list tables 2>/dev/null) && {
-                        printf '%s\n' "$_ssbp_tables" | awk '
+                        _ssbp_bridge_count=$(printf '%s\n' "$_ssbp_tables" | awk '
+                                $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ { count++ }
+                                END { print count + 0 }
+                        ')
+                        _ssbp_bridge_tables=$(printf '%s\n' "$_ssbp_tables" | awk '
                                 $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ {
                                         count++
-                                        if (count <= 32) printf "  table=%s\n", $3
+                                        if (count <= 32) print $3
                                 }
-                                END {
-                                        printf "  bridge-family table count=%d", count + 0
-                                        if (count > 32) printf " (first 32 shown)"
-                                        printf "\n"
-                                }
-                        '
+                        ')
+                        printf '  bridge-family table count=%s' "$_ssbp_bridge_count"
+                        [ "$_ssbp_bridge_count" -le 32 ] || printf ' (first 32 shown)'
+                        printf '\n'
+                        if [ -n "$_ssbp_bridge_tables" ]; then
+                                while IFS= read -r _ssbp_table; do
+                                        case "$_ssbp_table" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+                                        printf '  table=%s\n' "$_ssbp_table"
+                                        _ssbp_dump=$("$_ssbp_nft" list table bridge "$_ssbp_table" 2>/dev/null) || {
+                                                printf '    base-chain inventory unavailable\n'
+                                                continue
+                                        }
+                                        printf '%s\n' "$_ssbp_dump" | awk -v table="$_ssbp_table" '
+                                                /^[[:space:]]*chain[[:space:]]+[A-Za-z0-9_.-]+[[:space:]]*\{/ {
+                                                        chain = $2
+                                                        next
+                                                }
+                                                /^[[:space:]]*}/ { chain = ""; next }
+                                                chain != "" {
+                                                        typev = hook = priority = policy = device = ""
+                                                        for (i = 1; i <= NF; i++) {
+                                                                if ($i == "type") typev = $(i+1)
+                                                                if ($i == "hook") hook = $(i+1)
+                                                                if ($i == "priority") priority = $(i+1)
+                                                                if ($i == "policy") policy = $(i+1)
+                                                                if ($i == "device") device = $(i+1)
+                                                        }
+                                                        sub(/;$/, "", priority)
+                                                        sub(/;$/, "", policy)
+                                                        gsub(/"/, "", device)
+                                                        if (hook != "") {
+                                                                count++
+                                                                if (count <= 32)
+                                                                        printf "    table=%s chain=%s type=%s hook=%s priority=%s policy=%s device=%s\n",
+                                                                                table, chain, typev, hook, priority, policy, (device == "" ? "none" : device)
+                                                        }
+                                                }
+                                                END {
+                                                        printf "    base-chain count=%d", count + 0
+                                                        if (count > 32) printf " (first 32 shown)"
+                                                        printf "\n"
+                                                }
+                                        '
+                                done <<EOF_BRIDGE_TABLES
+$_ssbp_bridge_tables
+EOF_BRIDGE_TABLES
+                        fi
                 } || printf '  nftables table inventory unavailable\n'
         else
                 printf '  nft command unavailable\n'
