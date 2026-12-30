@@ -174,6 +174,7 @@ ss_bypass_inspect() {
         printf 'Configured Suite standard UDP/53 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_udp53 0)"
         printf 'Configured Suite DoT TCP/853 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_dot 0)"
         printf 'Configured Suite DoQ UDP/853 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_doq 0)"
+        printf 'Configured Suite QUIC UDP/443 guard: %s (UCI setting only; runtime enforcement is not inferred; blocks all forwarded QUIC, not just DNS)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_quic 0)"
         printf 'Configured Suite router tunnel egress guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_enabled 0)"
         printf 'Configured Suite tunnel egress client group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_client_group '')"
         printf 'Configured Suite tunnel egress device group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_tunnel_group '')"

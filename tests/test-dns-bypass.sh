@@ -48,6 +48,7 @@ case "$3" in
   stealth-suite.firewall.encrypted_dns_block_udp53) echo 0 ;;
   stealth-suite.firewall.encrypted_dns_block_dot) echo 1 ;;
   stealth-suite.firewall.encrypted_dns_block_doq) echo 0 ;;
+  stealth-suite.firewall.encrypted_dns_block_quic) echo 1 ;;
   *) echo "unexpected UCI key: $3" >&2; exit 3 ;;
 esac
 UCI
@@ -79,6 +80,7 @@ grep -F 'Configured Suite standard TCP/53 guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite standard UDP/53 guard: 0' "$TMP/report" >/dev/null
 grep -F 'Configured Suite DoT TCP/853 guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite DoQ UDP/853 guard: 0' "$TMP/report" >/dev/null
+grep -F 'Configured Suite QUIC UDP/443 guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite router tunnel egress guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite tunnel egress client group: lan_devices' "$TMP/report" >/dev/null
 grep -F 'Configured Suite tunnel egress device group: vpn_uplinks' "$TMP/report" >/dev/null
