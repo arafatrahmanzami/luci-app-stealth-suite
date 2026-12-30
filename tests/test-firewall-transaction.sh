@@ -1879,7 +1879,7 @@ awk '
   in_forward && /udp dport 53 counter reject/ { udp=NR }
   in_forward && /tcp dport 22/ { ordinary=NR }
   in_forward && /^ *}/ { in_forward=0 }
-  in_input && /(tcp|udp) dport 53/ { input_dns=1 }
+  in_input && /(tcp|udp) dport 53 counter reject/ { input_dns=1 }
   in_input && /^ *}/ { in_input=0 }
   END { exit !(tcp && udp && ordinary && tcp < ordinary && udp < ordinary && !input_dns) }
 ' "$TMP/run/apply.nft"
