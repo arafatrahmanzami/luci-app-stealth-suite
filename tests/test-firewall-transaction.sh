@@ -1874,10 +1874,14 @@ grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/run/apply
 grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/run/apply.nft" >/dev/null
 awk '
   index($0, "chain forward {") { in_forward=1; next }
-  in_forward && /tcp dport 53 counter reject/ { guard=NR }
+  index($0, "chain input {") { in_input=1; next }
+  in_forward && /tcp dport 53 counter reject/ { tcp=NR }
+  in_forward && /udp dport 53 counter reject/ { udp=NR }
   in_forward && /tcp dport 22/ { ordinary=NR }
   in_forward && /^ *}/ { in_forward=0 }
-  END { exit !(guard && ordinary && guard < ordinary) }
+  in_input && /(tcp|udp) dport 53/ { input_dns=1 }
+  in_input && /^ *}/ { in_input=0 }
+  END { exit !(tcp && udp && ordinary && tcp < ordinary && udp < ordinary && !input_dns) }
 ' "$TMP/run/apply.nft"
 run_cli firewall rollback > "$TMP/standard-dns-rollback.log"
 [ ! -e "$SS_TEST_NFT_STATE" ]
