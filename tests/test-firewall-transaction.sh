@@ -868,16 +868,6 @@ for _bad_order in 65536 01 bad -1; do
     echo "invalid rule order ($_bad_order) was unexpectedly accepted" >&2
     exit 1
   fi
-  # The routed port-53 guard must also pass the actual nftables parser.
-  _native_rc=0
-  if [ "$(id -u)" -eq 0 ]; then
-    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
-  else
-    _native_rc=1
-    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-dns-port53.log"
-  fi
   if [ "${_native_rc:-0}" -eq 0 ]; then
     echo 'native standard DNS port-53 nftables parser/check: PASS'
   elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-dns-port53.log"; then
@@ -1487,6 +1477,26 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
     echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
     exit 1
   fi
+  # Validate the standard DNS port-53 rules with the real nft parser.
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dns-port53-render.nft" >"$TMP/native-dns-port53.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-dns-port53.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native standard DNS port-53 nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-dns-port53.log"; then
+    echo 'native standard DNS port-53 nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-dns-port53.log" >&2
+    echo 'native standard DNS port-53 nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+
   # Validate the opt-in WAN router-input guard, including DHCPv4/v6,
   # ICMPv4/v6 control traffic, optional echo, drop/reject and rate-limited log.
   _native_rc=0
