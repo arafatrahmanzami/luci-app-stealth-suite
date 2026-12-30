@@ -1167,8 +1167,8 @@ ss_fw_render_rate_limit_rules() {
                 else
                         _ssrl_interface_match="oifname @ss_if_$_ssrl_group"
                         _ssrl_address_match=daddr
-                [ -z "$_ssrl_mac_match" ] || _ssrl_interface_match="$_ssrl_interface_match $_ssrl_mac_match"
                 fi
+                [ -z "$_ssrl_mac_match" ] || _ssrl_interface_match="$_ssrl_interface_match $_ssrl_mac_match"
                 case "$_ssrl_family" in ipv4) _ssrl_l3=ip ;; ipv6) _ssrl_l3=ip6 ;; esac
                 printf '  meta nfproto %s %s %s %s %s limit rate over %s bytes/second burst %s bytes counter drop comment "stealth-suite-rate-%s"\n' \
                         "$_ssrl_family" "$_ssrl_interface_match" "$_ssrl_l3" "$_ssrl_address_match" \
