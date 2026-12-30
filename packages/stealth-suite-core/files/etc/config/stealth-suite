@@ -7,6 +7,10 @@ config core 'main'
 # Feature modules are deliberately inactive until implemented, detected and
 # explicitly enabled by an administrator. Capability detection is read-only.
 config module 'firewall'
+        option vpn_tunnel_egress_enabled '0'
+        option vpn_tunnel_egress_client_group ''
+        option vpn_tunnel_egress_tunnel_group ''
+        option vpn_tunnel_egress_action 'drop'
         option enabled '0'
         option auto_reconcile '0'
         option confirm_timeout '90'

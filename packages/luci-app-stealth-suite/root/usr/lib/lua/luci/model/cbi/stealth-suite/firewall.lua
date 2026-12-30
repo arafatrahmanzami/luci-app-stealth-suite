@@ -92,6 +92,25 @@ encrypted_dns_action:value("reject", translate("Reject"))
 encrypted_dns_action:value("drop", translate("Drop"))
 encrypted_dns_action.default = "reject"
 encrypted_dns_action.rmempty = false
+local vpn_tunnel_egress_enabled = module:option(Flag, "vpn_tunnel_egress_enabled", translate("Block routed clients exiting through selected tunnel interfaces"))
+vpn_tunnel_egress_enabled.default = "0"
+vpn_tunnel_egress_enabled.rmempty = false
+vpn_tunnel_egress_enabled.description = translate("Disabled by default. When enabled, blocks only forwarded traffic entering the selected client group when it would leave through the selected router-owned tunnel/overlay egress group (for example wg0, tun0 or tailscale0). This does not stop tunnel services or router-originated tunnel control traffic, block VPN applications running directly on client devices, inspect HTTPS proxies over physical WAN, or affect same-bridge traffic. Use only when you intend to prevent these client networks from using those router tunnel egress paths.")
+local vpn_tunnel_client_group = add_group_selector(module, "vpn_tunnel_egress_client_group", translate("Client ingress interface group"))
+vpn_tunnel_client_group.rmempty = true
+vpn_tunnel_client_group:depends("vpn_tunnel_egress_enabled", "1")
+vpn_tunnel_client_group.description = translate("The client-facing Linux devices or logical networks whose routed traffic should not use the selected tunnel egress group.")
+local vpn_tunnel_egress_group = add_group_selector(module, "vpn_tunnel_egress_tunnel_group", translate("Tunnel / overlay egress interface group"))
+vpn_tunnel_egress_group.rmempty = true
+vpn_tunnel_egress_group:depends("vpn_tunnel_egress_enabled", "1")
+vpn_tunnel_egress_group.description = translate("Select an enabled interface group containing router-owned tunnel devices such as wg0, tun0, tailscale0 or zt0. Keep this group separate from the client ingress group.")
+local vpn_tunnel_egress_action = module:option(ListValue, "vpn_tunnel_egress_action", translate("Tunnel egress guard action"))
+vpn_tunnel_egress_action:value("drop", translate("Drop"))
+vpn_tunnel_egress_action:value("reject", translate("Reject"))
+vpn_tunnel_egress_action.default = "drop"
+vpn_tunnel_egress_action.rmempty = false
+vpn_tunnel_egress_action:depends("vpn_tunnel_egress_enabled", "1")
+
 local groups = m:section(TypedSection, "interface_group", translate("Reusable interface groups"))
 groups.anonymous = false
 groups.addremove = true

@@ -1058,6 +1058,76 @@ ss_fw_render_encrypted_dns_guard() {
                 printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
 }
+# Optional routed client -> router-owned tunnel/overlay egress block.
+# It does not block router-originated tunnel control traffic, VPN apps running
+# on the client itself, HTTPS proxies over physical WAN, or bridged traffic.
+ss_fw_validate_vpn_tunnel_egress_guard() {
+        _ssvpg_enabled=$(ss_fw_get firewall vpn_tunnel_egress_enabled 0)
+        case "$_ssvpg_enabled" in
+                0) return 0 ;;
+                1) ;;
+                *) printf 'Tunnel egress guard enabled flag must be 0 or 1.\n' >&2; return 1 ;;
+        esac
+        _ssvpg_client_group=$(ss_fw_get firewall vpn_tunnel_egress_client_group '')
+        _ssvpg_tunnel_group=$(ss_fw_get firewall vpn_tunnel_egress_tunnel_group '')
+        [ -n "$_ssvpg_client_group" ] && [ -n "$_ssvpg_tunnel_group" ] || {
+                printf 'Tunnel egress guard requires both a client ingress group and a tunnel egress group.\n' >&2
+                return 1
+        }
+        [ "$_ssvpg_client_group" != "$_ssvpg_tunnel_group" ] || {
+                printf 'Tunnel egress guard client and tunnel groups must be different.\n' >&2
+                return 1
+        }
+        ss_fw_find_interface_group "$_ssvpg_client_group" || {
+                printf 'Tunnel egress guard requires an enabled, non-empty client interface group.\n' >&2
+                return 1
+        }
+        _ssvpg_client_members=$(ss_fw_resolved_group_members "$_ssvpg_client_group") || {
+                printf 'Could not resolve client interface group %s for tunnel egress guard.\n' "$_ssvpg_client_group" >&2
+                return 1
+        }
+        [ -n "$_ssvpg_client_members" ] || {
+                printf 'Client interface group %s has no currently resolved devices.\n' "$_ssvpg_client_group" >&2
+                return 1
+        }
+        ss_fw_find_interface_group "$_ssvpg_tunnel_group" || {
+                printf 'Tunnel egress guard requires an enabled, non-empty tunnel interface group.\n' >&2
+                return 1
+        }
+        _ssvpg_tunnel_members=$(ss_fw_resolved_group_members "$_ssvpg_tunnel_group") || {
+                printf 'Could not resolve tunnel interface group %s.\n' "$_ssvpg_tunnel_group" >&2
+                return 1
+        }
+        [ -n "$_ssvpg_tunnel_members" ] || {
+                printf 'Tunnel interface group %s has no currently resolved devices.\n' "$_ssvpg_tunnel_group" >&2
+                return 1
+        }
+        _ssvpg_client_padded=" $(printf '%s\n' "$_ssvpg_client_members" | tr '\n' ' ') "
+        for _ssvpg_device in $_ssvpg_tunnel_members; do
+                case "$_ssvpg_client_padded" in
+                        *" $_ssvpg_device "*)
+                                printf 'Tunnel egress guard groups overlap at interface %s; use disjoint ingress and egress groups.\n' "$_ssvpg_device" >&2
+                                return 1
+                                ;;
+                esac
+        done
+        _ssvpg_action=$(ss_fw_get firewall vpn_tunnel_egress_action drop)
+        case "$_ssvpg_action" in drop|reject) ;; *)
+                printf 'Tunnel egress guard action must be drop or reject.\n' >&2
+                return 1 ;;
+        esac
+}
+
+ss_fw_render_vpn_tunnel_egress_guard() {
+        ss_fw_validate_vpn_tunnel_egress_guard || return 1
+        [ "$(ss_fw_get firewall vpn_tunnel_egress_enabled 0)" = 1 ] || return 0
+        _ssvpg_client_group=$(ss_fw_get firewall vpn_tunnel_egress_client_group '')
+        _ssvpg_tunnel_group=$(ss_fw_get firewall vpn_tunnel_egress_tunnel_group '')
+        _ssvpg_action=$(ss_fw_get firewall vpn_tunnel_egress_action drop)
+        printf '  iifname @ss_if_%s oifname @ss_if_%s counter %s\n' \
+                "$_ssvpg_client_group" "$_ssvpg_tunnel_group" "$_ssvpg_action"
+}
+
 # Routed per-host byte policers. Each enabled section matches one exact host
 # and owns one independent nftables token bucket. This is packet-drop policing,
 # not tc shaping, and it does not see same-bridge traffic.
@@ -1255,6 +1325,7 @@ ss_fw_render_file() {
                 printf ' chain forward { type filter hook forward priority -5; policy accept;\n'
                 # The guard precedes generic Suite filter rules so an explicit
                 # accept rule cannot bypass this opt-in port policy.
+                ss_fw_render_vpn_tunnel_egress_guard || return 1
                 ss_fw_render_encrypted_dns_guard || return 1
                 # Drop over-rate routed host traffic before generic filters;
                 # later Suite accept rules cannot bypass this policer.
