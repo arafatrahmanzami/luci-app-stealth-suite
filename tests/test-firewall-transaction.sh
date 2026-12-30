@@ -1479,13 +1479,14 @@ unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 
 # Render the standard-DNS port-53 policy separately for the real nft parser.
 
-SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_QUIC=1 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
+SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_QUIC=1 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices SS_TEST_VPN_WAN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/dns-port53-render.nft"
 grep -F 'iifname @ss_if_lan_devices udp dport 443 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 ! grep -F 'iifname @ss_if_lan_devices tcp dport 443 counter reject' "$TMP/run/apply.nft" >/dev/null
 SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-render.nft"
 grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_devices counter drop' "$TMP/dns-port53-render.nft" >/dev/null
 
 # CI may provide the real nft binary separately from this test's stateful stub.
 # nft -c performs check-only validation; if the runner lacks netlink capability,
