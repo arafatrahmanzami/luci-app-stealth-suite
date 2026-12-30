@@ -1,5 +1,14 @@
 # Changelog
 
+## Recovery-branch DNS and tunnel-egress follow-up — 2026-12-30
+
+- Extended the default-off client DNS port guard to TCP/UDP 53 and TCP/UDP 853, scoped to one client ingress group and emitted in the forward chain only. Router-local DNS input is left untouched. The guard remains port-based, not DNS payload inspection.
+- Added an opt-in router-owned tunnel/overlay egress guard: selected client ingress group to selected tunnel egress group only. Both groups must be enabled, non-empty and disjoint; the rule precedes generic Suite forward filters. It does not block VPN apps on client devices, router-originated tunnel control, physical-WAN HTTPS proxies or bridged traffic.
+- Updated the read-only DNS bypass diagnostic to report configured standard DNS, DoT/DoQ and tunnel-egress UCI values without treating configuration as runtime enforcement.
+- The bounded bridge nft inventory (maximum 512 scanned lines and 32 retained tables/base chains per scan) passed full host and both MT7620 SDK gates at `9915e13`: host [52696948019](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52696948019), SDK [52696948020](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52696948020).
+- Tunnel-egress code `e12f22c` and tests `3211442` were under host run [52698809243](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52698809243) and SDK run [52698809242](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52698809242); r59 diagnostic head `dd10c76` is under host [52699580227](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580227) and SDK [52699580243](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580243). Results were pending at this documentation snapshot.
+- Full bridge/VLAN enforcement, complete HTTPS DoH/client-side VPN prevention, stable authenticated identity, standalone PCC/mark allocator, smooth guaranteed per-device shaping and exact X-WRT/MIR3 live-router acceptance remain open.
+
 ## Recovery-branch L2/QoS follow-up — 2026-12-30
 
 - Expanded read-only Layer-2 diagnostics to report bridge VLAN filtering/default PVID, STP, multicast snooping/querier, exposed per-port hairpin/isolation/learning/flood/guard flags, bridge-netfilter sysctls and the existing nftables bridge-family base-chain hooks/priorities/policies/ingress devices. No switch, bridge or bridge-family policy is changed.
