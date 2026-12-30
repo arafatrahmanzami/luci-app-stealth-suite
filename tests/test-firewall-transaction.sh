@@ -1840,12 +1840,12 @@ awk '
   in_forward && /^ *}/ { in_forward=0 }
   END { exit !(guard && ordinary && guard < ordinary) }
 ' "$TMP/run/apply.nft"
+run_cli firewall rollback > "$TMP/encrypted-dns-rollback.log"
+[ ! -e "$SS_TEST_NFT_STATE" ]
 run_cli firewall rollback > "$TMP/standard-dns-rollback.log"
 [ ! -e "$SS_TEST_NFT_STATE" ]
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 unset SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53
-run_cli firewall rollback > "$TMP/encrypted-dns-rollback.log"
-[ ! -e "$SS_TEST_NFT_STATE" ]
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 
 # Invalid transport selection and an unknown client group fail before nft checks/writes.
