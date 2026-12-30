@@ -427,6 +427,38 @@ ss_net_topology_tools() {
         _ssnt_iwinfo=${STEALTH_SUITE_IWINFO_BIN:-iwinfo}
         printf 'Bridge VLAN membership (read-only)\n'
         if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" vlan show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; bridge ports are shown from sysfs\n'; fi
+        printf 'Bridge multicast database (IPv4 IGMP / IPv6 MLD; read-only)\n'
+        if ss_has "$_ssnt_bridge"; then
+                _ssnt_mdb=$("$_ssnt_bridge" mdb show 2>&1)
+                if [ -n "$_ssnt_mdb" ]; then
+                        printf '%s\n' "$_ssnt_mdb" | awk '
+                                $1 == "dev" && $2 ~ /^[A-Za-z0-9_.:-]+$/ && $3 == "port" &&
+                                $4 ~ /^[A-Za-z0-9_.:-]+$/ && $5 == "grp" &&
+                                $6 ~ /^[A-Fa-f0-9:.]+$/ {
+                                        vid = state = ""
+                                        for (i = 7; i <= NF; i++) {
+                                                if ($i == "vid" && i < NF && $(i+1) ~ /^[0-9]+$/) vid = $(i+1)
+                                                if ($i == "temp" || $i == "permanent" || $i == "router") state = $i
+                                        }
+                                        printf "  bridge-mdb dev=%s port=%s group=%s state=%s vid=%s\n",
+                                                $2, $4, $6, (state == "" ? "unspecified" : state),
+                                                (vid == "" ? "default" : vid)
+                                        count++
+                                        if (count >= 128) exit
+                                }
+                                END {
+                                        printf "  bridge-mdb entries=%d", count + 0
+                                        if (count >= 128) printf " (capped at 128)"
+                                        printf "\n"
+                                }
+                        '
+                else
+                        printf '  no bridge multicast membership entries reported\n'
+                fi
+        else
+                printf '  bridge utility unavailable; multicast database cannot be inspected\n'
+        fi
+
         printf 'Switch/DSA discovery\n'
         if ss_has "$_ssnt_swconfig"; then
                 _ssnt_switch_list=$("$_ssnt_swconfig" list 2>&1 || :)

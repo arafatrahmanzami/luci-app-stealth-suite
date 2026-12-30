@@ -103,8 +103,15 @@ esac
 IW
 cat > "$TMP/bin/bridge" <<'BRIDGE'
 #!/bin/sh
-[ "$*" = 'vlan show' ] || exit 2
-printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
+case "$*" in
+  "vlan show")
+    printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
+    ;;
+  "mdb show")
+    printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp vid 10' 'dev br-lan port lan2 grp ff02::1:ff00:1 permanent vid 20'
+    ;;
+  *) exit 2 ;;
+esac
 BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
@@ -239,6 +246,9 @@ grep -F 'table=ext_bridge_policy chain=raw_prerouting type=filter hook=preroutin
 grep -F 'table=ext_bridge_policy chain=local_output type=filter hook=output priority=filter policy=accept device=none' "$TMP/interfaces" >/dev/null
 grep -F 'table=ext_bridge_policy chain=software_forward type=filter hook=forward priority=filter policy=drop device=none' "$TMP/interfaces" >/dev/null
 grep -F 'table=vendor_l2 chain=port_ingress type=filter hook=ingress priority=0 policy=accept device=lan1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-mdb dev=br-lan port=lan1 group=239.1.1.1 state=temp vid=10' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-mdb dev=br-lan port=lan2 group=ff02::1:ff00:1 state=permanent vid=20' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-mdb entries=2' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
   echo 'network password leaked into topology report' >&2; exit 1
