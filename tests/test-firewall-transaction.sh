@@ -1372,6 +1372,28 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
   # The IPv6 DSCP fixture is rendered separately so the real parser validates
   # ip6 dscp as well as the combined IPv4 DSCP/MSS/TTL fixture above.
   _native_rc=0
+  # Validate the upload and download byte policers with the same real parser.
+  for _rate_fixture in upload download; do
+    _native_rc=0
+    if [ "$(id -u)" -eq 0 ]; then
+      "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/rate-limit-$_rate_fixture.nft" >"$TMP/native-rate-$_rate_fixture.log" 2>&1 || _native_rc=$?
+    elif command -v sudo >/dev/null 2>&1; then
+      sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/rate-limit-$_rate_fixture.nft" >"$TMP/native-rate-$_rate_fixture.log" 2>&1 || _native_rc=$?
+    else
+      _native_rc=1
+      echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-rate-$_rate_fixture.log"
+    fi
+    if [ "${_native_rc:-0}" -eq 0 ]; then
+      echo "native $_rate_fixture rate-policer nftables parser/check: PASS"
+    elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-rate-$_rate_fixture.log"; then
+      echo "native $_rate_fixture rate-policer nftables parser/check: SKIP (runner lacks netlink capability)"
+    else
+      cat "$TMP/native-rate-$_rate_fixture.log" >&2
+      echo "native $_rate_fixture rate-policer nftables parser/check: FAIL" >&2
+      exit 1
+    fi
+  done
+
   if [ "$(id -u)" -eq 0 ]; then
     "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/dscp-v6-render.nft" >"$TMP/native-nft-v6.log" 2>&1 || _native_rc=$?
   elif command -v sudo >/dev/null 2>&1; then
