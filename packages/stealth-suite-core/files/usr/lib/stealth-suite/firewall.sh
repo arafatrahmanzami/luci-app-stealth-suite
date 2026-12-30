@@ -1023,12 +1023,12 @@ ss_fw_validate_no_flow_offload() {
                                 ;;
                 esac
         done
-        _ssvfo_flowtables=$("$SS_NFT_BIN" list flowtables inet 2>/dev/null) || {
-                printf 'Could not inspect active inet flowtables; refusing to claim forward-path guard enforcement.\n' >&2
+        _ssvfo_flowtables=$("$SS_NFT_BIN" list flowtables 2>/dev/null) || {
+                printf 'Could not inspect active nftables flowtables; refusing to claim forward-path guard enforcement.\n' >&2
                 return 1
         }
         if printf '%s\n' "$_ssvfo_flowtables" | awk '$1 == "flowtable" { found=1 } END { exit !found }'; then
-                printf 'Forward-path guard cannot be certified while an active inet flowtable exists; disable flow offloading in its owning firewall manager, reload it, and retry.\n' >&2
+                printf 'Forward-path guard cannot be certified while an active nftables flowtable exists; disable flow offloading in its owning firewall manager, reload it, and retry.\n' >&2
                 return 1
         fi
         return 0
