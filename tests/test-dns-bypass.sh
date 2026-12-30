@@ -15,6 +15,8 @@ cat > "$TMP/bin/apk" <<'APK'
 #!/bin/sh
 [ "$1" = info ] && [ "$2" = -e ] || exit 2
 case "$3" in https-dns-proxy|wireguard-tools) exit 0;; *) exit 1;; esac
+  'firewall.@defaults[0].flow_offloading') echo 1 ;;
+  'firewall.@defaults[0].flow_offloading_hw') echo 1 ;;
 APK
 cat > "$TMP/bin/ip" <<'IP'
 #!/bin/sh
@@ -32,8 +34,21 @@ printf '%s\n' 'udp UNCONN 0 0 127.0.0.1:53 0.0.0.0:*' 'tcp LISTEN 0 128 127.0.0.
 SS
 cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
-[ "$*" = '-a list ruleset' ] || exit 2
-printf '%s\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
+case "$*" in
+  '-a list ruleset')
+    printf '%s\\n' 'table inet fw4 {' ' chain forward {' '  tcp dport 853 reject' '  udp dport 53 redirect to :1053' '  tcp dport 443 accept' ' }' '}'
+    ;;
+  'list flowtables inet')
+    cat <<'FLOWTABLES'
+table inet fw4 {
+ flowtable ft {
+  hook ingress priority 0; devices = { br-lan, eth0.2 };
+ }
+}
+FLOWTABLES
+    ;;
+  *) exit 2 ;;
+esac
 NFT
 
 cat > "$TMP/bin/uci" <<'UCI'
@@ -56,6 +71,11 @@ case "$3" in
   *) echo "unexpected UCI key: $3" >&2; exit 3 ;;
 esac
 UCI
+cat > "$TMP/bin/conntrack" <<'CONNTRACK'
+#!/bin/sh
+[ "$*" = "-L" ] || exit 2
+printf '%s\\n' 'tcp 6 ... [OFFLOAD]' 'udp 17 ...' 'tcp 6 ... [OFFLOAD]'
+CONNTRACK
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:/usr/bin:/bin"
 export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
@@ -92,6 +112,11 @@ grep -F 'Configured Suite tunnel egress action: drop' "$TMP/report" >/dev/null
 grep -F 'Configured Suite physical-WAN egress guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite physical-WAN client group: lan_devices' "$TMP/report" >/dev/null
 grep -F 'Configured Suite physical-WAN egress group: wan_guard' "$TMP/report" >/dev/null
+grep -F 'firewall UCI flow_offloading: 1' "$TMP/report" >/dev/null
+grep -F 'firewall UCI flow_offloading_hw: 1' "$TMP/report" >/dev/null
+grep -F 'nft flowtable detected: inet/fw4/ft' "$TMP/report" >/dev/null
+grep -F 'conntrack [OFFLOAD] entries observed in first 512 lines: 2' "$TMP/report" >/dev/null
+grep -F 'a flowtable hit bypasses the classic forward path' "$TMP/report" >/dev/null
 grep -F 'does not block VPN applications on clients' "$TMP/report" >/dev/null
 grep -F 'selected TCP/UDP 53 and TCP/UDP 853 guards only match routed client egress' "$TMP/report" >/dev/null
 grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null
