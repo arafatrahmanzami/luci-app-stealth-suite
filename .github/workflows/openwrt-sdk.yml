@@ -6,7 +6,7 @@ on:
 jobs:
   build-openwrt-25-12:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install SDK host tools
@@ -20,7 +20,7 @@ jobs:
           SDK_FILE: openwrt-sdk-25.12.7-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: a6f1edb9d1c02e897717ab0cec4eecdfb0e2c014ac46bacbb2b98647189f180b
         run: |
-          curl --http1.1 --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 600 --connect-timeout 30 \
+          curl --http1.1 --fail --location --continue-at - --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 1800 --connect-timeout 30 \
             "https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7620/${SDK_FILE}" \
             --output "$RUNNER_TEMP/${SDK_FILE}"
           printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
@@ -405,7 +405,7 @@ jobs:
 
   build-openwrt-24-10:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install SDK host tools
@@ -417,7 +417,7 @@ jobs:
           SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
         run: |
-          curl --http1.1 --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 600 --connect-timeout 30 \
+          curl --http1.1 --fail --location --continue-at - --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 1800 --connect-timeout 30 \
             "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" \
             --output "$RUNNER_TEMP/$SDK_FILE"
           printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
