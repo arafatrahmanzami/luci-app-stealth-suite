@@ -1,6 +1,7 @@
 # Changelog
 
 ## Recovery-branch DNS, QUIC and tunnel-egress follow-up — 2026-12-30
+- Added an opt-in physical-WAN egress guard for selected client networks. It drops/rejects routed client traffic exiting via an explicit WAN/WWAN device group; with complete uplink membership and a router-tunnel route, this can block direct VPN endpoints, HTTPS proxies and DoH over TCP/443 while leaving inner tunnel traffic unaffected. It does not protect omitted failover uplinks, same-bridge flows or router-originated traffic.
 
 - Added a separate opt-in UDP/443 QUIC/HTTP/3 block for selected forwarded clients. It can stop DoH over HTTP/3 but blocks all QUIC applications and cannot identify DNS inside TLS; DoH over TCP/443 remains outside scope.
 - The new QUIC selector is default-off, validated as a strict boolean, rendered in the forward chain only, and covered by transaction/rollback, negative-validation, diagnostic and native nft parser fixtures.
