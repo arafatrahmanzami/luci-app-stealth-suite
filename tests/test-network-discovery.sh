@@ -108,6 +108,7 @@ case "$*" in
     printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
     ;;
   "mdb show")
+    [ "${SS_TEST_BRIDGE_MDB_FAIL:-0}" = 0 ] || { echo 'bridge mdb unsupported' >&2; exit 2; }
     printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp vid 10' 'dev br-lan port lan2 grp ff02::1:ff00:1 permanent vid 20'
     ;;
   *) exit 2 ;;
@@ -206,6 +207,9 @@ CLI="$CORE/usr/sbin/stealth-suite"
 # attribute is reported at the exact assertion rather than as a silent exit.
 set -x
 "$CLI" interfaces > "$TMP/interfaces"
+SS_TEST_BRIDGE_MDB_FAIL=1 "$CLI" interfaces > "$TMP/interfaces-no-mdb"
+grep -F 'bridge multicast database unavailable (bridge mdb show unsupported or failed)' "$TMP/interfaces-no-mdb" >/dev/null
+! grep -F 'bridge-mdb entries=0' "$TMP/interfaces-no-mdb" >/dev/null
 grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/null

@@ -429,8 +429,11 @@ ss_net_topology_tools() {
         if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" vlan show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; bridge ports are shown from sysfs\n'; fi
         printf 'Bridge multicast database (IPv4 IGMP / IPv6 MLD; read-only)\n'
         if ss_has "$_ssnt_bridge"; then
-                _ssnt_mdb=$("$_ssnt_bridge" mdb show 2>&1)
-                if [ -n "$_ssnt_mdb" ]; then
+                _ssnt_mdb=$("$_ssnt_bridge" mdb show 2>/dev/null)
+                _ssnt_mdb_status=$?
+                if [ "$_ssnt_mdb_status" -ne 0 ]; then
+                        printf '  bridge multicast database unavailable (bridge mdb show unsupported or failed)\n'
+                elif [ -n "$_ssnt_mdb" ]; then
                         printf '%s\n' "$_ssnt_mdb" | awk '
                                 $1 == "dev" && $2 ~ /^[A-Za-z0-9_.:-]+$/ && $3 == "port" &&
                                 $4 ~ /^[A-Za-z0-9_.:-]+$/ && $5 == "grp" &&
