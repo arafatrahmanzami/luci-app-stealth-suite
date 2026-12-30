@@ -70,3 +70,8 @@ grep -F 'Block QUIC / HTTP/3 UDP destination port 443' "$PAGE" >/dev/null
 grep -F 'blocks all forwarded UDP/443' "$PAGE" >/dev/null
 grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
 grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
+
+grep -F 'vpn_wan_egress_enabled' "$PAGE" >/dev/null
+grep -F 'vpn_wan_egress_client_group' "$PAGE" >/dev/null
+grep -F 'vpn_wan_egress_wan_group' "$PAGE" >/dev/null
+grep -F 'every physical WAN/WWAN uplink' "$PAGE" >/dev/null
