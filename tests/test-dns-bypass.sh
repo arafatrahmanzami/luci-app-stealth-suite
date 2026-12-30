@@ -40,6 +40,10 @@ cat > "$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 [ "$1" = -q ] && [ "$2" = get ] || exit 2
 case "$3" in
+  stealth-suite.firewall.vpn_tunnel_egress_enabled) echo 1 ;;
+  stealth-suite.firewall.vpn_tunnel_egress_client_group) echo lan_devices ;;
+  stealth-suite.firewall.vpn_tunnel_egress_tunnel_group) echo vpn_uplinks ;;
+  stealth-suite.firewall.vpn_tunnel_egress_action) echo drop ;;
   stealth-suite.firewall.encrypted_dns_block_tcp53) echo 1 ;;
   stealth-suite.firewall.encrypted_dns_block_udp53) echo 0 ;;
   stealth-suite.firewall.encrypted_dns_block_dot) echo 1 ;;
@@ -75,6 +79,11 @@ grep -F 'Configured Suite standard TCP/53 guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite standard UDP/53 guard: 0' "$TMP/report" >/dev/null
 grep -F 'Configured Suite DoT TCP/853 guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite DoQ UDP/853 guard: 0' "$TMP/report" >/dev/null
+grep -F 'Configured Suite router tunnel egress guard: 1' "$TMP/report" >/dev/null
+grep -F 'Configured Suite tunnel egress client group: lan_devices' "$TMP/report" >/dev/null
+grep -F 'Configured Suite tunnel egress device group: vpn_uplinks' "$TMP/report" >/dev/null
+grep -F 'Configured Suite tunnel egress action: drop' "$TMP/report" >/dev/null
+grep -F 'does not block VPN applications on clients' "$TMP/report" >/dev/null
 grep -F 'selected TCP/UDP 53 and TCP/UDP 853 guards only match routed client egress' "$TMP/report" >/dev/null
 grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null
 grep -F 'No configuration, firewall rule, route, package or service is modified' "$TMP/report" >/dev/null
