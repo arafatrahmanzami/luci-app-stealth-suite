@@ -1199,6 +1199,28 @@ ss_fw_validate_vpn_wan_egress_guard() {
                                         ;;
                         esac
                 done
+                _ssvwe_tunnel_group=$(ss_fw_get firewall vpn_tunnel_egress_tunnel_group '')
+                [ -n "$_ssvwe_tunnel_group" ] && ss_fw_find_interface_group "$_ssvwe_tunnel_group" || {
+                        printf 'Physical-WAN egress guard requires the enabled tunnel egress group to be valid when the tunnel-egress guard is enabled.\n' >&2
+                        return 1
+                }
+                _ssvwe_tunnel_members=$(ss_fw_resolved_group_members "$_ssvwe_tunnel_group") || {
+                        printf 'Could not resolve tunnel egress group %s while validating physical-WAN egress.\n' "$_ssvwe_tunnel_group" >&2
+                        return 1
+                }
+                [ -n "$_ssvwe_tunnel_members" ] || {
+                        printf 'Tunnel egress group %s has no currently resolved devices.\n' "$_ssvwe_tunnel_group" >&2
+                        return 1
+                }
+                _ssvwe_tunnel_padded=" $(printf '%s\n' "$_ssvwe_tunnel_members" | tr '\n' ' ') "
+                for _ssvwe_device in $_ssvwe_wan_members; do
+                        case "$_ssvwe_tunnel_padded" in
+                                *" $_ssvwe_device "*)
+                                        printf 'Physical-WAN egress group overlaps the router-owned tunnel egress group at interface %s; keep physical uplinks and tunnel devices in separate groups.\n' "$_ssvwe_device" >&2
+                                        return 1
+                                        ;;
+                        esac
+                done
         fi
 
         _ssvwe_client_padded=" $(printf '%s\n' "$_ssvwe_client_members" | tr '\n' ' ') "
