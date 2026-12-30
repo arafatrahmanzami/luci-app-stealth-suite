@@ -265,6 +265,113 @@ ss_net_default_routes() {
         else printf '  unavailable (iproute2 missing)\n'; fi
 }
 
+# Report the live bridge forwarding controls which determine whether
+# same-bridge traffic can be isolated. This path is strictly read-only.
+ss_net_bridge_l2_state() {
+        _ssbp_root=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        _ssbp_proc=${STEALTH_SUITE_PROC_SYS_ROOT:-/proc/sys}
+        _ssbp_nft=${STEALTH_SUITE_NFT_BIN:-nft}
+        _ssbp_bridges=0
+        _ssbp_ports=0
+        printf 'Layer-2 bridge forwarding controls (read-only; no switch or bridge settings are changed)\n'
+        if [ -d "$_ssbp_root" ]; then
+                for _ssbp_path in "$_ssbp_root"/*; do
+                        [ -d "$_ssbp_path/bridge" ] || continue
+                        _ssbp_bridges=$((_ssbp_bridges + 1))
+                        if [ "$_ssbp_bridges" -gt 32 ]; then
+                                printf '  bridge inventory capped at 32 devices\n'
+                                break
+                        fi
+                        _ssbp_name=$(basename "$_ssbp_path")
+                        case "$_ssbp_name" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                        _ssbp_value=
+                        for _ssbp_key in vlan_filtering vlan_default_pvid stp_state multicast_snooping multicast_querier mcast_vlan_snooping; do
+                                if [ -r "$_ssbp_path/bridge/$_ssbp_key" ]; then
+                                        _ssbp_value=$(cat "$_ssbp_path/bridge/$_ssbp_key" 2>/dev/null || :)
+                                        case "$_ssbp_value" in ''|*[!0-9]*) _ssbp_value=unknown ;; esac
+                                else
+                                        _ssbp_value=unknown
+                                fi
+                                case "$_ssbp_key" in
+                                        vlan_filtering) _ssbp_vlan_filtering=$_ssbp_value ;;
+                                        vlan_default_pvid) _ssbp_vlan_pvid=$_ssbp_value ;;
+                                        stp_state) _ssbp_stp=$_ssbp_value ;;
+                                        multicast_snooping) _ssbp_snooping=$_ssbp_value ;;
+                                        multicast_querier) _ssbp_querier=$_ssbp_value ;;
+                                        mcast_vlan_snooping) _ssbp_vlan_snooping=$_ssbp_value ;;
+                                esac
+                        done
+                        printf '  bridge=%s vlan_filtering=%s default_pvid=%s stp_state=%s multicast_snooping=%s multicast_querier=%s mcast_vlan_snooping=%s\n' \
+                                "$_ssbp_name" "$_ssbp_vlan_filtering" "$_ssbp_vlan_pvid" "$_ssbp_stp" \
+                                "$_ssbp_snooping" "$_ssbp_querier" "$_ssbp_vlan_snooping"
+                        if [ -d "$_ssbp_path/brif" ]; then
+                                for _ssbp_port_path in "$_ssbp_path"/brif/*; do
+                                        [ -e "$_ssbp_port_path" ] || continue
+                                        _ssbp_ports=$((_ssbp_ports + 1))
+                                        if [ "$_ssbp_ports" -gt 64 ]; then
+                                                printf '  bridge-port inventory capped at 64 ports\n'
+                                                break
+                                        fi
+                                        _ssbp_port=$(basename "$_ssbp_port_path")
+                                        case "$_ssbp_port" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                                        _ssbp_fields=
+                                        for _ssbp_flag in hairpin_mode isolated learning unicast_flood multicast_flood bcast_flood neigh_suppress vlan_tunnel guard root_block; do
+                                                [ -r "$_ssbp_port_path/$_ssbp_flag" ] || continue
+                                                _ssbp_flag_value=$(cat "$_ssbp_port_path/$_ssbp_flag" 2>/dev/null || :)
+                                                case "$_ssbp_flag_value" in ''|*[!0-9]*) _ssbp_flag_value=unknown ;; esac
+                                                case "$_ssbp_flag" in
+                                                        hairpin_mode) _ssbp_flag_name=hairpin ;;
+                                                        unicast_flood) _ssbp_flag_name=unicast_flood ;;
+                                                        multicast_flood) _ssbp_flag_name=multicast_flood ;;
+                                                        bcast_flood) _ssbp_flag_name=broadcast_flood ;;
+                                                        neigh_suppress) _ssbp_flag_name=neigh_suppress ;;
+                                                        vlan_tunnel) _ssbp_flag_name=vlan_tunnel ;;
+                                                        root_block) _ssbp_flag_name=root_block ;;
+                                                        *) _ssbp_flag_name=$_ssbp_flag ;;
+                                                esac
+                                                _ssbp_fields="$_ssbp_fields $_ssbp_flag_name=$_ssbp_flag_value"
+                                        done
+                                        printf '    bridge-port=%s%s\n' "$_ssbp_port" "$_ssbp_fields"
+                                done
+                        fi
+                done
+                [ "$_ssbp_bridges" -gt 0 ] || printf '  no bridge devices exposed through sysfs\n'
+        else
+                printf '  bridge sysfs inventory unavailable (%s)\n' "$_ssbp_root"
+        fi
+
+        printf 'Bridge-netfilter sysctls (read-only; values do not prove every bridged packet traverses inet rules)\n'
+        for _ssbp_sysctl in bridge-nf-call-iptables bridge-nf-call-ip6tables bridge-nf-call-arptables; do
+                _ssbp_file="$_ssbp_proc/net/bridge/$_ssbp_sysctl"
+                if [ -r "$_ssbp_file" ]; then
+                        _ssbp_val=$(cat "$_ssbp_file" 2>/dev/null || :)
+                        case "$_ssbp_val" in 0|1) ;; *) _ssbp_val=unknown ;; esac
+                        printf '  %s=%s\n' "$_ssbp_sysctl" "$_ssbp_val"
+                else
+                        printf '  %s=unavailable\n' "$_ssbp_sysctl"
+                fi
+        done
+
+        printf 'Existing nftables bridge-family tables (read-only)\n'
+        if ss_has "$_ssbp_nft"; then
+                _ssbp_tables=$("$_ssbp_nft" list tables 2>/dev/null) && {
+                        printf '%s\n' "$_ssbp_tables" | awk '
+                                $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ {
+                                        count++
+                                        if (count <= 32) printf "  table=%s\n", $3
+                                }
+                                END {
+                                        printf "  bridge-family table count=%d", count + 0
+                                        if (count > 32) printf " (first 32 shown)"
+                                        printf "\n"
+                                }
+                        '
+                } || printf '  nftables table inventory unavailable\n'
+        else
+                printf '  nft command unavailable\n'
+        fi
+}
+
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
         _ssnt_swconfig=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
@@ -308,6 +415,7 @@ ss_net_discover() {
         ss_netifd_dump
         printf '\n'; ss_net_uci_topology
         printf '\n'; ss_net_interfaces_sysfs
+        printf '\n'; ss_net_bridge_l2_state
         printf '\n'; ss_net_usb_modems
         printf '\n'; ss_net_default_routes
         printf '\n'; ss_net_topology_tools

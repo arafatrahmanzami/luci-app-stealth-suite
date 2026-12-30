@@ -7,6 +7,27 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/sys/class/net"
 mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
 mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
+mkdir -p "$TMP/sys/class/net/br-lan/brif/lan1" "$TMP/sys/class/net/br-lan/brif/lan2"
+mkdir -p "$TMP/proc/sys/net/bridge"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_default_pvid"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/stp_state"
+printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_snooping"
+printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_querier"
+printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/mcast_vlan_snooping"
+for _port in lan1 lan2; do
+  printf '0\n' > "$TMP/sys/class/net/br-lan/brif/$_port/hairpin_mode"
+  printf '1\n' > "$TMP/sys/class/net/br-lan/brif/$_port/learning"
+  printf '1\n' > "$TMP/sys/class/net/br-lan/brif/$_port/unicast_flood"
+  printf '1\n' > "$TMP/sys/class/net/br-lan/brif/$_port/multicast_flood"
+  printf '1\n' > "$TMP/sys/class/net/br-lan/brif/$_port/bcast_flood"
+  printf '0\n' > "$TMP/sys/class/net/br-lan/brif/$_port/isolated"
+  printf '0\n' > "$TMP/sys/class/net/br-lan/brif/$_port/guard"
+  printf '0\n' > "$TMP/sys/class/net/br-lan/brif/$_port/root_block"
+done
+printf '1\n' > "$TMP/proc/sys/net/bridge/bridge-nf-call-iptables"
+printf '1\n' > "$TMP/proc/sys/net/bridge/bridge-nf-call-ip6tables"
+printf '0\n' > "$TMP/proc/sys/net/bridge/bridge-nf-call-arptables"
 mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
 mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/eth0.20" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
 mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
@@ -95,6 +116,11 @@ case "$*" in
   *) exit 2 ;;
 esac
 SWCONFIG
+cat > "$TMP/bin/nft" <<'NFT'
+#!/bin/sh
+[ "$*" = 'list tables' ] || exit 2
+printf '%s\n' 'table inet fw4' 'table bridge ext_bridge_policy' 'table bridge vendor_l2'
+NFT
 cat > "$TMP/bin/batctl" <<'BATCTL'
 #!/bin/sh
 [ "$*" = if ] || exit 2
@@ -130,6 +156,8 @@ export TEST_NETWORK_UCI="$TMP/network"
 export TEST_DISCOVERY_MUTATIONS="$TMP/mutations"
 export STEALTH_SUITE_LIB_DIR="$CORE/usr/lib/stealth-suite"
 export STEALTH_SUITE_SYS_CLASS_NET="$TMP/sys/class/net"
+export STEALTH_SUITE_PROC_SYS_ROOT="$TMP/proc/sys"
+export STEALTH_SUITE_NFT_BIN="$TMP/bin/nft"
 export STEALTH_SUITE_SYS_BUS_USB="$TMP/sys/bus/usb/devices"
 export STEALTH_SUITE_SYS_CLASS_USBMISC="$TMP/sys/class/usbmisc"
 export STEALTH_SUITE_SYS_CLASS_TTY="$TMP/sys/class/tty"
@@ -171,6 +199,13 @@ grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
 grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
+grep -F 'bridge=br-lan vlan_filtering=1 default_pvid=1 stp_state=1 multicast_snooping=1 multicast_querier=0 mcast_vlan_snooping=0' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-port=lan1 hairpin=0 isolated=0 learning=1 unicast_flood=1 multicast_flood=1 broadcast_flood=1 guard=0 root_block=0' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-nf-call-iptables=1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-nf-call-ip6tables=1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-nf-call-arptables=0' "$TMP/interfaces" >/dev/null
+grep -F 'table=ext_bridge_policy' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-family table count=2' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
   echo 'network password leaked into topology report' >&2; exit 1
