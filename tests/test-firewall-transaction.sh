@@ -1062,6 +1062,10 @@ awk '
   in_forward && /^ *}/ { in_forward=0 }
   END { exit !(guard && ordinary && guard < ordinary) }
 ' "$TMP/vpn-wan-egress.nft"
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-wan-egress-conflict.log" 2>&1; then
+  echo 'physical-WAN and tunnel-egress guards both accepted the same client group' >&2; exit 1
+fi
+grep -F 'both block client interface br-lan' "$TMP/vpn-wan-egress-conflict.log" >/dev/null
 if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_WAN_EGRESS_GROUP=missing_group run_cli firewall render > "$TMP/vpn-wan-egress-missing.log" 2>&1; then
   echo 'physical-WAN egress guard accepted a missing WAN group' >&2; exit 1
 fi

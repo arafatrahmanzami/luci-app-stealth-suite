@@ -1177,6 +1177,30 @@ ss_fw_validate_vpn_wan_egress_guard() {
                 printf 'Physical-WAN interface group %s has no currently resolved devices.\n' "$_ssvwe_wan_group" >&2
                 return 1
         }
+        # Do not silently cancel every client path by combining this WAN
+        # kill switch with the separate rule that blocks the same clients'
+        # router-owned tunnel egress.
+        if [ "$(ss_fw_get firewall vpn_tunnel_egress_enabled 0)" = 1 ]; then
+                _ssvwe_tunnel_client_group=$(ss_fw_get firewall vpn_tunnel_egress_client_group '')
+                [ -n "$_ssvwe_tunnel_client_group" ] || {
+                        printf 'Physical-WAN egress guard cannot coexist with a tunnel-egress block whose client group is missing.\n' >&2
+                        return 1
+                }
+                _ssvwe_tunnel_client_members=$(ss_fw_resolved_group_members "$_ssvwe_tunnel_client_group") || {
+                        printf 'Could not resolve tunnel-egress client group %s while validating physical-WAN egress.\n' "$_ssvwe_tunnel_client_group" >&2
+                        return 1
+                }
+                _ssvwe_tunnel_client_padded=" $(printf '%s\n' "$_ssvwe_tunnel_client_members" | tr '\n' ' ') "
+                for _ssvwe_device in $_ssvwe_client_members; do
+                        case "$_ssvwe_tunnel_client_padded" in
+                                *" $_ssvwe_device "*)
+                                        printf 'Physical-WAN and tunnel-egress guards both block client interface %s; disable one guard or use disjoint client groups.\n' "$_ssvwe_device" >&2
+                                        return 1
+                                        ;;
+                        esac
+                done
+        fi
+
         _ssvwe_client_padded=" $(printf '%s\n' "$_ssvwe_client_members" | tr '\n' ' ') "
         for _ssvwe_device in $_ssvwe_wan_members; do
                 case "$_ssvwe_client_padded" in

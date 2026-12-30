@@ -75,3 +75,5 @@ grep -F 'vpn_wan_egress_enabled' "$PAGE" >/dev/null
 grep -F 'vpn_wan_egress_client_group' "$PAGE" >/dev/null
 grep -F 'vpn_wan_egress_wan_group' "$PAGE" >/dev/null
 grep -F 'every physical WAN/WWAN uplink' "$PAGE" >/dev/null
+
+grep -F 'Do not also enable the separate tunnel-egress block' "$PAGE" >/dev/null
