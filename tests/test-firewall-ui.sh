@@ -17,6 +17,10 @@ grep -F 'module:option(Flag, "encrypted_dns_enabled"' "$PAGE" >/dev/null
 grep -F 'add_group_selector(module, "encrypted_dns_group"' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_tcp53' "$PAGE" >/dev/null
+grep -F 'encrypted_dns_block_udp53' "$PAGE" >/dev/null
+grep -F 'DNS egress port guard' "$PAGE" >/dev/null
+grep -F 'DNS addressed to this router uses the input path and is not blocked' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
 grep -F 'does not block HTTPS-based DoH, alternate ports, VPN tunnels' "$PAGE" >/dev/null
 printf 'encrypted-DNS port guard LuCI wiring and scope disclosure: PASS\\n'

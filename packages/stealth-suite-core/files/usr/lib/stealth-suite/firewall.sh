@@ -1010,38 +1010,47 @@ ss_fw_render_wan_input_policies() {
 # It owns no resources outside the suite's inet table and is disabled by default.
 ss_fw_validate_encrypted_dns_guard() {
         _enabled=$(ss_fw_get firewall encrypted_dns_enabled 0)
-        case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'Encrypted-DNS guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'DNS port guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
         _dot=$(ss_fw_get firewall encrypted_dns_block_dot 0)
         _doq=$(ss_fw_get firewall encrypted_dns_block_doq 0)
+        _ss_dns_tcp53=$(ss_fw_get firewall encrypted_dns_block_tcp53 0)
+        _ss_dns_udp53=$(ss_fw_get firewall encrypted_dns_block_udp53 0)
         case "$_dot" in 0|1) ;; *) printf 'Encrypted-DNS TCP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_doq" in 0|1) ;; *) printf 'Encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
-        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || {
-                printf 'Encrypted-DNS guard must enable TCP/853 and/or UDP/853.\n' >&2
+        case "$_ss_dns_tcp53" in 0|1) ;; *) printf 'Standard-DNS TCP/53 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        case "$_ss_dns_udp53" in 0|1) ;; *) printf 'Standard-DNS UDP/53 flag must be 0 or 1.\n' >&2; return 1 ;; esac
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_ss_dns_tcp53" = 1 ] || [ "$_ss_dns_udp53" = 1 ] || {
+                printf 'DNS port guard must enable at least one of TCP/53, UDP/53, TCP/853 or UDP/853.\n' >&2
                 return 1
         }
         _group=$(ss_fw_get firewall encrypted_dns_group '')
         [ -n "$_group" ] && ss_fw_find_interface_group "$_group" || {
-                printf 'Encrypted-DNS guard requires an enabled, non-empty client interface group.\n' >&2
+                printf 'DNS port guard requires an enabled, non-empty client interface group.\n' >&2
                 return 1
         }
         _members=$(ss_fw_resolved_group_members "$_group") || {
-                printf 'Could not resolve encrypted-DNS client interface group %s.\n' "$_group" >&2
+                printf 'Could not resolve DNS client interface group %s.\n' "$_group" >&2
                 return 1
         }
         [ -n "$_members" ] || {
-                printf 'Encrypted-DNS client interface group %s currently has no resolved devices.\n' "$_group" >&2
+                printf 'DNS client interface group %s currently has no resolved devices.\n' "$_group" >&2
                 return 1
         }
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
-        case "$_action" in drop|reject) ;; *) printf 'Encrypted-DNS guard action must be drop or reject.\n' >&2; return 1 ;; esac
+        case "$_action" in drop|reject) ;; *) printf 'DNS port guard action must be drop or reject.\n' >&2; return 1 ;; esac
 }
-
 ss_fw_render_encrypted_dns_guard() {
         ss_fw_validate_encrypted_dns_guard || return 1
         [ "$(ss_fw_get firewall encrypted_dns_enabled 0)" = 1 ] || return 0
         _group=$(ss_fw_get firewall encrypted_dns_group '')
         _prefix="iifname @ss_if_$_group"
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
+        if [ "$(ss_fw_get firewall encrypted_dns_block_tcp53 0)" = 1 ]; then
+                printf '  %s tcp dport 53 counter %s\n' "$_prefix" "$_action"
+        fi
+        if [ "$(ss_fw_get firewall encrypted_dns_block_udp53 0)" = 1 ]; then
+                printf '  %s udp dport 53 counter %s\n' "$_prefix" "$_action"
+        fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
                 printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
@@ -1049,7 +1058,6 @@ ss_fw_render_encrypted_dns_guard() {
                 printf '  %s udp dport 853 counter %s\n' "$_prefix" "$_action"
         fi
 }
-
 # Routed per-host byte policers. Each enabled section matches one exact host
 # and owns one independent nftables token bucket. This is packet-drop policing,
 # not tc shaping, and it does not see same-bridge traffic.
