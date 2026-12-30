@@ -354,31 +354,39 @@ ss_net_bridge_l2_state() {
                 fi
         done
 
-        printf 'Existing nftables bridge-family tables and base-chain hooks (read-only)\n'
-        if ss_has "$_ssbp_nft"; then
-                _ssbp_tables=$("$_ssbp_nft" list tables 2>/dev/null) && {
-                        _ssbp_bridge_count=$(printf '%s\n' "$_ssbp_tables" | awk '
-                                $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ { count++ }
-                                END { print count + 0 }
-                        ')
-                        _ssbp_bridge_tables=$(printf '%s\n' "$_ssbp_tables" | awk '
-                                $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ {
-                                        count++
-                                        if (count <= 32) print $3
-                                }
-                        ')
-                        printf '  bridge-family table count=%s' "$_ssbp_bridge_count"
-                        [ "$_ssbp_bridge_count" -le 32 ] || printf ' (first 32 shown)'
-                        printf '\n'
-                        if [ -n "$_ssbp_bridge_tables" ]; then
-                                while IFS= read -r _ssbp_table; do
-                                        case "$_ssbp_table" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
-                                        printf '  table=%s\n' "$_ssbp_table"
-                                        _ssbp_dump=$("$_ssbp_nft" list table bridge "$_ssbp_table" 2>/dev/null) || {
-                                                printf '    base-chain inventory unavailable\n'
-                                                continue
-                                        }
-                                        printf '%s\n' "$_ssbp_dump" | awk -v table="$_ssbp_table" '
+        printf 'Existing nftables bridge-family tables and base-chain hooks (read-only; bounded scan)\n'
+        if ! ss_has "$_ssbp_nft"; then
+                printf '  nft command unavailable\n'
+        elif "$_ssbp_nft" list tables >/dev/null 2>&1; then
+                # Retain at most 32 table names in shell memory; awk scans at most
+                # 512 lines so a large third-party ruleset cannot exhaust RAM.
+                _ssbp_bridge_inventory=$("$_ssbp_nft" list tables 2>/dev/null | awk '
+                        NR > 512 { scan_capped = 1; exit }
+                        $1 == "table" && $2 == "bridge" && $3 ~ /^[A-Za-z0-9_.-]+$/ {
+                                count++
+                                if (count <= 32) print $3
+                        }
+                        END { printf "__META__ %d %d\n", count + 0, scan_capped + 0 }
+                ')
+                _ssbp_bridge_meta=$(printf '%s\n' "$_ssbp_bridge_inventory" | awk '$1 == "__META__" { print $2, $3; exit }')
+                _ssbp_bridge_count=$(printf '%s\n' "$_ssbp_bridge_meta" | awk '{ print $1 }')
+                _ssbp_bridge_scan_capped=$(printf '%s\n' "$_ssbp_bridge_meta" | awk '{ print $2 }')
+                _ssbp_bridge_tables=$(printf '%s\n' "$_ssbp_bridge_inventory" | awk '$1 != "__META__"')
+                [ -n "$_ssbp_bridge_count" ] || _ssbp_bridge_count=0
+                [ -n "$_ssbp_bridge_scan_capped" ] || _ssbp_bridge_scan_capped=0
+                printf '  bridge-family table count=%s' "$_ssbp_bridge_count"
+                [ "$_ssbp_bridge_count" -le 32 ] || printf ' (first 32 shown)'
+                [ "$_ssbp_bridge_scan_capped" = 0 ] || printf ' (scan capped at 512 lines; count is a lower bound)'
+                printf '\n'
+                if [ -n "$_ssbp_bridge_tables" ]; then
+                        while IFS= read -r _ssbp_table; do
+                                case "$_ssbp_table" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+                                printf '  table=%s\n' "$_ssbp_table"
+                                if "$_ssbp_nft" list table bridge "$_ssbp_table" >/dev/null 2>&1; then
+                                        # Parse table details as a stream; do not capture a
+                                        # potentially large foreign ruleset in a shell variable.
+                                        "$_ssbp_nft" list table bridge "$_ssbp_table" 2>/dev/null | awk -v table="$_ssbp_table" '
+                                                NR > 512 { scan_capped = 1; exit }
                                                 /^[[:space:]]*chain[[:space:]]+[A-Za-z0-9_.-]+[[:space:]]*\{/ {
                                                         chain = $2
                                                         next
@@ -406,18 +414,20 @@ ss_net_bridge_l2_state() {
                                                 END {
                                                         printf "    base-chain count=%d", count + 0
                                                         if (count > 32) printf " (first 32 shown)"
+                                                        if (scan_capped) printf " (scan capped at 512 lines)"
                                                         printf "\n"
                                                 }
                                         '
-                                done <<EOF_BRIDGE_TABLES
+                                else
+                                        printf '    base-chain inventory unavailable\n'
+                                fi
+                        done <<EOF_BRIDGE_TABLES
 $_ssbp_bridge_tables
 EOF_BRIDGE_TABLES
-                        fi
-                } || printf '  nftables table inventory unavailable\n'
+                fi
         else
-                printf '  nft command unavailable\n'
+                printf '  nftables table inventory unavailable\n'
         fi
-}
 
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}

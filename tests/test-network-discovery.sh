@@ -131,10 +131,28 @@ cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
 case "$*" in
   "list tables")
-    printf '%s\n' 'table inet fw4' 'table bridge ext_bridge_policy' 'table bridge vendor_l2'
+    if [ "\${SS_TEST_NFT_TABLE_STRESS:-0}" = 1 ]; then
+      _n=1
+      while [ "$_n" -le 520 ]; do
+        printf 'table inet noise_%s\n' "$_n"
+        _n=$((_n + 1))
+      done
+      printf '%s\n' 'table bridge after_scan_limit'
+    else
+      printf '%s\n' 'table inet fw4' 'table bridge ext_bridge_policy' 'table bridge vendor_l2'
+    fi
     ;;
   "list table bridge ext_bridge_policy")
-    cat <<'TABLE'
+    if [ "\${SS_TEST_NFT_CHAIN_STRESS:-0}" = 1 ]; then
+      echo 'table bridge ext_bridge_policy {'
+      _n=1
+      while [ "$_n" -le 600 ]; do
+        printf ' chain chain_%s {\n type filter hook forward priority 0; policy accept;\n }\n' "$_n"
+        _n=$((_n + 1))
+      done
+      echo '}'
+    else
+      cat <<'TABLE'
 table bridge ext_bridge_policy {
         chain raw_prerouting {
                 type filter hook prerouting priority raw; policy accept;
@@ -147,6 +165,7 @@ table bridge ext_bridge_policy {
         }
 }
 TABLE
+    fi
     ;;
   "list table bridge vendor_l2")
     cat <<'TABLE'
@@ -255,6 +274,11 @@ grep -F 'table=ext_bridge_policy chain=raw_prerouting type=filter hook=preroutin
 grep -F 'table=ext_bridge_policy chain=local_output type=filter hook=output priority=filter policy=accept device=none' "$TMP/interfaces" >/dev/null
 grep -F 'table=ext_bridge_policy chain=software_forward type=filter hook=forward priority=filter policy=drop device=none' "$TMP/interfaces" >/dev/null
 grep -F 'table=vendor_l2 chain=port_ingress type=filter hook=ingress priority=0 policy=accept device=lan1' "$TMP/interfaces" >/dev/null
+SS_TEST_NFT_TABLE_STRESS=1 "$CLI" interfaces > "$TMP/interfaces-table-cap"
+grep -F 'bridge-family table count=0 (scan capped at 512 lines; count is a lower bound)' "$TMP/interfaces-table-cap" >/dev/null
+! grep -F 'table=after_scan_limit' "$TMP/interfaces-table-cap" >/dev/null
+SS_TEST_NFT_CHAIN_STRESS=1 "$CLI" interfaces > "$TMP/interfaces-chain-cap"
+grep -F 'base-chain count=0 (scan capped at 512 lines)' "$TMP/interfaces-chain-cap" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan1 group=239.1.1.1 state=temp vid=10' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan2 group=ff02::1:ff00:1 state=permanent vid=20' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb entries=128 (scan/display capped)' "$TMP/interfaces" >/dev/null
