@@ -1062,8 +1062,10 @@ ss_fw_rate_limit_fields() {
 }
 
 ss_fw_validate_rate_limit_rules() {
-        _ssrl_seen="$SS_FW_TMP/rate-limit-targets.$"
-        : > "$_ssrl_seen" || return 1
+        _ssrl_seen=$(mktemp "$SS_FW_TMP/rate-limit-targets.XXXXXX") || {
+                printf 'Could not create routed host policer validation scratch file.\\n' >&2
+                return 1
+        }
         for _ssrl_rule in $(ss_fw_sections rate_limit_rule); do
                 _ssrl_enabled=$(ss_fw_get "$_ssrl_rule" enabled 0)
                 case "$_ssrl_enabled" in 0|1) ;; *)
