@@ -1019,12 +1019,12 @@ ss_fw_validate_encrypted_dns_guard() {
         case "$_doq" in 0|1) ;; *) printf 'Encrypted-DNS UDP/853 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_ss_dns_tcp53" in 0|1) ;; *) printf 'Standard-DNS TCP/53 flag must be 0 or 1.\n' >&2; return 1 ;; esac
         case "$_ss_dns_udp53" in 0|1) ;; *) printf 'Standard-DNS UDP/53 flag must be 0 or 1.\n' >&2; return 1 ;; esac
-        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_ss_dns_tcp53" = 1 ] || [ "$_ss_dns_udp53" = 1 ] || [ "$_ss_dns_quic" = 1 ] || {
-                printf 'DNS port guard must enable at least one of TCP/53, UDP/53, TCP/853, UDP/853 or QUIC UDP/443.\\n' >&2
-                return 1
-        }
         _ss_dns_quic=$(ss_fw_get firewall encrypted_dns_block_quic 0)
         case "$_ss_dns_quic" in 0|1) ;; *) printf 'QUIC UDP/443 flag must be 0 or 1.\\n' >&2; return 1 ;; esac
+        [ "$_dot" = 1 ] || [ "$_doq" = 1 ] || [ "$_ss_dns_tcp53" = 1 ] || [ "$_ss_dns_udp53" = 1 ] || [ "$_ss_dns_quic" = 1 ] || {
+                printf 'DNS port guard must enable at least one of TCP/53, UDP/53, TCP/853, UDP/853 or QUIC UDP/443.\n' >&2
+                return 1
+        }
         _group=$(ss_fw_get firewall encrypted_dns_group '')
         [ -n "$_group" ] && ss_fw_find_interface_group "$_group" || {
                 printf 'DNS port guard requires an enabled, non-empty client interface group.\n' >&2
