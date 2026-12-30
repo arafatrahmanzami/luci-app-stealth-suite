@@ -40,6 +40,8 @@ cat > "$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 [ "$1" = -q ] && [ "$2" = get ] || exit 2
 case "$3" in
+  stealth-suite.firewall.encrypted_dns_block_tcp53) echo 1 ;;
+  stealth-suite.firewall.encrypted_dns_block_udp53) echo 0 ;;
   stealth-suite.firewall.encrypted_dns_block_dot) echo 1 ;;
   stealth-suite.firewall.encrypted_dns_block_doq) echo 0 ;;
   *) echo "unexpected UCI key: $3" >&2; exit 3 ;;
@@ -69,8 +71,11 @@ grep -F 'interface=tun0 kind=tun state=up' "$TMP/report" >/dev/null
 grep -F 'destination-port 53 expressions: 1' "$TMP/report" >/dev/null
 grep -F 'destination-port 853 expressions: 1' "$TMP/report" >/dev/null
 grep -F 'destination-port 443 expressions: 1' "$TMP/report" >/dev/null
-grep -F 'Configured Suite DoT guard: 1' "$TMP/report" >/dev/null
-grep -F 'Configured Suite DoQ guard: 0' "$TMP/report" >/dev/null
+grep -F 'Configured Suite standard TCP/53 guard: 1' "$TMP/report" >/dev/null
+grep -F 'Configured Suite standard UDP/53 guard: 0' "$TMP/report" >/dev/null
+grep -F 'Configured Suite DoT TCP/853 guard: 1' "$TMP/report" >/dev/null
+grep -F 'Configured Suite DoQ UDP/853 guard: 0' "$TMP/report" >/dev/null
+grep -F 'selected TCP/UDP 53 and TCP/UDP 853 guards only match routed client egress' "$TMP/report" >/dev/null
 grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null
 grep -F 'No configuration, firewall rule, route, package or service is modified' "$TMP/report" >/dev/null
 printf 'read-only encrypted-DNS/VPN bypass diagnostics: PASS\n'

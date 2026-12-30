@@ -170,8 +170,10 @@ ss_bypass_inspect() {
         printf '\n'
         ss_bypass_firewall_port_inventory
         printf '\n'
-        printf 'Configured Suite DoT guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_dot 0)"
-        printf 'Configured Suite DoQ guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_doq 0)"
-        printf 'Boundary: TCP/853 and UDP/853 guards cannot block HTTPS-based DoH, arbitrary ports, VPN-carried DNS, router-originated traffic or same-bridge traffic.\n'
+        printf 'Configured Suite standard TCP/53 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_tcp53 0)"
+        printf 'Configured Suite standard UDP/53 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_udp53 0)"
+        printf 'Configured Suite DoT TCP/853 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_dot 0)"
+        printf 'Configured Suite DoQ UDP/853 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_doq 0)"
+        printf 'Boundary: selected TCP/UDP 53 and TCP/UDP 853 guards only match routed client egress to those ports. They do not block HTTPS-based DoH, arbitrary alternate ports, VPN-carried DNS, DNS addressed to this router, router-originated traffic or same-bridge traffic.\n'
         printf 'No configuration, firewall rule, route, package or service is modified by this command.\n'
 }
