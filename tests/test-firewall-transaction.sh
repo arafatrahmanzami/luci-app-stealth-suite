@@ -660,7 +660,8 @@ case "$*" in
     echo 'table inet fw4'
     [ ! -s "$SS_TEST_NFT_STATE" ] || echo 'table inet stealth_suite'
     ;;
-  'list flowtables inet')
+  'list flowtables')
+    [ "${SS_TEST_FLOWTABLE_QUERY_FAIL:-0}" != 1 ] || exit 1
     if [ "${SS_TEST_ACTIVE_FLOWTABLE:-0}" = 1 ]; then
       cat <<'FLOWTABLE'
 table inet fw4 {
@@ -1119,7 +1120,11 @@ grep -F 'flow_offloading_hw is enabled' "$TMP/tunnel-guard-hw-flow-offload.log" 
 if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_ACTIVE_FLOWTABLE=1 run_cli firewall render > "$TMP/wan-guard-active-flowtable.log" 2>&1; then
   echo 'physical-WAN egress guard accepted an active inet flowtable' >&2; exit 1
 fi
-grep -F 'active inet flowtable exists' "$TMP/wan-guard-active-flowtable.log" >/dev/null
+grep -F 'active nftables flowtable exists' "$TMP/wan-guard-active-flowtable.log" >/dev/null
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FLOWTABLE_QUERY_FAIL=1 run_cli firewall render > "$TMP/wan-guard-flowtable-inspect-failed.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted an unreadable flowtable inventory' >&2; exit 1
+fi
+grep -F 'Could not inspect active nftables flowtables' "$TMP/wan-guard-flowtable-inspect-failed.log" >/dev/null
 
 
 # Routed per-host byte policers are disabled by default and use one exact
