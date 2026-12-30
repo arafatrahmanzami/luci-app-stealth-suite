@@ -176,6 +176,10 @@ ss_bypass_inspect() {
         printf 'Configured Suite DoQ UDP/853 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_doq 0)"
         printf 'Configured Suite QUIC UDP/443 guard: %s (UCI setting only; runtime enforcement is not inferred; blocks all forwarded QUIC, not just DNS)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_quic 0)"
         printf 'Configured Suite router tunnel egress guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_enabled 0)"
+        printf 'Configured Suite physical-WAN egress guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.vpn_wan_egress_enabled 0)"
+        printf 'Configured Suite physical-WAN client group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_wan_egress_client_group '')"
+        printf 'Configured Suite physical-WAN egress group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_wan_egress_wan_group '')"
+        printf 'Physical-WAN egress boundary: blocks only selected forwarded clients leaving via devices in the selected physical-WAN group. It does not block same-bridge traffic, router-originated traffic or unlisted alternate uplinks.\n'
         printf 'Configured Suite tunnel egress client group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_client_group '')"
         printf 'Configured Suite tunnel egress device group: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_tunnel_group '')"
         printf 'Configured Suite tunnel egress action: %s (UCI setting only)\n' "$(ss_uci_get stealth-suite.firewall.vpn_tunnel_egress_action drop)"
