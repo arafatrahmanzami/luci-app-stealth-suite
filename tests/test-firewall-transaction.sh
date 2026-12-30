@@ -32,6 +32,7 @@ config module 'firewall'
         option encrypted_dns_block_doq '${SS_TEST_ENCRYPTED_DNS_DOQ:-0}'
         option encrypted_dns_block_tcp53 '${SS_TEST_ENCRYPTED_DNS_TCP53:-0}'
         option encrypted_dns_block_udp53 '${SS_TEST_ENCRYPTED_DNS_UDP53:-0}'
+        option encrypted_dns_block_quic '${SS_TEST_ENCRYPTED_DNS_QUIC:-0}'
         option encrypted_dns_action '${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}'
         option vpn_tunnel_egress_enabled '${SS_TEST_VPN_EGRESS_ENABLED:-0}'
         option vpn_tunnel_egress_client_group '${SS_TEST_VPN_EGRESS_CLIENT_GROUP:-lan_devices}'
@@ -136,6 +137,7 @@ CONFIG
       stealth-suite.firewall.encrypted_dns_block_doq) echo "${SS_TEST_ENCRYPTED_DNS_DOQ:-0}" ;;
        stealth-suite.firewall.encrypted_dns_block_tcp53) echo "${SS_TEST_ENCRYPTED_DNS_TCP53:-0}" ;;
        stealth-suite.firewall.encrypted_dns_block_udp53) echo "${SS_TEST_ENCRYPTED_DNS_UDP53:-0}" ;;
+       stealth-suite.firewall.encrypted_dns_block_quic) echo "${SS_TEST_ENCRYPTED_DNS_QUIC:-0}" ;;
       stealth-suite.firewall.encrypted_dns_action) echo "${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}" ;;
       stealth-suite.firewall.vpn_tunnel_egress_enabled) echo "${SS_TEST_VPN_EGRESS_ENABLED:-0}" ;;
       stealth-suite.firewall.vpn_tunnel_egress_client_group) echo "${SS_TEST_VPN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
@@ -703,7 +705,7 @@ run_cli() {
 
 run_cli firewall render > "$TMP/render.nft"
 grep -F 'table inet stealth_suite' "$TMP/render.nft" >/dev/null
-! grep -E '(tcp|udp) dport (53|853)' "$TMP/render.nft" >/dev/null
+! grep -E '(tcp|udp) dport (53|853)|udp dport 443 counter (drop|reject)' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_prerouting { type filter hook prerouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'chain filter_postrouting { type filter hook postrouting priority -5; policy accept;' "$TMP/render.nft" >/dev/null
 grep -F 'chain mangle_prerouting { type filter hook prerouting priority mangle; policy accept;' "$TMP/render.nft" >/dev/null
@@ -1437,7 +1439,8 @@ unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 
 # Render the standard-DNS port-53 policy separately for the real nft parser.
 
-SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
+SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_QUIC=1 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
+grep -F 'iifname @ss_if_lan_devices udp dport 443 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-render.nft"
 grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
@@ -1956,6 +1959,27 @@ awk '
 run_cli firewall rollback > "$TMP/standard-dns-rollback.log"
 [ ! -e "$SS_TEST_NFT_STATE" ]
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+SS_TEST_ENCRYPTED_DNS_TCP53=0
+SS_TEST_ENCRYPTED_DNS_UDP53=0
+SS_TEST_ENCRYPTED_DNS_DOT=0
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+SS_TEST_ENCRYPTED_DNS_QUIC=1
+export SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53 SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_QUIC
+run_cli firewall apply > "$TMP/quic-guard-apply.log"
+grep -F 'iifname @ss_if_lan_devices udp dport 443 counter reject' "$TMP/run/apply.nft" >/dev/null
+awk '
+  index($0, "chain forward {") { in_forward=1; next }
+  index($0, "chain input {") { in_input=1; next }
+  in_forward && /udp dport 443 counter reject/ { forward_quic=1 }
+  in_input && /udp dport 443 counter reject/ { input_quic=1 }
+  in_forward && /^ *}/ { in_forward=0 }
+  in_input && /^ *}/ { in_input=0 }
+  END { exit !(forward_quic && !input_quic) }
+' "$TMP/run/apply.nft"
+run_cli firewall rollback > "$TMP/quic-guard-rollback.log"
+[ ! -e "$SS_TEST_NFT_STATE" ]
+[ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
+unset SS_TEST_ENCRYPTED_DNS_QUIC
 unset SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53
 # Invalid transport selection and an unknown client group fail before nft checks/writes.
 SS_TEST_ENCRYPTED_DNS_DOT=0
@@ -1965,11 +1989,13 @@ export SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ
 SS_TEST_ENCRYPTED_DNS_TCP53=0
 SS_TEST_ENCRYPTED_DNS_UDP53=0
 export SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53
+SS_TEST_ENCRYPTED_DNS_QUIC=0
+export SS_TEST_ENCRYPTED_DNS_QUIC
 if run_cli firewall apply > "$TMP/encrypted-dns-no-transport.log" 2>&1; then
   echo 'encrypted-DNS guard accepted with no transport selected' >&2
   exit 1
 fi
-grep -F 'must enable at least one of TCP/53, UDP/53, TCP/853 or UDP/853' "$TMP/encrypted-dns-no-transport.log" >/dev/null
+grep -F 'must enable at least one of TCP/53, UDP/53, TCP/853, UDP/853 or QUIC UDP/443' "$TMP/encrypted-dns-no-transport.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 
@@ -2008,12 +2034,24 @@ if run_cli firewall apply > "$TMP/encrypted-dns-invalid-tcp53.log" 2>&1; then
   echo 'DNS guard accepted an invalid TCP/53 flag' >&2; exit 1
 fi
 grep -F 'Standard-DNS TCP/53 flag must be 0 or 1' "$TMP/encrypted-dns-invalid-tcp53.log" >/dev/null
+SS_TEST_ENCRYPTED_DNS_ENABLED=1
+SS_TEST_ENCRYPTED_DNS_TCP53=0
+SS_TEST_ENCRYPTED_DNS_UDP53=0
+SS_TEST_ENCRYPTED_DNS_DOT=0
+SS_TEST_ENCRYPTED_DNS_DOQ=0
+SS_TEST_ENCRYPTED_DNS_QUIC=2
+export SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53 SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_QUIC
+: > "$SS_TEST_NFT_LOG"
+if run_cli firewall apply > "$TMP/encrypted-dns-invalid-quic.log" 2>&1; then echo 'DNS guard accepted invalid QUIC flag' >&2; exit 1; fi
+grep -F 'QUIC UDP/443 flag must be 0 or 1' "$TMP/encrypted-dns-invalid-quic.log" >/dev/null
+! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
+unset SS_TEST_ENCRYPTED_DNS_QUIC
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 unset SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 [ ! -e "$STEALTH_SUITE_FW_STATE_DIR/pending" ]
 unset SS_TEST_ENCRYPTED_DNS_ENABLED SS_TEST_ENCRYPTED_DNS_GROUP
-unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53 SS_TEST_ENCRYPTED_DNS_ACTION
+unset SS_TEST_ENCRYPTED_DNS_DOT SS_TEST_ENCRYPTED_DNS_DOQ SS_TEST_ENCRYPTED_DNS_TCP53 SS_TEST_ENCRYPTED_DNS_UDP53 SS_TEST_ENCRYPTED_DNS_ACTION SS_TEST_ENCRYPTED_DNS_QUIC
 unset STEALTH_SUITE_FW_DISABLE_WATCHDOG
 
 # The only table touched by the generated transaction is the dedicated table.

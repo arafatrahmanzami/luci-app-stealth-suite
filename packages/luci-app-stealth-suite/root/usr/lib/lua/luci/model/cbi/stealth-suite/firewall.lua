@@ -72,7 +72,7 @@ end
 local encrypted_dns_enabled = module:option(Flag, "encrypted_dns_enabled", translate("Enable client DNS egress port guard"))
 encrypted_dns_enabled.default = "0"
 encrypted_dns_enabled.rmempty = false
-encrypted_dns_enabled.description = translate("Disabled by default. When enabled, blocks selected standard DNS TCP/53 and/or UDP/53 and encrypted-DNS TCP/853 (DoT default) and/or UDP/853 (DoQ default) destination ports for routed clients entering the selected interface group. Port 53 rules block forwarded DNS to external or other routed DNS servers; DNS addressed to this router uses the input path and is not blocked. This is a protocol/port match, not DNS payload inspection; other applications using those ports are also matched. It does not block HTTPS-based DoH, alternate ports, VPN tunnels or traffic bridged without routing. Apply through the normal timed-confirmation transaction.")
+encrypted_dns_enabled.description = translate("Disabled by default. When enabled, blocks selected standard DNS TCP/53 and/or UDP/53, encrypted-DNS TCP/853 (DoT default) and/or UDP/853 (DoQ default), and optionally all QUIC over UDP/443 for routed clients entering the selected interface group. Port 53 rules block forwarded DNS to external or other routed DNS servers; DNS addressed to this router uses the input path and is not blocked. UDP/443 blocking affects all QUIC/HTTP/3 applications, not only DNS. This is a protocol/port match, not DNS payload inspection; it does not block DoH over TCP/443, arbitrary alternate ports, VPN tunnels or traffic bridged without routing. Apply through the normal timed-confirmation transaction.")
 local encrypted_dns_group = add_group_selector(module, "encrypted_dns_group", translate("DNS client ingress interface group"))
 encrypted_dns_group.description = translate("Choose a reusable group containing client-facing Linux devices or logical networks. The guard affects forwarded packets entering these devices; it does not affect router-originated DNS traffic or DNS addressed to this router.")
 local encrypted_dns_tcp53 = module:option(Flag, "encrypted_dns_block_tcp53", translate("Block standard DNS over TCP destination port 53"))
@@ -87,6 +87,10 @@ encrypted_dns_dot.rmempty = false
 local encrypted_dns_doq = module:option(Flag, "encrypted_dns_block_doq", translate("Block DNS-over-QUIC UDP destination port 853"))
 encrypted_dns_doq.default = "0"
 encrypted_dns_doq.rmempty = false
+local encrypted_dns_quic = module:option(Flag, "encrypted_dns_block_quic", translate("Block QUIC / HTTP/3 UDP destination port 443"))
+encrypted_dns_quic.default = "0"
+encrypted_dns_quic.rmempty = false
+encrypted_dns_quic.description = translate("Optional and disabled by default. Blocks all forwarded UDP/443 from the selected client group, not only DNS. This can disable HTTP/3 and other QUIC applications; browsers may fall back to TCP. It can stop DoH over HTTP/3 but does not stop DoH over TCP/443, TLS proxies, alternate ports or VPN-carried traffic.")
 local encrypted_dns_action = module:option(ListValue, "encrypted_dns_action", translate("DNS port guard action"))
 encrypted_dns_action:value("reject", translate("Reject"))
 encrypted_dns_action:value("drop", translate("Drop"))

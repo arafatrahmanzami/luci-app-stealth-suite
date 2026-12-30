@@ -64,3 +64,7 @@ printf 'per-client forward-only DSCP MAC selector UI: PASS\\n'
 grep -F '/usr/sbin/stealth-suite firewall counters' "$PAGE" >/dev/null
 grep -F 'Live packet and byte counters' "$PAGE" >/dev/null
 printf 'live firewall counter report UI wiring: PASS\\n'
+
+grep -F 'encrypted_dns_block_quic' "$PAGE" >/dev/null
+grep -F 'Block QUIC / HTTP/3 UDP destination port 443' "$PAGE" >/dev/null
+grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
