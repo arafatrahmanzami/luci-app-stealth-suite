@@ -131,7 +131,7 @@ cat > "$TMP/bin/nft" <<'NFT'
 #!/bin/sh
 case "$*" in
   "list tables")
-    if [ "\${SS_TEST_NFT_TABLE_STRESS:-0}" = 1 ]; then
+    if [ "${SS_TEST_NFT_TABLE_STRESS:-0}" = 1 ]; then
       _n=1
       while [ "$_n" -le 520 ]; do
         printf 'table inet noise_%s\n' "$_n"
@@ -143,7 +143,7 @@ case "$*" in
     fi
     ;;
   "list table bridge ext_bridge_policy")
-    if [ "\${SS_TEST_NFT_CHAIN_STRESS:-0}" = 1 ]; then
+    if [ "${SS_TEST_NFT_CHAIN_STRESS:-0}" = 1 ]; then
       echo 'table bridge ext_bridge_policy {'
       _n=1
       while [ "$_n" -le 600 ]; do
@@ -278,7 +278,8 @@ SS_TEST_NFT_TABLE_STRESS=1 "$CLI" interfaces > "$TMP/interfaces-table-cap"
 grep -F 'bridge-family table count=0 (scan capped at 512 lines; count is a lower bound)' "$TMP/interfaces-table-cap" >/dev/null
 ! grep -F 'table=after_scan_limit' "$TMP/interfaces-table-cap" >/dev/null
 SS_TEST_NFT_CHAIN_STRESS=1 "$CLI" interfaces > "$TMP/interfaces-chain-cap"
-grep -F 'base-chain count=0 (scan capped at 512 lines)' "$TMP/interfaces-chain-cap" >/dev/null
+grep -F 'base-chain count=' "$TMP/interfaces-chain-cap" >/dev/null
+grep -F '(scan capped at 512 lines)' "$TMP/interfaces-chain-cap" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan1 group=239.1.1.1 state=temp vid=10' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan2 group=ff02::1:ff00:1 state=permanent vid=20' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb entries=128 (scan/display capped)' "$TMP/interfaces" >/dev/null

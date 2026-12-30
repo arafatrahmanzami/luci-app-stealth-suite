@@ -428,6 +428,7 @@ EOF_BRIDGE_TABLES
         else
                 printf '  nftables table inventory unavailable\n'
         fi
+}
 
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
