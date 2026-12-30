@@ -165,6 +165,7 @@ CONFIG
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
        stealth-suite.wan_devices.enabled) echo 1 ;;
+       stealth-suite.wan_guard.enabled) echo "${SS_TEST_VPN_WAN_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
       stealth-suite.vpn_uplinks.enabled) echo "${SS_TEST_VPN_GROUP_ENABLED:-1}" ;;
