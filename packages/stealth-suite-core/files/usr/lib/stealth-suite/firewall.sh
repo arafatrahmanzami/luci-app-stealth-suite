@@ -1005,14 +1005,11 @@ ss_fw_render_wan_input_policies() {
         done
 }
 
-# Optional client-side encrypted-DNS standard-port guard. This is a
-# port/protocol filter for routed traffic only, not DNS payload inspection.
-# It owns no resources outside the suite's inet table and is disabled by default.
 # Forward-path guard rules are ineffective for already offloaded sessions.
 # Refuse to claim enforcement while fw4 flow offload is configured or an
 # active inet flowtable exists; the Suite does not alter external fw4 settings.
 ss_fw_validate_no_flow_offload() {
-        for _ssvfo_option in firewall.@defaults[0].flow_offloading firewall.@defaults[0].flow_offloading_hw; do
+        for _ssvfo_option in 'firewall.@defaults[0].flow_offloading' 'firewall.@defaults[0].flow_offloading_hw'; do
                 _ssvfo_value=$("$SS_UCI_BIN" -q get "$_ssvfo_option" 2>/dev/null) || _ssvfo_value=
                 case "$_ssvfo_value" in
                         ''|0) ;;
@@ -1037,6 +1034,9 @@ ss_fw_validate_no_flow_offload() {
         return 0
 }
 
+# Optional client-side encrypted-DNS standard-port guard. This is a
+# port/protocol filter for routed traffic only, not DNS payload inspection.
+# It owns no resources outside the suite's inet table and is disabled by default.
 ss_fw_validate_encrypted_dns_guard() {
         _enabled=$(ss_fw_get firewall encrypted_dns_enabled 0)
         case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'DNS port guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
