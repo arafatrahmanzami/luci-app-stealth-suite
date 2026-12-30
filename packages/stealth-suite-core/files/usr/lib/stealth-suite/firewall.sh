@@ -1008,6 +1008,35 @@ ss_fw_render_wan_input_policies() {
 # Optional client-side encrypted-DNS standard-port guard. This is a
 # port/protocol filter for routed traffic only, not DNS payload inspection.
 # It owns no resources outside the suite's inet table and is disabled by default.
+# Forward-path guard rules are ineffective for already offloaded sessions.
+# Refuse to claim enforcement while fw4 flow offload is configured or an
+# active inet flowtable exists; the Suite does not alter external fw4 settings.
+ss_fw_validate_no_flow_offload() {
+        for _ssvfo_option in firewall.@defaults[0].flow_offloading firewall.@defaults[0].flow_offloading_hw; do
+                _ssvfo_value=$("$SS_UCI_BIN" -q get "$_ssvfo_option" 2>/dev/null) || _ssvfo_value=
+                case "$_ssvfo_value" in
+                        ''|0) ;;
+                        1)
+                                printf 'Forward-path guard cannot be enforced while %s is enabled; disable software and hardware flow offloading in the owning firewall configuration, reload fw4, and retry.\n' "$_ssvfo_option" >&2
+                                return 1
+                                ;;
+                        *)
+                                printf 'Cannot determine %s; refusing to claim forward-path guard enforcement.\n' "$_ssvfo_option" >&2
+                                return 1
+                                ;;
+                esac
+        done
+        _ssvfo_flowtables=$("$SS_NFT_BIN" list flowtables inet 2>/dev/null) || {
+                printf 'Could not inspect active inet flowtables; refusing to claim forward-path guard enforcement.\n' >&2
+                return 1
+        }
+        if printf '%s\n' "$_ssvfo_flowtables" | awk '$1 == "flowtable" { found=1 } END { exit !found }'; then
+                printf 'Forward-path guard cannot be certified while an active inet flowtable exists; disable flow offloading in its owning firewall manager, reload it, and retry.\n' >&2
+                return 1
+        fi
+        return 0
+}
+
 ss_fw_validate_encrypted_dns_guard() {
         _enabled=$(ss_fw_get firewall encrypted_dns_enabled 0)
         case "$_enabled" in 0) return 0 ;; 1) ;; *) printf 'DNS port guard enabled flag must be 0 or 1.\n' >&2; return 1 ;; esac
@@ -1040,6 +1069,7 @@ ss_fw_validate_encrypted_dns_guard() {
         }
         _action=$(ss_fw_get firewall encrypted_dns_action reject)
         case "$_action" in drop|reject) ;; *) printf 'DNS port guard action must be drop or reject.\n' >&2; return 1 ;; esac
+        ss_fw_validate_no_flow_offload
 }
 ss_fw_render_encrypted_dns_guard() {
         ss_fw_validate_encrypted_dns_guard || return 1
@@ -1121,6 +1151,7 @@ ss_fw_validate_vpn_tunnel_egress_guard() {
                 printf 'Tunnel egress guard action must be drop or reject.\n' >&2
                 return 1 ;;
         esac
+        ss_fw_validate_no_flow_offload
 }
 
 ss_fw_render_vpn_tunnel_egress_guard() {
@@ -1237,6 +1268,7 @@ ss_fw_validate_vpn_wan_egress_guard() {
                 printf 'Physical-WAN egress guard action must be drop or reject.\n' >&2
                 return 1 ;;
         esac
+        ss_fw_validate_no_flow_offload
 }
 
 ss_fw_render_vpn_wan_egress_guard() {
