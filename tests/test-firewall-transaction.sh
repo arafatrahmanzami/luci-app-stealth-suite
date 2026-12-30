@@ -1388,6 +1388,7 @@ grep -F 'Conntrack-state matching is not supported by Raw rules' "$TMP/invalid-r
 unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 
 # Render the standard-DNS port-53 policy separately for the real nft parser.
+
 SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
