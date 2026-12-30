@@ -1065,7 +1065,7 @@ grep -F 'requires an enabled, non-empty WAN interface group' "$TMP/vpn-wan-egres
 if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_WAN_GROUP_ENABLED=0 run_cli firewall render > "$TMP/vpn-wan-egress-disabled.log" 2>&1; then
   echo 'physical-WAN egress guard accepted a disabled WAN group' >&2; exit 1
 fi
-grep -F 'requires an enabled, non-empty WAN interface group' "$TMP/vpn-wan-egress-disabled.log" >/dev/null
+grep -F 'requires an enabled, non-empty WAN interface group' "$TMP/vpn-wan-egress-disabled.log" >/dev/null || { cat "$TMP/vpn-wan-egress-disabled.log" >&2; exit 1; }
 if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_WAN_EGRESS_GROUP=lan_devices run_cli firewall render > "$TMP/vpn-wan-egress-same-group.log" 2>&1; then
   echo 'physical-WAN egress guard accepted identical client and WAN groups' >&2; exit 1
 fi
