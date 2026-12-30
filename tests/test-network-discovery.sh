@@ -167,6 +167,9 @@ export STEALTH_SUITE_BRIDGE_BIN="$TMP/bin/bridge"
 export STEALTH_SUITE_SWCONFIG_BIN="$TMP/bin/swconfig"
 export STEALTH_SUITE_BATCTL_BIN="$TMP/bin/batctl"
 CLI="$CORE/usr/sbin/stealth-suite"
+# Keep the discovery assertions traceable in CI so a missing kernel/sysfs
+# attribute is reported at the exact assertion rather than as a silent exit.
+set -x
 "$CLI" interfaces > "$TMP/interfaces"
 grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
