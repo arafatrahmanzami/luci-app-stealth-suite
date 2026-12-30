@@ -115,6 +115,26 @@ vpn_tunnel_egress_action.default = "drop"
 vpn_tunnel_egress_action.rmempty = false
 vpn_tunnel_egress_action:depends("vpn_tunnel_egress_enabled", "1")
 
+local vpn_wan_egress_enabled = module:option(Flag, "vpn_wan_egress_enabled", translate("Block selected clients from direct physical-WAN egress"))
+vpn_wan_egress_enabled.default = "0"
+vpn_wan_egress_enabled.rmempty = false
+vpn_wan_egress_enabled.description = translate("Disabled by default. Blocks all forwarded traffic entering the selected client group when it would leave through any device in the selected physical-WAN group. This can serve as a router-tunnel-only kill switch when client routes use a router-owned wg/tun interface: inner traffic through the tunnel is not matched, while direct client VPN endpoints, HTTPS proxies and DoH over TCP/443 routed to a listed physical WAN are blocked. Include every physical WAN/WWAN uplink that can carry client traffic, including failover links; an omitted uplink is not protected. This does not block same-bridge traffic or router-originated tunnel control traffic. Apply through the normal timed-confirmation transaction.")
+local vpn_wan_client_group = add_group_selector(module, "vpn_wan_egress_client_group", translate("Client ingress interface group"))
+vpn_wan_client_group.rmempty = true
+vpn_wan_client_group:depends("vpn_wan_egress_enabled", "1")
+vpn_wan_client_group.description = translate("The client-facing Linux devices/logical networks whose direct physical-WAN egress should be blocked.")
+local vpn_wan_egress_group = add_group_selector(module, "vpn_wan_egress_wan_group", translate("Physical WAN / WWAN egress interface group"))
+vpn_wan_egress_group.rmempty = true
+vpn_wan_egress_group:depends("vpn_wan_egress_enabled", "1")
+vpn_wan_egress_group.description = translate("Include every direct physical WAN/WWAN egress interface, including backup and failover uplinks. Do not include wg/tun/tailscale/ZeroTier tunnel interfaces. This group must be disjoint from the client group.")
+local vpn_wan_egress_action = module:option(ListValue, "vpn_wan_egress_action", translate("Physical-WAN egress guard action"))
+vpn_wan_egress_action:value("drop", translate("Drop"))
+vpn_wan_egress_action:value("reject", translate("Reject"))
+vpn_wan_egress_action.default = "drop"
+vpn_wan_egress_action.rmempty = false
+vpn_wan_egress_action:depends("vpn_wan_egress_enabled", "1")
+
+
 local groups = m:section(TypedSection, "interface_group", translate("Reusable interface groups"))
 groups.anonymous = false
 groups.addremove = true

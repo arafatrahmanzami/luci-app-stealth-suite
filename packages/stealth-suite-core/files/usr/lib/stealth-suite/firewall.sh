@@ -1133,6 +1133,77 @@ ss_fw_render_vpn_tunnel_egress_guard() {
                 "$_ssvpg_client_group" "$_ssvpg_tunnel_group" "$_ssvpg_action"
 }
 
+# Optional client -> physical-WAN egress block. A complete WAN group is
+# required for a tunnel-only client kill switch; router-originated tunnel
+# encapsulation remains in the output path and is not matched here.
+ss_fw_validate_vpn_wan_egress_guard() {
+        _ssvwe_enabled=$(ss_fw_get firewall vpn_wan_egress_enabled 0)
+        case "$_ssvwe_enabled" in
+                0) return 0 ;;
+                1) ;;
+                *) printf 'Physical-WAN egress guard enabled flag must be 0 or 1.\n' >&2; return 1 ;;
+        esac
+        _ssvwe_client_group=$(ss_fw_get firewall vpn_wan_egress_client_group '')
+        _ssvwe_wan_group=$(ss_fw_get firewall vpn_wan_egress_wan_group '')
+        [ -n "$_ssvwe_client_group" ] && [ -n "$_ssvwe_wan_group" ] || {
+                printf 'Physical-WAN egress guard requires both a client ingress group and a physical-WAN egress group.\n' >&2
+                return 1
+        }
+        [ "$_ssvwe_client_group" != "$_ssvwe_wan_group" ] || {
+                printf 'Physical-WAN egress guard client and WAN groups must be different.\n' >&2
+                return 1
+        }
+        ss_fw_find_interface_group "$_ssvwe_client_group" || {
+                printf 'Physical-WAN egress guard requires an enabled, non-empty client interface group.\n' >&2
+                return 1
+        }
+        _ssvwe_client_members=$(ss_fw_resolved_group_members "$_ssvwe_client_group") || {
+                printf 'Could not resolve client interface group %s for physical-WAN egress guard.\n' "$_ssvwe_client_group" >&2
+                return 1
+        }
+        [ -n "$_ssvwe_client_members" ] || {
+                printf 'Client interface group %s has no currently resolved devices.\n' "$_ssvwe_client_group" >&2
+                return 1
+        }
+        ss_fw_find_interface_group "$_ssvwe_wan_group" || {
+                printf 'Physical-WAN egress guard requires an enabled, non-empty WAN interface group.\n' >&2
+                return 1
+        }
+        _ssvwe_wan_members=$(ss_fw_resolved_group_members "$_ssvwe_wan_group") || {
+                printf 'Could not resolve physical-WAN interface group %s.\n' "$_ssvwe_wan_group" >&2
+                return 1
+        }
+        [ -n "$_ssvwe_wan_members" ] || {
+                printf 'Physical-WAN interface group %s has no currently resolved devices.\n' "$_ssvwe_wan_group" >&2
+                return 1
+        }
+        _ssvwe_client_padded=" $(printf '%s\n' "$_ssvwe_client_members" | tr '\n' ' ') "
+        for _ssvwe_device in $_ssvwe_wan_members; do
+                case "$_ssvwe_client_padded" in
+                        *" $_ssvwe_device "*)
+                                printf 'Physical-WAN egress guard groups overlap at interface %s; use disjoint ingress and egress groups.\n' "$_ssvwe_device" >&2
+                                return 1
+                                ;;
+                esac
+        done
+        _ssvwe_action=$(ss_fw_get firewall vpn_wan_egress_action drop)
+        case "$_ssvwe_action" in drop|reject) ;; *)
+                printf 'Physical-WAN egress guard action must be drop or reject.\n' >&2
+                return 1 ;;
+        esac
+}
+
+ss_fw_render_vpn_wan_egress_guard() {
+        ss_fw_validate_vpn_wan_egress_guard || return 1
+        [ "$(ss_fw_get firewall vpn_wan_egress_enabled 0)" = 1 ] || return 0
+        _ssvwe_client_group=$(ss_fw_get firewall vpn_wan_egress_client_group '')
+        _ssvwe_wan_group=$(ss_fw_get firewall vpn_wan_egress_wan_group '')
+        _ssvwe_action=$(ss_fw_get firewall vpn_wan_egress_action drop)
+        printf '  iifname @ss_if_%s oifname @ss_if_%s counter %s\n' \
+                "$_ssvwe_client_group" "$_ssvwe_wan_group" "$_ssvwe_action"
+}
+
+
 # Routed per-host byte policers. Each enabled section matches one exact host
 # and owns one independent nftables token bucket. This is packet-drop policing,
 # not tc shaping, and it does not see same-bridge traffic.
@@ -1331,6 +1402,7 @@ ss_fw_render_file() {
                 # The guard precedes generic Suite filter rules so an explicit
                 # accept rule cannot bypass this opt-in port policy.
                 ss_fw_render_vpn_tunnel_egress_guard || return 1
+                ss_fw_render_vpn_wan_egress_guard || return 1
                 ss_fw_render_encrypted_dns_guard || return 1
                 # Drop over-rate routed host traffic before generic filters;
                 # later Suite accept rules cannot bypass this policer.
