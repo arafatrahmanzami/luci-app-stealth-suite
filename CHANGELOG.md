@@ -1,8 +1,9 @@
 # Changelog
 
+## Recovery-branch DNS, QUIC and tunnel-egress follow-up — 2026-12-30
+
 - Added a separate opt-in UDP/443 QUIC/HTTP/3 block for selected forwarded clients. It can stop DoH over HTTP/3 but blocks all QUIC applications and cannot identify DNS inside TLS; DoH over TCP/443 remains outside scope.
 - The new QUIC selector is default-off, validated as a strict boolean, rendered in the forward chain only, and covered by transaction/rollback, negative-validation, diagnostic and native nft parser fixtures.
-## Recovery-branch DNS and tunnel-egress follow-up — 2026-12-30
 
 - Extended the default-off client DNS port guard to TCP/UDP 53 and TCP/UDP 853, scoped to one client ingress group and emitted in the forward chain only. Router-local DNS input is left untouched. The guard remains port-based, not DNS payload inspection.
 - Added an opt-in router-owned tunnel/overlay egress guard: selected client ingress group to selected tunnel egress group only. Both groups must be enabled, non-empty and disjoint; the rule precedes generic Suite forward filters. It does not block VPN apps on client devices, router-originated tunnel control, physical-WAN HTTPS proxies or bridged traffic.
