@@ -33,6 +33,10 @@ config module 'firewall'
         option encrypted_dns_block_tcp53 '${SS_TEST_ENCRYPTED_DNS_TCP53:-0}'
         option encrypted_dns_block_udp53 '${SS_TEST_ENCRYPTED_DNS_UDP53:-0}'
         option encrypted_dns_action '${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}'
+        option vpn_tunnel_egress_enabled '${SS_TEST_VPN_EGRESS_ENABLED:-0}'
+        option vpn_tunnel_egress_client_group '${SS_TEST_VPN_EGRESS_CLIENT_GROUP:-lan_devices}'
+        option vpn_tunnel_egress_tunnel_group '${SS_TEST_VPN_EGRESS_TUNNEL_GROUP:-vpn_uplinks}'
+        option vpn_tunnel_egress_action '${SS_TEST_VPN_EGRESS_ACTION:-drop}'
 config module 'fixture'
         option tag '${SS_TEST_UCI_EXPORT_TAG:-stable}'
 CONFIG
@@ -74,6 +78,7 @@ stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
 stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
+stealth-suite.vpn_uplinks=interface_group
 stealth-suite.wan_input=wan_input_policy
 stealth-suite.wan_input_overlap=wan_input_policy
 stealth-suite.portal_fas=portal_input_exception
@@ -99,6 +104,11 @@ CONFIG
       "stealth-suite.wan_logical.network='wan'" \
       "stealth-suite.wan_logical.network='lte'" \
       "stealth-suite.wan_alias.member='eth0.2'"
+    if [ "${SS_TEST_VPN_GROUP_OVERLAP:-0}" = 1 ]; then
+      echo "stealth-suite.vpn_uplinks.member='br-lan'"
+    else
+      echo "stealth-suite.vpn_uplinks.member='wg0'"
+    fi
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
         "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
@@ -127,6 +137,10 @@ CONFIG
        stealth-suite.firewall.encrypted_dns_block_tcp53) echo "${SS_TEST_ENCRYPTED_DNS_TCP53:-0}" ;;
        stealth-suite.firewall.encrypted_dns_block_udp53) echo "${SS_TEST_ENCRYPTED_DNS_UDP53:-0}" ;;
       stealth-suite.firewall.encrypted_dns_action) echo "${SS_TEST_ENCRYPTED_DNS_ACTION:-reject}" ;;
+      stealth-suite.firewall.vpn_tunnel_egress_enabled) echo "${SS_TEST_VPN_EGRESS_ENABLED:-0}" ;;
+      stealth-suite.firewall.vpn_tunnel_egress_client_group) echo "${SS_TEST_VPN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
+      stealth-suite.firewall.vpn_tunnel_egress_tunnel_group) echo "${SS_TEST_VPN_EGRESS_TUNNEL_GROUP:-vpn_uplinks}" ;;
+      stealth-suite.firewall.vpn_tunnel_egress_action) echo "${SS_TEST_VPN_EGRESS_ACTION:-drop}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
@@ -137,6 +151,7 @@ CONFIG
       stealth-suite.wan_devices.enabled) echo 1 ;;
       stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
+      stealth-suite.vpn_uplinks.enabled) echo "${SS_TEST_VPN_GROUP_ENABLED:-1}" ;;
       stealth-suite.wan_input.enabled) echo "${SS_TEST_WAN_POLICY_ENABLED:-0}" ;;
       stealth-suite.wan_input.iif_group) echo "${SS_TEST_WAN_POLICY_GROUP:-wan_devices}" ;;
       stealth-suite.wan_input.allow_dhcp4) echo "${SS_TEST_WAN_ALLOW_DHCP4:-1}" ;;
@@ -989,9 +1004,42 @@ fi
 grep -F 'Invalid rule order' "$TMP/bad-dscp-order.log" >/dev/null
 ! grep -E '^-c -f |^-f ' "$SS_TEST_NFT_LOG" >/dev/null
 
+# Router-owned tunnel egress guard is opt-in and applies only to routed
+# traffic from the selected client ingress set to the selected tunnel egress set.
+SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-guard.nft"
+grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-guard.nft" >/dev/null
+awk '
+  index($0, "chain forward {") { in_forward=1; next }
+  in_forward && /iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop/ { guard=NR }
+  in_forward && /tcp dport 22/ { ordinary=NR }
+  in_forward && /^ *}/ { in_forward=0 }
+  END { exit !(guard && ordinary && guard < ordinary) }
+' "$TMP/vpn-egress-guard.nft"
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_TUNNEL_GROUP=missing_group run_cli firewall render > "$TMP/vpn-egress-missing-group.log" 2>&1; then
+  echo 'tunnel egress guard accepted a missing tunnel group' >&2; exit 1
+fi
+grep -F 'requires an enabled, non-empty tunnel interface group' "$TMP/vpn-egress-missing-group.log" >/dev/null
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_GROUP_ENABLED=0 run_cli firewall render > "$TMP/vpn-egress-disabled-group.log" 2>&1; then
+  echo 'tunnel egress guard accepted a disabled tunnel group' >&2; exit 1
+fi
+grep -F 'requires an enabled, non-empty tunnel interface group' "$TMP/vpn-egress-disabled-group.log" >/dev/null
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_GROUP_OVERLAP=1 run_cli firewall render > "$TMP/vpn-egress-overlap.log" 2>&1; then
+  echo 'tunnel egress guard accepted overlapping client and tunnel groups' >&2; exit 1
+fi
+grep -F 'groups overlap at interface br-lan' "$TMP/vpn-egress-overlap.log" >/dev/null
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_CLIENT_GROUP=lan_devices SS_TEST_VPN_EGRESS_TUNNEL_GROUP=lan_devices run_cli firewall render > "$TMP/vpn-egress-same-group.log" 2>&1; then
+  echo 'tunnel egress guard accepted identical client and tunnel groups' >&2; exit 1
+fi
+grep -F 'client and tunnel groups must be different' "$TMP/vpn-egress-same-group.log" >/dev/null
+if SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_ACTION=accept run_cli firewall render > "$TMP/vpn-egress-bad-action.log" 2>&1; then
+  echo 'tunnel egress guard accepted a non-terminal action' >&2; exit 1
+fi
+grep -F 'Tunnel egress guard action must be drop or reject' "$TMP/vpn-egress-bad-action.log" >/dev/null
+
 # Routed per-host byte policers are disabled by default and use one exact
 # IPv4/IPv6 host match with an independent byte-rate token bucket per rule.
 ! grep -F 'limit rate over' "$TMP/ttl-render.nft" >/dev/null
+! grep -F 'oifname @ss_if_vpn_uplinks' "$TMP/render.nft" >/dev/null
 SS_TEST_RATE_ENABLED=1 run_cli firewall render > "$TMP/rate-limit-upload.nft"
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop comment "stealth-suite-rate-rate_upload"' "$TMP/rate-limit-upload.nft" >/dev/null
 SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC=02:00:00:00:00:10 run_cli firewall render > "$TMP/rate-limit-upload-mac.nft"
@@ -1390,6 +1438,8 @@ unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 # Render the standard-DNS port-53 policy separately for the real nft parser.
 
 SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
+SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-render.nft"
+grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices udp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
 
@@ -1478,6 +1528,26 @@ if [ -n "${STEALTH_SUITE_REAL_NFT_BIN:-}" ] && [ -x "$STEALTH_SUITE_REAL_NFT_BIN
     echo 'native IPv6 DSCP nftables parser/check: FAIL' >&2
     exit 1
   fi
+  # Validate the router-tunnel egress guard with the real nft parser.
+  _native_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/vpn-egress-render.nft" >"$TMP/native-vpn-egress.log" 2>&1 || _native_rc=$?
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$STEALTH_SUITE_REAL_NFT_BIN" -c -f "$TMP/vpn-egress-render.nft" >"$TMP/native-vpn-egress.log" 2>&1 || _native_rc=$?
+  else
+    _native_rc=1
+    echo 'native nft check skipped: root/sudo unavailable' >"$TMP/native-vpn-egress.log"
+  fi
+  if [ "${_native_rc:-0}" -eq 0 ]; then
+    echo 'native router-tunnel egress guard nftables parser/check: PASS'
+  elif grep -Eqi 'operation not permitted|permission denied|netlink.*not permitted' "$TMP/native-vpn-egress.log"; then
+    echo 'native router-tunnel egress guard nftables parser/check: SKIP (runner lacks netlink capability)'
+  else
+    cat "$TMP/native-vpn-egress.log" >&2
+    echo 'native router-tunnel egress guard nftables parser/check: FAIL' >&2
+    exit 1
+  fi
+
   # Validate the standard DNS port-53 rules with the real nft parser.
   _native_rc=0
   if [ "$(id -u)" -eq 0 ]; then

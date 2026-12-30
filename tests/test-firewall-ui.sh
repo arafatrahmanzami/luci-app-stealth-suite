@@ -19,6 +19,12 @@ grep -F 'encrypted_dns_block_dot' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_doq' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_tcp53' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_block_udp53' "$PAGE" >/dev/null
+grep -F 'vpn_tunnel_egress_enabled' "$PAGE" >/dev/null
+grep -F 'Block routed clients exiting through selected tunnel interfaces' "$PAGE" >/dev/null
+grep -F 'vpn_tunnel_egress_client_group' "$PAGE" >/dev/null
+grep -F 'vpn_tunnel_egress_tunnel_group' "$PAGE" >/dev/null
+grep -F 'VPN applications running directly on client devices' "$PAGE" >/dev/null
+grep -F 'vpn_tunnel_egress_enabled.default = "0"' "$PAGE" >/dev/null
 grep -F 'DNS egress port guard' "$PAGE" >/dev/null
 grep -F 'DNS addressed to this router uses the input path and is not blocked' "$PAGE" >/dev/null
 grep -F 'encrypted_dns_action' "$PAGE" >/dev/null
