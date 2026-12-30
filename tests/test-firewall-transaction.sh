@@ -84,6 +84,7 @@ stealth-suite.wan_devices=interface_group
 stealth-suite.wan_guard=interface_group
 stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
+stealth-suite.vpn_clients=interface_group
 stealth-suite.vpn_uplinks=interface_group
 stealth-suite.wan_input=wan_input_policy
 stealth-suite.wan_input_overlap=wan_input_policy
@@ -117,9 +118,12 @@ CONFIG
     fi
     if [ "${SS_TEST_VPN_GROUP_OVERLAP:-0}" = 1 ]; then
       echo "stealth-suite.vpn_uplinks.member='br-lan'"
+    elif [ "${SS_TEST_VPN_WAN_TUNNEL_OVERLAP:-0}" = 1 ]; then
+      echo "stealth-suite.vpn_uplinks.member='eth0.2'"
     else
       echo "stealth-suite.vpn_uplinks.member='wg0'"
     fi
+    echo "stealth-suite.vpn_clients.member='br-iot'"
     case "${SS_TEST_BAD_MAC_GROUP:-}" in
       duplicate) printf "%s\n" \
         "stealth-suite.trusted_devices.member='02:00:00:00:00:10'" \
@@ -169,6 +173,7 @@ CONFIG
       stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
       stealth-suite.vpn_uplinks.enabled) echo "${SS_TEST_VPN_GROUP_ENABLED:-1}" ;;
+      stealth-suite.vpn_clients.enabled) echo 1 ;;
       stealth-suite.wan_input.enabled) echo "${SS_TEST_WAN_POLICY_ENABLED:-0}" ;;
       stealth-suite.wan_input.iif_group) echo "${SS_TEST_WAN_POLICY_GROUP:-wan_devices}" ;;
       stealth-suite.wan_input.allow_dhcp4) echo "${SS_TEST_WAN_ALLOW_DHCP4:-1}" ;;
@@ -1086,6 +1091,10 @@ if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_WAN_EGRESS_ACTION=accept run_cli
   echo 'physical-WAN egress guard accepted an invalid action' >&2; exit 1
 fi
 grep -F 'Physical-WAN egress guard action must be drop or reject' "$TMP/vpn-wan-egress-bad-action.log" >/dev/null
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_ENABLED=1 SS_TEST_VPN_EGRESS_CLIENT_GROUP=vpn_clients SS_TEST_VPN_WAN_TUNNEL_OVERLAP=1 run_cli firewall render > "$TMP/vpn-wan-egress-tunnel-device-overlap.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted a physical WAN group containing a router-owned tunnel device' >&2; exit 1
+fi
+grep -F 'overlaps the router-owned tunnel egress group at interface eth0.2' "$TMP/vpn-wan-egress-tunnel-device-overlap.log" >/dev/null
 
 
 # Routed per-host byte policers are disabled by default and use one exact
