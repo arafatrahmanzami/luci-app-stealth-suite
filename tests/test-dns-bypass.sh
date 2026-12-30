@@ -46,7 +46,7 @@ case "$3" in
   stealth-suite.firewall.vpn_tunnel_egress_action) echo drop ;;
   stealth-suite.firewall.vpn_wan_egress_enabled) echo 1 ;;
   stealth-suite.firewall.vpn_wan_egress_client_group) echo lan_devices ;;
-  stealth-suite.firewall.vpn_wan_egress_wan_group) echo wan_devices ;;
+  stealth-suite.firewall.vpn_wan_egress_wan_group) echo wan_guard ;;
   stealth-suite.firewall.vpn_wan_egress_action) echo drop ;;
   stealth-suite.firewall.encrypted_dns_block_tcp53) echo 1 ;;
   stealth-suite.firewall.encrypted_dns_block_udp53) echo 0 ;;
@@ -91,7 +91,7 @@ grep -F 'Configured Suite tunnel egress device group: vpn_uplinks' "$TMP/report"
 grep -F 'Configured Suite tunnel egress action: drop' "$TMP/report" >/dev/null
 grep -F 'Configured Suite physical-WAN egress guard: 1' "$TMP/report" >/dev/null
 grep -F 'Configured Suite physical-WAN client group: lan_devices' "$TMP/report" >/dev/null
-grep -F 'Configured Suite physical-WAN egress group: wan_devices' "$TMP/report" >/dev/null
+grep -F 'Configured Suite physical-WAN egress group: wan_guard' "$TMP/report" >/dev/null
 grep -F 'does not block VPN applications on clients' "$TMP/report" >/dev/null
 grep -F 'selected TCP/UDP 53 and TCP/UDP 853 guards only match routed client egress' "$TMP/report" >/dev/null
 grep -F 'does not identify every remote DoH endpoint' "$TMP/report" >/dev/null

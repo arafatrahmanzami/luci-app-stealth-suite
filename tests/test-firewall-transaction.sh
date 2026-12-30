@@ -40,7 +40,7 @@ config module 'firewall'
         option vpn_tunnel_egress_action '${SS_TEST_VPN_EGRESS_ACTION:-drop}'
         option vpn_wan_egress_enabled '${SS_TEST_VPN_WAN_EGRESS_ENABLED:-0}'
         option vpn_wan_egress_client_group '${SS_TEST_VPN_WAN_EGRESS_CLIENT_GROUP:-lan_devices}'
-        option vpn_wan_egress_wan_group '${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_devices}'
+        option vpn_wan_egress_wan_group '${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_guard}'
         option vpn_wan_egress_action '${SS_TEST_VPN_WAN_EGRESS_ACTION:-drop}'
 config module 'fixture'
         option tag '${SS_TEST_UCI_EXPORT_TAG:-stable}'
@@ -81,6 +81,7 @@ stealth-suite.filter_pre_dnat=filter_rule
 stealth-suite.filter_postrouting=filter_rule
 stealth-suite.lan_devices=interface_group
 stealth-suite.wan_devices=interface_group
+stealth-suite.wan_guard=interface_group
 stealth-suite.wan_logical=interface_group
 stealth-suite.wan_alias=interface_group
 stealth-suite.vpn_uplinks=interface_group
@@ -107,9 +108,11 @@ CONFIG
       "stealth-suite.wan_devices.member='eth0.2'" \
       "stealth-suite.wan_devices.member='pppoe-wan'" \
       "stealth-suite.wan_logical.network='wan'" \
+      "stealth-suite.wan_guard.member='eth0.2'" \
+      "stealth-suite.wan_guard.member='pppoe-wan'"
       "stealth-suite.wan_logical.network='lte'" \
       "stealth-suite.wan_alias.member='eth0.2'"
-    if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then
+    if [ "${SS_TEST_VPN_WAN_OVERLAP:-0}" = 1 ]; then echo "stealth-suite.wan_guard.member='br-lan'"; fi
       echo "stealth-suite.wan_devices.member='br-lan'"
     fi
     if [ "${SS_TEST_VPN_GROUP_OVERLAP:-0}" = 1 ]; then
@@ -152,7 +155,7 @@ CONFIG
       stealth-suite.firewall.vpn_tunnel_egress_action) echo "${SS_TEST_VPN_EGRESS_ACTION:-drop}" ;;
        stealth-suite.firewall.vpn_wan_egress_enabled) echo "${SS_TEST_VPN_WAN_EGRESS_ENABLED:-0}" ;;
        stealth-suite.firewall.vpn_wan_egress_client_group) echo "${SS_TEST_VPN_WAN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
-       stealth-suite.firewall.vpn_wan_egress_wan_group) echo "${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_devices}" ;;
+        stealth-suite.firewall.vpn_wan_egress_wan_group) echo "${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_guard}" ;;
        stealth-suite.firewall.vpn_wan_egress_action) echo "${SS_TEST_VPN_WAN_EGRESS_ACTION:-drop}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
@@ -161,7 +164,7 @@ CONFIG
       stealth-suite.blocked_entry.address) echo 203.0.113.0/24 ;;
       stealth-suite.lan_devices.enabled) echo "${SS_TEST_DISABLE_LAN_GROUP:-1}" ;;
       stealth-suite.trusted_devices.enabled) echo "${SS_TEST_MAC_GROUP_ENABLED:-1}" ;;
-       stealth-suite.wan_devices.enabled) echo "${SS_TEST_VPN_WAN_GROUP_ENABLED:-1}" ;;
+       stealth-suite.wan_devices.enabled) echo 1 ;;
       stealth-suite.wan_logical.enabled) echo 1 ;;
       stealth-suite.wan_alias.enabled) echo "${SS_TEST_WAN_ALIAS_ENABLED:-0}" ;;
       stealth-suite.vpn_uplinks.enabled) echo "${SS_TEST_VPN_GROUP_ENABLED:-1}" ;;
@@ -1050,7 +1053,7 @@ fi
 grep -F 'Tunnel egress guard action must be drop or reject' "$TMP/vpn-egress-bad-action.log" >/dev/null
 # Physical-WAN egress guard prevents selected routed clients from escaping directly via listed WAN uplinks.
 SS_TEST_VPN_WAN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-wan-egress.nft"
-grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_devices counter drop' "$TMP/vpn-wan-egress.nft" >/dev/null
+grep -F 'iifname @ss_if_lan_devices oifname @ss_if_wan_guard counter drop' "$TMP/vpn-wan-egress.nft" >/dev/null
 awk '
   index($0, "chain forward {") { in_forward=1; next }
   in_forward && /iifname @ss_if_lan_devices oifname @ss_if_wan_devices counter drop/ { guard=NR }
