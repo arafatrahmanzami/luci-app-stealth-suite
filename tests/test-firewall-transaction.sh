@@ -980,7 +980,7 @@ SS_TEST_RATE_ENABLED=1 run_cli firewall render > "$TMP/rate-limit-upload.nft"
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop' "$TMP/rate-limit-upload.nft" >/dev/null
 
 SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_FAMILY=ipv6 SS_TEST_RATE_DIRECTION=download SS_TEST_RATE_ADDRESS=2001:db8::10 run_cli firewall render > "$TMP/rate-limit-download.nft"
-grep -F 'meta nfproto ipv6 oifname @ss_if_lan_devices ip6 daddr 2001:db8::10 limit rate over 1250000 bytes/second burst 512000 bytes counter drop' "$TMP/rate-limit-download.nft" >/dev/null
+grep -F 'meta nfproto ipv6 oifname @ss_if_lan_devices ip6 daddr 2001:db8:0:0:0:0:0:10 limit rate over 1250000 bytes/second burst 512000 bytes counter drop' "$TMP/rate-limit-download.nft" >/dev/null
 
 if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_ADDRESS=192.0.2.0/24 run_cli firewall render > "$TMP/rate-limit-subnet.log" 2>&1; then
   echo 'per-host rate policer accepted an IPv4 subnet' >&2; exit 1
@@ -1011,6 +1011,10 @@ if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_DUPLICATE=1 run_cli firewall render > "$T
   echo 'duplicate per-host policers for the same direction/address were accepted' >&2; exit 1
 fi
 grep -F 'More than one routed host policer targets' "$TMP/rate-limit-duplicate.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_DUPLICATE=1 SS_TEST_RATE_FAMILY=ipv6 SS_TEST_RATE_ADDRESS=2001:db8::10 run_cli firewall render > "$TMP/rate-limit-duplicate-v6.log" 2>&1; then
+  echo 'duplicate IPv6 policer target was accepted' >&2; exit 1
+fi
+grep -F 'More than one routed host policer targets' "$TMP/rate-limit-duplicate-v6.log" >/dev/null
 
 # Enabled TTL/Hop Limit rules must validate their per-hook order too.
 : > "$SS_TEST_NFT_LOG"

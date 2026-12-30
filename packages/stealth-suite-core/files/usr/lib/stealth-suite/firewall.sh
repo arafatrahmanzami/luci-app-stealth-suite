@@ -102,6 +102,43 @@ ss_fw_valid_ipv6_cidr() {
         '
 }
 
+# Expand IPv6 into one stable lowercase eight-hextet representation.
+# This lets duplicate policer detection treat compressed and zero-padded
+# spellings of the same client address as the same target.
+ss_fw_canonical_ipv6() {
+        awk -v value="$1" '
+                BEGIN {
+                        address = tolower(value)
+                        remainder = address
+                        compressed = gsub(/::/, "X", remainder)
+                        if (compressed > 1) exit 1
+                        if (compressed == 1) {
+                                pos = index(address, "::")
+                                left = substr(address, 1, pos - 1)
+                                right = substr(address, pos + 2)
+                                nleft = (left == "" ? 0 : split(left, left_parts, ":"))
+                                nright = (right == "" ? 0 : split(right, right_parts, ":"))
+                                zeros = 8 - nleft - nright
+                                if (zeros < 1) exit 1
+                                count = 0
+                                for (i = 1; i <= nleft; i++) parts[++count] = left_parts[i]
+                                for (i = 1; i <= zeros; i++) parts[++count] = "0"
+                                for (i = 1; i <= nright; i++) parts[++count] = right_parts[i]
+                        } else {
+                                if (split(address, parts, ":") != 8) exit 1
+                        }
+                        output = ""
+                        for (i = 1; i <= 8; i++) {
+                                if (length(parts[i]) < 1 || length(parts[i]) > 4 || parts[i] ~ /[^0-9a-f]/) exit 1
+                                sub(/^0+/, "", parts[i])
+                                if (parts[i] == "") parts[i] = "0"
+                                output = output (i == 1 ? "" : ":") parts[i]
+                        }
+                        print output
+                }
+        '
+}
+
 ss_fw_valid_u8() {
         awk -v value="$1" 'BEGIN {
                 if (value !~ /^(0|[1-9][0-9]*)$/ || length(value) > 3 || value + 0 > 255) exit 1
@@ -162,8 +199,9 @@ ss_fw_rate_limit_host() {
                                 */*) return 1 ;;
                         esac
                         ss_fw_valid_ipv6_cidr "$_address" || return 1
-                        [ "$_address" != :: ] && [ "$_address" != ::1 ] || return 1
-                        case "$_address" in [Ff][Ff]*) return 1 ;; esac
+                        _address=$(ss_fw_canonical_ipv6 "$_address") || return 1
+                        [ "$_address" != 0:0:0:0:0:0:0:0 ] && [ "$_address" != 0:0:0:0:0:0:0:1 ] || return 1
+                        case "$_address" in ff*) return 1 ;; esac
                         ;;
                 *) return 1 ;;
         esac
