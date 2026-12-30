@@ -1441,6 +1441,7 @@ unset SS_TEST_RAW_CT_STATE SS_TEST_RAW_CT_CHAIN
 
 SS_TEST_ENCRYPTED_DNS_ENABLED=1 SS_TEST_ENCRYPTED_DNS_TCP53=1 SS_TEST_ENCRYPTED_DNS_UDP53=1 SS_TEST_ENCRYPTED_DNS_DOT=0 SS_TEST_ENCRYPTED_DNS_DOQ=0 SS_TEST_ENCRYPTED_DNS_QUIC=1 SS_TEST_ENCRYPTED_DNS_GROUP=lan_devices run_cli firewall render > "$TMP/dns-port53-render.nft"
 grep -F 'iifname @ss_if_lan_devices udp dport 443 counter reject' "$TMP/dns-port53-render.nft" >/dev/null
+! grep -F 'iifname @ss_if_lan_devices tcp dport 443 counter reject' "$TMP/run/apply.nft" >/dev/null
 SS_TEST_VPN_EGRESS_ENABLED=1 run_cli firewall render > "$TMP/vpn-egress-render.nft"
 grep -F 'iifname @ss_if_lan_devices oifname @ss_if_vpn_uplinks counter drop' "$TMP/vpn-egress-render.nft" >/dev/null
 grep -F 'iifname @ss_if_lan_devices tcp dport 53 counter reject' "$TMP/dns-port53-render.nft" >/dev/null

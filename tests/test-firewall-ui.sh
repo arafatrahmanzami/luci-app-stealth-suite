@@ -67,4 +67,6 @@ printf 'live firewall counter report UI wiring: PASS\\n'
 
 grep -F 'encrypted_dns_block_quic' "$PAGE" >/dev/null
 grep -F 'Block QUIC / HTTP/3 UDP destination port 443' "$PAGE" >/dev/null
+grep -F 'blocks all forwarded UDP/443' "$PAGE" >/dev/null
+grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
 grep -F 'does not stop DoH over TCP/443' "$PAGE" >/dev/null
