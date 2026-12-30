@@ -489,6 +489,28 @@ rate_limit_address.rmempty = false
 rate_limit_address.description = translate("One host only: IPv4 address or /32, or IPv6 address or /128. Subnets and address lists are rejected so each rule has one independent token bucket.")
 local rate_limit_group = add_group_selector(rate_limit_rules, "interface_group", translate("Client-facing interface group"))
 rate_limit_group.rmempty = false
+local rate_limit_mac = rate_limit_rules:option(Value, "client_mac", translate("Client source MAC (upload only)"))
+rate_limit_mac.rmempty = true
+rate_limit_mac:depends("direction", "upload")
+rate_limit_mac.placeholder = "02:00:00:00:00:10"
+function rate_limit_mac.validate(self, value)
+        if value == nil or value == "" then return value end
+        if not value:match("^[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]:[%x][%x]$") then
+                return nil, translate("Enter six two-digit hexadecimal MAC octets.")
+        end
+        return value:lower()
+end
+local rate_limit_mac_group = rate_limit_rules:option(Value, "client_mac_group", translate("Client MAC group (upload only)"))
+rate_limit_mac_group.rmempty = true
+rate_limit_mac_group:depends("direction", "upload")
+rate_limit_mac_group.description = translate("Existing enabled static MAC group. Do not combine this with Client source MAC.")
+function rate_limit_mac_group.validate(self, value)
+        if value == nil or value == "" then return value end
+        if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                return nil, translate("Use a MAC-group section ID containing letters, digits and underscores.")
+        end
+        return value
+end
 local rate_limit_rate = rate_limit_rules:option(Value, "rate_kbit", translate("Maximum byte rate (kbit/s)"))
 rate_limit_rate.datatype = "uinteger"
 rate_limit_rate.default = "10000"

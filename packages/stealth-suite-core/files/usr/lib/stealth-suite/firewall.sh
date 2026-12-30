@@ -1087,6 +1087,36 @@ ss_fw_rate_limit_fields() {
                 printf 'Routed host policer %s requires one exact, valid %s host address (/32 or /128 at most).\n' "$_ssrl_rule" "$_ssrl_family" >&2
                 return 1
         }
+        _ssrl_mac=$(ss_fw_get "$_ssrl_rule" client_mac '')
+        _ssrl_mac_group=$(ss_fw_get "$_ssrl_rule" client_mac_group '')
+        _ssrl_mac_match=
+        if [ -n "$_ssrl_mac" ] || [ -n "$_ssrl_mac_group" ]; then
+                [ "$_ssrl_direction" = upload ] || {
+                        printf 'Client MAC selectors are available only for upload policers; download has no reliable client Ethernet destination at the inet forward hook.\n' >&2
+                        return 1
+                }
+                [ -z "$_ssrl_mac" ] || [ -z "$_ssrl_mac_group" ] || {
+                        printf 'Routed host policer %s cannot select both a client MAC and a MAC group.\n' "$_ssrl_rule" >&2
+                        return 1
+                }
+                if [ -n "$_ssrl_mac" ]; then
+                        ss_fw_valid_mac "$_ssrl_mac" || {
+                                printf 'Invalid client MAC in routed host policer %s.\n' "$_ssrl_rule" >&2
+                                return 1
+                        }
+                        _ssrl_mac=$(printf '%s' "$_ssrl_mac" | tr 'A-F' 'a-f')
+                        _ssrl_mac_match="ether saddr $_ssrl_mac"
+                fi
+                if [ -n "$_ssrl_mac_group" ]; then
+                        ss_fw_find_mac_group "$_ssrl_mac_group" || {
+                                printf 'Routed host policer %s requires an enabled, non-empty MAC group.\n' "$_ssrl_rule" >&2
+                                return 1
+                        }
+                        _ssrl_mac_members=$(ss_fw_mac_group_members "$_ssrl_mac_group") || return 1
+                        [ -n "$_ssrl_mac_members" ] || return 1
+                        _ssrl_mac_match="ether saddr @ss_mac_$_ssrl_mac_group"
+                fi
+        fi
         _ssrl_rate_kbit=$(ss_fw_get "$_ssrl_rule" rate_kbit 10000)
         ss_fw_valid_rate_limit_rate "$_ssrl_rate_kbit" || {
                 printf 'Invalid rate in routed host policer %s (expected 1-1000000 kbit/s).\n' "$_ssrl_rule" >&2
@@ -1137,6 +1167,7 @@ ss_fw_render_rate_limit_rules() {
                 else
                         _ssrl_interface_match="oifname @ss_if_$_ssrl_group"
                         _ssrl_address_match=daddr
+                [ -z "$_ssrl_mac_match" ] || _ssrl_interface_match="$_ssrl_interface_match $_ssrl_mac_match"
                 fi
                 case "$_ssrl_family" in ipv4) _ssrl_l3=ip ;; ipv6) _ssrl_l3=ip6 ;; esac
                 printf '  meta nfproto %s %s %s %s %s limit rate over %s bytes/second burst %s bytes counter drop comment "stealth-suite-rate-%s"\n' \

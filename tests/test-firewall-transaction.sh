@@ -456,6 +456,8 @@ CONFIG
       stealth-suite.rate_upload.interface_group) echo "${SS_TEST_RATE_GROUP:-lan_devices}" ;;
       stealth-suite.rate_upload.rate_kbit) echo "${SS_TEST_RATE_KBIT:-10000}" ;;
       stealth-suite.rate_upload.burst_kbyte) echo "${SS_TEST_RATE_BURST_KBYTE:-512}" ;;
+      stealth-suite.rate_upload.client_mac) echo "${SS_TEST_RATE_MAC:-}" ;;
+      stealth-suite.rate_upload.client_mac_group) echo "${SS_TEST_RATE_MAC_GROUP:-}" ;;
       stealth-suite.rate_duplicate.enabled) echo "${SS_TEST_RATE_DUPLICATE:-0}" ;;
       stealth-suite.rate_duplicate.order) echo 31 ;;
       stealth-suite.rate_duplicate.family) echo "${SS_TEST_RATE_FAMILY:-ipv4}" ;;
@@ -978,6 +980,26 @@ grep -F 'Invalid rule order' "$TMP/bad-dscp-order.log" >/dev/null
 ! grep -F 'limit rate over' "$TMP/ttl-render.nft" >/dev/null
 SS_TEST_RATE_ENABLED=1 run_cli firewall render > "$TMP/rate-limit-upload.nft"
 grep -F 'meta nfproto ipv4 iifname @ss_if_lan_devices ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop comment "stealth-suite-rate-rate_upload"' "$TMP/rate-limit-upload.nft" >/dev/null
+SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC=02:00:00:00:00:10 run_cli firewall render > "$TMP/rate-limit-upload-mac.nft"
+grep -F 'iifname @ss_if_lan_devices ether saddr 02:00:00:00:00:10 ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop comment "stealth-suite-rate-rate_upload"' "$TMP/rate-limit-upload-mac.nft" >/dev/null
+SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC_GROUP=trusted_devices run_cli firewall render > "$TMP/rate-limit-upload-mac-group.nft"
+grep -F 'iifname @ss_if_lan_devices ether saddr @ss_mac_trusted_devices ip saddr 192.0.2.100 limit rate over 1250000 bytes/second burst 512000 bytes counter drop comment "stealth-suite-rate-rate_upload"' "$TMP/rate-limit-upload-mac-group.nft" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_DIRECTION=download SS_TEST_RATE_MAC=02:00:00:00:00:10 run_cli firewall render > "$TMP/rate-limit-download-mac.log" 2>&1; then
+  echo 'download policer accepted client MAC selector at inet forward hook' >&2; exit 1
+fi
+grep -F 'Client MAC selectors are available only for upload policers' "$TMP/rate-limit-download-mac.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC=02:00:00:00:00:10 SS_TEST_RATE_MAC_GROUP=trusted_devices run_cli firewall render > "$TMP/rate-limit-ambiguous-mac.log" 2>&1; then
+  echo 'policer accepted both a direct MAC and a MAC group' >&2; exit 1
+fi
+grep -F 'cannot select both a client MAC and a MAC group' "$TMP/rate-limit-ambiguous-mac.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC=02:00:00:00:00:zz run_cli firewall render > "$TMP/rate-limit-invalid-mac.log" 2>&1; then
+  echo 'policer accepted an invalid client MAC' >&2; exit 1
+fi
+grep -F 'Invalid client MAC in routed host policer' "$TMP/rate-limit-invalid-mac.log" >/dev/null
+if SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_MAC_GROUP=missing_group run_cli firewall render > "$TMP/rate-limit-invalid-mac-group.log" 2>&1; then
+  echo 'policer accepted a missing client MAC group' >&2; exit 1
+fi
+grep -F 'requires an enabled, non-empty MAC group' "$TMP/rate-limit-invalid-mac-group.log" >/dev/null
 
 SS_TEST_RATE_ENABLED=1 SS_TEST_RATE_FAMILY=ipv6 SS_TEST_RATE_DIRECTION=download SS_TEST_RATE_ADDRESS=2001:db8::10 run_cli firewall render > "$TMP/rate-limit-download.nft"
 grep -F 'meta nfproto ipv6 oifname @ss_if_lan_devices ip6 daddr 2001:db8:0:0:0:0:0:10 limit rate over 1250000 bytes/second burst 512000 bytes counter drop comment "stealth-suite-rate-rate_upload"' "$TMP/rate-limit-download.nft" >/dev/null

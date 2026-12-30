@@ -38,6 +38,10 @@ grep -F 'Exact client IP address' "$PAGE" >/dev/null
 grep -F 'not smooth shaping or fair sharing' "$PAGE" >/dev/null
 grep -F 'rate_limit_rate.validate' "$PAGE" >/dev/null
 grep -F 'rate_limit_burst.validate' "$PAGE" >/dev/null
+grep -F 'rate_limit_rules:option(Value, "client_mac"' "$PAGE" >/dev/null
+grep -F 'rate_limit_rules:option(Value, "client_mac_group"' "$PAGE" >/dev/null
+grep -F 'rate_limit_mac:depends("direction", "upload")' "$PAGE" >/dev/null
+grep -F 'rate_limit_mac_group:depends("direction", "upload")' "$PAGE" >/dev/null
 grep -F 'Client source MAC (forward DSCP only)' "$PAGE" >/dev/null
 printf 'per-client forward-only DSCP MAC selector UI: PASS\\n'
 
