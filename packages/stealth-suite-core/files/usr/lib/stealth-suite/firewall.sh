@@ -182,30 +182,30 @@ ss_fw_valid_rate_limit_burst() {
 # Only exact host selectors are accepted. Subnets would share one bucket
 # across multiple clients and must instead be handled by a network shaper.
 ss_fw_rate_limit_host() {
-        _family=$1
-        _address=$2
-        case "$_family" in
+        _ssrl_host_family=$1
+        _ssrl_host_address=$2
+        case "$_ssrl_host_family" in
                 ipv4)
-                        case "$_address" in
-                                */32) _address=${_address%/32} ;;
+                        case "$_ssrl_host_address" in
+                                */32) _ssrl_host_address=${_ssrl_host_address%/32} ;;
                                 */*) return 1 ;;
                         esac
-                        ss_fw_valid_ipv4_cidr "$_address" || return 1
-                        [ "$_address" != 0.0.0.0 ] && [ "$_address" != 255.255.255.255 ] || return 1
+                        ss_fw_valid_ipv4_cidr "$_ssrl_host_address" || return 1
+                        [ "$_ssrl_host_address" != 0.0.0.0 ] && [ "$_ssrl_host_address" != 255.255.255.255 ] || return 1
                         ;;
                 ipv6)
-                        case "$_address" in
-                                */128) _address=${_address%/128} ;;
+                        case "$_ssrl_host_address" in
+                                */128) _ssrl_host_address=${_ssrl_host_address%/128} ;;
                                 */*) return 1 ;;
                         esac
-                        ss_fw_valid_ipv6_cidr "$_address" || return 1
-                        _address=$(ss_fw_canonical_ipv6 "$_address") || return 1
-                        [ "$_address" != 0:0:0:0:0:0:0:0 ] && [ "$_address" != 0:0:0:0:0:0:0:1 ] || return 1
-                        case "$_address" in ff*) return 1 ;; esac
+                        ss_fw_valid_ipv6_cidr "$_ssrl_host_address" || return 1
+                        _ssrl_host_address=$(ss_fw_canonical_ipv6 "$_ssrl_host_address") || return 1
+                        [ "$_ssrl_host_address" != 0:0:0:0:0:0:0:0 ] && [ "$_ssrl_host_address" != 0:0:0:0:0:0:0:1 ] || return 1
+                        case "$_ssrl_host_address" in ff*) return 1 ;; esac
                         ;;
                 *) return 1 ;;
         esac
-        printf '%s\n' "$_address"
+        printf '%s\n' "$_ssrl_host_address"
 }
 
 ss_fw_valid_rule_order() {
