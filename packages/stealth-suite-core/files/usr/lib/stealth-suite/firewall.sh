@@ -1054,7 +1054,7 @@ ss_fw_render_encrypted_dns_guard() {
                 printf '  %s udp dport 53 counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_quic 0)" = 1 ]; then
-                printf '  %s udp dport 443 counter %s\\n' "$_prefix" "$_action"
+                printf '  %s udp dport 443 counter %s\n' "$_prefix" "$_action"
         fi
         if [ "$(ss_fw_get firewall encrypted_dns_block_dot 0)" = 1 ]; then
                 printf '  %s tcp dport 853 counter %s\n' "$_prefix" "$_action"
