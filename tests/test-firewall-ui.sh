@@ -42,6 +42,10 @@ grep -F 'rate_limit_rules:option(Value, "client_mac"' "$PAGE" >/dev/null
 grep -F 'rate_limit_rules:option(Value, "client_mac_group"' "$PAGE" >/dev/null
 grep -F 'rate_limit_mac:depends("direction", "upload")' "$PAGE" >/dev/null
 grep -F 'rate_limit_mac_group:depends("direction", "upload")' "$PAGE" >/dev/null
+grep -F 'rate_limit_mac_group = rate_limit_rules:option(ListValue, "client_mac_group"' "$PAGE" >/dev/null
+grep -F 'uci:foreach("stealth-suite", "mac_group"' "$PAGE" >/dev/null
+grep -F 'group.enabled == "1"' "$PAGE" >/dev/null
+grep -F 'rate_limit_mac_group:value(section_id' "$PAGE" >/dev/null
 grep -F 'MAC addresses can be spoofed or randomized and are not authenticated device identity' "$PAGE" >/dev/null
 grep -F 'Client source MAC (forward DSCP only)' "$PAGE" >/dev/null
 printf 'per-client forward-only DSCP MAC selector UI: PASS\\n'

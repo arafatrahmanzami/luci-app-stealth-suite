@@ -500,17 +500,18 @@ function rate_limit_mac.validate(self, value)
         end
         return value:lower()
 end
-local rate_limit_mac_group = rate_limit_rules:option(Value, "client_mac_group", translate("Client MAC group (upload only)"))
+local rate_limit_mac_group = rate_limit_rules:option(ListValue, "client_mac_group", translate("Client MAC group (upload only)"))
+rate_limit_mac_group:value("", translate("None"))
+uci:foreach("stealth-suite", "mac_group", function(group)
+        local section_id = group[".name"]
+        if group.enabled == "1" and type(section_id) == "string"
+                and #section_id <= 31 and section_id:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                rate_limit_mac_group:value(section_id, group.name ~= "" and group.name or section_id)
+        end
+end)
 rate_limit_mac_group.rmempty = true
 rate_limit_mac_group:depends("direction", "upload")
-rate_limit_mac_group.description = translate("Existing enabled static MAC group. Do not combine this with Client source MAC. MAC groups are static match lists, not authenticated identities.")
-function rate_limit_mac_group.validate(self, value)
-        if value == nil or value == "" then return value end
-        if #value > 31 or not value:match("^[A-Za-z_][A-Za-z0-9_]*$") then
-                return nil, translate("Use a MAC-group section ID containing letters, digits and underscores.")
-        end
-        return value
-end
+rate_limit_mac_group.description = translate("Choose an enabled static MAC group. Do not combine this with Client source MAC. MAC groups are static match lists, not authenticated identities.")
 local rate_limit_rate = rate_limit_rules:option(Value, "rate_kbit", translate("Maximum byte rate (kbit/s)"))
 rate_limit_rate.datatype = "uinteger"
 rate_limit_rate.default = "10000"
