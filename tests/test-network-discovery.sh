@@ -110,6 +110,11 @@ case "$*" in
   "mdb show")
     [ "${SS_TEST_BRIDGE_MDB_FAIL:-0}" = 0 ] || { echo 'bridge mdb unsupported' >&2; exit 2; }
     printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp vid 10' 'dev br-lan port lan2 grp ff02::1:ff00:1 permanent vid 20'
+    _mdb_i=1
+    while [ "$_mdb_i" -le 140 ]; do
+      printf 'dev br-lan port lan1 grp 239.1.2.%s temp vid 10\n' "$_mdb_i"
+      _mdb_i=$((_mdb_i + 1))
+    done
     ;;
   *) exit 2 ;;
 esac
@@ -252,7 +257,7 @@ grep -F 'table=ext_bridge_policy chain=software_forward type=filter hook=forward
 grep -F 'table=vendor_l2 chain=port_ingress type=filter hook=ingress priority=0 policy=accept device=lan1' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan1 group=239.1.1.1 state=temp vid=10' "$TMP/interfaces" >/dev/null
 grep -F 'bridge-mdb dev=br-lan port=lan2 group=ff02::1:ff00:1 state=permanent vid=20' "$TMP/interfaces" >/dev/null
-grep -F 'bridge-mdb entries=2' "$TMP/interfaces" >/dev/null
+grep -F 'bridge-mdb entries=128 (scan/display capped)' "$TMP/interfaces" >/dev/null
 grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/interfaces" >/dev/null
 if grep -F 'never-print-this-secret' "$TMP/interfaces" >/dev/null; then
   echo 'network password leaked into topology report' >&2; exit 1
