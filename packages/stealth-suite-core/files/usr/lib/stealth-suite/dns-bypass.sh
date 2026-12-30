@@ -156,6 +156,48 @@ ss_bypass_firewall_port_inventory() {
         '
 }
 
+ss_bypass_flowoffload_inventory() {
+        _ssbi_nft=${STEALTH_SUITE_NFT_BIN:-nft}
+        _ssbi_conntrack=${STEALTH_SUITE_CONNTRACK_BIN:-conntrack}
+        printf 'Router flow-offload state (read-only; may affect forward-chain enforcement):\n'
+        printf '  firewall UCI flow_offloading: %s\n' "$(ss_uci_get 'firewall.@defaults[0].flow_offloading' 0)"
+        printf '  firewall UCI flow_offloading_hw: %s\n' "$(ss_uci_get 'firewall.@defaults[0].flow_offloading_hw' 0)"
+        if ss_has "$_ssbi_nft" && "$_ssbi_nft" list flowtables inet >/dev/null 2>&1; then
+                "$_ssbi_nft" list flowtables inet 2>/dev/null | awk '
+                        NR > 128 { capped = 1; exit }
+                        $1 == "table" { family = $2; table = $3; gsub(/[{};]/, "", table) }
+                        $1 == "flowtable" {
+                                name = $2
+                                gsub(/[{};]/, "", name)
+                                count++
+                                if (count <= 16)
+                                        printf "  nft flowtable detected: %s/%s/%s\n", family, table, name
+                        }
+                        END {
+                                if (count == 0) print "  no inet flowtables were listed"
+                                if (count > 16) print "  flowtable names capped at 16"
+                                if (capped) print "  nft flowtable scan capped at 128 lines"
+                        }
+                '
+        else
+                printf '  nft flowtable inventory unavailable\n'
+        fi
+        if ss_has "$_ssbi_conntrack"; then
+                "$_ssbi_conntrack" -L 2>/dev/null | awk '
+                        NR > 512 { capped = 1; exit }
+                        /\[OFFLOAD\]/ { offloaded++ }
+                        END {
+                                printf "  conntrack [OFFLOAD] entries observed in first 512 lines: %d", offloaded + 0
+                                if (capped) printf " (scan capped; count is a lower bound)"
+                                printf "\n"
+                        }
+                '
+        else
+                printf '  conntrack utility unavailable; active offloaded-session count not observable\n'
+        fi
+        printf '  Forwarding caveat: a flowtable hit bypasses the classic forward path. Existing [OFFLOAD] sessions may not be re-evaluated by newly applied Suite forward rules until they expire or are removed; validate with offload disabled or after offloaded sessions clear.\n'
+}
+
 ss_bypass_inspect() {
         printf 'Encrypted-DNS and VPN bypass diagnostics (on-demand, read-only)\n'
         printf 'This report combines local package, process, socket, interface and firewall-text evidence.\n'
@@ -169,6 +211,8 @@ ss_bypass_inspect() {
         ss_bypass_tunnel_inventory
         printf '\n'
         ss_bypass_firewall_port_inventory
+        printf '\n'
+        ss_bypass_flowoffload_inventory
         printf '\n'
         printf 'Configured Suite standard TCP/53 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_tcp53 0)"
         printf 'Configured Suite standard UDP/53 guard: %s (UCI setting only; runtime enforcement is not inferred)\n' "$(ss_uci_get stealth-suite.firewall.encrypted_dns_block_udp53 0)"
