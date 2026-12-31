@@ -161,8 +161,8 @@ CONFIG
        stealth-suite.firewall.vpn_wan_egress_client_group) echo "${SS_TEST_VPN_WAN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
         stealth-suite.firewall.vpn_wan_egress_wan_group) echo "${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_guard}" ;;
        stealth-suite.firewall.vpn_wan_egress_action) echo "${SS_TEST_VPN_WAN_EGRESS_ACTION:-drop}" ;;
-      firewall.@defaults[0].flow_offloading) echo "${SS_TEST_FLOW_OFFLOAD:-0}" ;;
-      firewall.@defaults[0].flow_offloading_hw) echo "${SS_TEST_FLOW_OFFLOAD_HW:-0}" ;;
+      'firewall.@defaults[0].flow_offloading') echo "${SS_TEST_FLOW_OFFLOAD:-0}" ;;
+      'firewall.@defaults[0].flow_offloading_hw') echo "${SS_TEST_FLOW_OFFLOAD_HW:-0}" ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
