@@ -6,7 +6,7 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 SYS="$TMP/sys/class/net"
 STATE="$TMP/state"
-mkdir -p "$TMP/bin" "$SYS/br-lan/bridge" "$SYS/lan2/brport" "$SYS/lan3/brport" \
+mkdir -p "$TMP/bin" "$SYS/br-lan/bridge" "$SYS/lan2/brport" "$SYS/lan3/brport" "$SYS/eth0.3/brport" \
         "$TMP/state-dir" "$TMP/tmp" "$TMP/lock-parent"
 printf 'stp_state=0\nmulticast_snooping=0\nmulticast_querier=0\nmulticast_igmp_version=2\nmulticast_mld_version=1\n' > "$STATE"
 printf '0\n' > "$SYS/br-lan/bridge/stp_state"
@@ -16,10 +16,12 @@ printf '2\n' > "$SYS/br-lan/bridge/multicast_igmp_version"
 printf '1\n' > "$SYS/br-lan/bridge/multicast_mld_version"
 printf '0\n' > "$SYS/lan2/brport/isolated"
 printf '0\n' > "$SYS/lan3/brport/isolated"
+printf '0\n' > "$SYS/eth0.3/brport/isolated"
 ln -s ../br-lan "$SYS/lan2/master"
 ln -s ../br-lan "$SYS/lan3/master"
+ln -s ../br-lan "$SYS/eth0.3/master"
 printf 'original network config\n' > "$TMP/network"
-printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1'\nnetwork.@device[0].ports='lan2'\nnetwork.@device[0].ports='lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\n" > "$TMP/network.show"
+printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1'\nnetwork.@device[0].ports='lan2'\nnetwork.@device[0].ports='lan3'\nnetwork.@device[0].ports='eth0.3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\nnetwork.@device[4]=device\nnetwork.@device[4].name='eth0.3'\nnetwork.@device[4].type='8021q'\nnetwork.@device[4].ifname='eth0'\nnetwork.@device[4].vid='3'\nnetwork.macvlan_dev=device\nnetwork.macvlan_dev.name='mv-wan'\nnetwork.macvlan_dev.type='macvlan'\n" > "$TMP/network.show"
 printf 'stp=1\nigmp_snooping=1\nmulticast_querier=1\nsnoop_igmp_version=3\nsnoop_mld_version=2\nisolate=1\n' > "$TMP/expected"
 : > "$TMP/overrides"
 
@@ -81,6 +83,7 @@ SHOW
         network.@device[0].multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
         network.@device[0].snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
         network.@device[0].snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
+        network.@device\[4\].isolate) printf '%s\n' "$value" > "$MOCK_SYS/eth0.3/brport/isolated" ;;
 
       esac
     done < "$MOCK_OVERRIDES"
@@ -169,33 +172,7 @@ export MOCK_NETWORK_SHOW
 MOCK_NETWORK_SHOW="$TMP/network.show"
 export MOCK_NETWORK_SHOW
 
-# MIR3 exposes the voucher VLAN as an anonymous typed 802.1Q netifd device.
-# netifd accepts "isolate" on device sections regardless of 802.1Q/802.1ad type;
-# ensure the manager edits the existing section without replacing its VLAN type.
-cp "$TMP/network.show" "$TMP/network.typed-vlan"
-cat >> "$TMP/network.typed-vlan" <<'TYPED_VLAN'
-network.@device[4]=device
-network.@device[4].name='eth0.3'
-network.@device[4].type='8021q'
-network.@device[4].ifname='eth0'
-network.@device[4].vid='3'
-TYPED_VLAN
-MOCK_NETWORK_SHOW="$TMP/network.typed-vlan"
-export MOCK_NETWORK_SHOW
-[ "$(ss_bn_find_port_section eth0.3)" = '@device[4]' ]
-[ "$(ss_bn_lookup_port_section eth0.3)" = '@device[4]' ]
-[ "$(ss_bn_port_isolate_config eth0.3)" = 0 ]
-uci -q set 'network.@device[4].isolate=1'
-[ "$(uci -q get 'network.@device[4].isolate')" = 1 ]
-[ "$(uci -q get 'network.@device[4].type')" = 8021q ]
-: > "$MOCK_OVERRIDES"
-
-# Other typed devices remain outside the manager's UCI allowlist.
-cat >> "$TMP/network.typed-vlan" <<'UNSUPPORTED_DEVICE'
-network.macvlan_dev=device
-network.macvlan_dev.name='mv-wan'
-network.macvlan_dev.type='macvlan'
-UNSUPPORTED_DEVICE
+# The manager supports only generic, 802.1Q and 802.1ad bridge-port sections.
 if ss_bn_find_port_section mv-wan > "$TMP/unsupported-type.out" 2>&1; then
         echo 'Bridge manager accepted an unsupported typed macvlan device' >&2; exit 1
 fi
@@ -203,9 +180,6 @@ grep -F 'unsupported UCI device type macvlan' "$TMP/unsupported-type.out" >/dev/
 if ss_bn_lookup_port_section mv-wan; then
         echo 'Bridge manager accepted an unsupported typed device for isolation restore' >&2; exit 1
 fi
-
-MOCK_NETWORK_SHOW="$TMP/network.show"
-export MOCK_NETWORK_SHOW
 
 # The transaction fingerprint covers bridge-manager inputs, not unrelated Suite options.
 _before_suite_sum=$(ss_bn_suite_checksum)
@@ -284,7 +258,7 @@ if ! ss_bn_validate > "$TMP/validate.out" 2>&1; then
         cat "$TMP/validate.out" >&2
         exit 1
 fi
-if ! grep -F '1 bridge setting section(s), 2 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null; then
+if ! grep -F '1 bridge setting section(s), 3 bridge-port policy member(s)' "$TMP/validate.out" >/dev/null; then
         echo 'Bridge manager validation returned an unexpected inventory:' >&2
         cat "$TMP/validate.out" >&2
         exit 1
@@ -305,10 +279,14 @@ ss_bn_apply > "$TMP/apply.out"
 grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
 [ "$(cat "$SYS/lan2/brport/isolated")" = 1 ]
 [ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
+[ "$(cat "$SYS/eth0.3/brport/isolated")" = 1 ]
 grep -F 'lan2 1' "$TMP/bridge.log" >/dev/null
 grep -F 'lan3 1' "$TMP/bridge.log" >/dev/null
+grep -F 'eth0.3 1' "$TMP/bridge.log" >/dev/null
 grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
 grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
+grep -F 'network.@device[4].isolate=1' "$TMP/network" >/dev/null
+grep -F 'network.@device[4].type=8021q' "$TMP/network" >/dev/null
 [ -r "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" ]
 grep -F 'v3|' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" >/dev/null
 [ "$(cat "$SYS/br-lan/bridge/stp_state")" = 1 ]
@@ -318,6 +296,7 @@ grep -F 'v3|' "$STEALTH_SUITE_BRIDGE_NETWORK_PENDING" >/dev/null
 [ "$(cat "$SYS/br-lan/bridge/multicast_mld_version")" = 2 ]
 [ "$(cat "$SYS/lan2/brport/isolated")" = 1 ]
 [ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
+[ "$(cat "$SYS/eth0.3/brport/isolated")" = 1 ]
 
 # Runtime verification must reject a selected port moved to a different bridge.
 mv "$SYS/lan2/master" "$TMP/lan2.master.original"
@@ -400,10 +379,13 @@ grep -F 'Original network UCI configuration restored' "$TMP/restore.out" >/dev/n
 mv "$TMP/defaults.before-restore" "$TMP/defaults"
 [ "$(cat "$SYS/lan2/brport/isolated")" = 0 ]
 [ "$(cat "$SYS/lan3/brport/isolated")" = 0 ]
+[ "$(cat "$SYS/eth0.3/brport/isolated")" = 0 ]
 grep -F 'lan2 0' "$TMP/bridge.log" >/dev/null
 grep -F 'lan3 0' "$TMP/bridge.log" >/dev/null
+grep -F 'eth0.3 0' "$TMP/bridge.log" >/dev/null
 ! grep -F 'network.lan2_dev.isolate=1' "$TMP/network" >/dev/null
 ! grep -F 'network.lan3_dev.isolate=1' "$TMP/network" >/dev/null
+! grep -F 'network.@device[4].isolate=1' "$TMP/network" >/dev/null
 printf 'original network config\n' > "$TMP/expected-network"
 cmp -s "$TMP/network" "$TMP/expected-network"
 [ ! -e "$STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE" ]
