@@ -430,6 +430,120 @@ EOF_BRIDGE_TABLES
         fi
 }
 
+# Parse stable swconfig VLAN/port fields. Full "show" output can contain
+# hundreds of MIB/ARL lines before its VLAN table; a short head() sample hides it.
+# This parser omits MAC/ARL/counter data and bounds retained inventory.
+ss_net_swconfig_detail() {
+        _ssnsd_switch=$1
+        _ssnsd_bin=\${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
+        printf '  swconfig detail: %s (read-only, normalized)\n' "$_ssnsd_switch"
+        "$_ssnsd_bin" dev "$_ssnsd_switch" show 2>&1 | awk -v switch_name="$_ssnsd_switch" '
+                function remember_port(p) {
+                        if (!(p in port_seen)) {
+                                if (port_count >= 32) { capped = 1; return }
+                                port_seen[p] = 1
+                                port_order[++port_count] = p
+                        }
+                }
+                function remember_vlan(v) {
+                        if (!(v in vlan_seen)) {
+                                if (vlan_count >= 64) { capped = 1; return }
+                                vlan_seen[v] = 1
+                                vlan_order[++vlan_count] = v
+                        }
+                }
+                NR > 4096 { capped = 1; exit }
+                /^Global attributes:/ { section = "global"; current_port = current_vlan = ""; next }
+                /^Port [0-9]+:/ {
+                        current_port = $2
+                        sub(/:$/, "", current_port)
+                        current_vlan = ""
+                        if (current_port ~ /^[0-9]+$/ && current_port + 0 <= 31) {
+                                section = "port"
+                                remember_port(current_port)
+                        } else section = ""
+                        next
+                }
+                /^VLAN [0-9]+:/ {
+                        current_vlan = $2
+                        sub(/:$/, "", current_vlan)
+                        current_port = ""
+                        if (current_vlan ~ /^[0-9]+$/ && current_vlan + 0 <= 4095) {
+                                section = "vlan"
+                                remember_vlan(current_vlan)
+                        } else section = ""
+                        next
+                }
+                section == "global" && $1 == "enable_vlan:" && $2 ~ /^[01]$/ {
+                        vlan_enabled = $2
+                        next
+                }
+                section == "port" && $1 == "pvid:" && $2 ~ /^[0-9]+$/ && $2 + 0 <= 4095 {
+                        port_pvid[current_port] = $2
+                        next
+                }
+                section == "port" && $1 == "link:" {
+                        state = speed = duplex = ""
+                        for (i = 1; i <= NF; i++) {
+                                if ($i ~ /^link:(up|down)$/) {
+                                        state = $i
+                                        sub(/^link:/, "", state)
+                                } else if ($i ~ /^speed:/) {
+                                        speed = $i
+                                        sub(/^speed:/, "", speed)
+                                } else if ($i == "full-duplex" || $i == "half-duplex") {
+                                        duplex = $i
+                                }
+                        }
+                        if (state != "") port_link[current_port] = state
+                        if (speed ~ /^[A-Za-z0-9_.-]+$/) port_speed[current_port] = speed
+                        if (duplex != "") port_duplex[current_port] = duplex
+                        next
+                }
+                section == "vlan" && $1 == "vid:" && $2 ~ /^[0-9]+$/ && $2 + 0 <= 4095 {
+                        vlan_vid[current_vlan] = $2
+                        next
+                }
+                section == "vlan" && $1 == "ports:" {
+                        members = ""
+                        valid = 1
+                        for (i = 2; i <= NF; i++) {
+                                token = $i
+                                gsub(/[,;]/, "", token)
+                                if (token !~ /^[0-9]+t?$/) { valid = 0; break }
+                                members = members (members == "" ? "" : ",") token
+                        }
+                        if (valid && members != "") vlan_ports[current_vlan] = members
+                        next
+                }
+                END {
+                        if (vlan_enabled == "") {
+                                print "    structured switch VLAN details unavailable (unrecognized or incomplete swconfig output)"
+                        } else {
+                                printf "    switch-global enable_vlan=%s\n", vlan_enabled
+                                for (i = 1; i <= port_count; i++) {
+                                        p = port_order[i]
+                                        printf "    switch-port=%s pvid=%s link=%s speed=%s duplex=%s\n",
+                                                p,
+                                                (port_pvid[p] == "" ? "unknown" : port_pvid[p]),
+                                                (port_link[p] == "" ? "unknown" : port_link[p]),
+                                                (port_speed[p] == "" ? "unknown" : port_speed[p]),
+                                                (port_duplex[p] == "" ? "unknown" : port_duplex[p])
+                                }
+                                for (i = 1; i <= vlan_count; i++) {
+                                        v = vlan_order[i]
+                                        printf "    switch-vlan=%s vid=%s ports=%s\n",
+                                                v,
+                                                (vlan_vid[v] == "" ? v : vlan_vid[v]),
+                                                (vlan_ports[v] == "" ? "unknown" : vlan_ports[v])
+                                }
+                                printf "    swconfig counts: ports=%d vlans=%d\n", port_count, vlan_count
+                        }
+                        if (capped) print "    swconfig scan/display capped (32 ports, 64 VLANs, 4096 input lines)"
+                }
+        '
+}
+
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
         _ssnt_swconfig=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
@@ -486,8 +600,7 @@ ss_net_topology_tools() {
                         /^Found:/ && $2 ~ /^[A-Za-z0-9_.:-]+$/ { print $2 }
                 ' | while IFS= read -r _ssnt_switch; do
                         [ -n "$_ssnt_switch" ] || continue
-                        printf '  swconfig state: %s (read-only)\n' "$_ssnt_switch"
-                        "$_ssnt_swconfig" dev "$_ssnt_switch" show 2>&1 | sed -n '1,100p'
+                        ss_net_swconfig_detail "$_ssnt_switch"
                 done
         else
                 printf '  swconfig unavailable (DSA devices are inspected through sysfs/iproute2)\n'

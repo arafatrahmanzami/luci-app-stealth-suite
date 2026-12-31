@@ -129,8 +129,8 @@ BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
 case "$*" in
-  list) echo 'Found: switch0 - MediaTek MT7530' ;;
-  'dev switch0 show') printf '%s\n' 'VLAN 10: ports: 0t 1' 'VLAN 20: ports: 0t 2' ;;
+  list) echo 'Found: switch0 - mt7620' ;;
+  'dev switch0 show') cat "$ROOT/tests/fixtures/mir3-swconfig-switch0.txt" ;;
   *) exit 2 ;;
 esac
 SWCONFIG
@@ -212,8 +212,19 @@ network.vlan10.vid='10'
 network.switch0=switch
 network.@switch_vlan[0]=switch_vlan
 network.@switch_vlan[0].device='switch0'
-network.@switch_vlan[0].vlan='10'
-network.@switch_vlan[0].ports='0t 1'
+network.@switch_vlan[0].vlan='1'
+network.@switch_vlan[0].vid='1'
+network.@switch_vlan[0].ports='6t 4'
+network.@switch_vlan[1]=switch_vlan
+network.@switch_vlan[1].device='switch0'
+network.@switch_vlan[1].vlan='2'
+network.@switch_vlan[1].vid='2'
+network.@switch_vlan[1].ports='6t 0'
+network.@switch_vlan[2]=switch_vlan
+network.@switch_vlan[2].device='switch0'
+network.@switch_vlan[2].vlan='3'
+network.@switch_vlan[2].vid='3'
+network.@switch_vlan[2].ports='6t 1'
 network.wan.password='never-print-this-secret'
 NETWORK
 export PATH="$TMP/bin:$PATH"
@@ -270,8 +281,16 @@ grep -F 'manufacturer=Quectel product_name=RM5xx Cellular Modem drivers=qmi_wwan
 grep -F 'modem-node=cdc-wdm0' "$TMP/interfaces" >/dev/null
 grep -F 'serial/IMEI/SIM data is not read' "$TMP/interfaces" >/dev/null
 grep -F 'switch_vlan' "$TMP/interfaces" >/dev/null
-grep -F 'Found: switch0 - MediaTek MT7530' "$TMP/interfaces" >/dev/null
-grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
+grep -F 'Found: switch0 - mt7620' "$TMP/interfaces" >/dev/null
+grep -F 'switch-global enable_vlan=1' "$TMP/interfaces" >/dev/null
+grep -F 'switch-port=0 pvid=2 link=up speed=100baseT duplex=full-duplex' "$TMP/interfaces" >/dev/null
+grep -F 'switch-port=1 pvid=3 link=down speed=unknown duplex=unknown' "$TMP/interfaces" >/dev/null
+grep -F 'switch-port=4 pvid=1 link=up speed=100baseT duplex=full-duplex' "$TMP/interfaces" >/dev/null
+grep -F 'switch-port=6 pvid=0 link=up speed=1000baseT duplex=full-duplex' "$TMP/interfaces" >/dev/null
+grep -F 'switch-vlan=1 vid=1 ports=4,6t' "$TMP/interfaces" >/dev/null
+grep -F 'switch-vlan=2 vid=2 ports=0,6t' "$TMP/interfaces" >/dev/null
+grep -F 'switch-vlan=3 vid=3 ports=1,6t' "$TMP/interfaces" >/dev/null
+grep -F 'swconfig counts: ports=8 vlans=3' "$TMP/interfaces" >/dev/null
 grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null

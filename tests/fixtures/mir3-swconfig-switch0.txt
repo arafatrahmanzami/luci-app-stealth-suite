@@ -1,0 +1,35 @@
+Global attributes:
+        enable_vlan: 1
+Port 0:
+        pvid: 2
+        link: port:0 link:up speed:100baseT full-duplex
+Port 1:
+        pvid: 3
+        link: port:1 link:down
+Port 2:
+        pvid: 0
+        link: port:2 link:down
+Port 3:
+        pvid: 0
+        link: port:3 link:down
+Port 4:
+        pvid: 1
+        link: port:4 link:up speed:100baseT full-duplex
+Port 5:
+        pvid: 0
+        link: port:5 link:down
+Port 6:
+        pvid: 0
+        link: port:6 link:up speed:1000baseT full-duplex
+Port 7:
+        pvid: 0
+        link: port:7 link:down
+VLAN 1:
+        vid: 1
+        ports: 4 6t
+VLAN 2:
+        vid: 2
+        ports: 0 6t
+VLAN 3:
+        vid: 3
+        ports: 1 6t
