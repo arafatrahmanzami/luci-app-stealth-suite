@@ -135,8 +135,38 @@ BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
 case "$*" in
-  list) echo 'Found: switch0 - MediaTek MT7530' ;;
-  'dev switch0 show') printf '%s\n' 'VLAN 10: ports: 0t 1' 'VLAN 20: ports: 0t 2' ;;
+  list) echo 'Found: switch0 - MediaTek MT7620' ;;
+  'dev switch0 show')
+    printf '%s\n' 'Global attributes:' 'arl_table: address resolution table' 'Port 0: MAC de:ad:be:ef:00:01'
+    i=0
+    while [ "$i" -lt 115 ]; do
+      printf 'MIB_PRIVATE_COUNTER_%s: 0\n' "$i"
+      i=$((i + 1))
+    done
+    cat <<'SHOW'
+Port 0:
+        pvid: 2
+        link: port:0 link:up speed:100baseT full-duplex
+Port 1:
+        pvid: 3
+        link: port:1 link:down
+Port 4:
+        pvid: 1
+        link: port:4 link:up speed:100baseT full-duplex
+Port 6:
+        pvid: 0
+        link: port:6 link:up speed:1000baseT full-duplex
+VLAN 1:
+        vid: 1
+        ports: 4 6t
+VLAN 2:
+        vid: 2
+        ports: 0 6t
+VLAN 3:
+        vid: 3
+        ports: 1 6t
+SHOW
+    ;;
   *) exit 2 ;;
 esac
 SWCONFIG
@@ -238,8 +268,21 @@ grep -F 'manufacturer=Quectel product_name=RM5xx Cellular Modem drivers=qmi_wwan
 grep -F 'modem-node=cdc-wdm0' "$TMP/interfaces" >/dev/null
 grep -F 'serial/IMEI/SIM data is not read' "$TMP/interfaces" >/dev/null
 grep -F 'switch_vlan' "$TMP/interfaces" >/dev/null
-grep -F 'Found: switch0 - MediaTek MT7530' "$TMP/interfaces" >/dev/null
-grep -F 'VLAN 10: ports: 0t 1' "$TMP/interfaces" >/dev/null
+grep -F 'Found: switch0 - MediaTek MT7620' "$TMP/interfaces" >/dev/null
+grep -F 'switch_port=0 pvid=2 link=up speed=100baseT' "$TMP/interfaces" >/dev/null
+grep -F 'switch_port=1 pvid=3 link=down speed=-' "$TMP/interfaces" >/dev/null
+grep -F 'switch_port=6 pvid=0 link=up speed=1000baseT' "$TMP/interfaces" >/dev/null
+grep -F 'switch_vlan=1 vid=1 ports=4 6t' "$TMP/interfaces" >/dev/null
+grep -F 'switch_vlan=2 vid=2 ports=0 6t' "$TMP/interfaces" >/dev/null
+grep -F 'switch_vlan=3 vid=3 ports=1 6t' "$TMP/interfaces" >/dev/null
+if grep -F 'de:ad:be:ef:00:01' "$TMP/interfaces" >/dev/null; then
+  echo "swconfig ARL MAC data leaked into discovery output" >&2
+  exit 1
+fi
+if grep -F 'MIB_PRIVATE_COUNTER_' "$TMP/interfaces" >/dev/null; then
+  echo "swconfig MIB counter data leaked into discovery output" >&2
+  exit 1
+fi
 grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
