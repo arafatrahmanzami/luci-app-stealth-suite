@@ -269,8 +269,14 @@ ss_bn_bridge_ports() {
                 }
                 END { if (bad) exit 1 }
         ') || return 1
+        # Check before replacing record separators: tr would turn an empty
+        # result into one space, which must not count as bridge membership.
+        [ -n "$_ports" ] || {
+                printf 'Bridge section %s has no valid configured ports.\n' "$_section" >&2
+                return 1
+        }
         _ports=$(printf '%s\n' "$_ports" | tr '\n' ' ') || return 1
-        [ -n "$_ports" ] || return 1
+        case "$_ports" in *[![:space:]]*) ;; *) return 1 ;; esac
         printf '%s\n' "$_ports"
 }
 ss_bn_is_bridge_port() {

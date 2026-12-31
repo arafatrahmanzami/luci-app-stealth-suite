@@ -293,11 +293,17 @@ cp "$TMP/network.show" "$TMP/network.invalid"
 printf "network.@device[0].ports='bad port'\n" >> "$TMP/network.invalid"
 MOCK_NETWORK_SHOW="$TMP/network.invalid"
 export MOCK_NETWORK_SHOW
-if ss_bn_bridge_ports br_lan > "$TMP/invalid-bridge-ports.out" 2>&1; then
+_lan_bridge_section=$(ss_bn_find_bridge_section br-lan)
+if ss_bn_bridge_ports "$_lan_bridge_section" > "$TMP/invalid-bridge-ports.out" 2>&1; then
         echo 'Bridge network manager accepted a malformed bridge port list' >&2; exit 1
 fi
 MOCK_NETWORK_SHOW="$TMP/network.show"
 export MOCK_NETWORK_SHOW
+
+# A section with no ports must be rejected rather than serialized as a blank space.
+if ss_bn_bridge_ports missing_section > "$TMP/empty-bridge-ports.out" 2>&1; then
+        echo 'Bridge network manager accepted an empty bridge port list' >&2; exit 1
+fi
 
 ss_bn_apply > "$TMP/apply.out"
 grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
