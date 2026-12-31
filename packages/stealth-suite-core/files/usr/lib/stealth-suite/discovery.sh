@@ -435,7 +435,7 @@ EOF_BRIDGE_TABLES
 # This parser omits MAC/ARL/counter data and bounds retained inventory.
 ss_net_swconfig_detail() {
         _ssnsd_switch=$1
-        _ssnsd_bin=\${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
+        _ssnsd_bin=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
         printf '  swconfig detail: %s (read-only, normalized)\n' "$_ssnsd_switch"
         "$_ssnsd_bin" dev "$_ssnsd_switch" show 2>&1 | awk -v switch_name="$_ssnsd_switch" '
                 function remember_port(p) {
