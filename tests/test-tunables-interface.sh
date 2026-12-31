@@ -22,6 +22,9 @@ mkdir -p "$TMP/bin" "$TMP/state" "$TMP/sys/class/net/br-lan" "$TMP/sys/class/net
 printf '2\n' > "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter"
 printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/eth0.2/arp_announce"
 printf '1\n' > "$TMP/proc/sys/net/ipv6/conf/br-lan/accept_ra"
+printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/br-lan/arp_notify"
+printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/eth0.2/proxy_arp"
+printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/br-lan/drop_gratuitous_arp"
 cat > "$TMP/bin/uci" <<'STUB'
 #!/bin/sh
 [ "$1" = -q ] || exit 2
@@ -63,6 +66,21 @@ case "$2" in
       stealth-suite.lan_ra.parameter) echo accept_ra ;;
       stealth-suite.lan_ra.enabled) echo 1 ;;
       stealth-suite.lan_ra.value) echo 2 ;;
+      stealth-suite.lan_notify.interface) echo br-lan ;;
+      stealth-suite.lan_notify.family) echo ipv4 ;;
+      stealth-suite.lan_notify.parameter) echo arp_notify ;;
+      stealth-suite.lan_notify.enabled) echo 1 ;;
+      stealth-suite.lan_notify.value) echo 1 ;;
+      stealth-suite.vlan_proxy.interface) echo eth0.2 ;;
+      stealth-suite.vlan_proxy.family) echo ipv4 ;;
+      stealth-suite.vlan_proxy.parameter) echo proxy_arp ;;
+      stealth-suite.vlan_proxy.enabled) echo 1 ;;
+      stealth-suite.vlan_proxy.value) echo 1 ;;
+      stealth-suite.br_drop_garp.interface) echo br-lan ;;
+      stealth-suite.br_drop_garp.family) echo ipv4 ;;
+      stealth-suite.br_drop_garp.parameter) echo drop_gratuitous_arp ;;
+      stealth-suite.br_drop_garp.enabled) echo 1 ;;
+      stealth-suite.br_drop_garp.value) echo 1 ;;
       stealth-suite.*.enabled) echo 0 ;;
       stealth-suite.*.value) echo 0 ;;
       *) exit 1 ;;
@@ -104,6 +122,26 @@ grep -F 'net/ipv6/conf/br-lan/accept_ra|1|2' "$STEALTH_SUITE_TUNABLE_STATE" >/de
 grep -F 'net/ipv4/conf/eth0.2/arp_announce = 2' "$STEALTH_SUITE_TUNABLE_CONF" >/dev/null
 
 # A later administrator value is preserved when the row is disabled.
+# Extra ARP controls are allowlisted, bounded and ownership-tracked.
+SS_TEST_INTERFACE_SECTIONS="lan_rp vlan_arp lan_ra lan_notify vlan_proxy br_drop_garp"
+export SS_TEST_INTERFACE_SECTIONS
+run_cli tunables apply > "$TMP/arp-extended.log"
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/arp_notify")" = 1 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/eth0.2/proxy_arp")" = 1 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/drop_gratuitous_arp")" = 1 ]
+grep -F 'net/ipv4/conf/br-lan/arp_notify|0|1' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+grep -F 'net/ipv4/conf/eth0.2/proxy_arp|0|1' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+grep -F 'net/ipv4/conf/br-lan/drop_gratuitous_arp|0|1' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+SS_TEST_INTERFACE_SECTIONS="lan_rp vlan_arp lan_ra"
+export SS_TEST_INTERFACE_SECTIONS
+run_cli tunables apply > "$TMP/arp-extended-removed.log"
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/arp_notify")" = 0 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/eth0.2/proxy_arp")" = 0 ]
+[ "$(cat "$TMP/proc/sys/net/ipv4/conf/br-lan/drop_gratuitous_arp")" = 0 ]
+! grep -F 'net/ipv4/conf/br-lan/arp_notify|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+! grep -F 'net/ipv4/conf/eth0.2/proxy_arp|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+! grep -F 'net/ipv4/conf/br-lan/drop_gratuitous_arp|' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+
 printf '0\n' > "$TMP/proc/sys/net/ipv4/conf/br-lan/rp_filter"
 SS_TEST_LAN_RP_ENABLED=0
 export SS_TEST_LAN_RP_ENABLED
