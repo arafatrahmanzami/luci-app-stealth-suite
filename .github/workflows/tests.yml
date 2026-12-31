@@ -3,6 +3,13 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+
+# Keep only the newest run for each workflow/ref. Large SDK downloads from
+# superseded commits must not queue ahead of the current branch head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
