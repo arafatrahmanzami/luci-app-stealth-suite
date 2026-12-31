@@ -2,7 +2,9 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Release-candidate warning:** GitHub Actions has verified four-package builds for OpenWrt 25.12.7 APK and OpenWrt 24.10.8 IPK on `ramips/mt7620`. Current versions: DNS `0.1.0-r4`, core `0.3.0-r45`, LuCI `0.1.0-r45`, meta `0.3.0-r12`. All declare `Architecture: all`, but other firmware releases/targets remain unverified. X-WRT/MIR3 compatibility has not been established. The 24.10.8 IPK is a compatibility build only; OpenWrt 24.10 reached EOL in September 2026. Prefer a currently supported firmware such as OpenWrt 25.12.7 where the device is supported. Do not install these OpenWrt SDK artifacts on the MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance. Back up both DNS and core configuration and keep an independent recovery path before any deployment.
+> **Current-source warning:** Source package versions are DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Latest host and dual-SDK builds for this source are pending; no current-head APK/IPK artifact is verified yet. The commands below are historical older-package examples and must not be used for the current `r70/r65` source. X-WRT/MIR3 compatibility is not established. OpenWrt SDK artifacts are not X-WRT builds; do not install them on MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance.
+
+> Package filenames and versions in the examples below are preserved to explain APK/IPK command structure only; they are not current-head artifacts.
 
 ## 1. Identify firmware and package manager
 
@@ -23,7 +25,7 @@ Stealth Suite DNS settings and shared-core settings are backed up separately. Fr
 
 Do not assume that either archive includes the active resolver's external package configuration, the live nftables state, PBR/mwan runtime state or another vendor's service state. Keep a separate firmware backup and a way to recover locally.
 
-## 3. OpenWrt 25.12.x and later — APK
+## 3. Historical OpenWrt 25.12.x APK example (older package set; not current r70/r65)
 
 The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from Actions artifact [`18175153087`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) for source head `de8b5ea`; verify the checksums on your computer, then copy the package files to the router using SCP. ZIP SHA-256: `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`. No GitHub Release/tag has been published yet.
 
@@ -55,7 +57,7 @@ apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
 
 These candidate APKs are unsigned. `--allow-untrusted` is required for local installation; use it only for packages downloaded from the project's official release/artifact and verified against its published checksum. Do not add an untrusted package feed. The LuCI upload control may not pass this flag, so the SSH method is the supported approach for these assets.
 
-## 4. OpenWrt 24.10.x and older OPKG releases — IPK
+## 4. Historical OpenWrt 24.10.x IPK example (older package set; not current r70/r65)
 
 These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for source head `de8b5ea` passed compilation, `Architecture: all` control-metadata checks and SHA-256 verification; download artifact [`18173209797`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`. Other 24.10 releases/targets still require the exact matching SDK.
 

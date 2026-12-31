@@ -2,11 +2,11 @@
 
 Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This is a **release candidate**, not a production certification or a claim of full SafeShield/RouterOS/pfSense parity.
 
-## Verified package set
+## Current source package set (current-head build verification pending)
 
 - `stealth-adblock` — `0.1.0-r4`
-- `stealth-suite-core` — `0.3.0-r45`
-- `luci-app-stealth-suite` — `0.1.0-r45`
+- `stealth-suite-core` — `0.3.0-r70`
+- `luci-app-stealth-suite` — `0.1.0-r65`
 - `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
 All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
@@ -16,17 +16,17 @@ All four packages are architecture-independent (`all`). The package contents sti
 - Feed-based DNS filtering with local allow/block rules, temporary exceptions, source attribution, bounded downloads, atomic activation and rollback.
 - dnsmasq integration, constrained UCI-managed Unbound integration with RPZ QNAME/CNAME-target blocking and exact passthrough exceptions, and constrained SmartDNS `custom.conf` integration. Host CI checks real dnsmasq/Unbound parsers and a pinned SmartDNS binary with live loopback UDP/TCP A/AAAA tests, block/allow semantics and upstream-bypass checks. Target DHCP/RA client delivery and resource acceptance remain open.
 - Separate DNS and core configuration backup/restore with checksums, no-write validation, a durable pre-restore checkpoint and a recovery journal. Active firewall/tunables runtime and external manager configuration are deliberately excluded from the cross-device restore bundle.
-- Suite-owned `inet stealth_suite` firewall policy with dual-stack Raw/Filter, IPv4/IPv6 NAT, address/interface groups, TTL/Hop Limit rewriting, DSCP and TCP MSS ceiling rules, WAN-input guard and timed apply/confirm/rollback.
+- Suite-owned `inet stealth_suite` firewall policy with dual-stack Raw/Filter, IPv4/IPv6 NAT, address/interface groups, TTL/Hop Limit rewriting, DSCP and TCP MSS ceiling rules, WAN-input guard and timed apply/confirm/rollback. Selected-client DNS, tunnel-egress and physical-WAN egress guards refuse to render when fw4 software/hardware flow offload is enabled, any nftables flowtable exists, or flowtable inspection fails; overlapping tunnel/WAN group members are rejected.
 - Optional captive-portal router-service input exceptions are scoped to explicit client interface groups, address families, transports and listener ports; they remain additive to fw4 and do not manage OpenNDS.
-- Ten bounded global tunables and nine explicit per-interface IPv4/IPv6 tunables. Interface rows default disabled, share ownership-aware restore, preserve administrator changes, and retry on netifd `ifup`/`ifupdate` events without a polling daemon.
+- Fourteen bounded global tunables and twelve explicit per-interface IPv4/IPv6 tunables, including TCP FIN/keepalive timing and per-interface ARP controls. New entries are disabled by default and share the ownership-aware apply/restore path.
 - Read-only network/device/WAN discovery, PBR/mwan3/mwan4 UCI editors, and a guarded SQM editor with validated CAKE ingress/egress diffserv and host-isolation options. Forward-only per-client DSCP rules can select an explicit MAC or enabled MAC group. The Firewall page and CLI expose bounded read-only nftables per-rule packet/byte counters; no polling or counter reset is performed.
 - ISP-Split/mwan3 safeguards detect both supported nftables mwan3 package names, require the renderer marker and manager version 3.6.0+, and enforce the linked `kiddin9/openwrt-isp-split` v0.2.1 runtime contract: `inet mwan3` must exist. Same-named `ip`/`ip6` tables are inventory-only and fail that fork's compatibility gate. Tagged rules and PBR/mwan mask overlap are reported; `isp_split=1` rules remain protected from generic Suite edits. The adapter does not configure or manage ISP-Split or the external mwan3 runtime.
 - TTL/Hop Limit remains implemented in the Suite-owned nftables table. The legacy modemfeed TTL helper is intentionally not imported because it deletes shared legacy mangle/NAT tables.
 - Host regression coverage for POSIX shell, Lua, native nftables check, real dnsmasq/Unbound parsers, real SmartDNS parser and loopback UDP/TCP query matrix, BusyBox ash/awk, firewall ownership/rollback, routing compatibility and offline Git bundle verification.
 
-## Build evidence
+## Historical build evidence (these artifacts do not contain current r70/r65 source)
 
-The current code checkpoint is `de8b5ea4ccbcd7a6114f64d0e32b714eb51a1824` (`de8b5ea`) on `recovered/stealth-suite-20261221`.
+The historical checkpoint below documents an earlier green build only. Current recovery-branch source is core `0.3.0-r70` and LuCI `0.1.0-r65`; current-head host and both SDK jobs must complete before these revisions are treated as build-verified.
 
 - Host run [52592169284](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS UDP/TCP query tests, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification.
 - SDK run [52592169238](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) passed all four-package builds and artifact verification for OpenWrt 25.12.7 `ramips/mt7620` APK and OpenWrt 24.10.8 `ramips/mt7620` IPK.
@@ -34,7 +34,7 @@ The current code checkpoint is `de8b5ea4ccbcd7a6114f64d0e32b714eb51a1824` (`de8b
 - OpenWrt 24.10.8 IPK artifact [18173209797](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`.
 - Offline source bundle artifact [18175041941](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284), ZIP SHA-256 `e8c1193a5d834479f3ef1041d4c390f6f0848147817e8d496ee0b72e65df2071`.
 
-The verified package set is DNS `0.1.0-r4`, core `0.3.0-r45`, LuCI `0.1.0-r45`, and meta `0.3.0-r12`. Both four-package SDK artifacts are verified; all IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
+The verified package set is DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Both four-package SDK artifacts are verified; all IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
 
 OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 

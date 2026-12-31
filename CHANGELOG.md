@@ -1,5 +1,14 @@
 # Changelog
 
+## Recovery-branch firewall-safety and tunables follow-up — 2026-12-31
+
+- Physical-WAN egress validation now rejects interfaces also present in the router-owned tunnel egress group.
+- Routed DNS-port, tunnel-egress and physical-WAN egress guards refuse to render when fw4 software or hardware flow offload is enabled, any nftables flowtable exists, or the flowtable inventory cannot be read. External fw4/offload configuration is not changed.
+- The managed tunables allowlist now has fourteen global keys and twelve per-interface IPv4/IPv6 keys. Four global TCP FIN/keepalive settings and three per-interface ARP flags are bounded, default-off and use the existing ownership-aware apply/restore transaction.
+- Added backend transaction, per-interface apply/restore and LuCI/backend/config parity tests. TTL and IPv6 Hop Limit support remain in place.
+- Same-ref workflow concurrency now cancels superseded runs started under the policy. Older runs created before the concurrency rule may continue; only current-head CI verifies current source.
+- Current source package versions: DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, meta `0.3.0-r12`. The current-head host and dual-SDK results are pending; no current-head artifact is claimed.
+
 ## Recovery-branch DNS, QUIC and tunnel-egress follow-up — 2026-12-30
 - Added an opt-in physical-WAN egress guard for selected client networks. It drops/rejects routed client traffic exiting via an explicit WAN/WWAN device group; with complete uplink membership and a router-tunnel route, this can block direct VPN endpoints, HTTPS proxies and DoH over TCP/443 while leaving inner tunnel traffic unaffected. It does not protect omitted failover uplinks, same-bridge flows or router-originated traffic.
 
