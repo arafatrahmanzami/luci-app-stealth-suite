@@ -47,7 +47,21 @@ config module 'fixture'
 CONFIG
     ;;
   show)
-    [ "${2:-}" = stealth-suite ] || exit 2
+    case "${2:-}" in
+      firewall)
+        [ "${SS_TEST_FIREWALL_SHOW_FAIL:-0}" != 1 ] || exit 1
+        [ "${SS_TEST_FIREWALL_DEFAULTS_SECTION:-1}" != 1 ] || printf '%s\n' 'firewall.@defaults[0]=defaults'
+        if [ "${SS_TEST_FLOW_OFFLOAD_SHOW_PRESENT:-0}" = 1 ]; then
+          printf "firewall.@defaults[0].flow_offloading='%s'\n" "${SS_TEST_FLOW_OFFLOAD:-0}"
+        fi
+        if [ "${SS_TEST_FLOW_OFFLOAD_HW_SHOW_PRESENT:-0}" = 1 ]; then
+          printf "firewall.@defaults[0].flow_offloading_hw='%s'\n" "${SS_TEST_FLOW_OFFLOAD_HW:-0}"
+        fi
+        exit 0
+        ;;
+      stealth-suite) ;;
+      *) exit 2 ;;
+    esac
     cat <<'CONFIG'
 stealth-suite.firewall=module
 stealth-suite.blocked_v4=address_list
@@ -161,8 +175,14 @@ CONFIG
        stealth-suite.firewall.vpn_wan_egress_client_group) echo "${SS_TEST_VPN_WAN_EGRESS_CLIENT_GROUP:-lan_devices}" ;;
         stealth-suite.firewall.vpn_wan_egress_wan_group) echo "${SS_TEST_VPN_WAN_EGRESS_GROUP:-wan_guard}" ;;
        stealth-suite.firewall.vpn_wan_egress_action) echo "${SS_TEST_VPN_WAN_EGRESS_ACTION:-drop}" ;;
-      'firewall.@defaults[0].flow_offloading') echo "${SS_TEST_FLOW_OFFLOAD:-0}" ;;
-      'firewall.@defaults[0].flow_offloading_hw') echo "${SS_TEST_FLOW_OFFLOAD_HW:-0}" ;;
+      'firewall.@defaults[0].flow_offloading')
+        [ "${SS_TEST_FLOW_OFFLOAD_GET_FAIL:-0}" != 1 ] || exit 1
+        echo "${SS_TEST_FLOW_OFFLOAD:-0}"
+        ;;
+      'firewall.@defaults[0].flow_offloading_hw')
+        [ "${SS_TEST_FLOW_OFFLOAD_HW_GET_FAIL:-0}" != 1 ] || exit 1
+        echo "${SS_TEST_FLOW_OFFLOAD_HW:-0}"
+        ;;
       stealth-suite.blocked_v4.enabled) echo 1 ;;
       stealth-suite.blocked_v4.family) echo ipv4 ;;
       stealth-suite.blocked_entry.enabled) echo 1 ;;
@@ -1125,6 +1145,23 @@ if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FLOWTABLE_QUERY_FAIL=1 run_cli firew
   echo 'physical-WAN egress guard accepted an unreadable flowtable inventory' >&2; exit 1
 fi
 grep -F 'Could not inspect active nftables flowtables' "$TMP/wan-guard-flowtable-inspect-failed.log" >/dev/null
+# Firewall UCI read failures and missing defaults must fail closed.
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FIREWALL_SHOW_FAIL=1 run_cli firewall render > "$TMP/wan-guard-firewall-show-failed.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted an unreadable firewall UCI config' >&2; exit 1
+fi
+grep -F 'Could not read firewall UCI configuration' "$TMP/wan-guard-firewall-show-failed.log" >/dev/null
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FIREWALL_DEFAULTS_SECTION=0 run_cli firewall render > "$TMP/wan-guard-defaults-missing.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted missing firewall defaults' >&2; exit 1
+fi
+grep -F 'Cannot find firewall defaults section' "$TMP/wan-guard-defaults-missing.log" >/dev/null
+# If UCI show lists an option but get cannot retrieve it, its state is unknown.
+if SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FLOW_OFFLOAD_SHOW_PRESENT=1 SS_TEST_FLOW_OFFLOAD_GET_FAIL=1 run_cli firewall render > "$TMP/wan-guard-flowoffload-get-failed.log" 2>&1; then
+  echo 'physical-WAN egress guard accepted an unreadable configured flow-offload option' >&2; exit 1
+fi
+grep -F 'Cannot retrieve configured firewall.@defaults[0].flow_offloading' "$TMP/wan-guard-flowoffload-get-failed.log" >/dev/null
+# An absent option in a readable defaults section uses the platform default (off).
+SS_TEST_VPN_WAN_EGRESS_ENABLED=1 SS_TEST_FLOW_OFFLOAD_GET_FAIL=1 run_cli firewall render > "$TMP/wan-guard-flowoffload-option-absent.nft"
+grep -F 'table inet stealth_suite' "$TMP/wan-guard-flowoffload-option-absent.nft" >/dev/null
 
 
 # Routed per-host byte policers are disabled by default and use one exact
