@@ -528,11 +528,8 @@ ss_net_bridge_runtime() {
 
 ss_net_swconfig_summary() {
 	_ssnws_bin=$1 _ssnws_switch=$2
-	_ssnws_state=$("$_ssnws_bin" dev "$_ssnws_switch" show 2>&1) || {
-		printf '  switch=%s runtime=unavailable (swconfig show failed)\n' "$_ssnws_switch"
-		return 0
-	}
-	printf '%s\n' "$_ssnws_state" | awk '
+	# Stream the potentially large ARL/MIB dump; never capture it in shell memory.
+	"$_ssnws_bin" dev "$_ssnws_switch" show 2>&1 | awk '
 		function emit_port() {
 			if (port == "") return
 			if (port_count < 32)
