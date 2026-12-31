@@ -17,8 +17,8 @@ done
 for key in arp_notify proxy_arp drop_gratuitous_arp; do
   grep -F "parameter:value(\"$key\"" "$UI" >/dev/null
   grep -F "ipv4:$key" "$CORE" >/dev/null
-  grep -F "$key)" "$CORE" >/dev/null
 done
+grep -F 'arp_notify|proxy_arp|drop_gratuitous_arp)' "$CORE" >/dev/null
 grep -F 'tcp_keepalive_time|7200|3600' "$ROOT/tests/test-tunables-transaction.sh" >/dev/null
 grep -F 'net/ipv4/conf/br-lan/arp_notify|0|1' "$ROOT/tests/test-tunables-interface.sh" >/dev/null
 printf 'Tunables UI/backend/config/test allowlist consistency: PASS\\n'
