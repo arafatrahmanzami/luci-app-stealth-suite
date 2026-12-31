@@ -19,7 +19,7 @@ printf '0\n' > "$SYS/lan3/brport/isolated"
 ln -s ../br-lan "$SYS/lan2/master"
 ln -s ../br-lan "$SYS/lan3/master"
 printf 'original network config\n' > "$TMP/network"
-printf "network.br_lan=device\nnetwork.br_lan.name=br-lan\nnetwork.br_lan.type=bridge\nnetwork.br_lan.ports='lan1'\nnetwork.br_lan.ports='lan2'\nnetwork.br_lan.ports='lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\n" > "$TMP/network.show"
+printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1'\nnetwork.@device[0].ports='lan2'\nnetwork.@device[0].ports='lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\n" > "$TMP/network.show"
 printf 'stp=1\nigmp_snooping=1\nmulticast_querier=1\nsnoop_igmp_version=3\nsnoop_mld_version=2\nisolate=1\n' > "$TMP/expected"
 : > "$TMP/overrides"
 
@@ -76,11 +76,11 @@ SHOW
     cat "$MOCK_OVERRIDES" >> "$MOCK_NETWORK_CONFIG"
     while IFS='=' read -r key value; do
       case "$key" in
-        network.br_lan.stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
-        network.br_lan.igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
-        network.br_lan.multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
-        network.br_lan.snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
-        network.br_lan.snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
+        network.@device[0].stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
+        network.@device[0].igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
+        network.@device[0].multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
+        network.@device[0].snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
+        network.@device[0].snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
 
       esac
     done < "$MOCK_OVERRIDES"
@@ -254,7 +254,7 @@ fi
 
 # Reject the entire bridge membership list if any configured port entry is invalid.
 cp "$TMP/network.show" "$TMP/network.invalid"
-printf "network.br_lan.ports='bad port'\n" >> "$TMP/network.invalid"
+printf "network.@device[0].ports='bad port'\n" >> "$TMP/network.invalid"
 MOCK_NETWORK_SHOW="$TMP/network.invalid"
 export MOCK_NETWORK_SHOW
 if ss_bn_bridge_ports br_lan > "$TMP/invalid-bridge-ports.out" 2>&1; then
