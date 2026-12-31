@@ -249,7 +249,12 @@ CLI="$CORE/usr/sbin/stealth-suite"
 # attribute is reported at the exact assertion rather than as a silent exit.
 set -x
 [ "$(wc -l < "$ROOT/tests/fixtures/mir3-swconfig-switch0.txt")" -gt 100 ] || { echo 'MIR3 swconfig fixture must exercise VLAN output after line 100' >&2; exit 1; }
+[ "$(wc -l < "$ROOT/tests/fixtures/mir3-swconfig-switch0.txt")" -gt 100 ] || { echo 'MIR3 swconfig fixture must exercise VLAN output after line 100' >&2; exit 1; }
 "$CLI" interfaces > "$TMP/interfaces"
+if grep -F '02:00:00:00:00:01' "$TMP/interfaces" >/dev/null; then
+  echo 'switch ARL MAC entry leaked into normalized topology report' >&2
+  exit 1
+fi
 if grep -F '02:00:00:00:00:01' "$TMP/interfaces" >/dev/null; then
   echo 'switch ARL MAC entry leaked into normalized topology report' >&2
   exit 1

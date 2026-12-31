@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r73` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r76` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r66` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -25,13 +25,13 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r73` core / `r66` LuCI source is not yet represented by a verified artifact. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r73` core / `r66` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r76` core / `r66` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r76` core / `r66` LuCI source is not yet represented by a verified artifact. |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
-| X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
-| Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
+| X-WRT | Depends on exact X-WRT branch/build | MIR3 firmware source revision `d4ebb18` identified; exact X-WRT SDK build and runtime acceptance remain pending |
+| ImmortalWrt 24.10.6, `mediatek/filogic` (Imou LC-HX3001) | IPK | Exact ImmortalWrt SDK build added; current-head result pending |
 
-The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, bounded read-only conntrack flow samples, and bridge-port forwarding/STP path discovery via `bridge -d link show` with a standard fallback. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r73` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
+The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards, expanded tunables, bounded read-only conntrack samples, live bridge-port forwarding/STP discovery, and full normalized MT7620 `swconfig` PVID/link/VLAN-member inventory. The switch inventory omits ARL MAC/counter data. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r73` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
 
 **Last fully CI-verified source/package set:** DNS `r4`, core `r57`, LuCI `r58`, and meta `r12` passed host tests and both MT7620 SDK package formats at checkpoint `9915e13`. The new tunnel-egress code and r59 diagnostic are not marked released until their current-head tests/builds complete.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Recovery-branch MT7620 swconfig parsing and Imou Filogic target validation — 2026-12-31
+
+- Added a 158-line sanitized MIR3 switch fixture that places VLAN membership after the former 100-line truncation boundary; asserts all eight port PVID/link fields, VLAN 1/2/3 memberships, and that ARL MAC entries never appear in the normalized report. Core advanced to `0.3.0-r76`.
+- Added a separate pinned ImmortalWrt 24.10.6 / mediatek-filogic SDK build for the Imou LC-HX3001. This compiles architecture-independent IPK packages only; hardware runtime acceptance remains separate.
+
 ## Recovery-branch CI host-runner invocation fix — 2026-12-31
 
 - The host workflow now launches the POSIX test runner with `sh` rather than relying on the non-executable file mode of `tests/run.sh`. The test runner itself invokes each shell test via `sh`.

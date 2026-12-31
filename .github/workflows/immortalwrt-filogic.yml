@@ -1,0 +1,114 @@
+name: ImmortalWrt 24.10.6 Filogic IPK build (Imou LC-HX3001)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/immortalwrt-filogic.yml'
+      - 'packages/**'
+  pull_request:
+    paths:
+      - '.github/workflows/immortalwrt-filogic.yml'
+      - 'packages/**'
+  workflow_dispatch:
+
+concurrency:
+  group: immortalwrt-filogic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-immortalwrt-24-10-6-filogic:
+    name: ImmortalWrt 24.10.6 mediatek/filogic (aarch64_cortex-a53)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDK host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip \
+            zlib1g-dev file curl zstd
+
+      - name: Download and verify exact ImmortalWrt 24.10.6 Filogic SDK
+        env:
+          SDK_FILE: immortalwrt-sdk-24.10.6-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: 8b4340a9b7e8802a7ffa6feb99604a27025cf702baeab052b931f1bfa6a9f638
+        run: |
+          curl --http1.1 --fail --location --continue-at - --retry 20 --retry-all-errors --retry-delay 3 --retry-max-time 5400 --speed-time 120 --speed-limit 1024 --connect-timeout 30 \
+            "https://downloads.immortalwrt.org/releases/24.10.6/targets/mediatek/filogic/${SDK_FILE}" \
+            --output "$RUNNER_TEMP/${SDK_FILE}"
+          printf '%s  %s\\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
+          mkdir "$RUNNER_TEMP/immortal-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/${SDK_FILE}" -C "$RUNNER_TEMP/immortal-sdk" --strip-components=1
+
+      - name: Pin release feeds and prepare local packages
+        run: |
+          cd "$RUNNER_TEMP/immortal-sdk"
+          cat > feeds.conf.default <<'FEEDS'
+          src-git packages https://github.com/immortalwrt/packages.git^97af13986bcb1efa6fdcc85af9589dd5640b6e63
+          src-git luci https://github.com/immortalwrt/luci.git^adb3df4dd156ee56cbf0d8a5578f5fb0d48e2685
+          src-git routing https://github.com/openwrt/routing.git^ae3329ee440538aea96443908ac2af7ffa62973d
+          src-git telephony https://github.com/openwrt/telephony.git^92892fa285360b8981f62bf4e0a097e6449e7e33
+          FEEDS
+          ./scripts/feeds update -a
+          for spec in \
+            'packages 97af13986bcb1efa6fdcc85af9589dd5640b6e63' \
+            'luci adb3df4dd156ee56cbf0d8a5578f5fb0d48e2685' \
+            'routing ae3329ee440538aea96443908ac2af7ffa62973d' \
+            'telephony 92892fa285360b8981f62bf4e0a097e6449e7e33'; do
+            set -- $spec
+            test "$(git -C "feeds/$1" rev-parse HEAD)" = "$2"
+          done
+          ./scripts/feeds install -a -p luci
+          ./scripts/feeds install -a -p packages
+          cp -a "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-adblock" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite-core" package/
+          cp -a "$GITHUB_WORKSPACE/packages/stealth-suite" package/
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+          grep -F 'CONFIG_PACKAGE_stealth-adblock=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite-core=m' .config
+          grep -F 'CONFIG_PACKAGE_luci-app-stealth-suite=m' .config
+          grep -F 'CONFIG_PACKAGE_stealth-suite=m' .config
+
+      - name: Verify architecture-independent package metadata
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+
+      - name: Compile four ImmortalWrt IPK packages
+        run: |
+          cd "$RUNNER_TEMP/immortal-sdk"
+          make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
+
+      - name: Verify IPK architecture and checksums
+        run: |
+          cd "$RUNNER_TEMP/immortal-sdk"
+          mkdir -p "$GITHUB_WORKSPACE/immortal-ipk"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "${package}_[0-9]*_all.ipk" -print -quit)
+            test -n "$artifact" || { echo "Missing ImmortalWrt IPK: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/immortal-ipk/"
+          done
+          test "$(find "$GITHUB_WORKSPACE/immortal-ipk" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          for artifact in "$GITHUB_WORKSPACE"/immortal-ipk/*.ipk; do
+            control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
+            printf '%s\\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+          done
+          (cd "$GITHUB_WORKSPACE/immortal-ipk" && sha256sum ./*.ipk > SHA256SUMS)
+          ls -lh "$GITHUB_WORKSPACE/immortal-ipk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-immortalwrt-24.10.6-mediatek-filogic-ipk
+          path: immortal-ipk/*
+          if-no-files-found: error
