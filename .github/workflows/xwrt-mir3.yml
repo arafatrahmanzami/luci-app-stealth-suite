@@ -101,6 +101,15 @@ jobs:
           test -x staging_dir/host/bin/openssl
           test -x staging_dir/host/bin/libdeflate-gzip
 
+      - name: Build X-WRT host tools and target toolchain
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/xwrt"
+          make -j2 tools/install
+          make -j2 toolchain/install
+          test -x staging_dir/host/bin/openssl
+          test -x staging_dir/host/bin/libdeflate-gzip
+
       - name: Build ip-bridge and all four Stealth Suite packages
         run: |
           set -eu

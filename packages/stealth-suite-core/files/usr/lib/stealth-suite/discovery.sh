@@ -8,9 +8,25 @@ ss_net_uci_topology() {
                 return 0
         fi
         "$_ssnt_uci" -q show network 2>/dev/null | awk -F= '
-                function value(line, p, v) {
+                function value(line, p, v, rest, token, end_quote, out, quote) {
                         p=index(line,"="); if (!p) return ""
-                        v=substr(line,p+1); sub(/^\047/,"",v); sub(/\047$/,"",v); return v
+                        v=substr(line,p+1)
+                        quote=sprintf("%c",39)
+                        if (substr(v,1,1) != quote) return v
+                        rest=v; out=""
+                        while (length(rest) > 0) {
+                                sub(/^[[:space:]]+/, "", rest)
+                                if (rest == "") break
+                                if (substr(rest,1,1) != quote) return ""
+                                rest=substr(rest,2)
+                                end_quote=index(rest,quote)
+                                if (!end_quote) return ""
+                                token=substr(rest,1,end_quote-1)
+                                if (token == "") return ""
+                                out=out (out == "" ? "" : " ") token
+                                rest=substr(rest,end_quote+1)
+                        }
+                        return out
                 }
                 function safe(v) {
                         if (v ~ /^@[A-Za-z_-]+\[[0-9]+\]$/) return v
