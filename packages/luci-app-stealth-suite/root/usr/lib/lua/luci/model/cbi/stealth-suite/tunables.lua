@@ -15,7 +15,7 @@ t.anonymous = false
 t.addremove = false
 t.sortable = false
 t.template = "cbi/tblsection"
-t.description = translate("The validated baseline and four optional conntrack parameters are writable. Conntrack settings are opt-in and may be unavailable when the kernel module is not loaded. Per-interface IPv4/IPv6 tunables are available in the section below; dynamic module and driver writes remain read-only.")
+t.description = translate("The validated baseline, four optional TCP lifecycle controls and four conntrack parameters are writable. TCP lifecycle and conntrack settings are opt-in; optional kernel keys may be unavailable on some builds. Per-interface IPv4/IPv6 tunables are available below; dynamic module and driver writes remain read-only.")
 
 local name = t:option(DummyValue, "name", translate("Kernel parameter"))
 name.rawhtml = false
@@ -36,6 +36,14 @@ function value.validate(self, v, section)
         end
         if section == "tcp_syncookies" or section == "ipv4_redirects" or section == "ipv6_redirects" then
                 if n > 1 then return nil, translate("This parameter accepts only 0 or 1.") end
+        elseif section == "tcp_fin_timeout" then
+                if n < 10 or n > 120 then return nil, translate("Use a FIN timeout from 10 to 120 seconds.") end
+        elseif section == "tcp_keepalive_time" then
+                if n < 60 or n > 86400 then return nil, translate("Use a keepalive idle time from 60 to 86400 seconds.") end
+        elseif section == "tcp_keepalive_intvl" then
+                if n < 10 or n > 300 then return nil, translate("Use a keepalive interval from 10 to 300 seconds.") end
+        elseif section == "tcp_keepalive_probes" then
+                if n < 1 or n > 15 then return nil, translate("Use 1 to 15 keepalive probes.") end
         elseif section == "icmp_ratelimit" then
                 if n > 60000 then return nil, translate("Maximum value is 60000.") end
         elseif section == "rmem_max" or section == "wmem_max" then
@@ -89,13 +97,17 @@ parameter:value("log_martians", "Log martian packets (IPv4, 0–1)")
 parameter:value("arp_filter", "ARP interface filtering (IPv4, 0–1)")
 parameter:value("arp_announce", "ARP announce mode (IPv4, 0–2)")
 parameter:value("arp_ignore", "ARP reply mode (IPv4, 0–8)")
+parameter:value("arp_notify", "Notify peers on interface up (IPv4, 0–1)")
+parameter:value("proxy_arp", "Proxy ARP (IPv4, 0–1)")
+parameter:value("drop_gratuitous_arp", "Drop gratuitous ARP (IPv4, 0–1)")
 parameter:value("accept_ra", "Accept router advertisements (IPv6, 0–2)")
 parameter.default = "rp_filter"
 parameter.rmempty = false
 function parameter.validate(self, v, section)
         local fam = family:formvalue(section)
         local ipv4 = { rp_filter=true, accept_redirects=true, send_redirects=true,
-                log_martians=true, arp_filter=true, arp_announce=true, arp_ignore=true }
+                log_martians=true, arp_filter=true, arp_announce=true, arp_ignore=true,
+                arp_notify=true, proxy_arp=true, drop_gratuitous_arp=true }
         local ipv6 = { accept_redirects=true, accept_ra=true }
         if (fam == "ipv4" and ipv4[v]) or (fam == "ipv6" and ipv6[v]) then
                 return v
@@ -127,7 +139,8 @@ function iface_value.validate(self, v, section)
                 return v
         elseif param == "arp_ignore" and fam == "ipv4" and n <= 8 then
                 return v
-        elseif (param == "accept_redirects" or param == "send_redirects" or param == "log_martians" or param == "arp_filter")
+        elseif (param == "accept_redirects" or param == "send_redirects" or param == "log_martians" or param == "arp_filter"
+                or param == "arp_notify" or param == "proxy_arp" or param == "drop_gratuitous_arp")
                 and n <= 1 then
                 if (param == "send_redirects" or param == "log_martians" or param == "arp_filter") and fam ~= "ipv4" then
                         return nil, translate("This parameter is IPv4-only.")
