@@ -169,6 +169,44 @@ export MOCK_NETWORK_SHOW
 MOCK_NETWORK_SHOW="$TMP/network.show"
 export MOCK_NETWORK_SHOW
 
+# MIR3 exposes the voucher VLAN as an anonymous typed 802.1Q netifd device.
+# netifd accepts "isolate" on device sections regardless of 802.1Q/802.1ad type;
+# ensure the manager edits the existing section without replacing its VLAN type.
+cp "$TMP/network.show" "$TMP/network.typed-vlan"
+cat >> "$TMP/network.typed-vlan" <<'TYPED_VLAN'
+network.@device[4]=device
+network.@device[4].name='eth0.3'
+network.@device[4].type='8021q'
+network.@device[4].ifname='eth0'
+network.@device[4].vid='3'
+TYPED_VLAN
+MOCK_NETWORK_SHOW="$TMP/network.typed-vlan"
+export MOCK_NETWORK_SHOW
+[ "$(ss_bn_find_port_section eth0.3)" = '@device[4]' ]
+[ "$(ss_bn_lookup_port_section eth0.3)" = '@device[4]' ]
+[ "$(ss_bn_port_isolate_config eth0.3)" = 0 ]
+uci -q set 'network.@device[4].isolate=1'
+[ "$(uci -q get 'network.@device[4].isolate')" = 1 ]
+[ "$(uci -q get 'network.@device[4].type')" = 8021q ]
+: > "$MOCK_OVERRIDES"
+
+# Other typed devices remain outside the manager's UCI allowlist.
+cat >> "$TMP/network.typed-vlan" <<'UNSUPPORTED_DEVICE'
+network.macvlan_dev=device
+network.macvlan_dev.name='mv-wan'
+network.macvlan_dev.type='macvlan'
+UNSUPPORTED_DEVICE
+if ss_bn_find_port_section mv-wan > "$TMP/unsupported-type.out" 2>&1; then
+        echo 'Bridge manager accepted an unsupported typed macvlan device' >&2; exit 1
+fi
+grep -F 'unsupported UCI device type macvlan' "$TMP/unsupported-type.out" >/dev/null
+if ss_bn_lookup_port_section mv-wan; then
+        echo 'Bridge manager accepted an unsupported typed device for isolation restore' >&2; exit 1
+fi
+
+MOCK_NETWORK_SHOW="$TMP/network.show"
+export MOCK_NETWORK_SHOW
+
 # The transaction fingerprint covers bridge-manager inputs, not unrelated Suite options.
 _before_suite_sum=$(ss_bn_suite_checksum)
 printf 'stealth-suite.firewall=module\nstealth-suite.firewall.enabled=1\n' >> "$MOCK_DEFAULTS"
