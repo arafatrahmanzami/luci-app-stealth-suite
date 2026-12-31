@@ -135,16 +135,16 @@ BRIDGE
 cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 #!/bin/sh
 case "$*" in
-  list) echo 'Found: switch0 - MediaTek MT7620' ;;
+  list) echo 'Found: switch0 - mt7620' ;;
   'dev switch0 show')
-    printf '%s\n' 'Global attributes:' 'arl_table: address resolution table' 'Port 0: MAC de:ad:be:ef:00:01'
+    printf '%s\\n' 'Global attributes:' 'arl_table: address resolution table' 'Port 0: MAC de:ad:be:ef:00:01' 'Port 4: MAC de:ad:be:ef:00:04'
+    printf 'Port 0:\\n'
     i=0
     while [ "$i" -lt 115 ]; do
-      printf 'MIB_PRIVATE_COUNTER_%s: 0\n' "$i"
+      printf 'MIB_PRIVATE_COUNTER_%s: 0\\n' "$i"
       i=$((i + 1))
     done
     cat <<'SHOW'
-Port 0:
         pvid: 2
         link: port:0 link:up speed:100baseT full-duplex
 Port 1:
@@ -268,8 +268,9 @@ grep -F 'manufacturer=Quectel product_name=RM5xx Cellular Modem drivers=qmi_wwan
 grep -F 'modem-node=cdc-wdm0' "$TMP/interfaces" >/dev/null
 grep -F 'serial/IMEI/SIM data is not read' "$TMP/interfaces" >/dev/null
 grep -F 'switch_vlan' "$TMP/interfaces" >/dev/null
-grep -F 'Found: switch0 - MediaTek MT7620' "$TMP/interfaces" >/dev/null
+grep -F 'Found: switch0 - mt7620' "$TMP/interfaces" >/dev/null
 grep -F 'switch_port=0 pvid=2 link=up speed=100baseT' "$TMP/interfaces" >/dev/null
+grep -F 'switch_port=4 pvid=1 link=up speed=100baseT' "$TMP/interfaces" >/dev/null
 grep -F 'switch_port=1 pvid=3 link=down speed=-' "$TMP/interfaces" >/dev/null
 grep -F 'switch_port=6 pvid=0 link=up speed=1000baseT' "$TMP/interfaces" >/dev/null
 grep -F 'switch_vlan=1 vid=1 ports=4 6t' "$TMP/interfaces" >/dev/null
