@@ -31,14 +31,14 @@ ss_tunables_list() {
         printf '\n'
         printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
         printf 'The original handoff values and optional conntrack values are proposed defaults, not universal recommendations.\n'
-        printf "%s\n" "The global fourteen-key allowlist and the per-interface IPv4/IPv6 allowlist require explicit opt-in; additional kernel and device parameters remain read-only."
+        printf "%s\n" "The global fourteen-key and per-interface twelve-key IPv4/IPv6 allowlists require explicit opt-in; additional kernel and device parameters remain read-only."
 }
 
 SS_TUNABLE_PROC_ROOT=${STEALTH_SUITE_PROC_ROOT:-/proc}
 SS_TUNABLE_SYS_ROOT=${STEALTH_SUITE_SYS_ROOT:-/sys}
 
-# Dynamic discovery is informational only. The write path below uses a global ten-key allowlist and a separate
-# per-interface IPv4/IPv6 allowlist; discovered module/NIC/boot settings are
+# Dynamic discovery is informational only. The write path below uses a global fourteen-key allowlist and a
+# separate per-interface twelve-key IPv4/IPv6 allowlist; discovered module/NIC/boot settings are
 # never automatically promoted to editable controls.
 ss_tunables_catalog() {
         prefix=${1:-all}
@@ -168,7 +168,7 @@ ss_tunables_catalog() {
         done
         printf '\nDiscovery only: no values were written. Writable is a filesystem hint, not proof that the kernel accepts a change.\n'
         printf 'CPUFreq policies, governors and driver values are observation-only; no CPU frequency or governor setting is written.\n'
-        printf 'The global ten-key allowlist and per-interface IPv4/IPv6 allowlist require explicit opt-in; additional discovered parameters remain read-only.\n'
+        printf 'The global fourteen-key and per-interface twelve-key IPv4/IPv6 allowlists require explicit opt-in; additional discovered parameters remain read-only.\n'
 }
 
 SS_TUNABLE_STATE=${STEALTH_SUITE_TUNABLE_STATE:-/etc/stealth-suite/tunables.state}
