@@ -6,7 +6,7 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 SYS="$TMP/sys/class/net"
 STATE="$TMP/state"
-mkdir -p "$TMP/bin" "$SYS/br-lan/bridge" "$SYS/lan2/brport" "$SYS/lan3/brport" "$SYS/eth0.3/brport" \
+mkdir -p "$TMP/bin" "$SYS/br-lan/bridge" "$SYS/br-voucher/bridge" "$SYS/lan2/brport" "$SYS/lan3/brport" "$SYS/eth0.3/brport" \
         "$TMP/state-dir" "$TMP/tmp" "$TMP/lock-parent"
 printf 'stp_state=0\nmulticast_snooping=0\nmulticast_querier=0\nmulticast_igmp_version=2\nmulticast_mld_version=1\n' > "$STATE"
 printf '0\n' > "$SYS/br-lan/bridge/stp_state"
@@ -19,9 +19,9 @@ printf '0\n' > "$SYS/lan3/brport/isolated"
 printf '0\n' > "$SYS/eth0.3/brport/isolated"
 ln -s ../br-lan "$SYS/lan2/master"
 ln -s ../br-lan "$SYS/lan3/master"
-ln -s ../br-lan "$SYS/eth0.3/master"
+ln -s ../br-voucher "$SYS/eth0.3/master"
 printf 'original network config\n' > "$TMP/network"
-printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1'\nnetwork.@device[0].ports='lan2'\nnetwork.@device[0].ports='lan3'\nnetwork.@device[0].ports='eth0.3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\nnetwork.@device[4]=device\nnetwork.@device[4].name='eth0.3'\nnetwork.@device[4].type='8021q'\nnetwork.@device[4].ifname='eth0'\nnetwork.@device[4].vid='3'\nnetwork.macvlan_dev=device\nnetwork.macvlan_dev.name='mv-wan'\nnetwork.macvlan_dev.type='macvlan'\n" > "$TMP/network.show"
+printf "network.@device[0]=device\\nnetwork.@device[0].name=br-lan\\nnetwork.@device[0].type=bridge\\nnetwork.@device[0].ports='lan1'\\nnetwork.@device[0].ports='lan2'\\nnetwork.@device[0].ports='lan3'\\nnetwork.lan2_dev=device\\nnetwork.lan2_dev.name=lan2\\nnetwork.lan3_dev=device\\nnetwork.lan3_dev.name=lan3\\nnetwork.@device[3]=device\\nnetwork.@device[3].name='br-voucher'\\nnetwork.@device[3].type='bridge'\\nnetwork.@device[3].ports='eth0.3'\\nnetwork.@device[4]=device\\nnetwork.@device[4].name='eth0.3'\\nnetwork.@device[4].type='8021q'\\nnetwork.@device[4].ifname='eth0'\\nnetwork.@device[4].vid='3'\\nnetwork.macvlan_dev=device\\nnetwork.macvlan_dev.name='mv-wan'\\nnetwork.macvlan_dev.type='macvlan'\\n" > "$TMP/network.show"
 printf 'stp=1\nigmp_snooping=1\nmulticast_querier=1\nsnoop_igmp_version=3\nsnoop_mld_version=2\nisolate=1\n' > "$TMP/expected"
 : > "$TMP/overrides"
 
@@ -39,6 +39,7 @@ case "$cmd" in
 stealth-suite.bridge_manager=module
 stealth-suite.lan_control=bridge_control
 stealth-suite.guest_ports=bridge_port_policy
+stealth-suite.voucher_ports=bridge_port_policy
 SHOW
       cat "$MOCK_DEFAULTS"
     else exit 1; fi
@@ -140,8 +141,12 @@ stealth-suite.lan_control.snoop_igmp_version=3
 stealth-suite.lan_control.snoop_mld_version=2
 stealth-suite.guest_ports.enabled=1
 stealth-suite.guest_ports.bridge=br-lan
-stealth-suite.guest_ports.ports=lan2,lan3,eth0.3
+stealth-suite.guest_ports.ports=lan2,lan3
 stealth-suite.guest_ports.isolate=1
+stealth-suite.voucher_ports.enabled=1
+stealth-suite.voucher_ports.bridge=br-voucher
+stealth-suite.voucher_ports.ports=eth0.3
+stealth-suite.voucher_ports.isolate=1
 DEFAULTS
 
 export STEALTH_SUITE_BRIDGE_NETWORK_UCI_BIN=uci
