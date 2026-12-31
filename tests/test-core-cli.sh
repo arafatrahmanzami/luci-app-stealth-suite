@@ -246,6 +246,7 @@ cat > "$TMP/proc/net/nf_conntrack" <<'CT'
 ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.20 dst=198.51.100.22 sport=43210 dport=443 src=198.51.100.22 dst=192.0.2.20 sport=443 dport=43210 [ASSURED] mark=0x10 zone=2 use=2
 ipv6 10 udp 17 119 src=2001:db8::2 dst=2001:db8::53 sport=53000 dport=53 src=2001:db8::53 dst=2001:db8::2 sport=53 dport=53000 mark=0 zone=3 use=1
 ipv4 2 tcp 6 60 TIME_WAIT src=192.0.2.21 dst=198.51.100.80 sport=43000 dport=80 src=198.51.100.80 dst=192.0.2.21 sport=80 dport=43000
+malformed conntrack row
 CT
 run_cli conntrack sample 2 > "$TMP/conntrack-sample"
 grep -F '[192.0.2.20]:43210 -> [198.51.100.22]:443 state=ESTABLISHED timeout=431999 mark=0x10 zone=2' "$TMP/conntrack-sample" >/dev/null
@@ -254,6 +255,16 @@ grep -F 'Rows shown: 2' "$TMP/conntrack-sample" >/dev/null
 grep -F 'More table rows: yes (sample cap reached)' "$TMP/conntrack-sample" >/dev/null
 run_cli conntrack sample 1 > "$TMP/conntrack-sample-one"
 grep -F 'Rows shown: 1' "$TMP/conntrack-sample-one" >/dev/null
+run_cli conntrack sample 4 > "$TMP/conntrack-sample-all"
+grep -F 'Rows shown: 3' "$TMP/conntrack-sample-all" >/dev/null
+grep -F 'Malformed/unsupported rows skipped: 1' "$TMP/conntrack-sample-all" >/dev/null
+grep -F 'More table rows: no (end of table reached)' "$TMP/conntrack-sample-all" >/dev/null
+# Older kernels may expose the legacy ip_conntrack proc filename.
+cp "$TMP/proc/net/nf_conntrack" "$TMP/proc/net/ip_conntrack"
+rm -f "$TMP/proc/net/nf_conntrack"
+run_cli conntrack sample 1 > "$TMP/conntrack-legacy-file"
+grep -F '[192.0.2.20]:43210 -> [198.51.100.22]:443' "$TMP/conntrack-legacy-file" >/dev/null
+rm -f "$TMP/proc/net/ip_conntrack"
 if run_cli conntrack sample 0 > "$TMP/conntrack-bad-limit" 2>&1; then
   echo 'conntrack sample accepted zero limit' >&2; exit 1
 fi

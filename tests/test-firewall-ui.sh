@@ -77,4 +77,4 @@ grep -F 'every physical WAN/WWAN uplink' "$PAGE" >/dev/null
 
 grep -F 'Do not also enable the separate tunnel-egress block' "$PAGE" >/dev/null
 
-grep -F 'Existing flowtable-offloaded sessions may bypass this forward-chain rule' "$PAGE" >/dev/null
+grep -F 'renderer refuses to apply this guard while software/hardware flow offload is enabled' "$PAGE" >/dev/null
