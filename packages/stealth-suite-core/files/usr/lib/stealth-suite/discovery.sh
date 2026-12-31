@@ -436,6 +436,17 @@ ss_net_topology_tools() {
         _ssnt_batctl=${STEALTH_SUITE_BATCTL_BIN:-batctl}
         _ssnt_iw=${STEALTH_SUITE_IW_BIN:-iw}
         _ssnt_iwinfo=${STEALTH_SUITE_IWINFO_BIN:-iwinfo}
+        printf 'Bridge port forwarding and STP state (read-only)\\n'
+        if ! ss_has "$_ssnt_bridge"; then
+                printf '  bridge utility unavailable\\n'
+        elif "$_ssnt_bridge" -d link show >/dev/null 2>&1; then
+                "$_ssnt_bridge" -d link show 2>&1 | sed -n '1,128p'
+        elif "$_ssnt_bridge" link show >/dev/null 2>&1; then
+                printf '  detailed bridge link output unsupported; showing standard port state\\n'
+                "$_ssnt_bridge" link show 2>&1 | sed -n '1,128p'
+        else
+                printf '  bridge port state unavailable (bridge link show failed)\\n'
+        fi
         printf 'Bridge VLAN membership (read-only)\n'
         if ss_has "$_ssnt_bridge"; then "$_ssnt_bridge" vlan show 2>&1 | sed -n '1,100p'; else printf '  bridge utility unavailable; bridge ports are shown from sysfs\n'; fi
         printf 'Bridge multicast database (IPv4 IGMP / IPv6 MLD; read-only)\n'
