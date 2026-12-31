@@ -104,6 +104,13 @@ IW
 cat > "$TMP/bin/bridge" <<'BRIDGE'
 #!/bin/sh
 case "$*" in
+  "-d link show")
+    [ "${SS_TEST_BRIDGE_DEBUG_FAIL:-0}" = 0 ] || exit 2
+    printf '%s\n' '4: lan1 state forwarding priority 32 cost 100 hairpin off guard off learning on flood on mcast_flood on bcast_flood on' '5: lan2 state blocking priority 32 cost 100 hairpin off guard off learning on flood on mcast_flood on bcast_flood on'
+    ;;
+  "link show")
+    printf '%s\n' '4: lan1 state forwarding' '5: lan2 state blocking'
+    ;;
   "vlan show")
     printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10'
     ;;
@@ -231,6 +238,11 @@ CLI="$CORE/usr/sbin/stealth-suite"
 # attribute is reported at the exact assertion rather than as a silent exit.
 set -x
 "$CLI" interfaces > "$TMP/interfaces"
+grep -F '4: lan1 state forwarding priority 32 cost 100' "$TMP/interfaces" >/dev/null
+grep -F '5: lan2 state blocking priority 32 cost 100' "$TMP/interfaces" >/dev/null
+SS_TEST_BRIDGE_DEBUG_FAIL=1 "$CLI" interfaces > "$TMP/interfaces-standard-link"
+grep -F 'detailed bridge link output unsupported; showing standard port state' "$TMP/interfaces-standard-link" >/dev/null
+grep -F '5: lan2 state blocking' "$TMP/interfaces-standard-link" >/dev/null
 SS_TEST_BRIDGE_MDB_FAIL=1 "$CLI" interfaces > "$TMP/interfaces-no-mdb"
 grep -F 'bridge multicast database unavailable (bridge mdb show unsupported or failed)' "$TMP/interfaces-no-mdb" >/dev/null
 ! grep -F 'bridge-mdb entries=0' "$TMP/interfaces-no-mdb" >/dev/null
