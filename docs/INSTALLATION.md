@@ -2,7 +2,7 @@
 
 This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
 
-> **Current-source warning:** Source package versions are DNS `0.1.0-r4`, core `0.3.0-r71`, LuCI `0.1.0-r66`, and meta `0.3.0-r12`. Latest host and dual-SDK builds for this source are pending; no current-head APK/IPK artifact is verified yet. The commands below are historical older-package examples and must not be used for the current `r71/r66` source. X-WRT/MIR3 compatibility is not established. OpenWrt SDK artifacts are not X-WRT builds; do not install them on MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance.
+> **Current-source warning:** Source package versions are DNS `0.1.0-r4`, core `0.3.0-r72`, LuCI `0.1.0-r66`, and meta `0.3.0-r12`. Latest host and dual-SDK builds for this source are pending; no current-head APK/IPK artifact is verified yet. The commands below are historical older-package examples and must not be used for the current `r72/r66` source. X-WRT/MIR3 compatibility is not established. OpenWrt SDK artifacts are not X-WRT builds; do not install them on MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance.
 
 > Package filenames and versions in the examples below are preserved to explain APK/IPK command structure only; they are not current-head artifacts.
 

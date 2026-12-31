@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r71` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r72` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r66` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -31,7 +31,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards and expanded fourteen-global/twelve-per-interface tunables, plus an explicit read-only conntrack flow sample (maximum 100 records). Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r71` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
+The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, and an explicit read-only conntrack flow sample (maximum 100 records). Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r71` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
 
 **Last fully CI-verified source/package set:** DNS `r4`, core `r57`, LuCI `r58`, and meta `r12` passed host tests and both MT7620 SDK package formats at checkpoint `9915e13`. The new tunnel-egress code and r59 diagnostic are not marked released until their current-head tests/builds complete.
 
@@ -104,7 +104,7 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 
 ### Historical OpenWrt 25.12.x APK example (older r45 package set; not current source)
 
-OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r71/r66` packages.
+OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r72/r66` packages.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
 2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
@@ -128,7 +128,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### Historical OpenWrt 24.10.x IPK example (older r45 package set; not current source)
 
-These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r71/r66` packages.
+These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r72/r66` packages.
 
 After confirming dependencies are available from the correct 24.10 feed:
 

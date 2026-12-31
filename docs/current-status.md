@@ -1,5 +1,5 @@
 **Snapshot:** 2026-12-31 (recovery branch `recovered/stealth-suite-20261221`; current source includes flow-offload-safe forward guards and expanded tunables. Latest branch-head host and dual-SDK workflows must pass before this source is called fully verified).
-**Current source package versions:** DNS `0.1.0-r4`; core `0.3.0-r71`; LuCI `0.1.0-r66`; meta `0.3.0-r12`. Current-head host and dual-SDK verification is pending; earlier green runs validate earlier commits only.
+**Current source package versions:** DNS `0.1.0-r4`; core `0.3.0-r72`; LuCI `0.1.0-r66`; meta `0.3.0-r12`. Current-head host and dual-SDK verification is pending; earlier green runs validate earlier commits only.
 **Remote publication:** current source is on `recovered/stealth-suite-20261221`. Default branch `dev/initial-core` was not changed. OpenLink was not modified. No tag or GitHub Release has been created.
 **Deployment:** no router has been modified or installed. X-WRT/MIR3 package ABI, kernel compatibility, resolver delivery, firewall/PBR/multi-WAN behavior, resource use and rollback remain unaccepted on hardware. Do not install official OpenWrt SDK packages on MIR3/X-WRT as though they were X-WRT builds.
 

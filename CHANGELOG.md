@@ -1,11 +1,17 @@
 # Changelog
 
+## Recovery-branch flow-offload and CI runner hardening — 2026-12-31
+
+- The forward-path firewall guard now verifies the owning firewall UCI configuration and defaults section before relying on software/hardware flow-offload values. Missing options in a readable defaults section use the platform default (off); unreadable config, missing defaults or failed reads for listed options refuse enforcement.
+- Added regression tests for unreadable firewall UCI, missing defaults, option-get failures and absent-option defaults. Core package release advanced to `0.3.0-r72`.
+- The host runner now invokes shell test files through `sh`, independent of executable mode. The dual-SDK workflow resumes large SDK downloads for longer and detects prolonged transfer stalls.
+
 ## Recovery-branch conntrack visibility and LuCI firewall guidance — 2026-12-31
 
 - Added an explicit `stealth-suite conntrack sample [limit]` command. It reads at most 100 original-direction IPv4/IPv6 conntrack records, displaying protocol, endpoints, ports, state, timeout, mark and zone. It supports modern and legacy proc table filenames, skips malformed rows, and never changes or flushes entries. Default diagnostics continue to avoid endpoint disclosure.
 - Corrected firewall-page text to match fail-closed flow-offload validation; the UI no longer suggests these rules can apply while offload remains active.
 - Added regression coverage for IPv4/IPv6 tuple formatting, sample truncation, malformed records, limit bounds, missing tables and the legacy proc filename.
-- Current source package versions: core `0.3.0-r71`, LuCI `0.1.0-r66`; current-head host and dual-SDK verification is pending.
+- Current source package versions: core `0.3.0-r72`, LuCI `0.1.0-r66`; current-head host and dual-SDK verification is pending.
 
 ## Recovery-branch firewall-safety and tunables follow-up — 2026-12-31
 
@@ -14,7 +20,7 @@
 - The managed tunables allowlist now has fourteen global keys and twelve per-interface IPv4/IPv6 keys. Four global TCP FIN/keepalive settings and three per-interface ARP flags are bounded, default-off and use the existing ownership-aware apply/restore transaction.
 - Added backend transaction, per-interface apply/restore and LuCI/backend/config parity tests. TTL and IPv6 Hop Limit support remain in place.
 - Same-ref workflow concurrency now cancels superseded runs started under the policy. Older runs created before the concurrency rule may continue; only current-head CI verifies current source.
-- Package versions at that earlier checkpoint: DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, meta `0.3.0-r12`. The later r71/r66 source has its own pending host and dual-SDK validation.
+- Package versions at that earlier checkpoint: DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, meta `0.3.0-r12`. The later r72/r66 source has its own pending host and dual-SDK validation.
 
 ## Recovery-branch DNS, QUIC and tunnel-egress follow-up — 2026-12-30
 - Added an opt-in physical-WAN egress guard for selected client networks. It drops/rejects routed client traffic exiting via an explicit WAN/WWAN device group; with complete uplink membership and a router-tunnel route, this can block direct VPN endpoints, HTTPS proxies and DoH over TCP/443 while leaving inner tunnel traffic unaffected. It does not protect omitted failover uplinks, same-bridge flows or router-originated traffic.
