@@ -260,12 +260,32 @@ ss_bn_bridge_ports() {
         _section=$1
         _network_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || return 1
         _ports=$(printf '%s\n' "$_network_show" | awk -v key="network.$_section.ports" '
+                function parse_value(value, rest, token, end_quote) {
+                        rest=value
+                        sub(/^[[:space:]]+/, "", rest)
+                        if (rest == "") { bad=1; return }
+                        while (length(rest) > 0) {
+                                sub(/^[[:space:]]+/, "", rest)
+                                if (rest == "") break
+                                if (substr(rest,1,1) == quote) {
+                                        rest=substr(rest,2)
+                                        end_quote=index(rest,quote)
+                                        if (!end_quote) { bad=1; return }
+                                        token=substr(rest,1,end_quote-1)
+                                        rest=substr(rest,end_quote+1)
+                                } else {
+                                        if (rest ~ /[[:space:]]/) { bad=1; return }
+                                        token=rest
+                                        rest=""
+                                }
+                                if (token !~ /^[A-Za-z0-9_.:%-]+$/) { bad=1; return }
+                                print token
+                        }
+                }
                 BEGIN { quote=sprintf("%c",39) }
                 index($0,key"=") == 1 {
                         value=substr($0,length(key)+2)
-                        sub("^"quote,"",value); sub(quote"$","",value)
-                        if (value ~ /^[A-Za-z0-9_.:%-]+$/) print value
-                        else bad=1
+                        parse_value(value)
                 }
                 END { if (bad) exit 1 }
         ') || return 1

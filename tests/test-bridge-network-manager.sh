@@ -21,7 +21,7 @@ ln -s ../br-lan "$SYS/lan2/master"
 ln -s ../br-lan "$SYS/lan3/master"
 ln -s ../br-voucher "$SYS/eth0.3/master"
 printf 'original network config\n' > "$TMP/network"
-printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1'\nnetwork.@device[0].ports='lan2'\nnetwork.@device[0].ports='lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\nnetwork.@device[3]=device\nnetwork.@device[3].name='br-voucher'\nnetwork.@device[3].type='bridge'\nnetwork.@device[3].ports='eth0.3'\nnetwork.@device[4]=device\nnetwork.@device[4].name='eth0.3'\nnetwork.@device[4].type='8021q'\nnetwork.@device[4].ifname='eth0'\nnetwork.@device[4].vid='3'\nnetwork.macvlan_dev=device\nnetwork.macvlan_dev.name='mv-wan'\nnetwork.macvlan_dev.type='macvlan'\n" > "$TMP/network.show"
+printf "network.@device[0]=device\nnetwork.@device[0].name=br-lan\nnetwork.@device[0].type=bridge\nnetwork.@device[0].ports='lan1' 'lan2' 'lan3'\nnetwork.lan2_dev=device\nnetwork.lan2_dev.name=lan2\nnetwork.lan3_dev=device\nnetwork.lan3_dev.name=lan3\nnetwork.@device[3]=device\nnetwork.@device[3].name='br-voucher'\nnetwork.@device[3].type='bridge'\nnetwork.@device[3].ports='eth0.3'\nnetwork.@device[4]=device\nnetwork.@device[4].name='eth0.3'\nnetwork.@device[4].type='8021q'\nnetwork.@device[4].ifname='eth0'\nnetwork.@device[4].vid='3'\nnetwork.macvlan_dev=device\nnetwork.macvlan_dev.name='mv-wan'\nnetwork.macvlan_dev.type='macvlan'\n" > "$TMP/network.show"
 printf 'stp=1\nigmp_snooping=1\nmulticast_querier=1\nsnoop_igmp_version=3\nsnoop_mld_version=2\nisolate=1\n' > "$TMP/expected"
 : > "$TMP/overrides"
 
@@ -294,6 +294,7 @@ printf "network.@device[0].ports='bad port'\n" >> "$TMP/network.invalid"
 MOCK_NETWORK_SHOW="$TMP/network.invalid"
 export MOCK_NETWORK_SHOW
 _lan_bridge_section=$(ss_bn_find_bridge_section br-lan)
+[ "$(ss_bn_bridge_ports "$_lan_bridge_section")" = "lan1 lan2 lan3" ]
 if ss_bn_bridge_ports "$_lan_bridge_section" > "$TMP/invalid-bridge-ports.out" 2>&1; then
         echo 'Bridge network manager accepted a malformed bridge port list' >&2; exit 1
 fi
