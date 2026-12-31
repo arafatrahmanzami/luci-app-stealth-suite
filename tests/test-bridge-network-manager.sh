@@ -78,6 +78,7 @@ SHOW
     [ "${1:-}" = network ] || exit 1
     cat "$MOCK_OVERRIDES" >> "$MOCK_NETWORK_CONFIG"
     while IFS='=' read -r key value; do
+      printf 'commit-key=%s value=%s\\n' "$key" "$value" >> "$MOCK_COMMIT_LOG"
       case "$key" in
         network.@device\[0\].stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
         network.@device\[0\].igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
@@ -129,6 +130,8 @@ chmod +x "$TMP/watchdog.sh"
 export PATH="$TMP/bin:$PATH"
 export MOCK_NETWORK_SHOW="$TMP/network.show" MOCK_NETWORK_CONFIG="$TMP/network"
 export MOCK_OVERRIDES="$TMP/overrides" MOCK_DEFAULTS="$TMP/defaults" MOCK_SYS="$SYS" MOCK_BRIDGE_LOG="$TMP/bridge.log"
+export MOCK_COMMIT_LOG="$TMP/commit.log"
+: > "$MOCK_COMMIT_LOG"
 cat > "$TMP/defaults" <<'DEFAULTS'
 stealth-suite.bridge_manager.enabled=1
 stealth-suite.bridge_manager.confirm_timeout=60
@@ -305,7 +308,19 @@ if ss_bn_bridge_ports missing_section > "$TMP/empty-bridge-ports.out" 2>&1; then
         echo 'Bridge network manager accepted an empty bridge port list' >&2; exit 1
 fi
 
-ss_bn_apply > "$TMP/apply.out"
+if ! ss_bn_apply > "$TMP/apply.out" 2>&1; then
+        echo 'Bridge Apply diagnostic:'
+        cat "$TMP/apply.out"
+        echo 'UCI override journal:'
+        cat "$MOCK_OVERRIDES"
+        echo 'UCI commit keys:'
+        cat "$MOCK_COMMIT_LOG"
+        echo 'br-lan sysfs state:'
+        for _file in stp_state multicast_snooping multicast_querier multicast_igmp_version multicast_mld_version; do
+                printf '%s=' "$_file"; cat "$SYS/br-lan/bridge/$_file"
+        done
+        exit 1
+fi
 grep -F 'applied with timed rollback' "$TMP/apply.out" >/dev/null
 [ "$(cat "$SYS/lan2/brport/isolated")" = 1 ]
 [ "$(cat "$SYS/lan3/brport/isolated")" = 1 ]
