@@ -30,7 +30,7 @@ Usage:
   stealth-suite devices
   stealth-suite firewall status|render|counters|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
-  stealth-suite conntrack inspect
+  stealth-suite conntrack inspect|sample [limit]
   stealth-suite multiwan inspect
   stealth-suite routes
   stealth-suite tunables list|catalog [prefix] [limit]|apply|apply-runtime|restore
@@ -94,8 +94,17 @@ main() {
                         if [ "${1:-status}" = inspect ]; then ss_firewall_inspect; else ss_fw_dispatch "${1:-status}" "${2:-}"; fi
                         ;;
                 conntrack)
-                        [ "${1:-}" = inspect ] || { printf 'conntrack requires inspect\n' >&2; return 2; }
-                        ss_conntrack_inspect
+                        case "${1:-inspect}" in
+                                inspect)
+                                        [ "$#" -eq 1 ] || { printf 'conntrack inspect accepts no extra arguments\\n' >&2; return 2; }
+                                        ss_conntrack_inspect
+                                        ;;
+                                sample)
+                                        [ "$#" -le 2 ] || { printf 'conntrack sample accepts an optional row limit\\n' >&2; return 2; }
+                                        ss_conntrack_sample "${2:-20}"
+                                        ;;
+                                *) printf 'conntrack requires inspect or sample [limit]\\n' >&2; return 2 ;;
+                        esac
                         ;;
                 multiwan)
                         [ "${1:-}" = inspect ] || { printf 'multiwan requires inspect\n' >&2; return 2; }
