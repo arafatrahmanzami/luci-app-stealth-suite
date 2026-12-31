@@ -127,7 +127,7 @@ IW
 cat > "$TMP/bin/bridge" <<'BRIDGE'
 #!/bin/sh
 case "$*" in
-  'vlan show') printf '%s\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'lan1               10' ;;
+  'vlan show') printf '%s\\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'eth0.1             1 PVID Egress Untagged' 'br-voucher         1 PVID Egress Untagged' 'eth0.3             1 PVID Egress Untagged' 'lan1               10' ;;
   'mdb show') printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp' 'dev br-lan port lan2 grp ff3e::1234 temp' ;;
   *) exit 2 ;;
 esac
@@ -221,6 +221,21 @@ network.@switch_vlan[0]=switch_vlan
 network.@switch_vlan[0].device='switch0'
 network.@switch_vlan[0].vlan='10'
 network.@switch_vlan[0].ports='0t 1'
+network.@switch_vlan[1]=switch_vlan
+network.@switch_vlan[1].device='switch0'
+network.@switch_vlan[1].vlan='1'
+network.@switch_vlan[1].vid='1'
+network.@switch_vlan[1].ports='6t 4'
+network.@switch_vlan[2]=switch_vlan
+network.@switch_vlan[2].device='switch0'
+network.@switch_vlan[2].vlan='2'
+network.@switch_vlan[2].vid='2'
+network.@switch_vlan[2].ports='6t 0'
+network.@switch_vlan[3]=switch_vlan
+network.@switch_vlan[3].device='switch0'
+network.@switch_vlan[3].vlan='3'
+network.@switch_vlan[3].vid='3'
+network.@switch_vlan[3].ports='6t 1'
 network.wan.password='never-print-this-secret'
 NETWORK
 export PATH="$TMP/bin:$PATH"
@@ -285,6 +300,11 @@ if grep -F 'MIB_PRIVATE_COUNTER_' "$TMP/interfaces" >/dev/null; then
   exit 1
 fi
 grep -F 'section=switch0 type=switch' "$TMP/interfaces" >/dev/null
+grep -F 'section=@switch_vlan[1] type=switch_vlan name=- device=switch0 ports=6t 4 parent=- vid=1 vlan=1 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
+grep -F 'section=@switch_vlan[2] type=switch_vlan name=- device=switch0 ports=6t 0 parent=- vid=2 vlan=2 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
+grep -F 'section=@switch_vlan[3] type=switch_vlan name=- device=switch0 ports=6t 1 parent=- vid=3 vlan=3 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
+grep -F 'eth0.1             1 PVID Egress Untagged' "$TMP/interfaces" >/dev/null
+grep -F 'eth0.3             1 PVID Egress Untagged' "$TMP/interfaces" >/dev/null
 grep -F 'device=switch0' "$TMP/interfaces" >/dev/null
 grep -F 'lan1               10' "$TMP/interfaces" >/dev/null
 grep -F 'bridge=br-lan stp_state=1 vlan_filtering=1 multicast_snooping_igmp_mld=1 multicast_querier=0 default_pvid=1' "$TMP/interfaces" >/dev/null
