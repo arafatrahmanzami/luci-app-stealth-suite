@@ -44,6 +44,13 @@ ss_bn_valid_bool() {
         case "$1" in 0|1) return 0 ;; *) return 1 ;; esac
 }
 
+# netifd parses the isolate flag on device sections independently of
+# device type. Permit plain bridge ports and typed 802.1Q/802.1ad VLAN devices;
+# keep other typed devices out of this manager's UCI edits.
+ss_bn_port_device_type_supported() {
+        case "$1" in ''|8021q|8021ad) return 0 ;; *) return 1 ;; esac
+}
+
 ss_bn_valid_version() {
         _kind=$1 _value=$2
         case "$_kind:$_value" in igmp:2|igmp:3|mld:1|mld:2) return 0 ;; *) return 1 ;; esac
@@ -288,9 +295,9 @@ ss_bn_find_port_section() {
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
                 _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
-                [ -z "$_type" ] || {
+                ss_bn_port_device_type_supported "$_type" || {
                         IFS=$_old_ifs
-                        printf 'Port %s has a non-generic UCI device type; refusing to override it.\n' "$_wanted" >&2
+                        printf 'Port %s has unsupported UCI device type %s for bridge isolation.\n' "$_wanted" "$_type" >&2
                         return 1
                 }
                 _count=$((_count + 1)); _found=$_section
@@ -324,7 +331,7 @@ ss_bn_lookup_port_section() {
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
                 _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
-                [ -z "$_type" ] || { IFS=$_old_ifs; return 1; }
+                ss_bn_port_device_type_supported "$_type" || { IFS=$_old_ifs; return 1; }
                 _count=$((_count + 1)); _found=$_section
         done
         IFS=$_old_ifs
