@@ -25,8 +25,8 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r70` core / `r65` LuCI source is not yet represented by a verified artifact. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r70` core / `r65` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r71` core / `r66` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r71` core / `r66` LuCI source is not yet represented by a verified artifact. |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
@@ -104,7 +104,7 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 
 ### Historical OpenWrt 25.12.x APK example (older r45 package set; not current source)
 
-OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r70/r65` packages.
+OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r71/r66` packages.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
 2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
@@ -128,7 +128,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### Historical OpenWrt 24.10.x IPK example (older r45 package set; not current source)
 
-These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r70/r65` packages.
+These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r71/r66` packages.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
