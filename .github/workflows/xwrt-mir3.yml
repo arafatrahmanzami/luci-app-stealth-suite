@@ -1,0 +1,141 @@
+name: X-WRT 6.18.55 Mi Router R3 APK build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-xwrt-r0-d4ebb18-mir3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      XWRT_SOURCE_REV: d4ebb18563a339494615984509e9a149fb320090
+      XWRT_PACKAGES_REV: 9700179642946c2aa1a7bad5753a4586862b9a8d
+      XWRT_LUCI_REV: e12c6d6c4638b7fa4513205264aad1b202ea6ab2
+      XWRT_ROUTING_REV: 4b9891b9136259f93294a424507ed24c5e8c1cbd
+      XWRT_TELEPHONY_REV: 9bcb6d71db03377ff49ccb099be763add9a5b059
+      XWRT_VIDEO_REV: e7c09fa7d264039622f8cfab25e6a1eee651c3ea
+      XWRT_EXTRA_REV: 8ba01b895e53047989580d5b791e82eb020550d5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install X-WRT build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext \
+            git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev \
+            file curl zstd binutils libelf-dev lib32gcc-s1 libc6-dev-i386 subversion \
+            autoconf automake libtool autopoint device-tree-compiler liblzma-dev libzstd-dev
+
+      - name: Fetch the exact firmware source revision
+        run: |
+          set -eu
+          git clone --filter=blob:none --no-checkout https://github.com/x-wrt/x-wrt.git "$RUNNER_TEMP/xwrt"
+          git -C "$RUNNER_TEMP/xwrt" fetch --depth=1 origin "$XWRT_SOURCE_REV"
+          git -C "$RUNNER_TEMP/xwrt" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/xwrt" rev-parse HEAD)" = "$XWRT_SOURCE_REV"
+          cd "$RUNNER_TEMP/xwrt"
+          grep -F 'KERNEL_PATCHVER:=6.18' target/linux/ramips/Makefile
+          grep -F 'LINUX_VERSION-6.18 = .55' target/linux/generic/kernel-6.18
+          grep -F 'TARGET_DEVICES += xiaomi_miwifi-r3' target/linux/ramips/image/mt7620.mk
+          grep -F 'define Package/ip-bridge' package/network/utils/iproute2/Makefile
+
+      - name: Pin feeds to revisions at the firmware build timestamp
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/xwrt"
+          ./scripts/feeds update -a
+          pin_feed() {
+            name="$1"
+            revision="$2"
+            git -C "feeds/$name" fetch --no-tags origin "$revision"
+            git -C "feeds/$name" checkout --detach "$revision"
+            test "$(git -C "feeds/$name" rev-parse HEAD)" = "$revision"
+          }
+          pin_feed packages "$XWRT_PACKAGES_REV"
+          pin_feed luci "$XWRT_LUCI_REV"
+          pin_feed routing "$XWRT_ROUTING_REV"
+          pin_feed telephony "$XWRT_TELEPHONY_REV"
+          pin_feed video "$XWRT_VIDEO_REV"
+          pin_feed x "$XWRT_EXTRA_REV"
+          ./scripts/feeds install -a
+
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            cp -a "$GITHUB_WORKSPACE/packages/$package" package/
+          done
+
+      - name: Configure the MIR3 target and APK package manager
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/xwrt"
+          cat >> .config <<'CONFIG'
+          CONFIG_TARGET_ramips=y
+          CONFIG_TARGET_ramips_mt7620=y
+          CONFIG_TARGET_ramips_mt7620_DEVICE_xiaomi_miwifi-r3=y
+          CONFIG_USE_APK=y
+          CONFIG_SIGN_EACH_PACKAGE=n
+          CONFIG_PACKAGE_ip-bridge=m
+          CONFIG_PACKAGE_stealth-adblock=m
+          CONFIG_PACKAGE_stealth-suite-core=m
+          CONFIG_PACKAGE_luci-app-stealth-suite=m
+          CONFIG_PACKAGE_stealth-suite=m
+          CONFIG
+          make defconfig
+          grep -F 'CONFIG_TARGET_ramips=y' .config
+          grep -F 'CONFIG_TARGET_ramips_mt7620=y' .config
+          grep -F 'CONFIG_TARGET_ramips_mt7620_DEVICE_xiaomi_miwifi-r3=y' .config
+          grep -F 'CONFIG_TARGET_ARCH_PACKAGES="mipsel_24kc"' .config
+          grep -F 'CONFIG_USE_APK=y' .config
+          grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -F 'LUCI_PKGARCH:=all' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+
+      - name: Build ip-bridge and all four Stealth Suite packages
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/xwrt"
+          make -j2 V=s \
+            package/network/utils/iproute2/compile \
+            package/stealth-adblock/compile \
+            package/stealth-suite-core/compile \
+            package/luci-app-stealth-suite/compile \
+            package/stealth-suite/compile
+
+      - name: Verify MIR3 APK artifacts and checksums
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/xwrt"
+          mkdir -p "$GITHUB_WORKSPACE/xwrt-mir3-artifacts"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "$package-*.apk" -print -quit)
+            test -n "$artifact" || { echo "Missing X-WRT APK package: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/"
+          done
+          ip_bridge=$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)
+          test -n "$ip_bridge" || { echo "Missing ip-bridge dependency APK" >&2; exit 1; }
+          cat > "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/SOURCE.txt" <<EOF_SOURCE
+          X-WRT source revision: $XWRT_SOURCE_REV
+          Target profile: xiaomi_miwifi-r3
+          Target: ramips/mt7620
+          Architecture: mipsel_24kc
+          Kernel source: 6.18.55
+          Package manager: APK
+          packages feed: $XWRT_PACKAGES_REV
+          luci feed: $XWRT_LUCI_REV
+          routing feed: $XWRT_ROUTING_REV
+          telephony feed: $XWRT_TELEPHONY_REV
+          video feed: $XWRT_VIDEO_REV
+          x-wrt feed: $XWRT_EXTRA_REV
+          Dependency build: $ip_bridge
+          EOF_SOURCE
+          (cd "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" && sha256sum ./*.apk > SHA256SUMS)
+          test "$(find "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          ls -lh "$GITHUB_WORKSPACE/xwrt-mir3-artifacts"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-xwrt-r0-d4ebb18-mir3-mipsel-apk
+          path: xwrt-mir3-artifacts/*
+          if-no-files-found: error
