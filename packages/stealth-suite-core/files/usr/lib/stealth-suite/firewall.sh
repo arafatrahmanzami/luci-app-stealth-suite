@@ -1009,10 +1009,29 @@ ss_fw_render_wan_input_policies() {
 # Refuse to claim enforcement while fw4 flow offload is configured or an
 # active inet flowtable exists; the Suite does not alter external fw4 settings.
 ss_fw_validate_no_flow_offload() {
+        # Read the owning firewall config first. An option genuinely absent
+        # from a readable defaults section uses OpenWrt's default (off); a
+        # missing/unreadable config or a failed read of a listed option is unknown.
+        _ssvfo_config=$("$SS_UCI_BIN" -q show firewall 2>/dev/null) || {
+                printf 'Could not read firewall UCI configuration; refusing to claim forward-path guard enforcement.\n' >&2
+                return 1
+        }
+        if ! printf '%s\n' "$_ssvfo_config" | grep -F 'firewall.@defaults[0]=defaults' >/dev/null; then
+                printf 'Cannot find firewall defaults section; refusing to claim forward-path guard enforcement.\n' >&2
+                return 1
+        fi
         for _ssvfo_option in 'firewall.@defaults[0].flow_offloading' 'firewall.@defaults[0].flow_offloading_hw'; do
-                _ssvfo_value=$("$SS_UCI_BIN" -q get "$_ssvfo_option" 2>/dev/null) || _ssvfo_value=
+                _ssvfo_value=$("$SS_UCI_BIN" -q get "$_ssvfo_option" 2>/dev/null)
+                _ssvfo_status=$?
+                if [ "$_ssvfo_status" -ne 0 ]; then
+                        if printf '%s\n' "$_ssvfo_config" | grep -F "$_ssvfo_option=" >/dev/null; then
+                                printf 'Cannot retrieve configured %s; refusing to claim forward-path guard enforcement.\n' "$_ssvfo_option" >&2
+                                return 1
+                        fi
+                        _ssvfo_value=0
+                fi
                 case "$_ssvfo_value" in
-                        ''|0) ;;
+                        0) ;;
                         1)
                                 printf 'Forward-path guard cannot be enforced while %s is enabled; disable software and hardware flow offloading in the owning firewall configuration, reload fw4, and retry.\n' "$_ssvfo_option" >&2
                                 return 1
