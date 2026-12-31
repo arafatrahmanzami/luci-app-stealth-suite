@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eux
+set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
@@ -195,6 +195,8 @@ export MOCK_NETWORK_SHOW
 [ "$(ss_bn_port_isolate_config lan3)" = 0 ]
 MOCK_NETWORK_SHOW="$TMP/network.show"
 export MOCK_NETWORK_SHOW
+_lan_bridge_section=$(ss_bn_find_bridge_section br-lan)
+[ "$(ss_bn_bridge_ports "$_lan_bridge_section")" = "lan1 lan2 lan3" ]
 
 # The manager supports only generic, 802.1Q and 802.1ad bridge-port sections.
 if ss_bn_find_port_section mv-wan > "$TMP/unsupported-type.out" 2>&1; then
@@ -294,7 +296,6 @@ printf "network.@device[0].ports='bad port'\n" >> "$TMP/network.invalid"
 MOCK_NETWORK_SHOW="$TMP/network.invalid"
 export MOCK_NETWORK_SHOW
 _lan_bridge_section=$(ss_bn_find_bridge_section br-lan)
-[ "$(ss_bn_bridge_ports "$_lan_bridge_section")" = "lan1 lan2 lan3" ]
 if ss_bn_bridge_ports "$_lan_bridge_section" > "$TMP/invalid-bridge-ports.out" 2>&1; then
         echo 'Bridge network manager accepted a malformed bridge port list' >&2; exit 1
 fi
