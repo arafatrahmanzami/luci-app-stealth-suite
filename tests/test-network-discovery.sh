@@ -137,11 +137,11 @@ cat > "$TMP/bin/swconfig" <<'SWCONFIG'
 case "$*" in
   list) echo 'Found: switch0 - mt7620' ;;
   'dev switch0 show')
-    printf '%s\\n' 'Global attributes:' 'arl_table: address resolution table' 'Port 0: MAC de:ad:be:ef:00:01' 'Port 4: MAC de:ad:be:ef:00:04'
-    printf 'Port 0:\\n'
+    printf '%s\n' 'Global attributes:' 'arl_table: address resolution table' 'Port 0: MAC de:ad:be:ef:00:01' 'Port 4: MAC de:ad:be:ef:00:04'
+    printf 'Port 0:\n'
     i=0
     while [ "$i" -lt 115 ]; do
-      printf 'MIB_PRIVATE_COUNTER_%s: 0\\n' "$i"
+      printf 'MIB_PRIVATE_COUNTER_%s: 0\n' "$i"
       i=$((i + 1))
     done
     cat <<'SHOW'
