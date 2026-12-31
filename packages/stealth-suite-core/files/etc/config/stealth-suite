@@ -44,6 +44,26 @@ config tunable 'tcp_syncookies'
         option enabled '0'
         option value '1'
 
+config tunable 'tcp_fin_timeout'
+        option name 'net.ipv4.tcp_fin_timeout'
+        option enabled '0'
+        option value '60'
+
+config tunable 'tcp_keepalive_time'
+        option name 'net.ipv4.tcp_keepalive_time'
+        option enabled '0'
+        option value '7200'
+
+config tunable 'tcp_keepalive_intvl'
+        option name 'net.ipv4.tcp_keepalive_intvl'
+        option enabled '0'
+        option value '75'
+
+config tunable 'tcp_keepalive_probes'
+        option name 'net.ipv4.tcp_keepalive_probes'
+        option enabled '0'
+        option value '9'
+
 config tunable 'ipv4_redirects'
         option name 'net.ipv4.conf.all.accept_redirects'
         option enabled '0'
