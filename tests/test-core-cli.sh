@@ -215,6 +215,7 @@ run_cli() {
 }
 
 run_cli --help | grep -F 'stealth-suite multiwan inspect' >/dev/null
+run_cli --help | grep -F 'stealth-suite conntrack inspect|sample [limit]' >/dev/null
 run_cli --help | grep -F 'stealth-suite devices' >/dev/null
 run_cli --help | grep -F 'stealth-suite backup create' >/dev/null
 run_cli capabilities --json > "$TMP/capabilities.json"
@@ -239,6 +240,30 @@ grep -F 'Connection table interface:         present (not enumerated)' "$TMP/con
 grep -E 'TCP established timeout +432000' "$TMP/conntrack" >/dev/null
 grep -E 'UDP timeout +30' "$TMP/conntrack" >/dev/null
 grep -F 'No conntrack entries are flushed' "$TMP/conntrack" >/dev/null
+# The default diagnostics path deliberately keeps connection endpoints private.
+! grep -F '192.0.2.20' "$TMP/conntrack" >/dev/null
+cat > "$TMP/proc/net/nf_conntrack" <<'CT'
+ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.20 dst=198.51.100.22 sport=43210 dport=443 src=198.51.100.22 dst=192.0.2.20 sport=443 dport=43210 [ASSURED] mark=0x10 zone=2 use=2
+ipv6 10 udp 17 119 src=2001:db8::2 dst=2001:db8::53 sport=53000 dport=53 src=2001:db8::53 dst=2001:db8::2 sport=53 dport=53000 mark=0 zone=3 use=1
+ipv4 2 tcp 6 60 TIME_WAIT src=192.0.2.21 dst=198.51.100.80 sport=43000 dport=80 src=198.51.100.80 dst=192.0.2.21 sport=80 dport=43000
+CT
+run_cli conntrack sample 2 > "$TMP/conntrack-sample"
+grep -F '[192.0.2.20]:43210 -> [198.51.100.22]:443 state=ESTABLISHED timeout=431999 mark=0x10 zone=2' "$TMP/conntrack-sample" >/dev/null
+grep -F '[2001:db8::2]:53000 -> [2001:db8::53]:53 state=- timeout=119 mark=0 zone=3' "$TMP/conntrack-sample" >/dev/null
+grep -F 'Rows shown: 2' "$TMP/conntrack-sample" >/dev/null
+grep -F 'More table rows: yes (sample cap reached)' "$TMP/conntrack-sample" >/dev/null
+run_cli conntrack sample 1 > "$TMP/conntrack-sample-one"
+grep -F 'Rows shown: 1' "$TMP/conntrack-sample-one" >/dev/null
+if run_cli conntrack sample 0 > "$TMP/conntrack-bad-limit" 2>&1; then
+  echo 'conntrack sample accepted zero limit' >&2; exit 1
+fi
+if run_cli conntrack sample 101 > "$TMP/conntrack-high-limit" 2>&1; then
+  echo 'conntrack sample accepted limit above 100' >&2; exit 1
+fi
+rm -f "$TMP/proc/net/nf_conntrack"
+if run_cli conntrack sample > "$TMP/conntrack-no-table" 2>&1; then
+  echo 'conntrack sample unexpectedly succeeded without a table' >&2; exit 1
+fi
 # Malformed counters are reported unavailable rather than interpreted as shell arithmetic.
 printf 'unknown\n' > "$TMP/proc/sys/net/netfilter/nf_conntrack_count"
 run_cli conntrack inspect > "$TMP/conntrack-unavailable"
