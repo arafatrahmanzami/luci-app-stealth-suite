@@ -238,6 +238,10 @@ ss_bn_find_bridge_section() {
                 index(section, ".") != 0 { next }
                 $2 == "device" || $2 == "bridge" { print section }
         ') || return 1
+        # UCI anonymous selectors contain brackets (for example @device[3]).
+        # Disable pathname expansion while iterating those names so files in the
+        # caller's working directory cannot rewrite a selector.
+        case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
         for _section in $_sections; do
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
@@ -247,6 +251,7 @@ ss_bn_find_bridge_section() {
                         _count=$((_count + 1)); _found=$_section
                 fi
         done
+        [ "$_glob_restore" = 0 ] || set +f
         [ "$_count" -eq 1 ] || return 1
         printf '%s\n' "$_found"
 }
@@ -291,18 +296,21 @@ ss_bn_find_port_section() {
         _old_ifs=$IFS
         IFS=$(printf ' \011\012.')
         IFS=${IFS%.}
+        case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
         for _section in $_sections; do
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
                 _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
                 ss_bn_port_device_type_supported "$_type" || {
                         IFS=$_old_ifs
+                        [ "$_glob_restore" = 0 ] || set +f
                         printf 'Port %s has unsupported UCI device type %s for bridge isolation.\n' "$_wanted" "$_type" >&2
                         return 1
                 }
                 _count=$((_count + 1)); _found=$_section
         done
         IFS=$_old_ifs
+        [ "$_glob_restore" = 0 ] || set +f
         [ "$_count" -le 1 ] || { printf 'Multiple network device sections match bridge port %s.\n' "$_wanted" >&2; return 1; }
         if [ "$_count" -eq 1 ]; then printf '%s\n' "$_found"; return 0; fi
         _new=$("$SS_BN_UCI_BIN" -q add network device 2>/dev/null) || return 1
@@ -327,14 +335,20 @@ ss_bn_lookup_port_section() {
         _old_ifs=$IFS
         IFS=$(printf ' \011\012.')
         IFS=${IFS%.}
+        case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
         for _section in $_sections; do
                 _name=$("$SS_BN_UCI_BIN" -q get "network.$_section.name" 2>/dev/null) || _name=
                 [ "$_name" = "$_wanted" ] || continue
                 _type=$("$SS_BN_UCI_BIN" -q get "network.$_section.type" 2>/dev/null) || _type=
-                ss_bn_port_device_type_supported "$_type" || { IFS=$_old_ifs; return 1; }
+                ss_bn_port_device_type_supported "$_type" || {
+                        IFS=$_old_ifs
+                        [ "$_glob_restore" = 0 ] || set +f
+                        return 1
+                }
                 _count=$((_count + 1)); _found=$_section
         done
         IFS=$_old_ifs
+        [ "$_glob_restore" = 0 ] || set +f
         [ "$_count" -le 1 ] || { printf 'Multiple network device sections match bridge port %s.\n' "$_wanted" >&2; return 1; }
         [ "$_count" -eq 0 ] || printf '%s\n' "$_found"
 }
