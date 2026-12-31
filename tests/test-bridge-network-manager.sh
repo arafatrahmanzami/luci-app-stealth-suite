@@ -166,6 +166,25 @@ export STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET="$SYS"
 
 . "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh"
 
+# Anonymous UCI selectors contain glob metacharacters. A matching filename in
+# the caller's working directory must not rewrite @device[n] section names.
+mkdir -p "$TMP/glob"
+: > "$TMP/glob/@device0"
+: > "$TMP/glob/@device3"
+: > "$TMP/glob/@device4"
+(
+        cd "$TMP/glob"
+        ss_bn_find_bridge_section br-lan > "$TMP/glob/bridge-lan"
+        [ "$(cat "$TMP/glob/bridge-lan")" = '@device[0]' ]
+        ss_bn_find_bridge_section br-voucher > "$TMP/glob/bridge-voucher"
+        [ "$(cat "$TMP/glob/bridge-voucher")" = '@device[3]' ]
+        ss_bn_find_port_section eth0.3 > "$TMP/glob/vlan-port"
+        [ "$(cat "$TMP/glob/vlan-port")" = '@device[4]' ]
+        ss_bn_lookup_port_section eth0.3 > "$TMP/glob/vlan-restore"
+        [ "$(cat "$TMP/glob/vlan-restore")" = '@device[4]' ]
+        case $- in *f*) echo 'Bridge manager left pathname expansion disabled' >&2; exit 1 ;; esac
+)
+
 # Resolve newline-separated UCI device sections and preserve a pre-existing
 # per-port isolate value rather than silently treating an unread section as false.
 cp "$TMP/network.show" "$TMP/network.port-isolate"
