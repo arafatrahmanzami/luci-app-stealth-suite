@@ -86,23 +86,23 @@ ss_conntrack_inspect() {
 # diagnostics and the LuCI overview do not disclose client/server addresses.
 # The input is bounded to N+1 lines (N capped at 100), not the full conntrack table.
 ss_conntrack_sample() {
-        limit=\${1:-20}
-        case "$limit" in ''|*[!0-9]*) printf 'Sample limit must be an integer from 1 to 100.\\n' >&2; return 2 ;; esac
-        [ "\${#limit}" -le 3 ] && [ "$limit" -ge 1 ] && [ "$limit" -le 100 ] || {
-                printf 'Sample limit must be an integer from 1 to 100.\\n' >&2
+        limit=${1:-20}
+        case "$limit" in ''|*[!0-9]*) printf 'Sample limit must be an integer from 1 to 100.\n' >&2; return 2 ;; esac
+        [ "${#limit}" -le 3 ] && [ "$limit" -ge 1 ] && [ "$limit" -le 100 ] || {
+                printf 'Sample limit must be an integer from 1 to 100.\n' >&2
                 return 2
         }
 
         table="$SS_CONNTRACK_PROC_ROOT/net/nf_conntrack"
         [ -r "$table" ] || table="$SS_CONNTRACK_PROC_ROOT/net/ip_conntrack"
         [ -r "$table" ] || {
-                printf 'Conntrack tuple table is unavailable or not readable.\\n' >&2
+                printf 'Conntrack tuple table is unavailable or not readable.\n' >&2
                 return 1
         }
 
-        printf 'Conntrack flow sample (read-only; original direction only)\\n'
-        printf 'Sample limit: %s rows (maximum 100)\\n' "$limit"
-        printf '%s\\n' 'Family Protocol Source -> Destination State Timeout Mark Zone'
+        printf 'Conntrack flow sample (read-only; original direction only)\n'
+        printf 'Sample limit: %s rows (maximum 100)\n' "$limit"
+        printf '%s\n' 'Family Protocol Source -> Destination State Timeout Mark Zone'
         awk -v max="$limit" '
                 function safe_token(value) {
                         return (value ~ /^[A-Za-z0-9_.:-]+$/) ? value : "-"
@@ -140,15 +140,15 @@ ss_conntrack_sample() {
                                 skipped++
                                 next
                         }
-                        printf "%-4s %-8s [%s]:%s -> [%s]:%s state=%s timeout=%s mark=%s zone=%s\\n", family, protocol, src, sport, dst, dport, state, timeout, mark, zone
+                        printf "%-4s %-8s [%s]:%s -> [%s]:%s state=%s timeout=%s mark=%s zone=%s\n", family, protocol, src, sport, dst, dport, state, timeout, mark, zone
                         shown++
                 }
                 END {
-                        printf "Rows shown: %d\\n", shown
-                        printf "Malformed/unsupported rows skipped: %d\\n", skipped
-                        printf "More table rows: %s\\n", more ? "yes (sample cap reached)" : "no (end of table reached)"
+                        printf "Rows shown: %d\n", shown
+                        printf "Malformed/unsupported rows skipped: %d\n", skipped
+                        printf "More table rows: %s\n", more ? "yes (sample cap reached)" : "no (end of table reached)"
                 }
         ' "$table"
-        printf '\\nEndpoint visibility: this explicit command displays original-direction addresses and ports; treat its output as sensitive.\\n'
-        printf 'No conntrack entries are flushed, and no kernel parameters are changed.\\n'
+        printf '\nEndpoint visibility: this explicit command displays original-direction addresses and ports; treat its output as sensitive.\n'
+        printf 'No conntrack entries are flushed, and no kernel parameters are changed.\n'
 }
