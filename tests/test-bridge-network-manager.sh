@@ -140,7 +140,7 @@ stealth-suite.lan_control.snoop_igmp_version=3
 stealth-suite.lan_control.snoop_mld_version=2
 stealth-suite.guest_ports.enabled=1
 stealth-suite.guest_ports.bridge=br-lan
-stealth-suite.guest_ports.ports=lan2,lan3
+stealth-suite.guest_ports.ports=lan2,lan3,eth0.3
 stealth-suite.guest_ports.isolate=1
 DEFAULTS
 
