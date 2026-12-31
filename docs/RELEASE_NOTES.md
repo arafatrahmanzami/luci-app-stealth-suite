@@ -1,118 +1,54 @@
-# Installation and upgrade
+# Stealth Suite 0.3.0-rc1 — Release candidate
 
-This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
+Stealth Suite is a modular OpenWrt DNS protection and network-policy suite. This is a **release candidate**, not a production certification or a claim of full SafeShield/RouterOS/pfSense parity.
 
-> **Current-source warning:** Source package versions are DNS `0.1.0-r4`, core `0.3.0-r71`, LuCI `0.1.0-r66`, and meta `0.3.0-r12`. Latest host and dual-SDK builds for this source are pending; no current-head APK/IPK artifact is verified yet. The commands below are historical older-package examples and must not be used for the current `r71/r66` source. X-WRT/MIR3 compatibility is not established. OpenWrt SDK artifacts are not X-WRT builds; do not install them on MIR3/X-WRT without an exact matching SDK/kernel/package ABI and device acceptance.
+## Current source package set (current-head build verification pending)
 
-> Package filenames and versions in the examples below are preserved to explain APK/IPK command structure only; they are not current-head artifacts.
+- `stealth-adblock` — `0.1.0-r4`
+- `stealth-suite-core` — `0.3.0-r71`
+- `luci-app-stealth-suite` — `0.1.0-r66`
+- `stealth-suite` — `0.3.0-r12` (optional meta-package)
 
-## 1. Identify firmware and package manager
+All four packages are architecture-independent (`all`). The package contents still depend on the target firmware's package manager, LuCI/ucode ABI, libraries, resolver layout and trusted dependency feeds.
 
-Run over SSH:
+## Included
 
-```sh
-cat /etc/openwrt_release
-cat /etc/apk/arch 2>/dev/null
-command -v apk
-command -v opkg
-```
+- Feed-based DNS filtering with local allow/block rules, temporary exceptions, source attribution, bounded downloads, atomic activation and rollback.
+- dnsmasq integration, constrained UCI-managed Unbound integration with RPZ QNAME/CNAME-target blocking and exact passthrough exceptions, and constrained SmartDNS `custom.conf` integration. Host CI checks real dnsmasq/Unbound parsers and a pinned SmartDNS binary with live loopback UDP/TCP A/AAAA tests, block/allow semantics and upstream-bypass checks. Target DHCP/RA client delivery and resource acceptance remain open.
+- Separate DNS and core configuration backup/restore with checksums, no-write validation, a durable pre-restore checkpoint and a recovery journal. Active firewall/tunables runtime and external manager configuration are deliberately excluded from the cross-device restore bundle.
+- Suite-owned `inet stealth_suite` firewall policy with dual-stack Raw/Filter, IPv4/IPv6 NAT, address/interface groups, TTL/Hop Limit rewriting, DSCP and TCP MSS ceiling rules, WAN-input guard and timed apply/confirm/rollback. Selected-client DNS, tunnel-egress and physical-WAN egress guards refuse to render when fw4 software/hardware flow offload is enabled, any nftables flowtable exists, or flowtable inspection fails; overlapping tunnel/WAN group members are rejected.
+- Optional captive-portal router-service input exceptions are scoped to explicit client interface groups, address families, transports and listener ports; they remain additive to fw4 and do not manage OpenNDS.
+- Fourteen bounded global tunables and twelve explicit per-interface IPv4/IPv6 tunables, including TCP FIN/keepalive timing and per-interface ARP controls. New entries are disabled by default and share the ownership-aware apply/restore path. Conntrack adds an optional read-only flow sample limited to 100 original-direction records; default diagnostics continue to hide endpoints.
+- Read-only network/device/WAN discovery, PBR/mwan3/mwan4 UCI editors, and a guarded SQM editor with validated CAKE ingress/egress diffserv and host-isolation options. Forward-only per-client DSCP rules can select an explicit MAC or enabled MAC group. The Firewall page and CLI expose bounded read-only nftables per-rule packet/byte counters; no polling or counter reset is performed.
+- ISP-Split/mwan3 safeguards detect both supported nftables mwan3 package names, require the renderer marker and manager version 3.6.0+, and enforce the linked `kiddin9/openwrt-isp-split` v0.2.1 runtime contract: `inet mwan3` must exist. Same-named `ip`/`ip6` tables are inventory-only and fail that fork's compatibility gate. Tagged rules and PBR/mwan mask overlap are reported; `isp_split=1` rules remain protected from generic Suite edits. The adapter does not configure or manage ISP-Split or the external mwan3 runtime.
+- TTL/Hop Limit remains implemented in the Suite-owned nftables table. The legacy modemfeed TTL helper is intentionally not imported because it deletes shared legacy mangle/NAT tables.
+- Host regression coverage for POSIX shell, Lua, native nftables check, real dnsmasq/Unbound parsers, real SmartDNS parser and loopback UDP/TCP query matrix, BusyBox ash/awk, firewall ownership/rollback, routing compatibility and offline Git bundle verification.
 
-Use APK instructions only when `apk` is installed and the firmware is OpenWrt 25.12 or later. Use OPKG instructions only when `opkg` is installed. Never mix package formats.
+## Historical build evidence (these artifacts do not contain current r71/r66 source)
 
-## 2. Back up existing configuration
+The historical checkpoint below documents an earlier green build only. Current recovery-branch source is core `0.3.0-r71` and LuCI `0.1.0-r66`; current-head host and both SDK jobs must complete before these revisions are treated as build-verified.
 
-Stealth Suite DNS settings and shared-core settings are backed up separately. From LuCI, use the DNS Backup / Restore page and the Core Backup / Restore page. Download both archives off the router.
+- Host run [52592169284](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS UDP/TCP query tests, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification.
+- SDK run [52592169238](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) passed all four-package builds and artifact verification for OpenWrt 25.12.7 `ramips/mt7620` APK and OpenWrt 24.10.8 `ramips/mt7620` IPK.
+- OpenWrt 25.12.7 APK artifact [18175153087](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`.
+- OpenWrt 24.10.8 IPK artifact [18173209797](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`.
+- Offline source bundle artifact [18175041941](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284), ZIP SHA-256 `e8c1193a5d834479f3ef1041d4c390f6f0848147817e8d496ee0b72e65df2071`.
 
-Do not assume that either archive includes the active resolver's external package configuration, the live nftables state, PBR/mwan runtime state or another vendor's service state. Keep a separate firmware backup and a way to recover locally.
+The historical artifacts listed above contain DNS `0.1.0-r4`, core `0.3.0-r45`, LuCI `0.1.0-r45`, and meta `0.3.0-r12`; they do not contain the current r70/r65 source. Those earlier four-package SDK artifacts were verified and their IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
 
-## 3. Historical OpenWrt 25.12.x APK example (older package set; not current r70/r65)
+OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
-The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from Actions artifact [`18175153087`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) for source head `de8b5ea`; verify the checksums on your computer, then copy the package files to the router using SCP. ZIP SHA-256: `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`. No GitHub Release/tag has been published yet.
+## Known limitations and acceptance gates
 
-Example verification and copy commands from a Linux workstation:
+- There is no Stealth Suite-owned mark allocator or standalone PCC/weighted-balancing dataplane. PBR, mwan3 and mwan4 retain ownership of marks, routing tables, probes, queues and service lifecycle. Configuration editors and read-only inventories are not proof of runtime coexistence or traffic distribution.
+- General fw4 zone/forwarding/NAT CRUD, bridge-family filtering, STP/IGMP/MLD management, advanced NAT pools/hairpin automation, hierarchical per-device bandwidth guarantees/rate policing, full PCC-to-SQM orchestration and a full conntrack flow manager are not implemented. QoS classification is partial: MAC/MAC-group DSCP tagging feeds native CAKE diffserv/host-isolation options; it does not impose fixed per-device rates.
+- Presence anchors are advisory observations; they do not authenticate devices or enforce access policy. Same-bridge/VLAN isolation and stable device identity remain outstanding.
+- The encrypted-DNS guard is a standard-port rule for selected forwarded clients, not payload inspection: HTTPS-based DoH, alternate ports, VPN tunnels, bridged traffic and router-originated DNS remain outside its scope.
+- dnsmasq and SmartDNS do not inspect recursively followed CNAME targets; current CNAME-target filtering is available only through the constrained UCI-managed Unbound RPZ adapter.
+- Per-device DNS attribution, dedicated blocked-query counters, browser URL/cosmetic filtering, HTTPS interception and CrowdSec firewall-bouncer integration are not implemented.
+- Additional per-interface sysctl keys outside the explicit allowlist, arbitrary driver/module parameters and boot-parameter management remain read-only.
+- X-WRT-specific package ABI and all physical-router acceptance remain open. No live MIR3/X-WRT install, performance benchmark, flash-write test or hardware rollback test has been performed. Do not install these OpenWrt SDK artifacts on the MIR3 as if they were X-WRT packages.
 
-```sh
-sha256sum -c SHA256SUMS
-scp stealth-adblock-0.1.0-r4.apk \
-    stealth-suite-core-0.3.0-r45.apk \
-    luci-app-stealth-suite-0.1.0-r45.apk \
-    root@ROUTER_IP:/tmp/
-scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
-```
+See [Installation and upgrade](INSTALLATION.md), [Current status](current-status.md), [Requirements traceability](requirements-traceability.md), [SafeShield parity](safeshield-parity.md), [native mwan3 / ISP-Split compatibility](mwan3-integration.md), and the [modemfeed source audit](modemfeed-source-audit.md).
 
-On the router, install the three functional packages:
-
-```sh
-apk add --allow-untrusted \
-  /tmp/stealth-adblock-0.1.0-r4.apk \
-  /tmp/stealth-suite-core-0.3.0-r45.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r45.apk
-```
-
-The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
-
-```sh
-apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
-```
-
-These candidate APKs are unsigned. `--allow-untrusted` is required for local installation; use it only for packages downloaded from the project's official release/artifact and verified against its published checksum. Do not add an untrusted package feed. The LuCI upload control may not pass this flag, so the SSH method is the supported approach for these assets.
-
-## 4. Historical OpenWrt 24.10.x IPK example (older package set; not current r70/r65)
-
-These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for source head `de8b5ea` passed compilation, `Architecture: all` control-metadata checks and SHA-256 verification; download artifact [`18173209797`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`. Other 24.10 releases/targets still require the exact matching SDK.
-
-Copy the IPKs to the device and install them:
-
-```sh
-opkg update
-opkg install \
-  /tmp/stealth-adblock_0.1.0-r4_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r45_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r45_all.ipk
-```
-
-The optional aggregate package can be installed separately if the matching IPK was built:
-
-```sh
-opkg install /tmp/stealth-suite_0.3.0-r12_all.ipk
-```
-
-Do not use these example file names unless they exactly match the package names produced by your SDK. Do not use an IPK built for 24.10 with a 25.12 APK firmware, or the reverse.
-
-## 5. Build from a matching OpenWrt/X-WRT tree
-
-Copy the `packages/stealth-adblock`, `packages/stealth-suite-core`, `packages/luci-app-stealth-suite` and `packages/stealth-suite` directories into the firmware build tree's `package/` directory or a local feed. Select the packages in `make menuconfig`, then build:
-
-```sh
-make package/stealth-adblock/compile V=s
-make package/stealth-suite-core/compile V=s
-make package/luci-app-stealth-suite/compile V=s
-make package/stealth-suite/compile V=s
-```
-
-Use the SDK/buildroot from the exact firmware branch. The current CI build uses official OpenWrt 25.12.7 ramips/mt7620, not X-WRT. X-WRT may have different package versions, ABI details, package format, LuCI/ucode versions and dependency recipes. Build and test those packages within the matching X-WRT tree before installing them.
-
-## 6. First login and activation
-
-After installation, sign in to LuCI and open **Services → Stealth Suite** (menu placement may vary). Start with Status and capability diagnostics. Confirm the selected resolver and inspect the read-only network/routing inventory.
-
-Installation does not activate the DNS block policy or firewall module globally. The shipped core configuration defaults to safe mode and modules disabled. Configure only the modules you understand, validate the proposed policy, and use the timed confirmation/rollback workflow for firewall changes. Never make a disruptive change while connected through the only interface you are modifying.
-
-## 7. Upgrade and removal
-
-Before upgrading, record the installed package versions and download fresh DNS/core backups. Install the new package set built for the same firmware series/package manager. Do not use `apk upgrade` or `opkg upgrade` as a substitute for a firmware-aware upgrade plan.
-
-Before removal, disable Stealth Suite-owned DNS and firewall policies through their own CLI/LuCI workflows and verify the external resolver/firewall remains healthy. Package removal is not a substitute for the module's ownership-aware disable procedure. Do not delete external PBR, mwan3/mwan4, resolver or fw4 configuration as part of Stealth Suite cleanup.
-
-## 8. Verify installation
-
-Use:
-
-```sh
-apk list --installed 2>/dev/null | grep -E 'stealth-(adblock|suite)' || true
-opkg list-installed 2>/dev/null | grep -E 'stealth-(adblock|suite)' || true
-stealth-adblock status
-stealth-suite status
-```
-
-If `stealth-suite status` is unavailable on an older package revision, use the LuCI Status and capability pages. For diagnostics, remove router/client identifiers and private feed URLs before posting output publicly.
+No Git tag or GitHub Release has been created; this remains a development/release-candidate branch.
