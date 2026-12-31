@@ -526,6 +526,89 @@ ss_net_bridge_runtime() {
         printf '  unknown means the kernel/sysfs attribute is unavailable or unreadable; this is applied runtime state, not saved UCI intent.\n'
 }
 
+ss_net_swconfig_summary() {
+	_ssnws_bin=$1 _ssnws_switch=$2
+	_ssnws_state=$("$_ssnws_bin" dev "$_ssnws_switch" show 2>&1) || {
+		printf '  switch=%s runtime=unavailable (swconfig show failed)\n' "$_ssnws_switch"
+		return 0
+	}
+	printf '%s\n' "$_ssnws_state" | awk '
+		function emit_port() {
+			if (port == "") return
+			if (port_count < 32)
+				printf "  switch_port=%s pvid=%s link=%s speed=%s\n", port, pvid, link, speed
+			port_count++
+			port=""
+		}
+		function emit_vlan() {
+			if (vlan == "") return
+			if (vlan_count < 32)
+				printf "  switch_vlan=%s vid=%s ports=%s\n", vlan, vid, vlan_ports
+			vlan_count++
+			vlan=""
+		}
+		/^Port [0-9][0-9]*:[[:space:]]*$/ {
+			emit_port()
+			emit_vlan()
+			port=$2
+			sub(/:$/, "", port)
+			pvid="-"
+			link="-"
+			speed="-"
+			next
+		}
+		port != "" && /^[[:space:]]*pvid:[[:space:]]*/ {
+			line=$0
+			sub(/^[[:space:]]*pvid:[[:space:]]*/, "", line)
+			sub(/[[:space:]].*$/, "", line)
+			if (line ~ /^[0-9]+$/) pvid=line
+			next
+		}
+		port != "" && /^[[:space:]]*link:[[:space:]]/ {
+			line=$0
+			if (line ~ /link:up([[:space:]]|$)/) link="up"
+			else if (line ~ /link:down([[:space:]]|$)/) link="down"
+			if (match(line, /speed:[^[:space:]]+/)) speed=substr(line, RSTART+6, RLENGTH-6)
+			next
+		}
+		/^VLAN [0-9][0-9]*:/ {
+			emit_port()
+			emit_vlan()
+			vlan=$2
+			sub(/:$/, "", vlan)
+			vid=vlan
+			vlan_ports="-"
+			if ($3 == "ports:") {
+				line=$0
+				sub(/^VLAN [0-9][0-9]*:[[:space:]]*ports:[[:space:]]*/, "", line)
+				if (line != "") vlan_ports=line
+			}
+			next
+		}
+		vlan != "" && /^[[:space:]]*vid:[[:space:]]*/ {
+			line=$0
+			sub(/^[[:space:]]*vid:[[:space:]]*/, "", line)
+			sub(/[[:space:]].*$/, "", line)
+			if (line ~ /^[0-9]+$/) vid=line
+			next
+		}
+		vlan != "" && /^[[:space:]]*ports:[[:space:]]*/ {
+			line=$0
+			sub(/^[[:space:]]*ports:[[:space:]]*/, "", line)
+			if (line != "") vlan_ports=line
+			next
+		}
+		END {
+			emit_port()
+			emit_vlan()
+			if (port_count == 0 && vlan_count == 0)
+				print "  no parseable swconfig port or VLAN state was returned"
+			if (port_count > 32 || vlan_count > 32)
+				print "  switch summary capped at 32 ports and 32 VLANs"
+		}
+	'
+}
+
 ss_net_topology_tools() {
         _ssnt_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
         _ssnt_swconfig=${STEALTH_SUITE_SWCONFIG_BIN:-swconfig}
@@ -544,8 +627,8 @@ ss_net_topology_tools() {
                         /^Found:/ && $2 ~ /^[A-Za-z0-9_.:-]+$/ { print $2 }
                 ' | while IFS= read -r _ssnt_switch; do
                         [ -n "$_ssnt_switch" ] || continue
-                        printf '  swconfig state: %s (read-only)\n' "$_ssnt_switch"
-                        "$_ssnt_swconfig" dev "$_ssnt_switch" show 2>&1 | sed -n '1,100p'
+                        printf '  swconfig state: %s (read-only; ARL MACs and MIB counters suppressed)\n' "$_ssnt_switch"
+                        ss_net_swconfig_summary "$_ssnt_swconfig" "$_ssnt_switch"
                 done
         else
                 printf '  swconfig unavailable (DSA devices are inspected through sysfs/iproute2)\n'
