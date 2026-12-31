@@ -79,11 +79,11 @@ SHOW
     cat "$MOCK_OVERRIDES" >> "$MOCK_NETWORK_CONFIG"
     while IFS='=' read -r key value; do
       case "$key" in
-        network.@device[0].stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
-        network.@device[0].igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
-        network.@device[0].multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
-        network.@device[0].snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
-        network.@device[0].snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
+        network.@device\[0\].stp) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/stp_state" ;;
+        network.@device\[0\].igmp_snooping) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_snooping" ;;
+        network.@device\[0\].multicast_querier) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_querier" ;;
+        network.@device\[0\].snoop_igmp_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_igmp_version" ;;
+        network.@device\[0\].snoop_mld_version) printf '%s\n' "$value" > "$MOCK_SYS/br-lan/bridge/multicast_mld_version" ;;
         network.@device\[4\].isolate) printf '%s\n' "$value" > "$MOCK_SYS/eth0.3/brport/isolated" ;;
 
       esac
