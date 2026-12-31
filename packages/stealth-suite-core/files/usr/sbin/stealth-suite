@@ -96,14 +96,14 @@ main() {
                 conntrack)
                         case "${1:-inspect}" in
                                 inspect)
-                                        [ "$#" -eq 1 ] || { printf 'conntrack inspect accepts no extra arguments\\n' >&2; return 2; }
+                                        [ "$#" -eq 1 ] || { printf 'conntrack inspect accepts no extra arguments\n' >&2; return 2; }
                                         ss_conntrack_inspect
                                         ;;
                                 sample)
-                                        [ "$#" -le 2 ] || { printf 'conntrack sample accepts an optional row limit\\n' >&2; return 2; }
+                                        [ "$#" -le 2 ] || { printf 'conntrack sample accepts an optional row limit\n' >&2; return 2; }
                                         ss_conntrack_sample "${2:-20}"
                                         ;;
-                                *) printf 'conntrack requires inspect or sample [limit]\\n' >&2; return 2 ;;
+                                *) printf 'conntrack requires inspect or sample [limit]\n' >&2; return 2 ;;
                         esac
                         ;;
                 multiwan)
