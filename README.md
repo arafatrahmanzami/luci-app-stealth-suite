@@ -25,13 +25,13 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r71` core / `r66` LuCI source is not yet represented by a verified artifact. |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r71` core / `r66` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r73` core / `r66` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r73` core / `r66` LuCI source is not yet represented by a verified artifact. |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, bounded read-only conntrack flow samples, and bridge-port forwarding/STP path discovery via `bridge -d link show` with a standard fallback. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r71` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
+The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, bounded read-only conntrack flow samples, and bridge-port forwarding/STP path discovery via `bridge -d link show` with a standard fallback. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r73` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
 
 **Last fully CI-verified source/package set:** DNS `r4`, core `r57`, LuCI `r58`, and meta `r12` passed host tests and both MT7620 SDK package formats at checkpoint `9915e13`. The new tunnel-egress code and r59 diagnostic are not marked released until their current-head tests/builds complete.
 

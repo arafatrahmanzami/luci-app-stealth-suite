@@ -25,7 +25,7 @@ jobs:
           STEALTH_SUITE_REAL_NFT_BIN: /usr/sbin/nft
         run: sh -x ./tests/test-firewall-transaction.sh
       - name: Run POSIX shell, Lua syntax and feed-rule tests
-        run: ./tests/run.sh
+        run: sh ./tests/run.sh
       - name: Build pinned SmartDNS parser
         run: |
           git init "$RUNNER_TEMP/smartdns"

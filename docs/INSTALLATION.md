@@ -25,7 +25,7 @@ Stealth Suite DNS settings and shared-core settings are backed up separately. Fr
 
 Do not assume that either archive includes the active resolver's external package configuration, the live nftables state, PBR/mwan runtime state or another vendor's service state. Keep a separate firmware backup and a way to recover locally.
 
-## 3. Historical OpenWrt 25.12.x APK example (older package set; not current r70/r65)
+## 3. Historical OpenWrt 25.12.x APK example (older package set; not current r73/r66)
 
 The 25.12 series uses APK. Download the four `.apk` files and `SHA256SUMS` from Actions artifact [`18175153087`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238) for source head `de8b5ea`; verify the checksums on your computer, then copy the package files to the router using SCP. ZIP SHA-256: `234c9ac64257c23fb77a6eb2801450f80601d049b5569fc5533630ae0498eb8e`. No GitHub Release/tag has been published yet.
 
@@ -57,7 +57,7 @@ apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
 
 These candidate APKs are unsigned. `--allow-untrusted` is required for local installation; use it only for packages downloaded from the project's official release/artifact and verified against its published checksum. Do not add an untrusted package feed. The LuCI upload control may not pass this flag, so the SSH method is the supported approach for these assets.
 
-## 4. Historical OpenWrt 24.10.x IPK example (older package set; not current r70/r65)
+## 4. Historical OpenWrt 24.10.x IPK example (older package set; not current r73/r66)
 
 These releases use OPKG and `.ipk` packages. The four-package OpenWrt 24.10.8 `ramips/mt7620` IPK artifact for source head `de8b5ea` passed compilation, `Architecture: all` control-metadata checks and SHA-256 verification; download artifact [`18173209797`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`. Other 24.10 releases/targets still require the exact matching SDK.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Recovery-branch CI host-runner invocation fix — 2026-12-31
+
+- The host workflow now launches the POSIX test runner with `sh` rather than relying on the non-executable file mode of `tests/run.sh`. The test runner itself invokes each shell test via `sh`.
+- Corrected current package labels in README and historical installation examples to core `r73` / LuCI `r66`.
+
 ## Recovery-branch bridge port forwarding-state inventory — 2026-12-31
 
 - Added read-only `bridge -d link show` collection for live bridge-port forwarding state and STP path priority/cost. Uses standard `bridge link show` when detailed output is unsupported and caps the output at 128 lines.
@@ -16,7 +21,7 @@
 - Added an explicit `stealth-suite conntrack sample [limit]` command. It reads at most 100 original-direction IPv4/IPv6 conntrack records, displaying protocol, endpoints, ports, state, timeout, mark and zone. It supports modern and legacy proc table filenames, skips malformed rows, and never changes or flushes entries. Default diagnostics continue to avoid endpoint disclosure.
 - Corrected firewall-page text to match fail-closed flow-offload validation; the UI no longer suggests these rules can apply while offload remains active.
 - Added regression coverage for IPv4/IPv6 tuple formatting, sample truncation, malformed records, limit bounds, missing tables and the legacy proc filename.
-- Current source package versions: core `0.3.0-r72`, LuCI `0.1.0-r66`; current-head host and dual-SDK verification is pending.
+- At that earlier checkpoint, source package versions were core `0.3.0-r72` and LuCI `0.1.0-r66`; the later r73/r66 source has separate pending host and dual-SDK validation.
 
 ## Recovery-branch firewall-safety and tunables follow-up — 2026-12-31
 
