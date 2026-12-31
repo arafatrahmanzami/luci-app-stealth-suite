@@ -283,7 +283,7 @@ jobs:
           test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
           core_artifact=$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name 'stealth-suite-core_*_all.ipk' -print -quit)
           core_control=$(tar -xzOf "$core_artifact" ./control.tar.gz | tar -xzOf - ./control)
-          printf '%s\\n' "$core_control" | grep -E '^Depends:.*ip-bridge' >/dev/null
+          printf '%s\n' "$core_control" | grep -E '^Depends:.*ip-bridge' >/dev/null
           for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
             control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
             printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
