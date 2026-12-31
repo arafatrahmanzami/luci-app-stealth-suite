@@ -1,5 +1,10 @@
 # Changelog
 
+## Recovery-branch bridge port forwarding-state inventory — 2026-12-31
+
+- Added read-only `bridge -d link show` collection for live bridge-port forwarding state and STP path priority/cost. Uses standard `bridge link show` when detailed output is unsupported and caps the output at 128 lines.
+- Added fixture coverage for detailed output and fallback. Core package release advanced to `0.3.0-r73`.
+
 ## Recovery-branch flow-offload and CI runner hardening — 2026-12-31
 
 - The forward-path firewall guard now verifies the owning firewall UCI configuration and defaults section before relying on software/hardware flow-offload values. Missing options in a readable defaults section use the platform default (off); unreadable config, missing defaults or failed reads for listed options refuse enforcement.

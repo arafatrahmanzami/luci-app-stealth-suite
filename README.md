@@ -15,7 +15,7 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r72` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `stealth-suite-core` | `0.3.0-r73` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
 | `luci-app-stealth-suite` | `0.1.0-r66` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
@@ -31,7 +31,7 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, and an explicit read-only conntrack flow sample (maximum 100 records). Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r71` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
+The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards that refuse to proceed when firewall UCI/defaults are unreadable, expanded fourteen-global/twelve-per-interface tunables, bounded read-only conntrack flow samples, and bridge-port forwarding/STP path discovery via `bridge -d link show` with a standard fallback. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r71` and `luci-app-stealth-suite 0.1.0-r66` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
 
 **Last fully CI-verified source/package set:** DNS `r4`, core `r57`, LuCI `r58`, and meta `r12` passed host tests and both MT7620 SDK package formats at checkpoint `9915e13`. The new tunnel-egress code and r59 diagnostic are not marked released until their current-head tests/builds complete.
 
@@ -54,7 +54,7 @@ The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN 
 - On-demand read-only discovery across physical/logical netdevs, DSA/switch ports, bridges/bridge ports, 802.1Q and bridge VLANs, macvlan/ipvlan, PPP/bonds/veth/tun/tap, Wi-Fi AP/client/mesh, batman-adv, USB modem QMI/MBIM/NCM/RNDIS, current default routes and logical WAN protocol candidates.
 - Read-only encrypted-DNS/VPN bypass diagnostics inventory recognized proxy packages/processes, local 53/853/443 listeners, tunnel/overlay interfaces and nftables port-expression counts. This is local evidence only; it does not identify arbitrary remote DoH endpoints or traffic carried inside VPN tunnels.
 - Read-only capability, interface, route/rule, firewall, conntrack and PBR/multi-WAN diagnostics, including structured live IPv4/IPv6 ip-rule priorities, effective fwmark selectors, non-main route-table references, `rt_tables` name mappings, explicit nftables/iptables mark masks and per-interface `tc` qdiscs. Conntrack endpoint samples require an explicit CLI subcommand and are capped at 100 records. Discovery never allocates/reserves marks or infers free bits and never mutates network/routing configuration.
-- Read-only bridge L2 inspection: existing bridge VLAN filtering/default PVID, STP, multicast snooping/querier, exposed per-port isolation/hairpin/flood controls, bridge-netfilter sysctls and bridge-family nftables base-chain hooks/priorities/policies/ingress devices. This reports current state only and does not configure switch trunk/access ports or prove hardware-offloaded traffic reaches CPU/host filtering.
+- Read-only bridge L2 inspection: existing bridge VLAN filtering/default PVID, STP, multicast snooping/querier, exposed per-port isolation/hairpin/flood controls, bridge-netfilter sysctls, bridge-port forwarding state/STP path priority/cost (`bridge -d link show`, with fallback) and bridge-family nftables base-chain hooks/priorities/policies/ingress devices. This reports current state only and does not configure switch trunk/access ports or prove hardware-offloaded traffic reaches CPU/host filtering.
 - Device inventory joins DHCP leases, IPv4/IPv6 neighbors, Wi-Fi associations and administrator MAC labels. The inventory itself is observational; separate static MAC groups can be used as forwarded-client firewall selectors.
 - The read-only DNS handoff audit reports configured Stealth Suite port-53 redirects, family, TCP/UDP coverage, input scope and target port. This is configuration evidence only; the audit explicitly does not infer nftables runtime or resolver-listener state.
 - A separate suite-owned `inet stealth_suite` nftables table. It does not edit `inet fw4`.
@@ -104,7 +104,7 @@ Choose the method by the firmware's package manager, not by the router CPU alone
 
 ### Historical OpenWrt 25.12.x APK example (older r45 package set; not current source)
 
-OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r72/r66` packages.
+OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r73/r66` packages.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
 2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
@@ -128,7 +128,7 @@ The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an 
 
 ### Historical OpenWrt 24.10.x IPK example (older r45 package set; not current source)
 
-These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r72/r66` packages.
+These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r73/r66` packages.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
