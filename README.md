@@ -15,8 +15,8 @@ Stealth Suite combines a router-wide DNS domain-filtering engine with a shared O
 | Package | Current version | Purpose |
 |---|---:|---|
 | `stealth-adblock` | `0.1.0-r4` | DNS feeds, local rules and resolver adapters |
-| `stealth-suite-core` | `0.3.0-r59` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
-| `luci-app-stealth-suite` | `0.1.0-r60` | Unified LuCI management interface |
+| `stealth-suite-core` | `0.3.0-r70` | Shared diagnostics, coordinated recovery, live routing-resource inventory, firewall/NAT, ownership inventory and tunables |
+| `luci-app-stealth-suite` | `0.1.0-r65` | Unified LuCI management interface |
 | `stealth-suite` | `0.3.0-r12` | Optional convenience meta-package |
 
 The four packages are **architecture-independent (`Architecture: all`)** in their package metadata. They ship shell, Lua, UCI and data files, not target-compiled application binaries. This removes a CPU-specific binary from these packages; it does **not** remove the need to match the OpenWrt release, package manager, dependencies, LuCI ABI, resolver integration and firmware family. Build validation for one SDK target is not proof of every device/firmware combination.
@@ -25,13 +25,13 @@ The four packages are **architecture-independent (`Architecture: all`)** in thei
 
 | Firmware / build | Package format | Status |
 |---|---|---|
-| OpenWrt 25.12.7, `ramips/mt7620` | APK | Last fully green predecessor `9915e13` passed. Tunnel-egress code on `3211442` has its APK job green; current r59 source verification is running in [SDK run](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580243). |
-| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Last fully green predecessor `9915e13` passed. Tunnel-egress code and current r59 source are rebuilding; see [latest SDK run](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580243). |
+| OpenWrt 25.12.7, `ramips/mt7620` | APK | Current branch-head build pending; the `r70` core / `r65` LuCI source is not yet represented by a verified artifact. |
+| OpenWrt 24.10.8, `ramips/mt7620` | IPK | Current branch-head build pending; the `r70` core / `r65` LuCI source is not yet represented by a verified artifact. |
 | OpenWrt 24.10.x | IPK | Only the pinned 24.10.8 MT7620 SDK is in the CI matrix; other releases/targets remain unverified |
 | X-WRT | Depends on the exact X-WRT branch/build | Not certified by the official OpenWrt SDK build |
 | Other OpenWrt targets / CPU families | APK/IPK package metadata is `all` | No per-target SDK or live-router certification is claimed until separately built and tested |
 
-The current source head is `dd10c761be862cb77fb2c81894145dd0b79f6d58` (`dd10c76`) on `recovered/stealth-suite-20261221`, with core `0.3.0-r59` and LuCI `0.1.0-r60`. The last fully green checkpoint is `9915e13`: host run [52696948019](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52696948019) and SDK run [52696948020](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52696948020) both passed, including the bounded bridge discovery and standard DNS port guard. The subsequent tunnel-egress code is at `e12f22c` with tests at `3211442`; host run [52698809243](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52698809243) is active, while its 25.12 APK step passed and its 24.10 IPK step was still running in SDK run [52698809242](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52698809242). Current r59 diagnostic head host run [52699580227](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580227) and SDK run [52699580243](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52699580243) are the authoritative current-source gates. Do not install an older artifact as though it contained the r59/r60 source.
+The current recovery-branch source includes flow-offload-safe forwarded DNS/VPN guards and expanded fourteen-global/twelve-per-interface tunables. Host and dual-SDK workflows must pass on this branch head before `stealth-suite-core 0.3.0-r70` and `luci-app-stealth-suite 0.1.0-r65` are treated as build-verified. Prior green runs and older artifacts do not validate these revisions.
 
 **Last fully CI-verified source/package set:** DNS `r4`, core `r57`, LuCI `r58`, and meta `r12` passed host tests and both MT7620 SDK package formats at checkpoint `9915e13`. The new tunnel-egress code and r59 diagnostic are not marked released until their current-head tests/builds complete.
 
@@ -71,7 +71,7 @@ The current source head is `dd10c761be862cb77fb2c81894145dd0b79f6d58` (`dd10c76`
 - Firewall validation before mutation, owned-table checks, timed confirmation, watchdog rollback and drift protection.
 - Separate optional fw4 zone-default input transaction for one existing zone (`DROP`/`REJECT` only), with `fw4 check`, staged-UCI refusal, timed rollback, boot recovery, confirmed restore and drift protection; it does not manage general zones, forwarding or NAT.
 - On-demand presence anchors with `any`/`all`, Wi-Fi/observed confidence, grace, local-time windows, manual overrides and 128-event volatile history, bounded to 32 groups and 64 members/group; informational only, without background polling or firewall enforcement.
-- Ten explicit global sysctl controls (including four optional conntrack limits/timeouts) plus nine per-interface IPv4/IPv6 controls (seven IPv4 and two IPv6 selectors). All are opt-in, range-checked and ownership-tracked; interface values retry on netifd `ifup`/`ifupdate` without a polling daemon. Other discovered tunables remain read-only.
+- Fourteen explicit global sysctl controls (including four bounded TCP lifecycle settings and four optional conntrack settings) plus twelve per-interface IPv4/IPv6 controls (ten IPv4 and two IPv6). All are opt-in, range-checked and ownership-tracked; interface values retry on netifd `ifup`/`ifupdate` without polling.
 - Conditional native PBR, mwan3 and mwan4 UCI editors. The SQM editor exposes an allowlisted subset of native CAKE ingress/egress diffserv and host-isolation options; upstream sqm-scripts still owns qdisc creation/runtime. The Firewall page/CLI expose read-only aggregate packet/byte counters per rule in the owned nftables table (no polling or reset).
 - ISP-Split coexistence safeguards for the nftables `mwan3-nft` backend: exact `render_config_ipsets` renderer-marker detection, a minimum-version gate requiring mwan3 3.6.0+, an explicit `inet mwan3` runtime-table gate matching the linked `kiddin9/openwrt-isp-split` CLI/preflight, PBR/mwan3 mask overlap reporting, and protection of `isp_split=1` tagged first-match rules from the generic Suite mwan3 editor. Same-named `ip`/`ip6` tables are inventory-only and do not satisfy that fork's requirement. The adapter does not manage ISP-Split or `inet mwan3`.
 - The tunables catalogue also discovers CPUFreq policy/governor data on demand when the kernel exposes it. CPU frequencies/governors remain read-only observations, not writable Suite controls.
@@ -88,9 +88,9 @@ The following are **not implemented or not target-verified**. They must not be i
 - Full hierarchical per-device bandwidth guarantees, smooth per-device shaping and PCC-to-SQM orchestration. Partial QoS exists: forward-only MAC/MAC-group DSCP tagging, allowlisted CAKE diffserv/host-isolation options, the routed exact-host byte-drop policer above, and read-only packet/byte counters per rule. Upstream sqm-scripts still owns qdisc creation/runtime; counters are not historical or per-flow telemetry.
 - Advanced NAT pools/hairpin behavior, WAN-zone policy management, bridge-family policy enforcement, VLAN/port isolation and Raw bridge ingress. Read-only bridge settings/base-chain inventory is implemented, but switch trunk/access controls and same-bridge enforcement remain unimplemented. Basic family-aware IPv6 NAT is implemented, but target-kernel acceptance is still required.
 - General conntrack tuple management and per-connection controls. Four bounded conntrack sysctl controls are implemented; they do not expose or enumerate connection tuples.
-- Additional per-interface keys outside the nine-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to the ten global and nine per-interface validated allowlists.
+- Additional per-interface keys outside the twelve-key allowlist, arbitrary `/proc/sys` writes, driver/module parameters and boot-parameter management are not implemented. Writable controls remain limited to fourteen global and twelve per-interface validated allowlists.
 - Presence anchors are advisory only and do not authenticate devices or enforce access policy. Same-bridge/VLAN and port isolation remain unimplemented; static MAC-group matching is limited to routed forward firewall rules.
-- Per-network/per-device DNS profiles, resolver-specific egress enforcement, comprehensive HTTPS DoH/DoQ classification and same-bridge enforcement. The optional port guard is limited to TCP/UDP 53 and TCP/UDP 853; optional UDP/443 blocks all QUIC rather than identifying DNS. The router-tunnel and physical-WAN egress guards are explicit interface-group policies; they require complete admin-maintained route/uplink membership and do not inspect TLS payloads or cover traffic that bypasses the routed forward path.
+- Per-network/per-device DNS profiles, resolver-specific egress enforcement, comprehensive HTTPS DoH/DoQ classification and same-bridge enforcement. DNS port guards remain destination-port policies; UDP/443 blocks all QUIC rather than identifying DNS. Router-tunnel and physical-WAN egress guards reject overlapping WAN/tunnel groups and refuse to render when fw4 software/hardware flow offload is enabled, any nftables flowtable is active, or flowtable inspection fails. They do not inspect TLS payloads or cover traffic outside the routed forward path.
 - Per-device query attribution, dedicated blocked-query counters, browser URL/cosmetic filtering and HTTPS interception. dnsmasq and SmartDNS still do not inspect recursively followed CNAME targets; only the constrained Unbound RPZ adapter currently provides that behavior.
 - CrowdSec firewall-bouncer integration.
 - Coordinated DNS/core configuration recovery: validates both component archives before writes, creates a durable pre-restore checkpoint and phase journal, restores DNS then core, and supports rollback after a partial failure. It restores configuration only; the currently active firewall table, tunables runtime, resolver fragments and external package configuration are deliberately preserved rather than imported.
@@ -102,9 +102,9 @@ See [Current status](docs/current-status.md), [Requirements traceability](docs/r
 
 Choose the method by the firmware's package manager, not by the router CPU alone. Do not mix APK and IPK files, and do not install a package built for another OpenWrt release or derivative.
 
-### OpenWrt 25.12.x and later — APK
+### Historical OpenWrt 25.12.x APK example (older r45 package set; not current source)
 
-OpenWrt 25.12 uses `apk`. The current pipeline builds the architecture-independent package set against the official OpenWrt 25.12.7 `ramips/mt7620` SDK. The resulting packages are unsigned CI artifacts; install a locally downloaded release bundle over SSH, not through the LuCI upload widget.
+OpenWrt 25.12 uses `apk`. The command examples below preserve older r45 artifact names only; they are not current `r70/r65` packages.
 
 1. Back up the DNS and core configuration separately. Keep a recovery path and avoid doing this over the only management connection.
 2. Download all four APKs and `SHA256SUMS` from Actions artifact `17792485591` for commit `a1464c8`; no GitHub Release has been published yet. Verify `SHA256SUMS` before copying the packages.
@@ -126,9 +126,9 @@ apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
 
 The `--allow-untrusted` flag is required for unsigned local APKs. Do not add an untrusted third-party repository to make this command work. Dependencies must be available from the router's configured, trusted OpenWrt feeds.
 
-### OpenWrt 24.10.x and earlier OPKG releases — IPK
+### Historical OpenWrt 24.10.x IPK example (older r45 package set; not current source)
 
-These releases use `opkg`, not `apk`. The OpenWrt 24.10.8 `ramips/mt7620` IPK set for commit `a1464c8` compiled, passed `Architecture: all` control-metadata checks and passed its SHA-256 manifest; download artifact `17791348507`. Other OPKG releases/targets still require their own matching SDK build. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; this IPK build is retained as a compatibility matrix, not a recommendation for new deployments. OpenWrt 25.12.7 is the current recommended stable release. Always use the **exact same OpenWrt release and target SDK** as the router.
+These releases use `opkg`, not `apk`. The command examples below preserve older r45 IPK names only; they are not current `r70/r65` packages.
 
 After confirming dependencies are available from the correct 24.10 feed:
 
