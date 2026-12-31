@@ -7,6 +7,10 @@ ss_tunables_list() {
         printf '%-47s %-18s %-14s\n' '-----------------------------------------------' '------------------' '--------------'
         for name in \
                 net.ipv4.tcp_syncookies \
+                net.ipv4.tcp_fin_timeout \
+                net.ipv4.tcp_keepalive_time \
+                net.ipv4.tcp_keepalive_intvl \
+                net.ipv4.tcp_keepalive_probes \
                 net.ipv4.conf.all.accept_redirects \
                 net.ipv6.conf.all.accept_redirects \
                 net.ipv4.icmp_ratelimit \
@@ -27,7 +31,7 @@ ss_tunables_list() {
         printf '\n'
         printf 'Catalogue status: baseline parameters are detected, not automatically tuned.\n'
         printf 'The original handoff values and optional conntrack values are proposed defaults, not universal recommendations.\n'
-        printf "%s\n" "The global ten-key allowlist and the per-interface IPv4/IPv6 allowlist require explicit opt-in; additional kernel and device parameters remain read-only."
+        printf "%s\n" "The global fourteen-key allowlist and the per-interface IPv4/IPv6 allowlist require explicit opt-in; additional kernel and device parameters remain read-only."
 }
 
 SS_TUNABLE_PROC_ROOT=${STEALTH_SUITE_PROC_ROOT:-/proc}
@@ -183,6 +187,10 @@ ss_tunables_cleanup() {
 ss_tunable_section() {
         case "$1" in
                 net.ipv4.tcp_syncookies) printf 'tcp_syncookies' ;;
+                net.ipv4.tcp_fin_timeout) printf 'tcp_fin_timeout' ;;
+                net.ipv4.tcp_keepalive_time) printf 'tcp_keepalive_time' ;;
+                net.ipv4.tcp_keepalive_intvl) printf 'tcp_keepalive_intvl' ;;
+                net.ipv4.tcp_keepalive_probes) printf 'tcp_keepalive_probes' ;;
                 net.ipv4.conf.all.accept_redirects) printf 'ipv4_redirects' ;;
                 net.ipv6.conf.all.accept_redirects) printf 'ipv6_redirects' ;;
                 net.ipv4.icmp_ratelimit) printf 'icmp_ratelimit' ;;
@@ -203,7 +211,7 @@ ss_tunable_interface_key() {
         case "$iface" in ''|.|..|*[!A-Za-z0-9_.-]*) return 1 ;; esac
         [ "${#iface}" -le 15 ] || return 1
         case "$family:$parameter" in
-                ipv4:rp_filter|ipv4:accept_redirects|ipv4:send_redirects|ipv4:log_martians|ipv4:arp_filter|ipv4:arp_announce|ipv4:arp_ignore)
+                ipv4:rp_filter|ipv4:accept_redirects|ipv4:send_redirects|ipv4:log_martians|ipv4:arp_filter|ipv4:arp_announce|ipv4:arp_ignore|ipv4:arp_notify|ipv4:proxy_arp|ipv4:drop_gratuitous_arp)
                         printf 'net/ipv4/conf/%s/%s\n' "$iface" "$parameter" ;;
                 ipv6:accept_ra|ipv6:accept_redirects)
                         printf 'net/ipv6/conf/%s/%s\n' "$iface" "$parameter" ;;
@@ -263,7 +271,7 @@ ss_tunable_validate() {
                         case "$parameter" in
                                 rp_filter|arp_announce|accept_ra)
                                         [ "${#value}" -le 1 ] && [ "$value" -le 2 ] ;;
-                                accept_redirects|send_redirects|log_martians|arp_filter)
+                                accept_redirects|send_redirects|log_martians|arp_filter|arp_notify|proxy_arp|drop_gratuitous_arp)
                                         [ "$value" = 0 ] || [ "$value" = 1 ] ;;
                                 arp_ignore)
                                         [ "${#value}" -le 1 ] && [ "$value" -le 8 ] ;;
@@ -272,6 +280,14 @@ ss_tunable_validate() {
                         ;;
                 net.ipv4.tcp_syncookies|net.ipv4.conf.all.accept_redirects|net.ipv6.conf.all.accept_redirects)
                         [ "$value" = 0 ] || [ "$value" = 1 ] ;;
+                net.ipv4.tcp_fin_timeout)
+                        [ "${#value}" -le 3 ] && [ "$value" -ge 10 ] && [ "$value" -le 120 ] ;;
+                net.ipv4.tcp_keepalive_time)
+                        [ "${#value}" -le 5 ] && [ "$value" -ge 60 ] && [ "$value" -le 86400 ] ;;
+                net.ipv4.tcp_keepalive_intvl)
+                        [ "${#value}" -le 3 ] && [ "$value" -ge 10 ] && [ "$value" -le 300 ] ;;
+                net.ipv4.tcp_keepalive_probes)
+                        [ "${#value}" -le 2 ] && [ "$value" -ge 1 ] && [ "$value" -le 15 ] ;;
                 net.ipv4.icmp_ratelimit)
                         [ "${#value}" -le 5 ] && [ "$value" -le 60000 ] ;;
                 net.core.rmem_max|net.core.wmem_max)
@@ -344,6 +360,10 @@ ss_tunables_apply() {
 
         for name in \
                 net.ipv4.tcp_syncookies \
+                net.ipv4.tcp_fin_timeout \
+                net.ipv4.tcp_keepalive_time \
+                net.ipv4.tcp_keepalive_intvl \
+                net.ipv4.tcp_keepalive_probes \
                 net.ipv4.conf.all.accept_redirects \
                 net.ipv6.conf.all.accept_redirects \
                 net.ipv4.icmp_ratelimit \
@@ -586,7 +606,7 @@ EOF
                 printf 'Could not disable all per-interface tunable rows; no restore was started.\n' >&2
                 return 1
         fi
-        for section in tcp_syncookies ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max conntrack_max conntrack_tcp_established conntrack_udp_timeout conntrack_udp_stream; do
+        for section in tcp_syncookies tcp_fin_timeout tcp_keepalive_time tcp_keepalive_intvl tcp_keepalive_probes ipv4_redirects ipv6_redirects icmp_ratelimit rmem_max wmem_max conntrack_max conntrack_tcp_established conntrack_udp_timeout conntrack_udp_stream; do
                 uci -q set "stealth-suite.$section.enabled=0" || {
                         uci -q revert stealth-suite >/dev/null 2>&1 || :
                         return 1
