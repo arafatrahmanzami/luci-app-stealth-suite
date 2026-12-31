@@ -34,7 +34,7 @@ The historical checkpoint below documents an earlier green build only. Current r
 - OpenWrt 24.10.8 IPK artifact [18173209797](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169238), ZIP SHA-256 `2ccfd7560f0208d13cf7bdaa61e567cc5d91f09e1a20716353afa22a56d89ec1`.
 - Offline source bundle artifact [18175041941](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52592169284), ZIP SHA-256 `e8c1193a5d834479f3ef1041d4c390f6f0848147817e8d496ee0b72e65df2071`.
 
-The verified package set is DNS `0.1.0-r4`, core `0.3.0-r70`, LuCI `0.1.0-r65`, and meta `0.3.0-r12`. Both four-package SDK artifacts are verified; all IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
+The historical artifacts listed above contain DNS `0.1.0-r4`, core `0.3.0-r45`, LuCI `0.1.0-r45`, and meta `0.3.0-r12`; they do not contain the current r70/r65 source. Those earlier four-package SDK artifacts were verified and their IPK control records declare `Architecture: all`. No tag-triggered release or router installation was performed.
 
 OpenWrt 24.10 reached end of life in September 2026; the 24.10.8 IPK build is retained as a compatibility matrix, not a recommended deployment target. OpenWrt 25.12.7 is the current recommended stable release. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
