@@ -5,7 +5,7 @@ CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/sysctl.d" "$TMP/state" "$TMP/tmp"
-printf 'net.ipv4.tcp_syncookies=1\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv6.conf.all.accept_redirects=0\nnet.ipv4.icmp_ratelimit=1000\nnet.core.rmem_max=212992\nnet.core.wmem_max=212992\nnet.netfilter.nf_conntrack_max=16384\nnet.netfilter.nf_conntrack_tcp_timeout_established=432000\nnet.netfilter.nf_conntrack_udp_timeout=30\nnet.netfilter.nf_conntrack_udp_timeout_stream=300\n' > "$TMP/sysctl.values"
+printf 'net.ipv4.tcp_syncookies=1\nnet.ipv4.tcp_fin_timeout=60\nnet.ipv4.tcp_keepalive_time=7200\nnet.ipv4.tcp_keepalive_intvl=75\nnet.ipv4.tcp_keepalive_probes=9\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv6.conf.all.accept_redirects=0\nnet.ipv4.icmp_ratelimit=1000\nnet.core.rmem_max=212992\nnet.core.wmem_max=212992\nnet.netfilter.nf_conntrack_max=16384\nnet.netfilter.nf_conntrack_tcp_timeout_established=432000\nnet.netfilter.nf_conntrack_udp_timeout=30\nnet.netfilter.nf_conntrack_udp_timeout_stream=300\n' > "$TMP/sysctl.values"
 cat > "$TMP/bin/uci" <<'STUB'
 #!/bin/sh
 [ "$1" = '-q' ] || exit 2
@@ -18,6 +18,14 @@ case "$2" in
       stealth-suite.tunables.enabled) printf '%s\n' "${SS_TEST_MODULE:-1}" ;;
       stealth-suite.tcp_syncookies.enabled) printf '%s\n' "${SS_TEST_SYNC_ENABLED:-1}" ;;
       stealth-suite.tcp_syncookies.value) printf '%s\n' "${SS_TEST_SYNC_VALUE:-0}" ;;
+      stealth-suite.tcp_fin_timeout.enabled) printf '%s\n' "${SS_TEST_FIN_TIMEOUT_ENABLED:-0}" ;;
+      stealth-suite.tcp_fin_timeout.value) printf '%s\n' "${SS_TEST_FIN_TIMEOUT_VALUE:-60}" ;;
+      stealth-suite.tcp_keepalive_time.enabled) printf '%s\n' "${SS_TEST_KEEPALIVE_TIME_ENABLED:-0}" ;;
+      stealth-suite.tcp_keepalive_time.value) printf '%s\n' "${SS_TEST_KEEPALIVE_TIME_VALUE:-7200}" ;;
+      stealth-suite.tcp_keepalive_intvl.enabled) printf '%s\n' "${SS_TEST_KEEPALIVE_INTVL_ENABLED:-0}" ;;
+      stealth-suite.tcp_keepalive_intvl.value) printf '%s\n' "${SS_TEST_KEEPALIVE_INTVL_VALUE:-75}" ;;
+      stealth-suite.tcp_keepalive_probes.enabled) printf '%s\n' "${SS_TEST_KEEPALIVE_PROBES_ENABLED:-0}" ;;
+      stealth-suite.tcp_keepalive_probes.value) printf '%s\n' "${SS_TEST_KEEPALIVE_PROBES_VALUE:-9}" ;;
       stealth-suite.ipv4_redirects.enabled) printf '%s\n' "${SS_TEST_IPV4_ENABLED:-0}" ;;
       stealth-suite.ipv4_redirects.value) printf '%s\n' "${SS_TEST_IPV4_VALUE:-1}" ;;
       stealth-suite.conntrack_max.enabled) printf '%s\n' "${SS_TEST_CONNTRACK_ENABLED:-0}" ;;
@@ -146,3 +154,23 @@ run_cli tunables apply > "$TMP/conntrack-invalid.log" 2>&1 && {
 unset SS_TEST_CONNTRACK_ENABLED SS_TEST_CONNTRACK_VALUE
 
 printf 'sysctl tunables allowlist, ownership tracking, restoration, rollback, optional conntrack tuning and collision tests: PASS\n'
+# Additional TCP lifecycle controls share the allowlist, ownership journal and rollback path.
+SS_TEST_FIN_TIMEOUT_ENABLED=1 SS_TEST_KEEPALIVE_TIME_ENABLED=1 SS_TEST_KEEPALIVE_INTVL_ENABLED=1 SS_TEST_KEEPALIVE_PROBES_ENABLED=1
+SS_TEST_FIN_TIMEOUT_VALUE=60 SS_TEST_KEEPALIVE_TIME_VALUE=3600 SS_TEST_KEEPALIVE_INTVL_VALUE=45 SS_TEST_KEEPALIVE_PROBES_VALUE=5
+export SS_TEST_FIN_TIMEOUT_ENABLED SS_TEST_KEEPALIVE_TIME_ENABLED SS_TEST_KEEPALIVE_INTVL_ENABLED SS_TEST_KEEPALIVE_PROBES_ENABLED
+export SS_TEST_FIN_TIMEOUT_VALUE SS_TEST_KEEPALIVE_TIME_VALUE SS_TEST_KEEPALIVE_INTVL_VALUE SS_TEST_KEEPALIVE_PROBES_VALUE
+run_cli tunables apply > "$TMP/tcp-lifecycle.log"
+grep -F 'net.ipv4.tcp_fin_timeout=60' "$TMP/sysctl.values" >/dev/null
+grep -F 'net.ipv4.tcp_keepalive_time=3600' "$TMP/sysctl.values" >/dev/null
+grep -F 'net.ipv4.tcp_keepalive_intvl=45' "$TMP/sysctl.values" >/dev/null
+grep -F 'net.ipv4.tcp_keepalive_probes=5' "$TMP/sysctl.values" >/dev/null
+grep -F 'net.ipv4.tcp_keepalive_time|7200|3600' "$STEALTH_SUITE_TUNABLE_STATE" >/dev/null
+SS_TEST_FIN_TIMEOUT_VALUE=5
+export SS_TEST_FIN_TIMEOUT_VALUE
+if run_cli tunables apply > "$TMP/tcp-lifecycle-invalid.log" 2>&1; then
+  echo 'unsafe TCP FIN timeout unexpectedly accepted' >&2; exit 1
+fi
+grep -F 'Invalid value for net.ipv4.tcp_fin_timeout' "$TMP/tcp-lifecycle-invalid.log" >/dev/null
+unset SS_TEST_FIN_TIMEOUT_ENABLED SS_TEST_KEEPALIVE_TIME_ENABLED SS_TEST_KEEPALIVE_INTVL_ENABLED SS_TEST_KEEPALIVE_PROBES_ENABLED
+unset SS_TEST_FIN_TIMEOUT_VALUE SS_TEST_KEEPALIVE_TIME_VALUE SS_TEST_KEEPALIVE_INTVL_VALUE SS_TEST_KEEPALIVE_PROBES_VALUE
+
