@@ -102,7 +102,7 @@ jobs:
           test "$(find "$GITHUB_WORKSPACE/immortal-ipk" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
           for artifact in "$GITHUB_WORKSPACE"/immortal-ipk/*.ipk; do
             control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
-            printf '%s\\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+            printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
           done
           (cd "$GITHUB_WORKSPACE/immortal-ipk" && sha256sum ./*.ipk > SHA256SUMS)
           ls -lh "$GITHUB_WORKSPACE/immortal-ipk"
