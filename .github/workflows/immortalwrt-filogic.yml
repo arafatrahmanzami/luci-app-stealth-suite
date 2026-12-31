@@ -38,7 +38,7 @@ jobs:
           curl --http1.1 --fail --location --continue-at - --retry 20 --retry-all-errors --retry-delay 3 --retry-max-time 5400 --speed-time 120 --speed-limit 1024 --connect-timeout 30 \
             "https://downloads.immortalwrt.org/releases/24.10.6/targets/mediatek/filogic/${SDK_FILE}" \
             --output "$RUNNER_TEMP/${SDK_FILE}"
-          printf '%s  %s\\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
+          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
           mkdir "$RUNNER_TEMP/immortal-sdk"
           tar --zstd -xf "$RUNNER_TEMP/${SDK_FILE}" -C "$RUNNER_TEMP/immortal-sdk" --strip-components=1
 
