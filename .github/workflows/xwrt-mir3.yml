@@ -12,10 +12,6 @@ jobs:
       XWRT_SOURCE_REV: d4ebb18563a339494615984509e9a149fb320090
       XWRT_PACKAGES_REV: 9700179642946c2aa1a7bad5753a4586862b9a8d
       XWRT_LUCI_REV: e12c6d6c4638b7fa4513205264aad1b202ea6ab2
-      XWRT_ROUTING_REV: 4b9891b9136259f93294a424507ed24c5e8c1cbd
-      XWRT_TELEPHONY_REV: 9bcb6d71db03377ff49ccb099be763add9a5b059
-      XWRT_VIDEO_REV: e7c09fa7d264039622f8cfab25e6a1eee651c3ea
-      XWRT_EXTRA_REV: 8ba01b895e53047989580d5b791e82eb020550d5
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +40,7 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP/xwrt"
-          ./scripts/feeds update -a
+          ./scripts/feeds update packages luci
           pin_feed() {
             name="$1"
             revision="$2"
@@ -54,11 +50,8 @@ jobs:
           }
           pin_feed packages "$XWRT_PACKAGES_REV"
           pin_feed luci "$XWRT_LUCI_REV"
-          pin_feed routing "$XWRT_ROUTING_REV"
-          pin_feed telephony "$XWRT_TELEPHONY_REV"
-          pin_feed video "$XWRT_VIDEO_REV"
-          pin_feed x "$XWRT_EXTRA_REV"
-          ./scripts/feeds install -a
+          ./scripts/feeds install -a -p packages
+          ./scripts/feeds install -a -p luci
 
           for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
             cp -a "$GITHUB_WORKSPACE/packages/$package" package/
@@ -92,7 +85,7 @@ jobs:
           grep -F 'LUCI_PKGARCH:=all' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
           grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
 
-      - name: Build X-WRT host tools and target toolchain
+      - name: Build X-WRT host tools, toolchain and target kernel config
         run: |
           set -eu
           cd "$RUNNER_TEMP/xwrt"
@@ -100,15 +93,8 @@ jobs:
           make -j2 toolchain/install
           test -x staging_dir/host/bin/openssl
           test -x staging_dir/host/bin/libdeflate-gzip
-
-      - name: Build X-WRT host tools and target toolchain
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/xwrt"
-          make -j2 tools/install
-          make -j2 toolchain/install
-          test -x staging_dir/host/bin/openssl
-          test -x staging_dir/host/bin/libdeflate-gzip
+          make target/linux/prepare V=s
+          test -f build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55/.config
 
       - name: Build ip-bridge and all four Stealth Suite packages
         run: |

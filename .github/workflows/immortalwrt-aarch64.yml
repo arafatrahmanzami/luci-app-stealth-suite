@@ -48,6 +48,10 @@ jobs:
           grep -F 'CONFIG_TARGET_mediatek=y' .config
           grep -F 'CONFIG_TARGET_mediatek_filogic=y' .config
           grep -F 'CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"' .config
+          if grep -Fq 'CONFIG_USE_APK=y' .config; then
+            echo "The captured Imou LC-HX3001 firmware uses opkg/IPK, not APK" >&2
+            exit 1
+          fi
           # ucode's optional feed extensions have development dependencies
           # omitted from the binary SDK; stage the core libraries first.
           sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config

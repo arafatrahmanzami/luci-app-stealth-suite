@@ -191,6 +191,20 @@ network.@interface[1]=interface
 network.@interface[1].proto='dhcp'
 network.@interface[1].device='eth2'
 network.@interface[1].defaultroute='0'
+network.imou_wan=interface
+network.imou_wan.proto='pppoe'
+network.imou_wan.device='eth1'
+network.bat0=interface
+network.bat0.proto='batadv'
+network.LAN2=interface
+network.LAN2.proto='static'
+network.LAN2.device='br-lan2'
+network.@device[1]=device
+network.@device[1].type='bridge'
+network.@device[1].name='br-lan2'
+network.@device[13]=device
+network.@device[13].name='br-pppoe'
+network.@device[13].ports='lan2'
 network.@interface[2]=interface
 network.@interface[2].proto='mbim'
 network.@interface[2].ifname='/dev/cdc-wdm1'
@@ -259,8 +273,11 @@ CLI="$CORE/usr/sbin/stealth-suite"
 "$CLI" interfaces > "$TMP/interfaces"
 grep -F '"interface":"wan"' "$TMP/interfaces" >/dev/null
 grep -F 'logical=wan proto=pppoe device=eth0.10' "$TMP/interfaces" >/dev/null
+grep -F 'logical=imou_wan proto=pppoe device=eth1' "$TMP/interfaces" >/dev/null
+grep -F 'logical=bat0 proto=batadv' "$TMP/interfaces" >/dev/null
 grep -F 'logical=lte proto=qmi device=/dev/cdc-wdm0' "$TMP/interfaces" >/dev/null
 grep -F 'section=@device[0] type=device name=br-lan device=- ports=bat0 lan1 lan3 parent=- vid=- vlan=- stp=1 igmp_snooping=1 multicast_querier=0 vlan_filtering=1 snoop_igmp_version=3 snoop_mld_version=2 mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
+grep -F 'section=@device[13] type=device name=br-pppoe device=- ports=lan2 parent=- vid=- vlan=- stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=- mcast_querier=-' "$TMP/interfaces" >/dev/null
 grep -F 'section=@bridge-vlan[0] type=bridge-vlan name=- device=br-lan ports=- parent=- vid=- vlan=10 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=1 mcast_querier=0' "$TMP/interfaces" >/dev/null
 grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
