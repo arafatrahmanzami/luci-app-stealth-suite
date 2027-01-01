@@ -36,7 +36,7 @@ Usage:
   stealth-suite devices
   stealth-suite firewall status|stats|render|validate|apply|confirm|rollback|disable|boot|hotplug NETWORK
   stealth-suite bridge status|stats|render|validate|apply|confirm|rollback|restore|boot|disable
-  stealth-suite bridge-network status|validate|apply|confirm|rollback|restore|boot
+  stealth-suite bridge-network status|preflight|validate|apply|confirm|rollback|restore|boot
   stealth-suite wan-zone status|validate|apply|confirm|rollback|restore|boot
   stealth-suite fw4-manager status|zone|forwarding|rule|redirect|nat|offload|confirm|rollback|restore|boot
   stealth-suite conntrack inspect
