@@ -105,12 +105,18 @@ jobs:
           # subdirectory goal; it is not a top-level target/linux/oldconfig rule.
           make -C target/linux TOPDIR="$PWD" oldconfig V=s
           kernel_build_dir=build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55
-          # oldconfig generates the merged Linux Kconfig file. The separate
-          # Kernel/Configure phase creates .config.prev, .vermagic and
-          # user_headers; those are not prerequisites for the userspace-only
-          # ip-bridge / Stealth Suite package compile below.
+          # oldconfig generates the merged Kconfig file; it does not run
+          # Kernel/Configure or generate the architecture headers required by
+          # kernel-module packages. Run the target's compile goal to configure
+          # the pinned kernel, install user headers and build selected modules
+          # before any package/kernel dependency is compiled.
           test -s "$kernel_build_dir/.config"
           grep -F 'CONFIG_MIPS=y' "$kernel_build_dir/.config"
+          make -C target/linux TOPDIR="$PWD" -j2 compile V=s
+          test -s "$kernel_build_dir/.config.prev"
+          test -s "$kernel_build_dir/.vermagic"
+          test -d "$kernel_build_dir/user_headers"
+          test -s "$kernel_build_dir/include/generated/autoconf.h"
 
       - name: Build ip-bridge and all four Stealth Suite packages
         run: |
