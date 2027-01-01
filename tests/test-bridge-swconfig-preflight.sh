@@ -120,4 +120,20 @@ grep -F 'uci_switch_vlan ports=6t 0' "$TMP/report" >/dev/null
 grep -F 'uci_switch_vlan ports=6t 1' "$TMP/report" >/dev/null
 grep -F 'No CPU-port mapping is inferred.' "$TMP/report" >/dev/null
 [ ! -s "$TEST_MUTATIONS" ] || { cat "$TEST_MUTATIONS" >&2; exit 1; }
+# On MIR3's supplied X-WRT build swconfig is not installed even though UCI
+# contains board-specific switch/switch_vlan rows. Preserve UCI intent in the
+# read-only preflight, but never claim a live hardware match without runtime.
+SS_BN_SWCONFIG_BIN="$TMP/bin/swconfig-not-installed"
+export SS_BN_SWCONFIG_BIN
+ss_bn_vlan_preflight > "$TMP/no-swconfig"
+grep -F 'legacy_switch_runtime=unavailable (swconfig utility missing)' "$TMP/no-swconfig" >/dev/null
+grep -F 'uci_switch_section=@switch[0] type=switch' "$TMP/no-swconfig" >/dev/null
+grep -F 'uci_switch enable_vlan=1' "$TMP/no-swconfig" >/dev/null
+grep -F 'uci_switch_vlan ports=6t 4' "$TMP/no-swconfig" >/dev/null
+grep -F 'uci_switch_vlan ports=6t 0' "$TMP/no-swconfig" >/dev/null
+grep -F 'uci_switch_vlan ports=6t 1' "$TMP/no-swconfig" >/dev/null
+! grep -F 'legacy_switch_vlan_consistency=' "$TMP/no-swconfig" >/dev/null
+grep -F 'No CPU-port mapping is inferred.' "$TMP/no-swconfig" >/dev/null
+[ ! -s "$TEST_MUTATIONS" ] || { cat "$TEST_MUTATIONS" >&2; exit 1; }
+
 printf 'read-only legacy swconfig PVID/VLAN and netifd UCI preflight: PASS\n'

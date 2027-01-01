@@ -1039,70 +1039,74 @@ ss_bn_legacy_switch_vlan_compare() {
 # never invoke swconfig set, UCI writes, bridge mutations or network reloads.
 ss_bn_legacy_switch_preflight() {
         printf '\nLegacy swconfig switch inventory (read-only)\n'
+        _runtime_available=1
         if ! command -v "$SS_BN_SWCONFIG_BIN" >/dev/null 2>&1; then
                 printf 'legacy_switch_runtime=unavailable (swconfig utility missing)\n'
-                return 0
-        fi
-        _list=$("$SS_BN_SWCONFIG_BIN" list 2>&1) || {
-                printf 'legacy_switch_runtime=unavailable (swconfig list failed)\n'
-                return 0
-        }
-        _switches=$(printf '%s\n' "$_list" | awk '$1 == "Found:" { print $2 }')
-        [ -n "$_switches" ] || printf 'legacy_switch_runtime=no-switch-reported\n'
-        case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
-        for _switch in $_switches; do
-                case "$_switch" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
-                printf 'legacy_switch=%s\n' "$_switch"
-                _show=$("$SS_BN_SWCONFIG_BIN" dev "$_switch" show 2>&1) || {
-                        printf 'legacy_switch=%s state=read-failed\n' "$_switch"
-                        continue
+                _runtime_available=0
+        else
+                _list=$("$SS_BN_SWCONFIG_BIN" list 2>&1) || {
+                        printf 'legacy_switch_runtime=unavailable (swconfig list failed)\n'
+                        _runtime_available=0
                 }
-                _switch_uci_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || _switch_uci_show=
-                if [ -n "$_switch_uci_show" ]; then
-                        ss_bn_legacy_switch_vlan_compare "$_switch" "$_show" "$_switch_uci_show"
-                else
-                        printf 'legacy_switch_vlan_consistency=%s result=unknown (UCI unavailable)\\n' "$_switch"
-                fi
-                printf '%s\n' "$_show" | awk '
-                        /^Port [0-9]+:/ {
-                                port=$2
-                                sub(/:$/, "", port)
-                                next
+        fi
+        if [ "$_runtime_available" = 1 ]; then
+                _switches=$(printf '%s\n' "$_list" | awk '$1 == "Found:" { print $2 }')
+                [ -n "$_switches" ] || printf 'legacy_switch_runtime=no-switch-reported\n'
+                case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
+                for _switch in $_switches; do
+                        case "$_switch" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                        printf 'legacy_switch=%s\n' "$_switch"
+                        _show=$("$SS_BN_SWCONFIG_BIN" dev "$_switch" show 2>&1) || {
+                                printf 'legacy_switch=%s state=read-failed\n' "$_switch"
+                                continue
                         }
-                        /^[ \t]*pvid:/ && port != "" {
-                                if ($2 ~ /^[0-9]+$/)
-                                        print "legacy_switch_port=" port " pvid=" $2
-                                next
-                        }
-                        /^[ \t]*link:/ && port != "" {
-                                state=$3
-                                sub(/^link:/, "", state)
-                                if (state != "up" && state != "down") state="unknown"
-                                print "legacy_switch_link=" port " state=" state
-                                next
-                        }
-                        /^VLAN [0-9]+:/ {
-                                vlan=$2
-                                sub(/:$/, "", vlan)
-                                vid=vlan
-                                next
-                        }
-                        /^[ \t]*vid:/ {
-                                if ($2 ~ /^[0-9]+$/) vid=$2
-                                next
-                        }
-                        /^[ \t]*ports:/ {
-                                ports=$0
-                                sub(/^[ \t]*ports:[ \t]*/, "", ports)
-                                gsub(/[^A-Za-z0-9_.:%* ,!@+-]/, "", ports)
-                                if (vlan ~ /^[0-9]+$/ && vid ~ /^[0-9]+$/)
-                                        print "legacy_switch_vlan=" vlan " vid=" vid " ports=" ports
-                                next
-                        }
-                '
-        done
-        [ "$_glob_restore" = 0 ] || set +f
+                        _switch_uci_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || _switch_uci_show=
+                        if [ -n "$_switch_uci_show" ]; then
+                                ss_bn_legacy_switch_vlan_compare "$_switch" "$_show" "$_switch_uci_show"
+                        else
+                                printf 'legacy_switch_vlan_consistency=%s result=unknown (UCI unavailable)\\n' "$_switch"
+                        fi
+                        printf '%s\n' "$_show" | awk '
+                                /^Port [0-9]+:/ {
+                                        port=$2
+                                        sub(/:$/, "", port)
+                                        next
+                                }
+                                /^[ \t]*pvid:/ && port != "" {
+                                        if ($2 ~ /^[0-9]+$/)
+                                                print "legacy_switch_port=" port " pvid=" $2
+                                        next
+                                }
+                                /^[ \t]*link:/ && port != "" {
+                                        state=$3
+                                        sub(/^link:/, "", state)
+                                        if (state != "up" && state != "down") state="unknown"
+                                        print "legacy_switch_link=" port " state=" state
+                                        next
+                                }
+                                /^VLAN [0-9]+:/ {
+                                        vlan=$2
+                                        sub(/:$/, "", vlan)
+                                        vid=vlan
+                                        next
+                                }
+                                /^[ \t]*vid:/ {
+                                        if ($2 ~ /^[0-9]+$/) vid=$2
+                                        next
+                                }
+                                /^[ \t]*ports:/ {
+                                        ports=$0
+                                        sub(/^[ \t]*ports:[ \t]*/, "", ports)
+                                        gsub(/[^A-Za-z0-9_.:%* ,!@+-]/, "", ports)
+                                        if (vlan ~ /^[0-9]+$/ && vid ~ /^[0-9]+$/)
+                                                print "legacy_switch_vlan=" vlan " vid=" vid " ports=" ports
+                                        next
+                                }
+                        '
+                done
 
+        [ "$_glob_restore" = 0 ] || set +f
+        fi
         printf '\nConfigured netifd legacy switch sections (selected fields only)\n'
         if ! command -v "$SS_BN_UCI_BIN" >/dev/null 2>&1; then
                 printf 'legacy_switch_uci=unavailable (uci utility missing)\n'
