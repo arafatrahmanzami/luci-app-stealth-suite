@@ -92,6 +92,27 @@ case "$*" in
   *) echo "unexpected ip discovery probe: $*" >> "$TEST_DISCOVERY_MUTATIONS"; exit 2 ;;
 esac
 IP
+TEST_IPROUTE2_SHIM="$TMP/bin/ip"
+export TEST_IPROUTE2_SHIM
+# The captured Imou BusyBox ip rejects detailed link queries.
+cat > "$TMP/bin/ip-busybox" <<'IP_BUSYBOX'
+#!/bin/sh
+case "$*" in
+  '-d -o link show dev '*) echo 'unsupported ip detail' >&2; exit 1 ;;
+  *) exec "$TEST_IPROUTE2_SHIM" "$@" ;;
+esac
+IP_BUSYBOX
+cat > "$TMP/bin/ip-imou-busybox" <<'IP_IMOU_BUSYBOX'
+#!/bin/sh
+case "$*" in
+  '-d -o link show dev '*) echo 'unsupported ip detail' >&2; exit 1 ;;
+  '-4 route show table all default')
+    echo 'default via 192.0.2.1 dev eth1macvlan0 table 100 proto static metric 10'
+    ;;
+  *) exec "$TEST_IPROUTE2_SHIM" "$@" ;;
+esac
+IP_IMOU_BUSYBOX
+chmod 755 "$TMP/bin/ip-busybox" "$TMP/bin/ip-imou-busybox"
 cat > "$TMP/bin/ubus" <<'UBUS'
 #!/bin/sh
 [ "$1" = call ] && [ "$2" = network.interface ] && [ "$3" = dump ] || exit 2
@@ -551,5 +572,18 @@ if [ -s "$TEST_DISCOVERY_MUTATIONS" ]; then
   echo 'Imou topology discovery unexpectedly mutated network state' >&2
   exit 1
 fi
+
+# Reproduce the Imou firmware's BusyBox limitation. Netifd declares these
+# macvlan types; sysfs ifindex/iflink must still identify their live parents.
+STEALTH_SUITE_IP_BIN="$TMP/bin/ip-busybox" "$CLI" interfaces > "$TMP/interfaces-imou-busybox"
+grep -F 'name=eth1macvlan0 kind=macvlan state=up carrier=1 ifindex=47 iflink=46 parent=eth1' "$TMP/interfaces-imou-busybox" >/dev/null
+grep -F 'name=eth1macvlan1 kind=macvlan state=up carrier=1 ifindex=48 iflink=46 parent=eth1' "$TMP/interfaces-imou-busybox" >/dev/null
+grep -F 'name=lan1macvlan0 kind=macvlan state=up carrier=1 ifindex=49 iflink=2 parent=lan1' "$TMP/interfaces-imou-busybox" >/dev/null
+grep -F 'name=lan1macvlan1 kind=macvlan state=up carrier=1 ifindex=50 iflink=2 parent=lan1' "$TMP/interfaces-imou-busybox" >/dev/null
+! grep -F 'never-print-this-secret' "$TMP/interfaces-imou-busybox" >/dev/null
+
+STEALTH_SUITE_IP_BIN="$TMP/bin/ip-imou-busybox" "$CLI" wan discover > "$TMP/wan-imou-busybox"
+grep -F 'wan_route_candidate family=ipv4 dev=eth1macvlan0 gateway=192.0.2.1 table=100 proto=static metric=10 src=- weight=- link_kind=macvlan operstate=up carrier=1 parent=eth1 master=- evidence=active-kernel-default-route' "$TMP/wan-imou-busybox" >/dev/null
+[ ! -s "$TEST_DISCOVERY_MUTATIONS" ] || { cat "$TEST_DISCOVERY_MUTATIONS" >&2; exit 1; }
 
 printf 'on-demand read-only netdev, bridge/DSA/VLAN, macvlan, Wi-Fi mesh, batman-adv, modem and WAN candidate discovery: PASS\n'

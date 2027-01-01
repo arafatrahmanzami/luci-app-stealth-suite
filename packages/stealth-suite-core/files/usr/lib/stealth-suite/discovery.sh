@@ -162,6 +162,55 @@ ss_net_parent_from_sysfs() {
         esac
 }
 
+# BusyBox ip on some supported firmware builds lacks "ip -d -o link".
+# Use explicit netifd device types only as a classification fallback; sysfs
+# ifindex/iflink must still resolve a unique, live lower-device parent.
+ss_net_uci_device_kind() {
+        _ssnuk_name=$1 _ssnuk_config=$2
+        [ -n "$_ssnuk_config" ] || return 0
+        printf '%s\n' "$_ssnuk_config" | awk -F= -v target="$_ssnuk_name" '
+                function scalar(line, p, v, q) {
+                        p=index(line,"="); if (!p) return ""
+                        v=substr(line,p+1)
+                        sub(/^[[:space:]]+/, "", v)
+                        q=sprintf("%c",39)
+                        if (substr(v,1,1) == q) {
+                                v=substr(v,2)
+                                p=index(v,q)
+                                if (p) v=substr(v,1,p-1)
+                        }
+                        return v
+                }
+                {
+                        key=$1
+                        if (key !~ /^network[.]/) next
+                        sub(/^network[.]/,"",key)
+                        dot=index(key,".")
+                        if (!dot) { section=key; kinds[section]=scalar($0); next }
+                        section=substr(key,1,dot-1)
+                        option=substr(key,dot+1)
+                        if (option=="name" || option=="type")
+                                values[section SUBSEP option]=scalar($0)
+                }
+                END {
+                        matches=0
+                        kind=""
+                        for (section in kinds) {
+                                if (kinds[section] != "device" ||
+                                    values[section SUBSEP "name"] != target) continue
+                                matches++
+                                candidate=values[section SUBSEP "type"]
+                                if (candidate=="macvlan") kind="macvlan"
+                                else if (candidate=="ipvlan") kind="ipvlan"
+                                else if (candidate=="8021q") kind="802.1q-vlan"
+                                else if (candidate=="8021ad") kind="802.1ad-vlan"
+                        }
+                        if (matches==1 && kind!="") print kind
+                        else if (matches>1) print "ambiguous"
+                }
+        '
+}
+
 ss_net_vlan_id_from_detail() {
         printf '%s\n' "$1" | sed -n 's/.*vlan protocol [^ ]* id \([0-9][0-9]*\).*/\1/p' | sed -n '1p'
 }
@@ -169,6 +218,11 @@ ss_net_vlan_id_from_detail() {
 ss_net_interfaces_sysfs() {
         _ssni_root=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
         _ssni_ip=${STEALTH_SUITE_IP_BIN:-ip}
+        _ssni_uci=${STEALTH_SUITE_UCI_BIN:-uci}
+        _ssni_uci_config=
+        if ss_has "$_ssni_uci"; then
+                _ssni_uci_config=$("$_ssni_uci" -q show network 2>/dev/null || :)
+        fi
         _ssni_count=0
         if [ ! -d "$_ssni_root" ]; then
                 printf 'Linux netdev sysfs inventory: unavailable (%s)\n' "$_ssni_root"
@@ -191,6 +245,14 @@ ss_net_interfaces_sysfs() {
                 fi
                 [ -n "$_ssni_driver" ] || _ssni_driver=unknown
                 _ssni_kind=$(ss_net_link_kind "$_ssni_name" "$_ssni_path" "$_ssni_detail" "$_ssni_driver")
+                case "$_ssni_kind" in
+                        ethernet-or-virtual|physical-netdev|other-netdev)
+                                _ssni_uci_kind=$(ss_net_uci_device_kind "$_ssni_name" "$_ssni_uci_config")
+                                case "$_ssni_uci_kind" in
+                                        macvlan|ipvlan|802.1q-vlan|802.1ad-vlan) _ssni_kind=$_ssni_uci_kind ;;
+                                esac
+                                ;;
+                esac
                 _ssni_ifindex=$(cat "$_ssni_path/ifindex" 2>/dev/null || printf '?')
                 _ssni_iflink=$(cat "$_ssni_path/iflink" 2>/dev/null || printf '?')
                 _ssni_state=$(cat "$_ssni_path/operstate" 2>/dev/null || printf 'unknown')
@@ -324,6 +386,11 @@ ss_net_default_routes() {
 ss_net_route_candidates() {
         _ssrc_ip=${STEALTH_SUITE_IP_BIN:-ip}
         _ssrc_root=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
+        _ssrc_uci=${STEALTH_SUITE_UCI_BIN:-uci}
+        _ssrc_uci_config=
+        if ss_has "$_ssrc_uci"; then
+                _ssrc_uci_config=$("$_ssrc_uci" -q show network 2>/dev/null || :)
+        fi
         printf 'Correlated WAN route candidates (active kernel defaults; read-only)\n'
         if ! ss_has "$_ssrc_ip"; then
                 printf '  route-to-netdev correlation unavailable (iproute2 missing)\n'
@@ -386,6 +453,14 @@ ss_net_route_candidates() {
                                         [ -n "$_ssrc_driver" ] || _ssrc_driver=unknown
                                 fi
                                 _ssrc_kind=$(ss_net_link_kind "$_ssrc_dev" "$_ssrc_path" "$_ssrc_detail" "$_ssrc_driver")
+                                case "$_ssrc_kind" in
+                                        ethernet-or-virtual|physical-netdev|other-netdev)
+                                                _ssrc_uci_kind=$(ss_net_uci_device_kind "$_ssrc_dev" "$_ssrc_uci_config")
+                                                case "$_ssrc_uci_kind" in
+                                                        macvlan|ipvlan|802.1q-vlan|802.1ad-vlan) _ssrc_kind=$_ssrc_uci_kind ;;
+                                                esac
+                                                ;;
+                                esac
                                 _ssrc_state=$(cat "$_ssrc_path/operstate" 2>/dev/null || printf 'unknown')
                                 _ssrc_carrier=$(cat "$_ssrc_path/carrier" 2>/dev/null || printf 'unknown')
                                 _ssrc_parent=$(ss_net_parent_from_detail "$_ssrc_detail")
