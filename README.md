@@ -4,7 +4,7 @@
 **A modular, low-overhead DNS protection and network-policy suite with a native LuCI interface.**
 Stealth Suite combines a router-wide DNS domain-filtering engine with a shared OpenWrt core for firewall policy, network inventory, routing diagnostics, tunables and device telemetry. It is independent of OpenLink and OpenNDS.
 > [!IMPORTANT]
-> **Current exact code candidate:** branch `work/resolve-outstanding-20261225`, commit [`b102382`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/commit/b102382db9e066f03acb2b637d3765691321962a); DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. The Imou Filogic AArch64 IPK and both OpenWrt MT7620 SDK builds (24.10.8 IPK, 25.12.7 APK) passed and produced checksum-verified bundles. Host acceptance [passed](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081); the native X-WRT MIR3 APK build [remains in progress](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180). No production tag or GitHub Release exists.
+> **Current exact code candidate:** branch `work/resolve-outstanding-20261225`, implementation commit [`b102382`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/commit/b102382db9e066f03acb2b637d3765691321962a); DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. Package builds passed for Imou HX21 / LC-HX3001 Filogic AArch64 IPK, OpenWrt MT7620 24.10.8 IPK, OpenWrt MT7620 25.12.7 APK, and native X-WRT 6.18.55 MIR3 MIPS APK. The native MIR3 artifact is [18417929049](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180/artifacts/18417929049), ZIP SHA-256 `172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784`. Host acceptance [passed](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081). Package-build success is not live-router acceptance; no production tag or GitHub Release exists.
 ## Package set on the work branch
 | Package | Version | Purpose |
 |---|---:|---|
@@ -27,17 +27,17 @@ The Imou firmware's BusyBox `ip` lacks detailed `ip -d -o link` output; discover
 DNS `r25` includes the privacy-preserving dnsmasq requester history, opt-in DoH endpoint feed source, Network DNS Audit bridge-counter join, read-only tunnel/overlay interface inventory and persistent partial sinkhole-response counts: configured bridge-forward TCP/UDP drop rules are matched to exact Suite-owned runtime markers, action, instrumentation state and per-rule packet/byte counters. Missing instrumentation is reported as unknown/not-instrumented, not zero. IPv4 DHCP-lease and IPv6 neighbour `lladdr` correlation remains opt-in and best-effort; queried domain names are not retained. Counters are per-rule cumulative and may overlap; they do not detect HTTPS DoH payloads, VPN tunnels or unlisted ports.
 ## Build and verification status
 
-The implementation candidate is commit `b102382db9e066f03acb2b637d3765691321962a`. Three package-build targets passed at exact head and produced four-package, checksum-verified bundles. The exact-head host acceptance workflow passed in full. The native X-WRT MIR3 build remains active.
+The implementation candidate is commit `b102382db9e066f03acb2b637d3765691321962a`. Four firmware/package-manager targets passed and produced four-package, checksum-verified bundles. The exact-head host acceptance workflow and the native X-WRT MIR3 build both passed.
 
 | Target | Firmware / architecture | Format | Exact-head result |
 |---|---|---|---|
 | Imou LC-HX3001 (HX21), `imou,lc-hx3001` / `mediatek,mt7981` | ImmortalWrt 24.10.6, `mediatek/filogic`, `aarch64_cortex-a53` | IPK | **Passed.** [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100), [artifact 18415603334](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100/artifacts/18415603334), ZIP SHA-256 `5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af`. |
 | MT7620 SDK | OpenWrt 24.10.8, `ramips/mt7620`, `mipsel_24kc` | IPK | **Passed.** [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), [artifact 18415949925](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18415949925), ZIP SHA-256 `7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52`. |
 | MT7620 SDK | OpenWrt 25.12.7, `ramips/mt7620`, `mipsel_24kc` | APK | **Passed.** [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), [artifact 18416602172](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18416602172), ZIP SHA-256 `03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146`. |
-| Xiaomi Mi Router 3, `xiaomi,miwifi-r3` | Pinned X-WRT, `ramips/mt7620`, `mipsel_24kc`, kernel 6.18.55 | APK | **In progress.** Source/feed pins and target/APK configuration passed; toolchain/kernel build active. [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180). |
+| Xiaomi Mi Router 3, `xiaomi,miwifi-r3` | Pinned X-WRT, `ramips/mt7620`, `mipsel_24kc`, kernel 6.18.55 | APK | **Passed.** [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180), [artifact 18417929049](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180/artifacts/18417929049), ZIP SHA-256 `172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784`. Source/feed pins, native toolchain/kernel config, `ip-bridge` and all four Suite APKs passed. |
 | Exact-head host suite | POSIX/Lua, native nftables, browser, real resolvers, BusyBox, offline bundle | Tests | **Passed.** All gates passed, including BusyBox ash/awk and offline Git bundle verification. [Workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081); [source-bundle artifact 18416572426](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081/artifacts/18416572426), SHA-256 `11647ef9f6dc7bc0a27230db769e3c9bfb177d14abef4120dc6e6afbf86563d8`. |
 
-All three passed bundles contain `stealth-adblock 0.1.0-r25`, `stealth-suite-core 0.3.0-r139`, `luci-app-stealth-suite 0.1.0-r84`, and `stealth-suite 0.3.0-r12`. I downloaded and checked the ZIP manifests and every embedded package hash. Both IPK sets declare `Architecture: all`; the core dependency includes `ip-bridge`. The APK bundle contains the four expected ADB packages and its four embedded package hashes match the manifest.
+All four target bundles contain `stealth-adblock 0.1.0-r25`, `stealth-suite-core 0.3.0-r139`, `luci-app-stealth-suite 0.1.0-r84`, and `stealth-suite 0.3.0-r12`. The package ZIP manifests and embedded package hashes were checked. Both IPK sets declare `Architecture: all`; the core depends on `ip-bridge`. Both OpenWrt APK and native X-WRT APK bundles contain the four expected APK files and their embedded hashes match their manifests. The MIR3 artifact's `SOURCE.txt` records X-WRT source revision `d4ebb18563a339494615984509e9a149fb320090`, target profile `xiaomi_miwifi-r3`, `mipsel_24kc`, kernel 6.18.55, APK, and pinned package/LuCI feeds. The workflow built `ip-bridge-7.3.0-r1.apk` as a dependency but the downloadable Suite artifact contains only the four Suite APKs; the matching X-WRT package feed must remain enabled to resolve that dependency.
 
 A successful SDK/package build does not prove live installation or packet-path behavior. The OpenWrt MT7620 builds are SDK compatibility checks; only the pinned X-WRT job is the native MIR3 firmware build. The Filogic package build does not prove the Imou router's runtime behavior.
 
@@ -172,9 +172,26 @@ apk add --allow-untrusted \
 
 ### Xiaomi Mi Router 3 / MIR3 — X-WRT 6.18.55, MIPS, APK
 
-**Native target build pending.** Target: board `xiaomi,miwifi-r3`, `ramips/mt7620`, `mipsel_24kc`, X-WRT kernel 6.18.55, APK. The exact X-WRT source and feeds are pinned and target/APK configuration passed, but the native toolchain/kernel build has not yet reached Suite package compilation. Follow [workflow 53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180) for the native result.
+**Native target build passed.** Target: board `xiaomi,miwifi-r3`, `ramips/mt7620`, `mipsel_24kc`, X-WRT kernel 6.18.55, APK. The workflow pinned X-WRT source revision `d4ebb18563a339494615984509e9a149fb320090`, packages feed `9700179642946c2aa1a7bad5753a4586862b9a8d`, and LuCI feed `e12c6d6c4638b7fa4513205264aad1b202ea6ab2`. It built `ip-bridge` and all four Suite APKs.
 
-**Do not install the generic OpenWrt 25.12.7 APK or 24.10.8 IPK on X-WRT.** They are not substitutes for the exact X-WRT build. No native X-WRT package bundle is available to install yet, and there has been no live MIR3 installation or packet-path acceptance.
+Download [the native X-WRT MIR3 bundle (artifact 18417929049)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180/artifacts/18417929049). Outer archive SHA-256:
+
+```text
+172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784
+```
+
+Extract it, verify the four embedded APK hashes against `SHA256SUMS`, and confirm `SOURCE.txt` before installing. Keep the matching X-WRT feeds enabled so the package manager can resolve the core dependency `ip-bridge` (the native build produced `ip-bridge-7.3.0-r1.apk`, but it is not included in this four-package Suite artifact). Then transfer the Suite APKs and install:
+
+```sh
+apk update
+apk add --allow-untrusted \
+  /tmp/stealth-adblock-0.1.0-r25.apk \
+  /tmp/stealth-suite-core-0.3.0-r139.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r84.apk \
+  /tmp/stealth-suite-0.3.0-r12.apk
+```
+
+Do not install the generic OpenWrt 25.12.7 APK or OpenWrt 24.10.8 IPK on X-WRT. They are not substitutes for the native X-WRT build. This verifies native package compilation and artifact integrity, not physical-router installation, service startup, packet paths, rollback or resource use.
 
 ### First start and recovery
 
