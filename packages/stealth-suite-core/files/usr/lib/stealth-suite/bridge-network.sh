@@ -296,6 +296,9 @@ ss_bn_bridge_ports() {
                 return 1
         }
         _ports=$(printf '%s\n' "$_ports" | tr '\n' ' ') || return 1
+        # tr preserves one separator after the last token; remove it before
+        # returning the normalized port list to validators and UCI readers.
+        _ports=${_ports% }
         case "$_ports" in *[![:space:]]*) ;; *) return 1 ;; esac
         printf '%s\n' "$_ports"
 }
