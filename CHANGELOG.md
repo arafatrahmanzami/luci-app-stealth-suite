@@ -1,3 +1,10 @@
+## 2027-01-01 — bridge lower-link discovery and target evidence correction (core r139)
+
+- Network inventory now supplements unavailable BusyBox `ip -d -o link` metadata with the bounded, read-only `bridge -d link show` output. It records bridge-member lower-device names and whitelisted runtime bridge-port flags; lower-link evidence is not misreported as verified DSA `phys_port_name` / `phys_switch_id`.
+- Regression fixtures include the Imou HX21-style `lan1@eth0`, `lan2@eth0`, `lan3@eth0` output shape, state and bridge flags. Unknown/unrecognized values remain `unknown`.
+- Corrected target evidence: the supplied MIR3 dump does have `swconfig`; live VLAN 1/2/3 port sets match its captured UCI rows, with `enable_vlan=1`. Port 6 is recorded as the shared tagged 1-Gbit port, not automatically asserted to be the CPU port. The Imou dump shows `lan1/lan2/lan3@eth0`, VLAN 1 untagged membership and `br-lan vlan_filtering=0`.
+- Core package revision advanced to `0.3.0-r139`. This increment requires fresh host, X-WRT, MT7620 IPK/APK and Filogic AArch64 IPK verification. No live network configuration is changed.
+
 ## 2027-01-01 — Imou BusyBox and MIR3 switch-preflight fixes (core r138)
 
 - Imou LC-HX3001 discovery now classifies explicitly declared macvlan/ipvlan/802.1Q/802.1ad devices when BusyBox `ip` lacks `ip -d -o link`, and still requires a unique live sysfs parent via `ifindex/iflink`. Regression coverage exercises interface inventory and WAN route correlation without network mutations.

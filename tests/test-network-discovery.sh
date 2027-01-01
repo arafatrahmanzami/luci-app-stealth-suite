@@ -161,6 +161,16 @@ cat > "$TMP/bin/bridge" <<'BRIDGE'
 #!/bin/sh
 case "$*" in
   'vlan show') printf '%s\\n' 'port              vlan-id' 'br-lan             1 PVID Egress Untagged' 'eth0.1             1 PVID Egress Untagged' 'br-voucher         1 PVID Egress Untagged' 'eth0.3             1 PVID Egress Untagged' 'lan1               10' ;;
+  '-d link show')
+    cat <<'LINK'
+4: lan1@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br-lan state forwarding priority 32 cost 5
+    hairpin off guard off root_block off fastleave off learning on flood on mcast_flood on bcast_flood on mcast_router 1 mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off vlan_tunnel off isolated off locked off mab off
+5: lan2@eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master br-pppoe state disabled priority 32 cost 100
+    hairpin off guard off root_block off fastleave off learning on flood on mcast_flood on bcast_flood on mcast_router 1 mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off vlan_tunnel off isolated off locked off mab off
+6: lan3@eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master br-lan state disabled priority 32 cost 19
+    hairpin off guard off root_block off fastleave off learning on flood on mcast_flood on bcast_flood on mcast_router 1 mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off vlan_tunnel off isolated off locked off mab off
+LINK
+    ;;
   'mdb show') printf '%s\n' 'dev br-lan port lan1 grp 239.1.1.1 temp' 'dev br-lan port lan2 grp ff3e::1234 temp' ;;
   *) exit 2 ;;
 esac
@@ -314,6 +324,8 @@ grep -F 'section=@device[13] type=device name=br-pppoe device=- ports=lan2 paren
 grep -F 'section=@bridge-vlan[0] type=bridge-vlan name=- device=br-lan ports=- parent=- vid=- vlan=10 stp=- igmp_snooping=- multicast_querier=- vlan_filtering=- snoop_igmp_version=- snoop_mld_version=- mcast_snooping=1 mcast_querier=0' "$TMP/interfaces" >/dev/null
 grep -F 'name=br-lan kind=bridge' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces" >/dev/null
+grep -F 'bridge_link_detail name=lan1 lower=eth0 state=forwarding hairpin=off isolated=off learning=on mcast_flood=on mcast_to_unicast=off neigh_suppress=off neigh_vlan_suppress=off vlan_tunnel=off locked=off mab=off mcast_router=1' "$TMP/interfaces" >/dev/null
+grep -F 'bridge_link_detail name=lan2 lower=eth0 state=disabled' "$TMP/interfaces" >/dev/null
 grep -F 'name=lan2 kind=bridge-port' "$TMP/interfaces" >/dev/null
 grep -F 'name=vxlan100 kind=vxlan' "$TMP/interfaces" >/dev/null
 grep -F 'name=geneve100 kind=geneve' "$TMP/interfaces" >/dev/null
@@ -556,6 +568,9 @@ grep -F 'logical=bat0 proto=batadv' "$TMP/interfaces-imou" >/dev/null
 grep -F 'logical=nwi_mesh_radio0 proto=batadv_hardif' "$TMP/interfaces-imou" >/dev/null
 grep -F 'section=@device[13] type=device name=br-pppoe device=- ports=lan2' "$TMP/interfaces-imou" >/dev/null
 grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
+grep -F 'bridge_link_detail name=lan1 lower=eth0 state=forwarding' "$TMP/interfaces-imou" >/dev/null
+grep -F 'bridge_link_detail name=lan2 lower=eth0 state=disabled' "$TMP/interfaces-imou" >/dev/null
+grep -F 'bridge_link_detail name=lan3 lower=eth0 state=disabled' "$TMP/interfaces-imou" >/dev/null
 grep -F 'name=lan2 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
 grep -F 'name=lan3 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
 grep -F 'name=phy1-ap0 kind=wireless' "$TMP/interfaces-imou" >/dev/null

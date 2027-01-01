@@ -215,9 +215,65 @@ ss_net_vlan_id_from_detail() {
         printf '%s\n' "$1" | sed -n 's/.*vlan protocol [^ ]* id \([0-9][0-9]*\).*/\1/p' | sed -n '1p'
 }
 
+
+# bridge -d link show exposes lower-device names and bridge-port flags on
+# supported firmware where BusyBox ip lacks "ip -d -o link". This is evidence
+# of a live bridge port/lower link, not by itself a DSA switch identity.
+ss_net_bridge_link_summary() {
+        _ssnbls_input=$1 _ssnbls_target=$2
+        [ -n "$_ssnbls_input" ] && [ -n "$_ssnbls_target" ] || return 0
+        printf '%s\n' "$_ssnbls_input" | awk -v target="$_ssnbls_target" '
+                function token(key, i, n, words) {
+                        n=split(detail, words, /[[:space:]]+/)
+                        for (i=1; i<n; i++) if (words[i] == key) return words[i+1]
+                        return "unknown"
+                }
+                function bool(value) { return value == "on" || value == "off" ? value : "unknown" }
+                function emit( state, hairpin, isolated, learning, mcast_flood,
+                               mcast_to_unicast, neigh_suppress, neigh_vlan_suppress,
+                               vlan_tunnel, locked, mab, mcast_router) {
+                        if (iface != target) return
+                        state=token("state")
+                        if (state !~ /^(disabled|listening|learning|forwarding|blocking)$/) state="unknown"
+                        hairpin=bool(token("hairpin"))
+                        isolated=bool(token("isolated"))
+                        learning=bool(token("learning"))
+                        mcast_flood=bool(token("mcast_flood"))
+                        mcast_to_unicast=bool(token("mcast_to_unicast"))
+                        neigh_suppress=bool(token("neigh_suppress"))
+                        neigh_vlan_suppress=bool(token("neigh_vlan_suppress"))
+                        vlan_tunnel=bool(token("vlan_tunnel"))
+                        locked=bool(token("locked"))
+                        mab=bool(token("mab"))
+                        mcast_router=token("mcast_router")
+                        if (mcast_router !~ /^[0-3]$/) mcast_router="unknown"
+                        if (parent !~ /^[A-Za-z0-9_.:-]+$/) parent="-"
+                        printf "bridge_link_detail name=%s lower=%s state=%s hairpin=%s isolated=%s learning=%s mcast_flood=%s mcast_to_unicast=%s neigh_suppress=%s neigh_vlan_suppress=%s vlan_tunnel=%s locked=%s mab=%s mcast_router=%s\n", iface, parent, state, hairpin, isolated, learning, mcast_flood, mcast_to_unicast, neigh_suppress, neigh_vlan_suppress, vlan_tunnel, locked, mab, mcast_router
+                }
+                /^[0-9]+:[[:space:]]/ {
+                        emit()
+                        iface=$2; sub(/:$/, "", iface)
+                        parent="-"
+                        at=index(iface,"@")
+                        if (at) { parent=substr(iface,at+1); iface=substr(iface,1,at-1) }
+                        detail=$0
+                        next
+                }
+                iface != "" { detail=detail " " $0 }
+                END { emit() }
+        '
+}
+
 ss_net_interfaces_sysfs() {
         _ssni_root=${STEALTH_SUITE_SYS_CLASS_NET:-/sys/class/net}
         _ssni_ip=${STEALTH_SUITE_IP_BIN:-ip}
+        _ssni_bridge=${STEALTH_SUITE_BRIDGE_BIN:-bridge}
+        _ssni_bridge_links=
+        if ss_has "$_ssni_bridge"; then
+                _ssni_bridge_links=$("$_ssni_bridge" -d link show 2>/dev/null || :)
+                if [ -z "$_ssni_bridge_links" ]; then _ssni_bridge_links=$("$_ssni_bridge" link show 2>/dev/null || :); fi
+                _ssni_bridge_links=$(printf '%s\n' "$_ssni_bridge_links" | sed -n '1,256p')
+        fi
         _ssni_uci=${STEALTH_SUITE_UCI_BIN:-uci}
         _ssni_uci_config=
         if ss_has "$_ssni_uci"; then
@@ -264,8 +320,12 @@ ss_net_interfaces_sysfs() {
                         _ssni_master=$(readlink "$_ssni_path/master" 2>/dev/null || :)
                         _ssni_master=$(basename "$_ssni_master")
                 fi
+                _ssni_bridge_detail=$(ss_net_bridge_link_summary "$_ssni_bridge_links" "$_ssni_name")
                 _ssni_parent=$(ss_net_parent_from_detail "$_ssni_detail")
                 [ -n "$_ssni_parent" ] || _ssni_parent=$(ss_net_parent_from_sysfs "$_ssni_root" "$_ssni_name" "$_ssni_path" "$_ssni_kind")
+                if [ -z "$_ssni_parent" ] && [ -n "$_ssni_bridge_detail" ]; then
+                        _ssni_parent=$(printf '%s\n' "$_ssni_bridge_detail" | awk '{ for (i=1; i<=NF; i++) if ($i ~ /^lower=/) { sub(/^lower=/,"",$i); print $i; exit } }')
+                fi
                 [ -n "$_ssni_parent" ] || _ssni_parent=-
                 _ssni_vlan=$(ss_net_vlan_id_from_detail "$_ssni_detail")
                 [ -n "$_ssni_vlan" ] || _ssni_vlan=-
@@ -294,6 +354,7 @@ ss_net_interfaces_sysfs() {
                         "$_ssni_ifindex" "$_ssni_iflink" "$_ssni_parent" "$_ssni_master" \
                         "$_ssni_vlan" "$_ssni_driver" "$_ssni_phys_port" "$_ssni_switch" \
                         "$_ssni_ports" "$_ssni_wifi_type" "$_ssni_mtu" "$_ssni_mac"
+                [ -z "$_ssni_bridge_detail" ] || printf '    %s\\n' "$_ssni_bridge_detail"
         done
         [ "$_ssni_count" -gt 0 ] || printf '  no Linux netdevs were enumerated\n'
 }
