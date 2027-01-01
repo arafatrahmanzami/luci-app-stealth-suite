@@ -436,7 +436,7 @@ jobs:
           SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
         run: |
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
+          curl --http1.1 --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
           printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
           mkdir "$RUNNER_TEMP/sdk-24.10"
           tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
