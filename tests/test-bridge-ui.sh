@@ -35,7 +35,7 @@ grep -F 'Enable bridge network manager' "$CONTROL_PAGE" >/dev/null
 grep -F 'confirm_timeout' "$CONTROL_PAGE" >/dev/null
 grep -F 'seconds < 30 or seconds > 600' "$CONTROL_PAGE" >/dev/null
 grep -F 'Enable it explicitly before validating or applying' "$CONTROL_PAGE" >/dev/null
-grep -F 'Inspect DSA / VLAN readiness (read-only)' "$CONTROL_PAGE" >/dev/null
+grep -F 'Inspect DSA / swconfig VLAN readiness (read-only)' "$CONTROL_PAGE" >/dev/null
 grep -F 'bridge-network status|preflight|validate' "$CORE" >/dev/null
 grep -F 'stealth-suite bridge status' "$CORE" >/dev/null
 printf 'Bridge firewall LuCI editor, physical-port validation and CLI menu integration: PASS\n'
