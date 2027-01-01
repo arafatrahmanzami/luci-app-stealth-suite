@@ -9,7 +9,7 @@ mkdir -p "$TMP/bin" "$SYS"
 mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
 mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
 mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"
-mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/eth0.20" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/mv-wan-fallback" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan"
+mkdir -p "$TMP/sys/class/net/eth0.10" "$TMP/sys/class/net/eth0.20" "$TMP/sys/class/net/mv-wan" "$TMP/sys/class/net/mv-wan-fallback" "$TMP/sys/class/net/wwan0" "$TMP/sys/class/net/pppoe-wan" "$TMP/sys/class/net/veth0"
 mkdir -p "$TMP/sys/class/net/vxlan100" "$TMP/sys/class/net/geneve100" "$TMP/sys/class/net/gretap0" "$TMP/sys/class/net/vrf-blue" "$TMP/sys/class/net/ifb0"
 mkdir -p "$TMP/devices/usb1/1-1" "$TMP/drivers/qmi_wwan" "$TMP/devices/pci0000:00/0000:00:02.0" "$TMP/drivers/e1000"
 mkdir -p "$TMP/sys/bus/usb/devices/1-1" "$TMP/sys/bus/usb/devices/1-1:1.0" "$TMP/sys/class/usbmisc/cdc-wdm0" "$TMP/sys/class/tty"
@@ -25,7 +25,7 @@ printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_snooping"
 printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_querier"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/default_pvid"
-for pair in "eth0 1 1" "lan1 2 1" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "mv-wan-fallback 17 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 1" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
+for pair in "eth0 1 1" "lan1 2 1" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "mv-wan-fallback 17 1" "veth0 18 2" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 1" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
   printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
@@ -72,6 +72,8 @@ case "$*" in
   '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   # Older iproute2 output may omit @parent; discovery falls back to sysfs iflink.
   '-d -o link show dev mv-wan-fallback') echo '17: mv-wan-fallback: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  # iproute2 uses @ifN for a peer ifindex, not an interface-name parent.
+  '-d -o link show dev veth0') echo '18: veth0@if2: <BROADCAST,UP> mtu 1500 veth addrgenmode eui64' ;;
   '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
   '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
   '-d -o link show dev gretap0') echo '13: gretap0: <BROADCAST,UP> mtu 1500 gretap remote 192.0.2.1' ;;
@@ -305,6 +307,7 @@ grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan-fallback kind=macvlan state=up carrier=1 ifindex=17 iflink=1 parent=eth0' "$TMP/interfaces" >/dev/null
 # A tunnel's iflink is not a trustworthy lower-device parent; leave it unknown.
 grep -F 'name=gretap0 kind=gretap state=up carrier=1 ifindex=13 iflink=1 parent=-' "$TMP/interfaces" >/dev/null
+grep -F 'name=veth0 kind=veth state=up carrier=1 ifindex=18 iflink=2 parent=-' "$TMP/interfaces" >/dev/null
 
 grep -F 'name=wlan0 kind=wireless-mesh' "$TMP/interfaces" >/dev/null
 grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
