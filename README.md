@@ -101,50 +101,87 @@ The following are **not implemented or not target-verified**. They must not be i
 - Live resolver, firewall, resource, flash-write and rollback acceptance on the Xiaomi Mi Router 3 or other physical devices.
 See [Current status](docs/current-status.md), [Requirements traceability](docs/requirements-traceability.md), [SafeShield parity](docs/safeshield-parity.md), [native mwan3 / ISP-Split compatibility](docs/mwan3-integration.md), and the [modemfeed source review](docs/modemfeed-source-audit.md) for detailed status and acceptance gates.
 ## Installation
-Choose the method by the firmware's package manager, not by the router CPU alone. Do not mix APK and IPK files, and do not install a package built for another OpenWrt release or derivative.
-### OpenWrt 25.12.x and later — APK
-The exact-head 25.12.7 `ramips/mt7620` build is an unsigned CI artifact. Download [the APK bundle from workflow run 52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139712592), verify the included `SHA256SUMS`, and extract the four files. Copy them to the router over SSH and install only on the matching OpenWrt 25.12.x firmware:
+
+Choose an artifact by **firmware family, release, target, and package manager**. CPU architecture alone is not enough. Do not mix APK and IPK files or install an official OpenWrt build on X-WRT.
+
+All four Suite packages in the bundles are architecture-independent (`all`); the firmware-specific dependency `ip-bridge` is not. Keep the device's matching firmware package feeds enabled so `opkg` or `apk` can resolve `ip-bridge`, LuCI and other dependencies. The package bundles contain the four Suite packages plus `SHA256SUMS`; they do not contain the complete firmware repository.
+
+### Imou LC-HX3001 / HX21 — ImmortalWrt 24.10.6, AArch64, IPK
+
+**Verified package build.** Target: board `imou,lc-hx3001`, SoC `mediatek,mt7981`, target `mediatek/filogic`, architecture `aarch64_cortex-a53`, kernel 6.6.133.
+
+Download the [four-package IPK bundle (artifact 18415603334)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100/artifacts/18415603334). Verify the outer archive SHA-256:
+
+```text
+5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af
+```
+
+Extract it, transfer the four IPKs to the router, verify the included `SHA256SUMS`, then install:
+
+```sh
+opkg update
+opkg install \
+  /tmp/stealth-adblock_0.1.0-r25_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r139_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r84_all.ipk \
+  /tmp/stealth-suite_0.3.0-r12_all.ipk
+```
+
+The meta-package is optional when all three component packages are installed directly. This is a package-build verification only; installation, service lifecycle, resolver delivery, packet paths, rollback and resource use have not been accepted on the physical Imou router.
+
+### OpenWrt 24.10.8 MT7620 — MIPS, IPK
+
+**Verified package build.** Target: `ramips/mt7620`, `mipsel_24kc`, OpenWrt 24.10.8. This is the generic OpenWrt SDK build, **not** the Xiaomi X-WRT firmware build.
+
+Download [the four-package IPK bundle (artifact 18415949925)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18415949925). Outer archive SHA-256:
+
+```text
+7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52
+```
+
+Verify the included `SHA256SUMS`, copy the four packages to the matching OpenWrt 24.10.8 router, and install:
+
+```sh
+opkg update
+opkg install \
+  /tmp/stealth-adblock_0.1.0-r25_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r139_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r84_all.ipk \
+  /tmp/stealth-suite_0.3.0-r12_all.ipk
+```
+
+### OpenWrt 25.12.7 MT7620 — MIPS, APK
+
+**Verified package build.** Target: `ramips/mt7620`, `mipsel_24kc`, OpenWrt 25.12.7.
+
+Download [the four-package APK bundle (artifact 18416602172)](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18416602172). Outer archive SHA-256:
+
+```text
+03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146
+```
+
+Verify the included `SHA256SUMS`, copy the four APKs to the matching OpenWrt 25.12.7 router, and install:
+
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r25.apk \
-  /tmp/stealth-suite-core-0.3.0-r121.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r82.apk
+  /tmp/stealth-suite-core-0.3.0-r139.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r84.apk \
+  /tmp/stealth-suite-0.3.0-r12.apk
 ```
-The `stealth-suite` meta-package is optional:
-```sh
-apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
-```
-Do not install this OpenWrt artifact on X-WRT or the live MIR3; neither ABI nor live packet behavior has been certified.
-### Previous APK baseline (historical only)
-The former r100/r78 APK examples are retained in repository history only. Do not install them; use the exact-head r121/r82 artifact above.
 
-### OpenWrt 24.10.x and earlier OPKG releases — IPK
-The exact-head 24.10.8 `ramips/mt7620` build is an unsigned CI artifact. Download [the IPK bundle from workflow run 52510016642](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52510016642/artifacts/18139264980), verify the included `SHA256SUMS`, and extract the four files. Copy them to the router over SSH and install only on matching OpenWrt 24.10.x firmware:
-```sh
-opkg install \
-  /tmp/stealth-adblock_0.1.0-r25_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r121_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r82_all.ipk
-```
-The `stealth-suite` meta-package is optional:
-```sh
-opkg install /tmp/stealth-suite_0.3.0-r12_all.ipk
-```
-Do not install the APK files with `opkg`, or the IPK files with `apk`. Do not install these OpenWrt artifacts on X-WRT or the live MIR3.
-### Previous IPK baseline (historical only)
-The former r100/r78 IPK examples are retained in repository history only. Do not install them; use the exact-head r121/r82 artifact above.
+### Xiaomi Mi Router 3 / MIR3 — X-WRT 6.18.55, MIPS, APK
 
-### Build from source / X-WRT
-Copy the four directories under `packages/` into a matching OpenWrt/X-WRT source tree or feed. Select the packages in `make menuconfig` and compile with that tree's own toolchain. The current GitHub SDK workflow is an OpenWrt build, not an X-WRT build. X-WRT package format, package ABI, LuCI/ucode versions, kernel build and resolver integration must be checked against the exact firmware. Do not use the official OpenWrt 25.12.7 artifact as proof of X-WRT compatibility.
-For source builds, from the buildroot:
-```sh
-make package/stealth-adblock/compile V=s
-make package/stealth-suite-core/compile V=s
-make package/luci-app-stealth-suite/compile V=s
-make package/stealth-suite/compile V=s
-```
-### First start
-After installation, sign in to LuCI and open **Services → Stealth Suite** (menu placement may vary by LuCI build). Start with Status and capability diagnostics. Review DNS resolver selection and the core policy pages before enabling anything. Firewall, DNS protection and writable tunables are not globally activated just by installing the packages. Before changing configuration, create a coordinated recovery bundle with `stealth-suite recovery create`, validate it with `stealth-suite recovery validate ARCHIVE`, and store it off-router. Use `stealth-suite recovery status` and `stealth-suite recovery rollback` to inspect/recover an interrupted DNS/core configuration restore. This bundle does not snapshot or replay the active firewall table, tunables runtime, active resolver fragments or external service configuration.
+**Native target build pending.** Target: board `xiaomi,miwifi-r3`, `ramips/mt7620`, `mipsel_24kc`, X-WRT kernel 6.18.55, APK. The exact X-WRT source and feeds are pinned and target/APK configuration passed, but the native toolchain/kernel build has not yet reached Suite package compilation. Follow [workflow 53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180) for the native result.
+
+**Do not install the generic OpenWrt 25.12.7 APK or 24.10.8 IPK on X-WRT.** They are not substitutes for the exact X-WRT build. No native X-WRT package bundle is available to install yet, and there has been no live MIR3 installation or packet-path acceptance.
+
+### First start and recovery
+
+After installation, sign in to LuCI and open **Services → Stealth Suite** (menu placement may vary by LuCI build). Start with Status and capability diagnostics. Review resolver selection and each core policy page before enabling anything; installing the packages does not globally activate firewall, DNS protection or writable tunables.
+
+Before changing configuration, create a coordinated recovery bundle with `stealth-suite recovery create`, validate it with `stealth-suite recovery validate ARCHIVE`, and store it off-router. Use `stealth-suite recovery status` and `stealth-suite recovery rollback` to inspect or recover an interrupted DNS/core configuration restore. This bundle does not snapshot or replay the active firewall table, tunables runtime, active resolver fragments or external service configuration.
+
 ## Development and tests
 Run the host and compatibility suites from the repository root:
 ```sh
