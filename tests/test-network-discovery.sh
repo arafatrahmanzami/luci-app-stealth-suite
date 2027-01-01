@@ -4,7 +4,8 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/sys/class/net"
+SYS="$TMP/sys/class/net"
+mkdir -p "$TMP/bin" "$SYS"
 mkdir -p "$TMP/sys/class/net/eth0" "$TMP/sys/class/net/br-lan/bridge" "$TMP/sys/class/net/br-lan/brif"
 mkdir -p "$TMP/sys/class/net/lan1/brport" "$TMP/sys/class/net/lan2/brport"
 mkdir -p "$TMP/sys/class/net/wlan0/wireless" "$TMP/sys/class/net/bat0/batman_adv"

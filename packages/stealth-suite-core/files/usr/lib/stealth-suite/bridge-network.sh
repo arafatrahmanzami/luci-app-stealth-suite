@@ -898,6 +898,121 @@ ss_bn_status() {
         printf 'Network config checksum: %s\n' "$(ss_bn_checksum 2>/dev/null || printf unavailable)"
 }
 
+# Compare live switch VLAN rows with netifd UCI rows without changing either.
+# This is evidence only: a match does not certify VLAN isolation or CPU-port roles.
+ss_bn_legacy_switch_vlan_compare() {
+        _switch=$1 _runtime=$2 _uci=$3
+        printf '%s\n' '__SS_RUNTIME__' "$_runtime" '__SS_UCI__' "$_uci" |
+                awk -v wanted_switch="$_switch" '
+                        function norm_ports(value, n, items, i, j, tmp, out) {
+                                gsub(/[\047]/, "", value)
+                                gsub(/^[ \t]+|[ \t]+$/, "", value)
+                                if (value == "") return ""
+                                n = split(value, items, /[ \t]+/)
+                                for (i = 1; i <= n; i++) {
+                                        for (j = i + 1; j <= n; j++) {
+                                                if (items[j] < items[i]) {
+                                                        tmp = items[i]; items[i] = items[j]; items[j] = tmp
+                                                }
+                                        }
+                                }
+                                out = ""
+                                for (i = 1; i <= n; i++) out = out (out == "" ? "" : " ") items[i]
+                                return out
+                        }
+                        $0 == "__SS_RUNTIME__" { phase = "runtime"; next }
+                        $0 == "__SS_UCI__" { phase = "uci"; next }
+                        phase == "runtime" && /^VLAN [0-9]+:/ {
+                                vlan = $2
+                                sub(/:$/, "", vlan)
+                                runtime_present[vlan]++
+                                runtime_vid[vlan] = vlan
+                                next
+                        }
+                        phase == "runtime" && /^[ \t]*vid:/ {
+                                if (vlan != "" && $2 ~ /^[0-9]+$/) runtime_vid[vlan] = $2
+                                next
+                        }
+                        phase == "runtime" && /^[ \t]*ports:/ {
+                                ports = $0
+                                sub(/^[ \t]*ports:[ \t]*/, "", ports)
+                                runtime_ports[vlan] = norm_ports(ports)
+                                next
+                        }
+                        phase == "uci" {
+                                eq = index($0, "=")
+                                if (!eq) next
+                                key = substr($0, 1, eq - 1)
+                                value = substr($0, eq + 1)
+                                if (substr(key, 1, 8) != "network.") next
+                                rest = substr(key, 9)
+                                dot = index(rest, ".")
+                                if (!dot) {
+                                        if (value == "switch_vlan") section_type[rest] = value
+                                        next
+                                }
+                                section = substr(rest, 1, dot - 1)
+                                option = substr(rest, dot + 1)
+                                if (section_type[section] != "switch_vlan") next
+                                gsub(/[\047]/, "", value)
+                                if (option == "device") uci_device[section] = value
+                                else if (option == "vlan") uci_vlan[section] = value
+                                else if (option == "vid") uci_vid[section] = value
+                                else if (option == "ports") uci_ports[section] = norm_ports(value)
+                        }
+                        END {
+                                for (section in section_type) {
+                                        if (section_type[section] != "switch_vlan" ||
+                                            uci_device[section] != wanted_switch) continue
+                                        vlan_id = uci_vlan[section]
+                                        if (vlan_id == "") vlan_id = uci_vid[section]
+                                        if (vlan_id !~ /^[0-9]+$/) { malformed++; continue }
+                                        uci_rows++
+                                        uci_count[vlan_id]++
+                                        uci_vid_by_vlan[vlan_id] = uci_vid[section]
+                                        if (uci_vid_by_vlan[vlan_id] == "") uci_vid_by_vlan[vlan_id] = vlan_id
+                                        uci_ports_by_vlan[vlan_id] = uci_ports[section]
+                                }
+                                for (vlan_id in runtime_present) {
+                                        runtime_rows++
+                                        if (runtime_present[vlan_id] != 1) {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=ambiguous_runtime\n", wanted_switch, vlan_id
+                                                mismatches++
+                                                continue
+                                        }
+                                        if (uci_count[vlan_id] == 0) {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=missing_uci\n", wanted_switch, vlan_id
+                                                mismatches++
+                                                continue
+                                        }
+                                        if (uci_count[vlan_id] > 1) {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=ambiguous_uci\n", wanted_switch, vlan_id
+                                                mismatches++
+                                                continue
+                                        }
+                                        if (runtime_vid[vlan_id] != uci_vid_by_vlan[vlan_id] ||
+                                            runtime_ports[vlan_id] != uci_ports_by_vlan[vlan_id]) {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=mismatch runtime_vid=%s uci_vid=%s runtime_ports=%s uci_ports=%s\n", wanted_switch, vlan_id, runtime_vid[vlan_id], uci_vid_by_vlan[vlan_id], runtime_ports[vlan_id], uci_ports_by_vlan[vlan_id]
+                                                mismatches++
+                                        } else {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=match\n", wanted_switch, vlan_id
+                                                matches++
+                                        }
+                                }
+                                for (vlan_id in uci_count) {
+                                        if (!runtime_present[vlan_id]) {
+                                                printf "legacy_switch_vlan_compare=%s vlan=%s result=missing_runtime\n", wanted_switch, vlan_id
+                                                mismatches++
+                                        }
+                                }
+                                if (runtime_rows == 0 && uci_rows == 0) result = "unknown"
+                                else if (mismatches > 0 || runtime_rows != uci_rows || malformed > 0) result = "mismatch"
+                                else result = "match"
+                                printf "legacy_switch_vlan_consistency=%s result=%s runtime_rows=%d uci_rows=%d matching_rows=%d\n", wanted_switch, result, runtime_rows, uci_rows, matches
+                        }
+                '
+}
+
 # Read legacy swconfig state and matching netifd switch sections. Inventory only:
 # never invoke swconfig set, UCI writes, bridge mutations or network reloads.
 ss_bn_legacy_switch_preflight() {
@@ -920,6 +1035,12 @@ ss_bn_legacy_switch_preflight() {
                         printf 'legacy_switch=%s state=read-failed\n' "$_switch"
                         continue
                 }
+                _switch_uci_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || _switch_uci_show=
+                if [ -n "$_switch_uci_show" ]; then
+                        ss_bn_legacy_switch_vlan_compare "$_switch" "$_show" "$_switch_uci_show"
+                else
+                        printf 'legacy_switch_vlan_consistency=%s result=unknown (UCI unavailable)\\n' "$_switch"
+                fi
                 printf '%s\n' "$_show" | awk '
                         /^Port [0-9]+:/ {
                                 port=$2
