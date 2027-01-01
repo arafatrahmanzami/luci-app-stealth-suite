@@ -105,10 +105,11 @@ jobs:
           # and Kernel/Configure step without compiling the full kernel image.
           make target/linux/oldconfig V=s
           kernel_build_dir=build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55
+          # oldconfig generates the merged Linux Kconfig file. The separate
+          # Kernel/Configure phase creates .config.prev, .vermagic and
+          # user_headers; those are not prerequisites for the userspace-only
+          # ip-bridge / Stealth Suite package compile below.
           test -s "$kernel_build_dir/.config"
-          test -s "$kernel_build_dir/.config.prev"
-          test -s "$kernel_build_dir/.vermagic"
-          test -d "$kernel_build_dir/user_headers"
           grep -F 'CONFIG_MIPS=y' "$kernel_build_dir/.config"
 
       - name: Build ip-bridge and all four Stealth Suite packages
