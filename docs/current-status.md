@@ -178,13 +178,13 @@ The exact `e7d3955` GitHub host workflow passed the complete router test suite. 
 - Coordinated recovery PR #1 was merged on 2026-12-23 as merge commit `4b6d6aeabe89f32a4944bd6a56d9c32790dee0f6`; its coordinated-recovery changes are already included in the recovery branch. There is no pending PR #1 promotion.
 
 
-Current verified code/package checkpoint: `c2c73011430ab62c3ce2e704eab3ca0ad1888d41` (`c2c7301`) on `recovered/stealth-suite-20261221`.
+**Historical checkpoint (2026-12-21; superseded by the current work-branch snapshot at the top of this document):** code/package checkpoint `c2c73011430ab62c3ce2e704eab3ca0ad1888d41` (`c2c7301`) on `recovered/stealth-suite-20261221`.
 - Host run [51705172631](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172631) passed native nftables syntax/capability, POSIX shell/Lua/feed, pinned SmartDNS build plus live UDP/TCP query matrix, real Unbound configuration, BusyBox ash/awk and offline Git-bundle verification.
 - SDK run [51705172680](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/51705172680) passed all four-package builds for OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK. Artifacts: IPK `17816799192`; APK `17817027546`.
 - Source bundle artifact `17815549914` contains `SOURCE.txt` and `SHA256SUMS`; ZIP SHA-256 `25e486f802fadccea0c6de78f530e85125923c12dc4fa436bd32f9d48c735a36`, inner Git bundle SHA-256 `f09ca805248f1602e611b13655d12106d7d23db78480597bd97fdcc29d9966db`. A fresh empty Git repository verified and checked out the recovery branch at `c2c73011430ab62c3ce2e704eab3ca0ad1888d41`.
 - Verified package set: DNS `r4`, core `r40`, LuCI `r39`, meta `r12`. All four IPK control records declare `Architecture: all`. No tag or GitHub Release has been published.
 
-X-WRT-specific package ABI, exact MIR3 kernel/SDK reconciliation, live router packet behavior, resource measurements and hardware rollback tests remain outstanding. Do not install on the MIR3 or any production router based on host/SDK build tests alone.
+At this historical checkpoint, X-WRT-specific package ABI and MIR3 kernel/SDK reconciliation had not yet been built. The current native X-WRT 6.18.55 package build is recorded in the 2027-01-02 snapshot above. Physical-router installation, service lifecycle, packet behavior, resource measurements and hardware rollback remain outstanding. Do not infer device acceptance from package-build results alone.
 
 
 ## Captive-portal router-service input exception (CI verified on `a1464c8`)
