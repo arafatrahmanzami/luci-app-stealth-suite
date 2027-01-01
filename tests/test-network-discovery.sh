@@ -61,6 +61,13 @@ cat > "$TMP/bin/ip" <<'IP'
 case "$*" in
   '-d -o link show dev eth0.10') echo '4: eth0.10@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1Q id 10 <REORDER_HDR>' ;;
   '-d -o link show dev eth0.20') echo '16: eth0.20@eth0: <BROADCAST,UP> mtu 1500 vlan protocol 802.1ad id 20 <REORDER_HDR>' ;;
+  '-d -o link show dev lan1') echo '2: lan1@eth0: <BROADCAST,UP> mtu 1500' ;;
+  '-d -o link show dev lan2') echo '10: lan2@eth0: <BROADCAST,UP> mtu 1500' ;;
+  '-d -o link show dev lan3') echo '3: lan3@eth0: <BROADCAST,UP> mtu 1500' ;;
+  '-d -o link show dev eth1macvlan0') echo '47: eth1macvlan0@eth1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  '-d -o link show dev eth1macvlan1') echo '48: eth1macvlan1@eth1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  '-d -o link show dev lan1macvlan0') echo '49: lan1macvlan0@lan1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  '-d -o link show dev lan1macvlan1') echo '50: lan1macvlan1@lan1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
   '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
@@ -404,6 +411,7 @@ for ap in phy1-ap1 phy1-ap3; do
   ln -sf "$SYS/$ap" "$SYS/br-lan2/brif/$ap"
 done
 rm -f "$SYS/lan1/master" "$SYS/lan2/master" "$SYS/lan3/master"
+rm -f "$SYS/br-lan/brif/lan2"
 ln -sf "$SYS/br-lan" "$SYS/lan1/master"
 ln -sf "$SYS/lan1" "$SYS/br-lan/brif/lan1"
 ln -sf "$SYS/br-pppoe" "$SYS/lan2/master"
