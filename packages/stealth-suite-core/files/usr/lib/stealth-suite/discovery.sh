@@ -136,9 +136,8 @@ ss_net_parent_from_sysfs() {
         _ssnps_root=$1 _ssnps_name=$2 _ssnps_path=$3
         _ssnps_ifindex=$(cat "$_ssnps_path/ifindex" 2>/dev/null || :)
         _ssnps_iflink=$(cat "$_ssnps_path/iflink" 2>/dev/null || :)
-        case "$_ssnps_ifindex:$_ssnps_iflink" in
-                *[!0-9:]*|:*) return 0 ;;
-        esac
+        case "$_ssnps_ifindex" in ''|*[!0-9]*) return 0 ;; esac
+        case "$_ssnps_iflink" in ''|*[!0-9]*) return 0 ;; esac
         [ "$_ssnps_ifindex" != "$_ssnps_iflink" ] || return 0
         _ssnps_matches=0 _ssnps_parent=
         for _ssnps_candidate in "$_ssnps_root"/*; do

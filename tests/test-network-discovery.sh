@@ -359,6 +359,16 @@ grep -F 'wan_route_candidate family=ipv4 dev=pppoe-wan gateway=198.51.100.1 tabl
 grep -F 'wan_route_candidate family=ipv4 dev=eth0 gateway=203.0.113.1 table=101 proto=static metric=5 src=- weight=1 link_kind=ethernet-or-virtual operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=eth0 master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=mv-wan-fallback gateway=203.0.113.3 table=101 proto=static metric=5 src=- weight=3 link_kind=macvlan operstate=up carrier=1 parent=eth0 master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+# If iflink resolves to more than one netdev (invalid/ambiguous sysfs evidence),
+# neither the interface inventory nor WAN candidate report may guess a parent.
+mkdir -p "$TMP/sys/class/net/eth0-shadow"
+printf '1\\n' > "$TMP/sys/class/net/eth0-shadow/ifindex"
+"$CLI" interfaces > "$TMP/interfaces-ambiguous"
+grep -F 'name=mv-wan-fallback kind=macvlan state=up carrier=1 ifindex=17 iflink=1 parent=ambiguous' "$TMP/interfaces-ambiguous" >/dev/null
+"$CLI" wan discover > "$TMP/wan-ambiguous"
+grep -F 'wan_route_candidate family=ipv4 dev=mv-wan-fallback gateway=203.0.113.3 table=101 proto=static metric=5 src=- weight=3 link_kind=macvlan operstate=up carrier=1 parent=ambiguous master=- evidence=active-kernel-default-route' "$TMP/wan-ambiguous" >/dev/null
+rm -rf "$TMP/sys/class/net/eth0-shadow"
+
 grep -F 'wan_route_candidate family=ipv6 dev=wwan0 gateway=2001:db8::1 table=200 proto=static metric=20 src=- weight=- link_kind=cellular-modem-netdev operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
 SS_TEST_NFT_MODE=unavailable
