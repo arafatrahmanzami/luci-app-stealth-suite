@@ -897,16 +897,134 @@ ss_bn_status() {
         printf 'Network config checksum: %s\n' "$(ss_bn_checksum 2>/dev/null || printf unavailable)"
 }
 
+# A non-mutating preflight for switch/bridge VLAN planning. This deliberately
+# reports DSA evidence and live VLAN state without guessing CPU-port mappings.
+ss_bn_vlan_preflight() {
+        printf 'DSA / bridge VLAN preflight (read-only; no UCI or kernel changes)\\n'
+        _root=$SS_BN_SYS_CLASS_NET
+        [ -d "$_root" ] || { printf 'sysfs_net=unavailable path=%s\\n' "$_root"; return 0; }
+        _bridges=0
+        for _bridge_path in "$_root"/*/bridge; do
+                [ -d "$_bridge_path" ] || continue
+                _bridge=$(basename "$(dirname "$_bridge_path")")
+                case "$_bridge" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                _bridges=$((_bridges + 1))
+                _vlan_filtering=$(cat "$_bridge_path/vlan_filtering" 2>/dev/null || printf unknown)
+                _default_pvid=$(cat "$_bridge_path/default_pvid" 2>/dev/null || printf unknown)
+                _stp=$(cat "$_bridge_path/stp_state" 2>/dev/null || printf unknown)
+                _snoop=$(cat "$_bridge_path/multicast_snooping" 2>/dev/null || printf unknown)
+                printf 'bridge=%s vlan_filtering=%s default_pvid=%s stp_state=%s multicast_snooping=%s\\n' \
+                        "$_bridge" "$_vlan_filtering" "$_default_pvid" "$_stp" "$_snoop"
+                _dsa_count=0 _missing_dsa=0 _switch_id=
+                _port_count=0
+                for _port_path in "$_bridge_path"/brif/*; do
+                        [ -e "$_port_path" ] || continue
+                        _port=$(basename "$_port_path")
+                        case "$_port" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                        _port_count=$((_port_count + 1))
+                        _net_path="$_root/$_port"
+                        _phys_port=unknown _phys_switch=unknown _kind=not-dsa-evidence
+                        if [ -e "$_net_path/phys_port_name" ] || [ -e "$_net_path/phys_switch_id" ]; then
+                                if [ -r "$_net_path/phys_port_name" ] && [ -r "$_net_path/phys_switch_id" ]; then
+                                        _phys_port=$(cat "$_net_path/phys_port_name" 2>/dev/null || printf unknown)
+                                        _phys_switch=$(cat "$_net_path/phys_switch_id" 2>/dev/null || printf unknown)
+                                        case "$_phys_port" in ''|*[!A-Za-z0-9_.:-]*) _phys_port=invalid ;; esac
+                                        case "$_phys_switch" in ''|*[!A-Za-z0-9_.:-]*) _phys_switch=invalid ;; esac
+                                        if [ "$_phys_port" != invalid ] && [ "$_phys_switch" != invalid ]; then
+                                                _kind=dsa-user-port
+                                                _dsa_count=$((_dsa_count + 1))
+                                                if [ -n "$_switch_id" ] && [ "$_switch_id" != "$_phys_switch" ]; then
+                                                        _missing_dsa=2
+                                                else
+                                                        _switch_id=$_phys_switch
+                                                fi
+                                        else
+                                                _kind=dsa-identity-invalid
+                                                _missing_dsa=1
+                                        fi
+                                else
+                                        _kind=dsa-identity-incomplete
+                                        _missing_dsa=1
+                                fi
+                        fi
+                        printf '  bridge_port=%s kind=%s phys_port_name=%s phys_switch_id=%s\\n' \
+                                "$_port" "$_kind" "$_phys_port" "$_phys_switch"
+                done
+                if [ "$_port_count" -eq 0 ]; then
+                        _profile=empty-bridge
+                elif [ "$_missing_dsa" -eq 2 ]; then
+                        _profile=mixed-dsa-switch-ids
+                elif [ "$_missing_dsa" -eq 1 ]; then
+                        _profile=incomplete-dsa-identity
+                elif [ "$_dsa_count" -gt 0 ]; then
+                        _profile=dsa-switch-evidence
+                elif command -v swconfig >/dev/null 2>&1; then
+                        _swconfig=$(swconfig list 2>/dev/null | sed -n '1,8p' | tr '\\n' ';')
+                        case "$_swconfig" in *Found:*) _profile=legacy-swconfig-evidence ;; *) _profile=switch-type-unknown ;; esac
+                else
+                        _profile=switch-type-unknown
+                fi
+                [ -n "$_switch_id" ] || _switch_id=unknown
+                printf '  switch_profile=%s dsa_user_ports=%s switch_id=%s total_bridge_ports=%s\\n' \
+                        "$_profile" "$_dsa_count" "$_switch_id" "$_port_count"
+        done
+        [ "$_bridges" -gt 0 ] || printf 'No Linux bridge devices with readable bridge sysfs state were found.\\n'
+        printf '\\nLive kernel bridge VLAN membership (read-only)\\n'
+        if command -v "$SS_BN_BRIDGE_BIN" >/dev/null 2>&1; then
+                "$SS_BN_BRIDGE_BIN" vlan show 2>&1 | sed -n '1,200p'
+        else
+                printf 'bridge_vlan_runtime=unavailable (iproute2 bridge utility missing)\\n'
+        fi
+        printf '\\nConfigured netifd bridge-vlan sections (selected fields only)\\n'
+        if command -v "$SS_BN_UCI_BIN" >/dev/null 2>&1; then
+                _sections=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -F= '
+                        substr($1,1,8) != "network." { next }
+                        section=substr($1,9)
+                        index(section,".") != 0 { next }
+                        $2 == "bridge-vlan" { print section }
+                ')
+                case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
+                _section_count=0
+                for _section in $_sections; do
+                        _section_count=$((_section_count + 1))
+                        _device=$("$SS_BN_UCI_BIN" -q get "network.$_section.device" 2>/dev/null || printf unknown)
+                        _vid=$("$SS_BN_UCI_BIN" -q get "network.$_section.vlan" 2>/dev/null || printf unknown)
+                        _local=$("$SS_BN_UCI_BIN" -q get "network.$_section.local" 2>/dev/null || printf unset)
+                        _local_pvid=$("$SS_BN_UCI_BIN" -q get "network.$_section.local_pvid" 2>/dev/null || printf unset)
+                        _ports=$("$SS_BN_UCI_BIN" -q get "network.$_section.ports" 2>/dev/null || printf '')
+                        _device=$(printf '%s' "$_device" | tr -cd 'A-Za-z0-9_.:-')
+                        _vid=$(printf '%s' "$_vid" | tr -cd '0-9')
+                        _local=$(printf '%s' "$_local" | tr -cd 'A-Za-z0-9_')
+                        _local_pvid=$(printf '%s' "$_local_pvid" | tr -cd 'A-Za-z0-9_')
+                        _ports=$(printf '%s' "$_ports" | tr -cd 'A-Za-z0-9_.:%* ,-')
+                        [ -n "$_device" ] || _device=unknown
+                        [ -n "$_vid" ] || _vid=unknown
+                        [ -n "$_local" ] || _local=unset
+                        [ -n "$_local_pvid" ] || _local_pvid=unset
+                        [ -n "$_ports" ] || _ports=-
+                        printf '  section=%s bridge=%s vlan=%s local=%s local_pvid=%s ports=%s\\n' \
+                                "$_section" "$_device" "$_vid" "$_local" "$_local_pvid" "$_ports"
+                done
+                [ "$_glob_restore" = 0 ] || set +f
+                [ "$_section_count" -gt 0 ] || printf '  no configured bridge-vlan sections\\n'
+        else
+                printf 'netifd_vlan_config=unavailable (uci utility missing)\\n'
+        fi
+        printf '\\nNo CPU-port mapping is inferred. This report does not create VLANs, change PVIDs, edit network UCI, or reload netifd.\\n'
+        printf 'A VLAN apply must be gated on matching DSA identity, explicit VLAN 1 baseline and live runtime read-back.\\n'
+}
+
 ss_bn_dispatch() {
         _command=${1:-status}; shift 1 2>/dev/null || :
         case "$_command" in
                 status) ss_bn_status ;;
+                preflight) ss_bn_vlan_preflight ;;
                 validate) ss_bn_prepare && ss_bn_clean_config && ss_bn_validate ;;
                 apply) ss_bn_apply ;;
                 confirm) ss_bn_confirm "${1:-}" ;;
                 rollback) ss_bn_rollback "${1:-}" ;;
                 restore) ss_bn_restore "${1:-}" ;;
                 boot) ss_bn_boot ;;
-                *) printf 'bridge-network requires status, validate, apply, confirm, rollback, restore or boot.\n' >&2; return 2 ;;
+                *) printf 'bridge-network requires status, preflight, validate, apply, confirm, rollback, restore or boot.\n' >&2; return 2 ;;
         esac
 }
