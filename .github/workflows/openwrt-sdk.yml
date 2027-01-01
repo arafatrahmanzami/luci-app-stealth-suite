@@ -436,10 +436,25 @@ jobs:
           SDK_FILE: openwrt-sdk-24.10.8-ramips-mt7620_gcc-13.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: b20fa3a37a5698d97e5ae0c2375020975b3676663ddfd2c95a52c75e2b8aaae0
         run: |
-          curl --http1.1 --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE" --output "$RUNNER_TEMP/$SDK_FILE"
-          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/$SDK_FILE" | sha256sum --check
+          SDK_URL="https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7620/$SDK_FILE"
+          SDK_PATH="$RUNNER_TEMP/$SDK_FILE"
+          download_attempt=0
+          # Resume from the partial archive after a CDN disconnect instead of
+          # restarting a multi-hundred-megabyte SDK download from byte zero.
+          until curl --http1.1 --fail --location --connect-timeout 30 \
+            --retry 3 --retry-all-errors --retry-delay 2 --continue-at - \
+            "$SDK_URL" --output "$SDK_PATH"; do
+            download_attempt=$((download_attempt + 1))
+            if [ "$download_attempt" -ge 6 ]; then
+              echo "OpenWrt 24.10.8 SDK download did not complete after six resumable attempts." >&2
+              exit 1
+            fi
+            echo "SDK transfer interrupted; retrying from the saved byte offset (attempt $((download_attempt + 1))/6)." >&2
+            sleep 5
+          done
+          printf '%s  %s\n' "$SDK_SHA256" "$SDK_PATH" | sha256sum --check
           mkdir "$RUNNER_TEMP/sdk-24.10"
-          tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
+          tar --zstd -xf "$SDK_PATH" -C "$RUNNER_TEMP/sdk-24.10" --strip-components=1
       - name: Prepare the official 24.10 LuCI feed and local packages
         env:
           LUCI_FEED_REV: cac97ed67cfbcad90db49f5f3b1245c2c4cbfae5
