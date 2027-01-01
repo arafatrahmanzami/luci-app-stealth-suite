@@ -126,16 +126,13 @@ ss_net_link_kind() {
         printf 'other-netdev'
 }
 ss_net_parent_from_detail() {
-        _ssnpd_parent=$(printf '%s\\n' "$1" | sed -n 's/^[0-9][0-9]*: [^:@]*@\\([^:]*\\):.*/\\1/p' | sed -n '1p')
+        _ssnpd_parent=$(printf '%s\n' "$1" | sed -n 's/^[0-9][0-9]*: [^:@]*@\([^:]*\):.*/\1/p' | sed -n '1p')
         # iproute2 prints "@ifN" when it only knows the peer/lower ifindex,
         # not an interface name. Never publish that placeholder as a parent.
         case "$_ssnpd_parent" in if[0-9]*) return 0 ;; esac
-        printf '%s\\n' "$_ssnpd_parent"
+        printf '%s\n' "$_ssnpd_parent"
 }
 
-# Fall back to sysfs iflink only when exactly one netdev owns the matching
-# ifindex. Older iproute2/BusyBox output may omit the @parent annotation.
-# Ambiguous matches are surfaced instead of selecting an arbitrary parent.
 ss_net_parent_from_sysfs() {
         _ssnps_root=$1 _ssnps_name=$2 _ssnps_path=$3 _ssnps_kind=$4
         # Only these link types expose iflink as a lower-device relationship;
@@ -159,9 +156,9 @@ ss_net_parent_from_sysfs() {
                 _ssnps_parent=$_ssnps_candidate_name
         done
         case "$_ssnps_matches" in
-                1) printf '%s\\n' "$_ssnps_parent" ;;
+                1) printf '%s\n' "$_ssnps_parent" ;;
                 0) : ;;
-                *) printf 'ambiguous\\n' ;;
+                *) printf 'ambiguous\n' ;;
         esac
 }
 
