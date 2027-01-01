@@ -900,9 +900,9 @@ ss_bn_status() {
 # A non-mutating preflight for switch/bridge VLAN planning. This deliberately
 # reports DSA evidence and live VLAN state without guessing CPU-port mappings.
 ss_bn_vlan_preflight() {
-        printf 'DSA / bridge VLAN preflight (read-only; no UCI or kernel changes)\\n'
+        printf 'DSA / bridge VLAN preflight (read-only; no UCI or kernel changes)\n'
         _root=$SS_BN_SYS_CLASS_NET
-        [ -d "$_root" ] || { printf 'sysfs_net=unavailable path=%s\\n' "$_root"; return 0; }
+        [ -d "$_root" ] || { printf 'sysfs_net=unavailable path=%s\n' "$_root"; return 0; }
         _bridges=0
         for _bridge_path in "$_root"/*/bridge; do
                 [ -d "$_bridge_path" ] || continue
@@ -913,7 +913,7 @@ ss_bn_vlan_preflight() {
                 _default_pvid=$(cat "$_bridge_path/default_pvid" 2>/dev/null || printf unknown)
                 _stp=$(cat "$_bridge_path/stp_state" 2>/dev/null || printf unknown)
                 _snoop=$(cat "$_bridge_path/multicast_snooping" 2>/dev/null || printf unknown)
-                printf 'bridge=%s vlan_filtering=%s default_pvid=%s stp_state=%s multicast_snooping=%s\\n' \
+                printf 'bridge=%s vlan_filtering=%s default_pvid=%s stp_state=%s multicast_snooping=%s\n' \
                         "$_bridge" "$_vlan_filtering" "$_default_pvid" "$_stp" "$_snoop"
                 _dsa_count=0 _missing_dsa=0 _switch_id=
                 _port_count=0
@@ -947,7 +947,7 @@ ss_bn_vlan_preflight() {
                                         _missing_dsa=1
                                 fi
                         fi
-                        printf '  bridge_port=%s kind=%s phys_port_name=%s phys_switch_id=%s\\n' \
+                        printf '  bridge_port=%s kind=%s phys_port_name=%s phys_switch_id=%s\n' \
                                 "$_port" "$_kind" "$_phys_port" "$_phys_switch"
                 done
                 if [ "$_port_count" -eq 0 ]; then
@@ -959,23 +959,23 @@ ss_bn_vlan_preflight() {
                 elif [ "$_dsa_count" -gt 0 ]; then
                         _profile=dsa-switch-evidence
                 elif command -v swconfig >/dev/null 2>&1; then
-                        _swconfig=$(swconfig list 2>/dev/null | sed -n '1,8p' | tr '\\n' ';')
+                        _swconfig=$(swconfig list 2>/dev/null | sed -n '1,8p' | tr '\n' ';')
                         case "$_swconfig" in *Found:*) _profile=legacy-swconfig-evidence ;; *) _profile=switch-type-unknown ;; esac
                 else
                         _profile=switch-type-unknown
                 fi
                 [ -n "$_switch_id" ] || _switch_id=unknown
-                printf '  switch_profile=%s dsa_user_ports=%s switch_id=%s total_bridge_ports=%s\\n' \
+                printf '  switch_profile=%s dsa_user_ports=%s switch_id=%s total_bridge_ports=%s\n' \
                         "$_profile" "$_dsa_count" "$_switch_id" "$_port_count"
         done
-        [ "$_bridges" -gt 0 ] || printf 'No Linux bridge devices with readable bridge sysfs state were found.\\n'
-        printf '\\nLive kernel bridge VLAN membership (read-only)\\n'
+        [ "$_bridges" -gt 0 ] || printf 'No Linux bridge devices with readable bridge sysfs state were found.\n'
+        printf '\nLive kernel bridge VLAN membership (read-only)\n'
         if command -v "$SS_BN_BRIDGE_BIN" >/dev/null 2>&1; then
                 "$SS_BN_BRIDGE_BIN" vlan show 2>&1 | sed -n '1,200p'
         else
-                printf 'bridge_vlan_runtime=unavailable (iproute2 bridge utility missing)\\n'
+                printf 'bridge_vlan_runtime=unavailable (iproute2 bridge utility missing)\n'
         fi
-        printf '\\nConfigured netifd bridge-vlan sections (selected fields only)\\n'
+        printf '\nConfigured netifd bridge-vlan sections (selected fields only)\n'
         if command -v "$SS_BN_UCI_BIN" >/dev/null 2>&1; then
                 _sections=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -F= '
                         substr($1,1,8) != "network." { next }
@@ -1002,16 +1002,16 @@ ss_bn_vlan_preflight() {
                         [ -n "$_local" ] || _local=unset
                         [ -n "$_local_pvid" ] || _local_pvid=unset
                         [ -n "$_ports" ] || _ports=-
-                        printf '  section=%s bridge=%s vlan=%s local=%s local_pvid=%s ports=%s\\n' \
+                        printf '  section=%s bridge=%s vlan=%s local=%s local_pvid=%s ports=%s\n' \
                                 "$_section" "$_device" "$_vid" "$_local" "$_local_pvid" "$_ports"
                 done
                 [ "$_glob_restore" = 0 ] || set +f
-                [ "$_section_count" -gt 0 ] || printf '  no configured bridge-vlan sections\\n'
+                [ "$_section_count" -gt 0 ] || printf '  no configured bridge-vlan sections\n'
         else
-                printf 'netifd_vlan_config=unavailable (uci utility missing)\\n'
+                printf 'netifd_vlan_config=unavailable (uci utility missing)\n'
         fi
-        printf '\\nNo CPU-port mapping is inferred. This report does not create VLANs, change PVIDs, edit network UCI, or reload netifd.\\n'
-        printf 'A VLAN apply must be gated on matching DSA identity, explicit VLAN 1 baseline and live runtime read-back.\\n'
+        printf '\nNo CPU-port mapping is inferred. This report does not create VLANs, change PVIDs, edit network UCI, or reload netifd.\n'
+        printf 'A VLAN apply must be gated on matching DSA identity, explicit VLAN 1 baseline and live runtime read-back.\n'
 }
 
 ss_bn_dispatch() {
