@@ -6,7 +6,7 @@ local status_log = "/tmp/stealth-suite-bridge-network-status.log"
 local result_log = "/tmp/stealth-suite-bridge-network-result.log"
 
 local m = Map("stealth-suite", translate("Bridge Network Controls"),
-        translate("Manage bridge STP, IGMP/MLD snooping and selected bridge-port isolation through netifd-owned network UCI. Changes use a separate network snapshot, runtime checks and timed rollback. This page does not edit bridge sysfs directly or replace VLAN membership configuration."))
+        translate("Manage bridge STP, IGMP/MLD snooping and selected bridge-port isolation through netifd-owned network UCI. The read-only DSA/VLAN preflight reports live switch identity, bridge VLAN filtering and VLAN membership without changes. This page does not create VLANs or infer switch CPU-port mappings."))
 
 local function invoke(args, log_path)
         local words = {
@@ -130,6 +130,7 @@ local function action_button(name, label, args, style)
         return button
 end
 
+action_button("_bridge_vlan_preflight", translate("Inspect DSA / VLAN readiness (read-only)"), { "preflight" })
 action_button("_bridge_network_validate", translate("Validate configuration"), { "validate" })
 action_button("_bridge_network_apply", translate("Apply with timed rollback"), { "apply" })
 action_button("_bridge_network_confirm", translate("Confirm pending changes"), { "confirm" })
