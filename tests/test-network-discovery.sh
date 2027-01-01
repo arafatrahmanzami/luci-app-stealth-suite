@@ -384,7 +384,7 @@ fi
 # fixture mirrors the supplied network UCI and current bridge attachments:
 # eth1 PPPoE, macvlan WAN candidates, three DSA LAN ports, two Wi-Fi bridges,
 # a dedicated PPPoE bridge and batman-adv on br-lan. This remains read-only.
-mkdir -p "$SYS/br-lan2/bridge" "$SYS/br-pppoe/bridge" "$SYS/br-lan3/bridge" \
+mkdir -p "$SYS/br-lan2/bridge" "$SYS/br-pppoe/bridge" "$SYS/br-pppoe/brif" "$SYS/br-lan3/bridge" \
   "$SYS/br-guest/bridge" "$SYS/br-guest2/bridge" "$SYS/br-travelmate/bridge"
 for pair in "lan3 39 39" "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
   "br-travelmate 45 45" "eth1 46 46" "eth1macvlan0 47 46" "eth1macvlan1 48 46" \

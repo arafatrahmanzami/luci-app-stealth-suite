@@ -15,6 +15,7 @@ SS_BN_ACTIVE_BACKUP=${STEALTH_SUITE_BRIDGE_NETWORK_ACTIVE_BACKUP:-$SS_BN_STATE_D
 SS_BN_WATCHDOG=${STEALTH_SUITE_BRIDGE_NETWORK_WATCHDOG:-/usr/lib/stealth-suite/bridge-network-watchdog.sh}
 SS_BN_SYS_CLASS_NET=${STEALTH_SUITE_BRIDGE_NETWORK_SYS_CLASS_NET:-/sys/class/net}
 SS_BN_BRIDGE_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_BRIDGE_BIN:-bridge}
+SS_BN_SWCONFIG_BIN=${STEALTH_SUITE_BRIDGE_NETWORK_SWCONFIG_BIN:-swconfig}
 
 ss_bn_get() {
         _section=$1 _option=$2 _default=${3:-}
@@ -897,10 +898,108 @@ ss_bn_status() {
         printf 'Network config checksum: %s\n' "$(ss_bn_checksum 2>/dev/null || printf unavailable)"
 }
 
+# Read legacy swconfig state and matching netifd switch sections. Inventory only:
+# never invoke swconfig set, UCI writes, bridge mutations or network reloads.
+ss_bn_legacy_switch_preflight() {
+        printf '\nLegacy swconfig switch inventory (read-only)\n'
+        if ! command -v "$SS_BN_SWCONFIG_BIN" >/dev/null 2>&1; then
+                printf 'legacy_switch_runtime=unavailable (swconfig utility missing)\n'
+                return 0
+        fi
+        _list=$("$SS_BN_SWCONFIG_BIN" list 2>&1) || {
+                printf 'legacy_switch_runtime=unavailable (swconfig list failed)\n'
+                return 0
+        }
+        _switches=$(printf '%s\n' "$_list" | awk '$1 == "Found:" { print $2 }')
+        [ -n "$_switches" ] || printf 'legacy_switch_runtime=no-switch-reported\n'
+        case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
+        for _switch in $_switches; do
+                case "$_switch" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                printf 'legacy_switch=%s\n' "$_switch"
+                _show=$("$SS_BN_SWCONFIG_BIN" dev "$_switch" show 2>&1) || {
+                        printf 'legacy_switch=%s state=read-failed\n' "$_switch"
+                        continue
+                }
+                printf '%s\n' "$_show" | awk '
+                        /^Port [0-9]+:/ {
+                                port=$2
+                                sub(/:$/, "", port)
+                                next
+                        }
+                        /^[ \t]*pvid:/ && port != "" {
+                                if ($2 ~ /^[0-9]+$/)
+                                        print "legacy_switch_port=" port " pvid=" $2
+                                next
+                        }
+                        /^[ \t]*link:/ && port != "" {
+                                state=$3
+                                sub(/^link:/, "", state)
+                                if (state != "up" && state != "down") state="unknown"
+                                print "legacy_switch_link=" port " state=" state
+                                next
+                        }
+                        /^VLAN [0-9]+:/ {
+                                vlan=$2
+                                sub(/:$/, "", vlan)
+                                vid=vlan
+                                next
+                        }
+                        /^[ \t]*vid:/ {
+                                if ($2 ~ /^[0-9]+$/) vid=$2
+                                next
+                        }
+                        /^[ \t]*ports:/ {
+                                ports=$0
+                                sub(/^[ \t]*ports:[ \t]*/, "", ports)
+                                gsub(/[^A-Za-z0-9_.:%* ,!@+-]/, "", ports)
+                                if (vlan ~ /^[0-9]+$/ && vid ~ /^[0-9]+$/)
+                                        print "legacy_switch_vlan=" vlan " vid=" vid " ports=" ports
+                                next
+                        }
+                '
+        done
+        [ "$_glob_restore" = 0 ] || set +f
+
+        printf '\nConfigured netifd legacy switch sections (selected fields only)\n'
+        if ! command -v "$SS_BN_UCI_BIN" >/dev/null 2>&1; then
+                printf 'legacy_switch_uci=unavailable (uci utility missing)\n'
+                return 0
+        fi
+        _uci_show=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null) || {
+                printf 'legacy_switch_uci=unavailable (uci show failed)\n'
+                return 0
+        }
+        printf '%s\n' "$_uci_show" | awk -F= '
+                {
+                        key=$1
+                        value=substr($0, index($0, "=")+1)
+                        if (substr(key, 1, 8) != "network.") next
+                        rest=substr(key, 9)
+                        dot=index(rest, ".")
+                        if (dot == 0) {
+                                if (value == "switch" || value == "switch_vlan") {
+                                        section_type[rest]=value
+                                        print "uci_switch_section=" rest " type=" value
+                                }
+                                next
+                        }
+                        section=substr(rest, 1, dot-1)
+                        option=substr(rest, dot+1)
+                        kind=section_type[section]
+                        if (kind != "switch" && kind != "switch_vlan") next
+                        if (option != "name" && option != "enable_vlan" &&
+                            option != "device" && option != "vlan" &&
+                            option != "vid" && option != "ports") next
+                        gsub(/[^A-Za-z0-9_.:%* ,!@+=-]/, "", value)
+                        print "uci_" kind " " option "=" value
+                }
+        '
+}
+
 # A non-mutating preflight for switch/bridge VLAN planning. This deliberately
 # reports DSA evidence and live VLAN state without guessing CPU-port mappings.
 ss_bn_vlan_preflight() {
-        printf 'DSA / bridge VLAN preflight (read-only; no UCI or kernel changes)\n'
+        printf 'DSA / legacy switch / bridge VLAN preflight (read-only; no UCI or kernel changes)\n'
         _root=$SS_BN_SYS_CLASS_NET
         [ -d "$_root" ] || { printf 'sysfs_net=unavailable path=%s\n' "$_root"; return 0; }
         _bridges=0
@@ -958,8 +1057,8 @@ ss_bn_vlan_preflight() {
                         _profile=incomplete-dsa-identity
                 elif [ "$_dsa_count" -gt 0 ]; then
                         _profile=dsa-switch-evidence
-                elif command -v swconfig >/dev/null 2>&1; then
-                        _swconfig=$(swconfig list 2>/dev/null | sed -n '1,8p' | tr '\n' ';')
+                elif command -v "$SS_BN_SWCONFIG_BIN" >/dev/null 2>&1; then
+                        _swconfig=$("$SS_BN_SWCONFIG_BIN" list 2>/dev/null | sed -n '1,8p' | tr '\n' ';')
                         case "$_swconfig" in *Found:*) _profile=legacy-swconfig-evidence ;; *) _profile=switch-type-unknown ;; esac
                 else
                         _profile=switch-type-unknown
@@ -969,6 +1068,7 @@ ss_bn_vlan_preflight() {
                         "$_profile" "$_dsa_count" "$_switch_id" "$_port_count"
         done
         [ "$_bridges" -gt 0 ] || printf 'No Linux bridge devices with readable bridge sysfs state were found.\n'
+        ss_bn_legacy_switch_preflight
         printf '\nLive kernel bridge VLAN membership (read-only)\n'
         if command -v "$SS_BN_BRIDGE_BIN" >/dev/null 2>&1; then
                 "$SS_BN_BRIDGE_BIN" vlan show 2>&1 | sed -n '1,200p'
@@ -1013,7 +1113,7 @@ ss_bn_vlan_preflight() {
                 printf 'netifd_vlan_config=unavailable (uci utility missing)\n'
         fi
         printf '\nNo CPU-port mapping is inferred. This report does not create VLANs, change PVIDs, edit network UCI, or reload netifd.\n'
-        printf 'A VLAN apply must be gated on matching DSA identity, explicit VLAN 1 baseline and live runtime read-back.\n'
+        printf 'A VLAN apply must be gated on matching DSA identity or verified legacy-switch port/VLAN membership, an explicit VLAN 1 baseline and live runtime read-back.\n'
 }
 
 ss_bn_dispatch() {
