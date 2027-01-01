@@ -103,7 +103,7 @@ jobs:
           # target/linux/prepare fetches/patches source but deliberately does not
           # configure it. The target/linux makefile exposes oldconfig as a
           # subdirectory goal; it is not a top-level target/linux/oldconfig rule.
-          make -C target/linux oldconfig V=s
+          make -C target/linux TOPDIR="$PWD" oldconfig V=s
           kernel_build_dir=build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55
           # oldconfig generates the merged Linux Kconfig file. The separate
           # Kernel/Configure phase creates .config.prev, .vermagic and
