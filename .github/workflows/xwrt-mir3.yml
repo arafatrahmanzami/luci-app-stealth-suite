@@ -94,10 +94,17 @@ jobs:
           test -x staging_dir/host/bin/openssl
           test -x staging_dir/host/bin/libdeflate-gzip
           make target/linux/prepare V=s
+          # Kernel-module package stamps require the generated kernel .config.
+          # target/linux/prepare fetches/patches source but deliberately does not
+          # configure it; target/linux/oldconfig runs the pinned Kconfig merge
+          # and Kernel/Configure step without compiling the full kernel image.
+          make target/linux/oldconfig V=s
           kernel_build_dir=build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55
-          test -d "$kernel_build_dir"
-          find "$kernel_build_dir" -maxdepth 1 -type f -name '.prepared_*' -print -quit | grep -q .
-          echo "Pinned Linux 6.18.55 source is prepared for ramips/mt7620"
+          test -s "$kernel_build_dir/.config"
+          test -s "$kernel_build_dir/.config.prev"
+          test -s "$kernel_build_dir/.vermagic"
+          test -d "$kernel_build_dir/user_headers"
+          grep -F 'CONFIG_MIPS=y' "$kernel_build_dir/.config"
 
       - name: Build ip-bridge and all four Stealth Suite packages
         run: |
