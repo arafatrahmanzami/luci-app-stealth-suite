@@ -368,7 +368,7 @@ grep -F 'wan_route_candidate family=ipv4 dev=mv-wan-fallback gateway=203.0.113.3
 # If iflink resolves to more than one netdev (invalid/ambiguous sysfs evidence),
 # neither the interface inventory nor WAN candidate report may guess a parent.
 mkdir -p "$TMP/sys/class/net/eth0-shadow"
-printf '1\\n' > "$TMP/sys/class/net/eth0-shadow/ifindex"
+printf '1\n' > "$TMP/sys/class/net/eth0-shadow/ifindex"
 "$CLI" interfaces > "$TMP/interfaces-ambiguous"
 grep -F 'name=mv-wan-fallback kind=macvlan state=up carrier=1 ifindex=17 iflink=1 parent=ambiguous' "$TMP/interfaces-ambiguous" >/dev/null
 "$CLI" wan discover > "$TMP/wan-ambiguous"
