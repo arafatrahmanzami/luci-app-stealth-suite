@@ -978,10 +978,12 @@ ss_bn_vlan_preflight() {
         printf '\nConfigured netifd bridge-vlan sections (selected fields only)\n'
         if command -v "$SS_BN_UCI_BIN" >/dev/null 2>&1; then
                 _sections=$("$SS_BN_UCI_BIN" -q show network 2>/dev/null | awk -F= '
-                        substr($1,1,8) != "network." { next }
-                        section=substr($1,9)
-                        index(section,".") != 0 { next }
-                        $2 == "bridge-vlan" { print section }
+                        {
+                                if (substr($1,1,8) != "network.") next
+                                section=substr($1,9)
+                                if (index(section,".") != 0) next
+                                if ($2 == "bridge-vlan") print section
+                        }
                 ')
                 case $- in *f*) _glob_restore=0 ;; *) set -f; _glob_restore=1 ;; esac
                 _section_count=0
