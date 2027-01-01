@@ -386,7 +386,7 @@ fi
 # a dedicated PPPoE bridge and batman-adv on br-lan. This remains read-only.
 mkdir -p "$SYS/br-lan2/bridge" "$SYS/br-pppoe/bridge" "$SYS/br-lan3/bridge" \
   "$SYS/br-guest/bridge" "$SYS/br-guest2/bridge" "$SYS/br-travelmate/bridge"
-for pair in "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
+for pair in "lan3 39 39" "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
   "br-travelmate 45 45" "eth1 46 46" "eth1macvlan0 47 46" "eth1macvlan1 48 46" \
   "lan1macvlan0 49 2" "lan1macvlan1 50 2" "phy1-ap0 51 51" "phy1-ap1 52 52" \
   "phy1-ap2 53 53" "phy1-ap3 54 54" "phy0-ap0 55 55" "phy0-ap1 56 56"; do
