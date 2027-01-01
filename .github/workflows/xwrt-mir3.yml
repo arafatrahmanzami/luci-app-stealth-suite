@@ -94,7 +94,10 @@ jobs:
           test -x staging_dir/host/bin/openssl
           test -x staging_dir/host/bin/libdeflate-gzip
           make target/linux/prepare V=s
-          test -f build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55/.config
+          kernel_build_dir=build_dir/target-mipsel_24kc_musl/linux-ramips_mt7620/linux-6.18.55
+          test -d "$kernel_build_dir"
+          find "$kernel_build_dir" -maxdepth 1 -type f -name '.prepared_*' -print -quit | grep -q .
+          echo "Pinned Linux 6.18.55 source is prepared for ramips/mt7620"
 
       - name: Build ip-bridge and all four Stealth Suite packages
         run: |
@@ -128,10 +131,7 @@ jobs:
           Package manager: APK
           packages feed: $XWRT_PACKAGES_REV
           luci feed: $XWRT_LUCI_REV
-          routing feed: $XWRT_ROUTING_REV
-          telephony feed: $XWRT_TELEPHONY_REV
-          video feed: $XWRT_VIDEO_REV
-          x-wrt feed: $XWRT_EXTRA_REV
+          feed scope: packages and luci only
           Dependency build: $ip_bridge
           EOF_SOURCE
           (cd "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" && sha256sum ./*.apk > SHA256SUMS)
