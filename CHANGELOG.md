@@ -1,3 +1,10 @@
+## 2027-01-01 — Imou BusyBox and MIR3 switch-preflight fixes (core r138)
+
+- Imou LC-HX3001 discovery now classifies explicitly declared macvlan/ipvlan/802.1Q/802.1ad devices when BusyBox `ip` lacks `ip -d -o link`, and still requires a unique live sysfs parent via `ifindex/iflink`. Regression coverage exercises interface inventory and WAN route correlation without network mutations.
+- MIR3 bridge preflight now preserves selected `switch`/`switch_vlan` UCI configuration in its report when `swconfig` is unavailable. It reports runtime unavailable and never claims a hardware VLAN consistency match from UCI-only evidence.
+- Core package advanced to `0.3.0-r138`. Implementation commit [`ccf9dab`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/commit/ccf9dab03cb737bed4f5454352a9a9d5d37459ae) has a passed ImmortalWrt 24.10.6 Filogic AArch64 IPK build ([workflow](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53173651416), [artifact](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53173651416/artifacts/18415697209)); host tests, X-WRT MIR3 APK and OpenWrt 24.10.8/25.12.7 MT7620 builds were still running when this entry was written.
+- Neither router was modified. Physical switch membership, runtime packet paths, target rollback and resource acceptance remain separate on-device gates. No production tag or GitHub Release was published.
+
 ## 2026-12-29 — bridge egress postrouting filter hook (core r100 / LuCI r78)
 
 - Exact implementation commit `8305d59a65627d34e68f1ed15fba453226e3ee97` passed host run [52430924415](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924415) and dual-SDK run [52430924401](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52430924401).
