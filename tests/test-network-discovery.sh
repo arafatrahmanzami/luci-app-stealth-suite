@@ -373,4 +373,154 @@ if [ -s "$TEST_DISCOVERY_MUTATIONS" ]; then
   echo 'unexpected or mutating discovery tool invocation' >&2
   exit 1
 fi
+# Exercise the captured Imou LC-HX3001 topology as a separate profile. The
+# fixture mirrors the supplied network UCI and current bridge attachments:
+# eth1 PPPoE, macvlan WAN candidates, three DSA LAN ports, two Wi-Fi bridges,
+# a dedicated PPPoE bridge and batman-adv on br-lan. This remains read-only.
+mkdir -p "$SYS/br-lan2/bridge" "$SYS/br-pppoe/bridge" "$SYS/br-lan3/bridge" \
+  "$SYS/br-guest/bridge" "$SYS/br-guest2/bridge" "$SYS/br-travelmate/bridge"
+for pair in "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
+  "br-travelmate 45 45" "eth1 46 46" "eth1macvlan0 47 46" "eth1macvlan1 48 46" \
+  "lan1macvlan0 49 2" "lan1macvlan1 50 2" "phy1-ap0 51 51" "phy1-ap1 52 52" \
+  "phy1-ap2 53 53" "phy1-ap3 54 54" "phy0-ap0 55 55" "phy0-ap1 56 56"; do
+  set -- $pair
+  mkdir -p "$SYS/$1"
+  printf '%s\n' "$2" > "$SYS/$1/ifindex"
+  printf '%s\n' "$3" > "$SYS/$1/iflink"
+  printf '1\n' > "$SYS/$1/type"
+  printf 'up\n' > "$SYS/$1/operstate"
+  printf '1\n' > "$SYS/$1/carrier"
+  printf '1500\n' > "$SYS/$1/mtu"
+  printf '02:00:00:00:00:02\n' > "$SYS/$1/address"
+done
+for ap in phy1-ap0 phy1-ap2 phy0-ap0 phy0-ap1; do
+  mkdir -p "$SYS/$ap/wireless" "$SYS/br-lan/brif"
+  ln -sf "$SYS/br-lan" "$SYS/$ap/master"
+  ln -sf "$SYS/$ap" "$SYS/br-lan/brif/$ap"
+done
+for ap in phy1-ap1 phy1-ap3; do
+  mkdir -p "$SYS/$ap/wireless" "$SYS/br-lan2/brif"
+  ln -sf "$SYS/br-lan2" "$SYS/$ap/master"
+  ln -sf "$SYS/$ap" "$SYS/br-lan2/brif/$ap"
+done
+rm -f "$SYS/lan1/master" "$SYS/lan2/master" "$SYS/lan3/master"
+ln -sf "$SYS/br-lan" "$SYS/lan1/master"
+ln -sf "$SYS/lan1" "$SYS/br-lan/brif/lan1"
+ln -sf "$SYS/br-pppoe" "$SYS/lan2/master"
+ln -sf "$SYS/lan2" "$SYS/br-pppoe/brif/lan2"
+ln -sf "$SYS/br-lan" "$SYS/lan3/master"
+ln -sf "$SYS/lan3" "$SYS/br-lan/brif/lan3"
+printf 'lan2\n' > "$SYS/lan2/phys_port_name"
+printf '0x1\n' > "$SYS/lan2/phys_switch_id"
+printf 'lan3\n' > "$SYS/lan3/phys_port_name"
+printf '0x1\n' > "$SYS/lan3/phys_switch_id"
+printf '1\n' > "$SYS/br-lan/bridge/vlan_filtering"
+printf '1\n' > "$SYS/br-lan2/bridge/vlan_filtering"
+printf '1\n' > "$SYS/br-pppoe/bridge/vlan_filtering"
+cat > "$TMP/network.imou" <<'IMOU'
+network.wan=interface
+network.wan.proto='pppoe'
+network.wan.device='eth1'
+network.wanb=interface
+network.wanb.proto='dhcp'
+network.wanb.device='lan1macvlan0'
+network.wandhcp=interface
+network.wandhcp.proto='dhcp'
+network.wandhcp.device='eth1macvlan1'
+network.wanbpppoe=interface
+network.wanbpppoe.proto='pppoe'
+network.wanbpppoe.device='lan1'
+network.LAN2=interface
+network.LAN2.proto='static'
+network.LAN2.device='br-lan2'
+network.pppoe_server=interface
+network.pppoe_server.proto='static'
+network.pppoe_server.device='br-pppoe'
+network.bat0=interface
+network.bat0.proto='batadv'
+network.nwi_mesh_radio0=interface
+network.nwi_mesh_radio0.proto='batadv_hardif'
+network.nwi_mesh_radio1=interface
+network.nwi_mesh_radio1.proto='batadv_hardif'
+network.guest=interface
+network.guest.proto='static'
+network.guest.device='br-guest'
+network.guest_2=interface
+network.guest_2.proto='static'
+network.guest_2.device='br-guest2'
+network.lanb=interface
+network.lanb.proto='static'
+network.lanb.device='br-lan3'
+network.travelmate_lan=interface
+network.travelmate_lan.proto='static'
+network.travelmate_lan.device='br-travelmate'
+network.@device[0]=device
+network.@device[0].type='bridge'
+network.@device[0].name='br-lan'
+network.@device[0].ports='bat0' 'lan1' 'lan3'
+network.@device[1]=device
+network.@device[1].type='bridge'
+network.@device[1].name='br-lan2'
+network.@device[1].ports='phy1-ap1' 'phy1-ap3'
+network.@device[2]=device
+network.@device[2].type='bridge'
+network.@device[2].name='br-lan3'
+network.@device[3]=device
+network.@device[3].type='macvlan'
+network.@device[3].ifname='eth1'
+network.@device[3].name='eth1macvlan0'
+network.@device[4]=device
+network.@device[4].type='macvlan'
+network.@device[4].ifname='eth1'
+network.@device[4].name='eth1macvlan1'
+network.@device[5]=device
+network.@device[5].type='macvlan'
+network.@device[5].ifname='lan1'
+network.@device[5].name='lan1macvlan0'
+network.@device[6]=device
+network.@device[6].type='macvlan'
+network.@device[6].ifname='lan1'
+network.@device[6].name='lan1macvlan1'
+network.@device[13]=device
+network.@device[13].type='bridge'
+network.@device[13].name='br-pppoe'
+network.@device[13].ports='lan2'
+network.@device[14]=device
+network.@device[14].type='bridge'
+network.@device[14].name='br-guest'
+network.@device[15]=device
+network.@device[15].type='bridge'
+network.@device[15].name='br-guest2'
+network.@device[16]=device
+network.@device[16].type='bridge'
+network.@device[16].name='br-travelmate'
+IMOU
+TEST_NETWORK_UCI="$TMP/network.imou"
+export TEST_NETWORK_UCI
+"$CLI" interfaces > "$TMP/interfaces-imou"
+grep -F 'logical=wan proto=pppoe device=eth1 ifname=-' "$TMP/interfaces-imou" >/dev/null
+grep -F 'logical=wanb proto=dhcp device=lan1macvlan0 ifname=-' "$TMP/interfaces-imou" >/dev/null
+grep -F 'logical=wandhcp proto=dhcp device=eth1macvlan1 ifname=-' "$TMP/interfaces-imou" >/dev/null
+grep -F 'logical=wanbpppoe proto=pppoe device=lan1 ifname=-' "$TMP/interfaces-imou" >/dev/null
+grep -F 'logical=bat0 proto=batadv' "$TMP/interfaces-imou" >/dev/null
+grep -F 'logical=nwi_mesh_radio0 proto=batadv_hardif' "$TMP/interfaces-imou" >/dev/null
+grep -F 'section=@device[13] type=device name=br-pppoe device=- ports=lan2' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=lan1 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=lan2 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=lan3 kind=dsa-switch-port' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=phy1-ap0 kind=wireless' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=phy1-ap1 kind=wireless' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=eth1macvlan0 kind=macvlan' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=lan1macvlan0 kind=macvlan' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=br-lan2 kind=bridge' "$TMP/interfaces-imou" >/dev/null
+grep -F 'name=br-pppoe kind=bridge' "$TMP/interfaces-imou" >/dev/null
+if grep -F 'never-print-this-secret' "$TMP/interfaces-imou" >/dev/null; then
+  echo 'Imou network password leaked into topology report' >&2; exit 1
+fi
+if [ -s "$TEST_DISCOVERY_MUTATIONS" ]; then
+  cat "$TEST_DISCOVERY_MUTATIONS" >&2
+  echo 'Imou topology discovery unexpectedly mutated network state' >&2
+  exit 1
+fi
+
 printf 'on-demand read-only netdev, bridge/DSA/VLAN, macvlan, Wi-Fi mesh, batman-adv, modem and WAN candidate discovery: PASS\n'
