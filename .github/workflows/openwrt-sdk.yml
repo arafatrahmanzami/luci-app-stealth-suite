@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build-openwrt-25-12:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install SDK host tools
@@ -26,12 +26,24 @@ jobs:
           SDK_FILE: openwrt-sdk-25.12.7-ramips-mt7620_gcc-14.3.0_musl.Linux-x86_64.tar.zst
           SDK_SHA256: a6f1edb9d1c02e897717ab0cec4eecdfb0e2c014ac46bacbb2b98647189f180b
         run: |
-          curl --http1.1 --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            "https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7620/${SDK_FILE}" \
-            --output "$RUNNER_TEMP/${SDK_FILE}"
-          printf '%s  %s\n' "$SDK_SHA256" "$RUNNER_TEMP/${SDK_FILE}" | sha256sum --check
+          SDK_URL="https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7620/${SDK_FILE}"
+          SDK_PATH="$RUNNER_TEMP/${SDK_FILE}"
+          download_attempt=0
+          # Resume the large SDK archive after a CDN connection closes mid-stream.
+          until curl --http1.1 --fail --location --connect-timeout 30 \
+            --retry 3 --retry-all-errors --retry-delay 2 --continue-at - \
+            "$SDK_URL" --output "$SDK_PATH"; do
+            download_attempt=$((download_attempt + 1))
+            if [ "$download_attempt" -ge 6 ]; then
+              echo "OpenWrt 25.12.7 SDK download did not complete after six resumable attempts." >&2
+              exit 1
+            fi
+            echo "SDK transfer interrupted; retrying from the saved byte offset (attempt $((download_attempt + 1))/6)." >&2
+            sleep 5
+          done
+          printf '%s  %s\n' "$SDK_SHA256" "$SDK_PATH" | sha256sum --check
           mkdir "$RUNNER_TEMP/sdk"
-          tar --zstd -xf "$RUNNER_TEMP/${SDK_FILE}" -C "$RUNNER_TEMP/sdk" --strip-components=1
+          tar --zstd -xf "$SDK_PATH" -C "$RUNNER_TEMP/sdk" --strip-components=1
       - name: Prepare LuCI feed and local packages
         run: |
           cd "$RUNNER_TEMP/sdk"
@@ -424,7 +436,7 @@ jobs:
 
   build-openwrt-24-10:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install SDK host tools
