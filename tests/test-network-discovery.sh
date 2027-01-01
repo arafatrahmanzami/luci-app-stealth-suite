@@ -24,7 +24,7 @@ printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_snooping"
 printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_querier"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/default_pvid"
-for pair in "eth0 1 1" "lan1 2 2" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 10" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
+for pair in "eth0 1 1" "lan1 2 1" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 1" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
   printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
@@ -353,11 +353,7 @@ grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
 grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=pppoe-wan gateway=198.51.100.1 table=100 proto=static metric=10 src=- weight=- link_kind=ppp operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=eth0 gateway=203.0.113.1 table=101 proto=static metric=5 src=- weight=1 link_kind=ethernet-or-virtual operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
-grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=- master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null || {
-  echo 'Actual lan2 multipath candidate:' >&2
-  grep -F 'wan_route_candidate family=ipv4 dev=lan2 ' "$TMP/wan" >&2 || :
-  exit 1
-}
+grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=eth0 master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv6 dev=wwan0 gateway=2001:db8::1 table=200 proto=static metric=20 src=- weight=- link_kind=cellular-modem-netdev operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
 SS_TEST_NFT_MODE=unavailable
@@ -390,7 +386,7 @@ fi
 # a dedicated PPPoE bridge and batman-adv on br-lan. This remains read-only.
 mkdir -p "$SYS/br-lan2/bridge" "$SYS/br-pppoe/bridge" "$SYS/br-pppoe/brif" "$SYS/br-lan3/bridge" \
   "$SYS/br-guest/bridge" "$SYS/br-guest2/bridge" "$SYS/br-travelmate/bridge"
-for pair in "lan3 39 39" "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
+for pair in "lan3 39 1" "br-lan2 40 40" "br-pppoe 41 41" "br-lan3 42 42" "br-guest 43 43" "br-guest2 44 44" \
   "br-travelmate 45 45" "eth1 46 46" "eth1macvlan0 47 46" "eth1macvlan1 48 46" \
   "lan1macvlan0 49 2" "lan1macvlan1 50 2" "phy1-ap0 51 51" "phy1-ap1 52 52" \
   "phy1-ap2 53 53" "phy1-ap3 54 54" "phy0-ap0 55 55" "phy0-ap1 56 56"; do
