@@ -133,7 +133,11 @@ ss_net_parent_from_detail() {
 # ifindex. Older iproute2/BusyBox output may omit the @parent annotation.
 # Ambiguous matches are surfaced instead of selecting an arbitrary parent.
 ss_net_parent_from_sysfs() {
-        _ssnps_root=$1 _ssnps_name=$2 _ssnps_path=$3
+        _ssnps_root=$1 _ssnps_name=$2 _ssnps_path=$3 _ssnps_kind=$4
+        # Only these link types expose iflink as a lower-device relationship;
+        # for veth/tunnels and physical devices it may identify a peer or other
+        # kernel link target, so do not call that a parent.
+        case "$_ssnps_kind" in macvlan|ipvlan|802.1q-vlan|802.1ad-vlan) : ;; *) return 0 ;; esac
         _ssnps_ifindex=$(cat "$_ssnps_path/ifindex" 2>/dev/null || :)
         _ssnps_iflink=$(cat "$_ssnps_path/iflink" 2>/dev/null || :)
         case "$_ssnps_ifindex" in ''|*[!0-9]*) return 0 ;; esac
@@ -198,7 +202,7 @@ ss_net_interfaces_sysfs() {
                         _ssni_master=$(basename "$_ssni_master")
                 fi
                 _ssni_parent=$(ss_net_parent_from_detail "$_ssni_detail")
-                [ -n "$_ssni_parent" ] || _ssni_parent=$(ss_net_parent_from_sysfs "$_ssni_root" "$_ssni_name" "$_ssni_path")
+                [ -n "$_ssni_parent" ] || _ssni_parent=$(ss_net_parent_from_sysfs "$_ssni_root" "$_ssni_name" "$_ssni_path" "$_ssni_kind")
                 [ -n "$_ssni_parent" ] || _ssni_parent=-
                 _ssni_vlan=$(ss_net_vlan_id_from_detail "$_ssni_detail")
                 [ -n "$_ssni_vlan" ] || _ssni_vlan=-
@@ -384,7 +388,7 @@ ss_net_route_candidates() {
                                 _ssrc_state=$(cat "$_ssrc_path/operstate" 2>/dev/null || printf 'unknown')
                                 _ssrc_carrier=$(cat "$_ssrc_path/carrier" 2>/dev/null || printf 'unknown')
                                 _ssrc_parent=$(ss_net_parent_from_detail "$_ssrc_detail")
-                                [ -n "$_ssrc_parent" ] || _ssrc_parent=$(ss_net_parent_from_sysfs "$_ssrc_root" "$_ssrc_dev" "$_ssrc_path")
+                                [ -n "$_ssrc_parent" ] || _ssrc_parent=$(ss_net_parent_from_sysfs "$_ssrc_root" "$_ssrc_dev" "$_ssrc_path" "$_ssrc_kind")
                                 [ -n "$_ssrc_parent" ] || _ssrc_parent=-
                 if [ -L "$_ssrc_path/master" ]; then
                                         _ssrc_master=$(readlink "$_ssrc_path/master" 2>/dev/null || :)

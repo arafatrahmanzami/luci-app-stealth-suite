@@ -303,6 +303,9 @@ grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
 grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan-fallback kind=macvlan state=up carrier=1 ifindex=17 iflink=1 parent=eth0' "$TMP/interfaces" >/dev/null
+# A tunnel's iflink is not a trustworthy lower-device parent; leave it unknown.
+grep -F 'name=gretap0 kind=gretap state=up carrier=1 ifindex=13 iflink=1 parent=-' "$TMP/interfaces" >/dev/null
+
 grep -F 'name=wlan0 kind=wireless-mesh' "$TMP/interfaces" >/dev/null
 grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
 grep -F 'name=wwan0 kind=cellular-modem-netdev' "$TMP/interfaces" >/dev/null
