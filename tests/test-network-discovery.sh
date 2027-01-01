@@ -353,7 +353,11 @@ grep -F 'default via 198.51.100.1 dev pppoe-wan' "$TMP/wan" >/dev/null
 grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=pppoe-wan gateway=198.51.100.1 table=100 proto=static metric=10 src=- weight=- link_kind=ppp operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=eth0 gateway=203.0.113.1 table=101 proto=static metric=5 src=- weight=1 link_kind=ethernet-or-virtual operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
-grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=- master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=- master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null || {
+  echo 'Actual lan2 multipath candidate:' >&2
+  grep -F 'wan_route_candidate family=ipv4 dev=lan2 ' "$TMP/wan" >&2 || :
+  exit 1
+}
 grep -F 'wan_route_candidate family=ipv6 dev=wwan0 gateway=2001:db8::1 table=200 proto=static metric=20 src=- weight=- link_kind=cellular-modem-netdev operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
 SS_TEST_NFT_MODE=unavailable
