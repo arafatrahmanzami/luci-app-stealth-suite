@@ -1,4 +1,4 @@
-## 2027-01-01 — bridge lower-link discovery and target evidence correction (core r139)
+## 2027-01-02 — bridge lower-link discovery and target evidence correction (core r139)
 
 - Network inventory now supplements unavailable BusyBox `ip -d -o link` metadata with bounded, read-only `bridge -d link show` output. It records bridge-member lower-device names and whitelisted runtime bridge-port flags; this does not claim DSA `phys_port_name` / `phys_switch_id` identity.
 - Regression fixtures include the Imou HX21-style `lan1@eth0`, `lan2@eth0`, `lan3@eth0` output, state and bridge flags. Unknown/unrecognized values remain `unknown`.
