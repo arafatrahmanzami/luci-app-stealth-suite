@@ -1016,7 +1016,7 @@ ss_bn_vlan_preflight() {
                         "$_bridge" "$_vlan_filtering" "$_default_pvid" "$_stp" "$_snoop"
                 _dsa_count=0 _missing_dsa=0 _switch_id=
                 _port_count=0
-                for _port_path in "$_bridge_path"/brif/*; do
+                for _port_path in "$_root/$_bridge/brif/"*; do
                         [ -e "$_port_path" ] || continue
                         _port=$(basename "$_port_path")
                         case "$_port" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
