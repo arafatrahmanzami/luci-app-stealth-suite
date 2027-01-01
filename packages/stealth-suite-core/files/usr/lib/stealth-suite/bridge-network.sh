@@ -948,13 +948,19 @@ ss_bn_legacy_switch_vlan_compare() {
                                 rest = substr(key, 9)
                                 dot = index(rest, ".")
                                 if (!dot) {
-                                        if (value == "switch_vlan") section_type[rest] = value
+                                        if (value == "switch" || value == "switch_vlan")
+                                                section_type[rest] = value
                                         next
                                 }
                                 section = substr(rest, 1, dot - 1)
                                 option = substr(rest, dot + 1)
-                                if (section_type[section] != "switch_vlan") next
                                 gsub(/[\047]/, "", value)
+                                if (section_type[section] == "switch") {
+                                        if (option == "name") switch_name[section] = value
+                                        else if (option == "enable_vlan") switch_enable[section] = value
+                                        next
+                                }
+                                if (section_type[section] != "switch_vlan") next
                                 if (option == "device") uci_device[section] = value
                                 else if (option == "vlan") uci_vlan[section] = value
                                 else if (option == "vid") uci_vid[section] = value
@@ -962,6 +968,11 @@ ss_bn_legacy_switch_vlan_compare() {
                         }
                         END {
                                 for (section in section_type) {
+                                        if (section_type[section] == "switch" &&
+                                            switch_name[section] == wanted_switch) {
+                                                switch_sections++
+                                                switch_enabled = switch_enable[section]
+                                        }
                                         if (section_type[section] != "switch_vlan" ||
                                             uci_device[section] != wanted_switch) continue
                                         vlan_id = uci_vlan[section]
@@ -973,6 +984,12 @@ ss_bn_legacy_switch_vlan_compare() {
                                         if (uci_vid_by_vlan[vlan_id] == "") uci_vid_by_vlan[vlan_id] = vlan_id
                                         uci_ports_by_vlan[vlan_id] = uci_ports[section]
                                 }
+                                if (switch_sections == 0) switch_global = "missing"
+                                else if (switch_sections > 1) switch_global = "ambiguous"
+                                else if (switch_enabled == "1") switch_global = "enabled"
+                                else if (switch_enabled == "0") switch_global = "disabled"
+                                else switch_global = "unknown"
+                                printf "legacy_switch_global_consistency=%s result=%s\n", wanted_switch, switch_global
                                 for (vlan_id in runtime_present) {
                                         runtime_rows++
                                         if (runtime_present[vlan_id] != 1) {
@@ -991,6 +1008,8 @@ ss_bn_legacy_switch_vlan_compare() {
                                                 continue
                                         }
                                         if (runtime_vid[vlan_id] != uci_vid_by_vlan[vlan_id] ||
+                                            runtime_ports[vlan_id] == "" ||
+                                            uci_ports_by_vlan[vlan_id] == "" ||
                                             runtime_ports[vlan_id] != uci_ports_by_vlan[vlan_id]) {
                                                 printf "legacy_switch_vlan_compare=%s vlan=%s result=mismatch runtime_vid=%s uci_vid=%s runtime_ports=%s uci_ports=%s\n", wanted_switch, vlan_id, runtime_vid[vlan_id], uci_vid_by_vlan[vlan_id], runtime_ports[vlan_id], uci_ports_by_vlan[vlan_id]
                                                 mismatches++
@@ -1006,9 +1025,12 @@ ss_bn_legacy_switch_vlan_compare() {
                                         }
                                 }
                                 if (runtime_rows == 0 && uci_rows == 0) result = "unknown"
-                                else if (mismatches > 0 || runtime_rows != uci_rows || malformed > 0) result = "mismatch"
+                                else if (switch_global == "missing" || switch_global == "ambiguous" ||
+                                         switch_global == "unknown") result = "unknown"
+                                else if (switch_global == "disabled" || mismatches > 0 ||
+                                         runtime_rows != uci_rows || malformed > 0) result = "mismatch"
                                 else result = "match"
-                                printf "legacy_switch_vlan_consistency=%s result=%s runtime_rows=%d uci_rows=%d matching_rows=%d\n", wanted_switch, result, runtime_rows, uci_rows, matches
+                                printf "legacy_switch_vlan_consistency=%s result=%s runtime_rows=%d uci_rows=%d matching_rows=%d switch_sections=%d enable_vlan=%s\n", wanted_switch, result, runtime_rows, uci_rows, matches, switch_sections, switch_enabled
                         }
                 '
 }

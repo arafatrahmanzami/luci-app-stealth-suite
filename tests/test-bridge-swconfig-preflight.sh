@@ -102,13 +102,18 @@ grep -F 'legacy_switch_vlan=3 vid=3 ports=1 6t' "$TMP/report" >/dev/null
 grep -F 'legacy_switch_vlan_compare=switch0 vlan=1 result=match' "$TMP/report" >/dev/null
 grep -F 'legacy_switch_vlan_compare=switch0 vlan=2 result=match' "$TMP/report" >/dev/null
 grep -F 'legacy_switch_vlan_compare=switch0 vlan=3 result=match' "$TMP/report" >/dev/null
-grep -F 'legacy_switch_vlan_consistency=switch0 result=match runtime_rows=3 uci_rows=3 matching_rows=3' "$TMP/report" >/dev/null
+grep -F 'legacy_switch_vlan_consistency=switch0 result=match runtime_rows=3 uci_rows=3 matching_rows=3 switch_sections=1 enable_vlan=1' "$TMP/report" >/dev/null
 # A deliberate UCI/runtime mismatch must be visible, not silently normalized.
 _BAD_UCI=$("$TMP/bin/uci" -q show network | sed "s/ports='6t 0'/ports='6t 5'/")
 _RUNTIME=$("$TMP/bin/swconfig" dev switch0 show)
 ss_bn_legacy_switch_vlan_compare switch0 "$_RUNTIME" "$_BAD_UCI" > "$TMP/mismatch"
 grep -F 'legacy_switch_vlan_compare=switch0 vlan=2 result=mismatch' "$TMP/mismatch" >/dev/null
 grep -F 'legacy_switch_vlan_consistency=switch0 result=mismatch' "$TMP/mismatch" >/dev/null
+# A switch with VLAN support explicitly disabled must never be reported consistent.
+_DISABLED_UCI=$(printf '%s\n' "$_BAD_UCI" | sed "s/enable_vlan='1'/enable_vlan='0'/")
+ss_bn_legacy_switch_vlan_compare switch0 "$_RUNTIME" "$_DISABLED_UCI" > "$TMP/disabled"
+grep -F 'legacy_switch_global_consistency=switch0 result=disabled' "$TMP/disabled" >/dev/null
+grep -F 'legacy_switch_vlan_consistency=switch0 result=mismatch' "$TMP/disabled" >/dev/null
 grep -F 'uci_switch_section=@switch[0] type=switch' "$TMP/report" >/dev/null
 grep -F 'uci_switch_vlan ports=6t 4' "$TMP/report" >/dev/null
 grep -F 'uci_switch_vlan ports=6t 0' "$TMP/report" >/dev/null
