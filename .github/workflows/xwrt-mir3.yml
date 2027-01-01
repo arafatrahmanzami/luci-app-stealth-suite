@@ -4,6 +4,11 @@ on:
   push:
   workflow_dispatch:
 
+# Keep only one firmware build active for this ref; superseded revisions are stale.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-xwrt-r0-d4ebb18-mir3:
     runs-on: ubuntu-22.04

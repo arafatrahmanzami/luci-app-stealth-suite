@@ -32,6 +32,8 @@ for file in \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/tunables.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/conntrack.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/firewall.sh" \
+  "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/bridge-network.sh" \
+  "$ROOT/tests/test-bridge-vlan-preflight.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/wan-zone.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager.sh" \
   "$ROOT/packages/stealth-suite-core/files/usr/lib/stealth-suite/fw4-manager-nat.sh" \
