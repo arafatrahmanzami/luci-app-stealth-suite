@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eu
+set -eux
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 CORE="$ROOT/packages/stealth-suite-core/files"
 TMP=$(mktemp -d)
