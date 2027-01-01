@@ -126,8 +126,38 @@ ss_net_link_kind() {
         printf 'other-netdev'
 }
 ss_net_parent_from_detail() {
-        printf '%s\n' "$1" | sed -n 's/^[0-9][0-9]*: [^:@]*@\([^:]*\):.*/\1/p' | sed -n '1p'
+        printf '%s\\n' "$1" | sed -n 's/^[0-9][0-9]*: [^:@]*@\\([^:]*\\):.*/\\1/p' | sed -n '1p'
 }
+
+# Fall back to sysfs iflink only when exactly one netdev owns the matching
+# ifindex. Older iproute2/BusyBox output may omit the @parent annotation.
+# Ambiguous matches are surfaced instead of selecting an arbitrary parent.
+ss_net_parent_from_sysfs() {
+        _ssnps_root=$1 _ssnps_name=$2 _ssnps_path=$3
+        _ssnps_ifindex=$(cat "$_ssnps_path/ifindex" 2>/dev/null || :)
+        _ssnps_iflink=$(cat "$_ssnps_path/iflink" 2>/dev/null || :)
+        case "$_ssnps_ifindex:$_ssnps_iflink" in
+                *[!0-9:]*|:*) return 0 ;;
+        esac
+        [ "$_ssnps_ifindex" != "$_ssnps_iflink" ] || return 0
+        _ssnps_matches=0 _ssnps_parent=
+        for _ssnps_candidate in "$_ssnps_root"/*; do
+                [ -d "$_ssnps_candidate" ] || continue
+                _ssnps_candidate_name=$(basename "$_ssnps_candidate")
+                [ "$_ssnps_candidate_name" != "$_ssnps_name" ] || continue
+                case "$_ssnps_candidate_name" in ''|*[!A-Za-z0-9_.:-]*) continue ;; esac
+                _ssnps_candidate_index=$(cat "$_ssnps_candidate/ifindex" 2>/dev/null || :)
+                [ "$_ssnps_candidate_index" = "$_ssnps_iflink" ] || continue
+                _ssnps_matches=$((_ssnps_matches + 1))
+                _ssnps_parent=$_ssnps_candidate_name
+        done
+        case "$_ssnps_matches" in
+                1) printf '%s\\n' "$_ssnps_parent" ;;
+                0) : ;;
+                *) printf 'ambiguous\\n' ;;
+        esac
+}
+
 ss_net_vlan_id_from_detail() {
         printf '%s\n' "$1" | sed -n 's/.*vlan protocol [^ ]* id \([0-9][0-9]*\).*/\1/p' | sed -n '1p'
 }
@@ -169,13 +199,7 @@ ss_net_interfaces_sysfs() {
                         _ssni_master=$(basename "$_ssni_master")
                 fi
                 _ssni_parent=$(ss_net_parent_from_detail "$_ssni_detail")
-                if [ -z "$_ssni_parent" ] && [ "$_ssni_iflink" != "$_ssni_ifindex" ]; then
-                        for _ssni_candidate in "$_ssni_root"/*; do
-                                [ -d "$_ssni_candidate" ] || continue
-                                [ "$(cat "$_ssni_candidate/ifindex" 2>/dev/null || :)" = "$_ssni_iflink" ] || continue
-                                _ssni_parent=$(basename "$_ssni_candidate"); break
-                        done
-                fi
+                [ -n "$_ssni_parent" ] || _ssni_parent=$(ss_net_parent_from_sysfs "$_ssni_root" "$_ssni_name" "$_ssni_path")
                 [ -n "$_ssni_parent" ] || _ssni_parent=-
                 _ssni_vlan=$(ss_net_vlan_id_from_detail "$_ssni_detail")
                 [ -n "$_ssni_vlan" ] || _ssni_vlan=-
@@ -361,8 +385,9 @@ ss_net_route_candidates() {
                                 _ssrc_state=$(cat "$_ssrc_path/operstate" 2>/dev/null || printf 'unknown')
                                 _ssrc_carrier=$(cat "$_ssrc_path/carrier" 2>/dev/null || printf 'unknown')
                                 _ssrc_parent=$(ss_net_parent_from_detail "$_ssrc_detail")
+                                [ -n "$_ssrc_parent" ] || _ssrc_parent=$(ss_net_parent_from_sysfs "$_ssrc_root" "$_ssrc_dev" "$_ssrc_path")
                                 [ -n "$_ssrc_parent" ] || _ssrc_parent=-
-                                if [ -L "$_ssrc_path/master" ]; then
+                if [ -L "$_ssrc_path/master" ]; then
                                         _ssrc_master=$(readlink "$_ssrc_path/master" 2>/dev/null || :)
                                         _ssrc_master=$(basename "$_ssrc_master")
                                         [ -n "$_ssrc_master" ] || _ssrc_master=-

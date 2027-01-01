@@ -25,7 +25,7 @@ printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/vlan_filtering"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_snooping"
 printf '0\n' > "$TMP/sys/class/net/br-lan/bridge/multicast_querier"
 printf '1\n' > "$TMP/sys/class/net/br-lan/bridge/default_pvid"
-for pair in "eth0 1 1" "lan1 2 1" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 1" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
+for pair in "eth0 1 1" "lan1 2 1" "br-lan 3 3" "eth0.10 4 1" "eth0.20 16 1" "mv-wan 5 1" "mv-wan-fallback 17 1" "wlan0 6 6" "bat0 7 7" "wwan0 8 8" "pppoe-wan 9 9" "lan2 10 1" "vxlan100 11 1" "geneve100 12 1" "gretap0 13 1" "vrf-blue 14 14" "ifb0 15 15"; do
   set -- $pair
   printf '%s\n' "$2" > "$TMP/sys/class/net/$1/ifindex"
   printf '%s\n' "$3" > "$TMP/sys/class/net/$1/iflink"
@@ -70,6 +70,8 @@ case "$*" in
   '-d -o link show dev lan1macvlan0') echo '49: lan1macvlan0@lan1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev lan1macvlan1') echo '50: lan1macvlan1@lan1: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev mv-wan') echo '5: mv-wan@eth0: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
+  # Older iproute2 output may omit @parent; discovery falls back to sysfs iflink.
+  '-d -o link show dev mv-wan-fallback') echo '17: mv-wan-fallback: <BROADCAST,UP> mtu 1500 macvlan mode bridge' ;;
   '-d -o link show dev vxlan100') echo '11: vxlan100: <BROADCAST,UP> mtu 1500 vxlan id 100 dev eth0' ;;
   '-d -o link show dev geneve100') echo '12: geneve100: <BROADCAST,UP> mtu 1500 geneve id 100 remote 192.0.2.1' ;;
   '-d -o link show dev gretap0') echo '13: gretap0: <BROADCAST,UP> mtu 1500 gretap remote 192.0.2.1' ;;
@@ -80,7 +82,7 @@ case "$*" in
   '-4 route show table all default')
     printf '%s\n' \
       'default via 198.51.100.1 dev pppoe-wan table 100 proto static metric 10' \
-      'default proto static metric 5 table 101 nexthop via 203.0.113.1 dev eth0 weight 1 nexthop via 203.0.113.2 dev lan2 weight 2'
+      'default proto static metric 5 table 101 nexthop via 203.0.113.1 dev eth0 weight 1 nexthop via 203.0.113.2 dev lan2 weight 2 nexthop via 203.0.113.3 dev mv-wan-fallback weight 3'
     ;;
   '-6 route show table all default') echo 'default via 2001:db8::1 dev wwan0 table 200 proto static metric 20' ;;
   '-4 rule show') echo '1000: from all lookup 100' ;;
@@ -300,6 +302,7 @@ grep -F 'name=eth0.20 kind=802.1ad-vlan' "$TMP/interfaces" >/dev/null
 grep -F 'parent=eth0' "$TMP/interfaces" >/dev/null
 grep -F 'vlan_id=10' "$TMP/interfaces" >/dev/null
 grep -F 'name=mv-wan kind=macvlan' "$TMP/interfaces" >/dev/null
+grep -F 'name=mv-wan-fallback kind=macvlan state=up carrier=1 ifindex=17 iflink=1 parent=eth0' "$TMP/interfaces" >/dev/null
 grep -F 'name=wlan0 kind=wireless-mesh' "$TMP/interfaces" >/dev/null
 grep -F 'name=bat0 kind=batman-adv' "$TMP/interfaces" >/dev/null
 grep -F 'name=wwan0 kind=cellular-modem-netdev' "$TMP/interfaces" >/dev/null
@@ -355,6 +358,7 @@ grep -F 'default via 2001:db8::1 dev wwan0' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=pppoe-wan gateway=198.51.100.1 table=100 proto=static metric=10 src=- weight=- link_kind=ppp operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=eth0 gateway=203.0.113.1 table=101 proto=static metric=5 src=- weight=1 link_kind=ethernet-or-virtual operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv4 dev=lan2 gateway=203.0.113.2 table=101 proto=static metric=5 src=- weight=2 link_kind=bridge-port operstate=up carrier=1 parent=eth0 master=br-lan evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
+grep -F 'wan_route_candidate family=ipv4 dev=mv-wan-fallback gateway=203.0.113.3 table=101 proto=static metric=5 src=- weight=3 link_kind=macvlan operstate=up carrier=1 parent=eth0 master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'wan_route_candidate family=ipv6 dev=wwan0 gateway=2001:db8::1 table=200 proto=static metric=20 src=- weight=- link_kind=cellular-modem-netdev operstate=up carrier=1 parent=- master=- evidence=active-kernel-default-route' "$TMP/wan" >/dev/null
 grep -F 'fw4_flowtable_state=present' "$TMP/wan" >/dev/null
 SS_TEST_NFT_MODE=unavailable
