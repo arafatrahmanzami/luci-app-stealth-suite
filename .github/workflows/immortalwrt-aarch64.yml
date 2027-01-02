@@ -179,16 +179,34 @@ jobs:
           sed -i '1i LIBBPF_FORCE:=off' "$destination"
           patch_dir=package/network/utils/iproute2/patches
           mkdir -p "$patch_dir"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/010-bridge-mst-fix-a-musl-build-issue.patch --output "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch"
-          test "$(git hash-object "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch")" = "1630415eb51e24dc2ca4e8393055284ce06353e2"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/011-bridge-mst-fix-a-further-musl-build-issue.patch --output "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch"
-          test "$(git hash-object "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch")" = "1bdab398f73740c48cff2aea4c048d13f8ea0818"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/012-libnetlink-fix-build-with-musl-and-gcc-14.patch --output "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch"
-          test "$(git hash-object "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch")" = "749176a8dee0afd6a48a3f313823d3f28e61b9b7"
-          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 3
+          patch_base=https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches
+          while read -r patch expected_sha; do
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$patch_base/$patch" --output "$patch_dir/$patch"
+            actual="$(git hash-object "$patch_dir/$patch")"
+            if [ "$actual" != "$expected_sha" ]; then echo "Unexpected pinned iproute2 patch hash: $patch" >&2; exit 1; fi
+          done <<'PATCHES'
+          010-bridge-mst-fix-a-musl-build-issue.patch 1630415eb51e24dc2ca4e8393055284ce06353e2
+          011-bridge-mst-fix-a-further-musl-build-issue.patch 1bdab398f73740c48cff2aea4c048d13f8ea0818
+          012-libnetlink-fix-build-with-musl-and-gcc-14.patch 749176a8dee0afd6a48a3f313823d3f28e61b9b7
+          110-darwin_fixes.patch 06ae59f8b4db3a0ffc2dfad31984a4ed82f375de
+          115-add-config-xtlibdir.patch 38448e6cd6f920041bc0d264b31ea668238d4bc2
+          120-no_arpd_ifstat_rtacct_lnstat.patch bb6a8d018073932950b74cdd065b09a7660ba87c
+          130-no_netem_tipc_dcb_man_vdpa.patch 7f946070f9091de6db37cd2e99ad91df18cc58d4
+          140-allow_pfifo_fast.patch 8f5a7d352e596007f5f144587a8ba1ebc63b8518
+          140-keep_libmnl_optional.patch 48a4ae75196fe141802c931973531adf8ada1dd4
+          145-keep_libelf_optional.patch 99b9d326fe4f8bdf5535929c9fbe6e5a9590b9ae
+          150-keep_libcap_optional.patch 49873f87b16e883c20b62c5148cec28ebec5fdea
+          155-keep_tirpc_optional.patch 9e5e4330cf8707eb358c771e7847263490b28832
+          160-libnetlink-pic.patch 145ec7a9ea76468560eb88bde5003fc5fc1b322d
+          170-ip_tiny.patch 149bcd2afcbb6cba0e4ce0c2616a6a4cda2eccce
+          180-drop_FAILED_POLICY.patch 9ce7dd9a13e3644af93043c53e772f34d1459629
+          190-fix-nls-rpath-link.patch 545075fd85748777878ef0228c51d4afbc869b86
+          195-build_variant_ip_tc.patch 6ecf5568be37db78b3c2c23cd96a130c3c6aa8ba
+          200-drop_libbsd_dependency.patch 38193be156bd0223d32166b217f92a7748d2ea61
+          300-selinux-configurable.patch 9f07d31768fdf69cde59b1e11c66437622827b3a
+          400-rdma-include-libgen.h-for-basename.patch 530d2bcffc993c8ac63df425d020c0e8f77ac2ec
+          PATCHES
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 20
           test "$(grep -c 'BuildPackage,ip-bridge)' "$destination")" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' "$destination")" -eq 1
           grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
