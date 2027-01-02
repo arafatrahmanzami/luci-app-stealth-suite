@@ -181,11 +181,20 @@ jobs:
           # CONFIG_PACKAGE_devlink is not set
           # CONFIG_PACKAGE_rdma is not set
           # CONFIG_PACKAGE_dcb is not set
+          # The Suite needs the bridge utility only, not iproute2's default ip/tc tools.
+          # CONFIG_PACKAGE_ip-tiny is not set
+          # CONFIG_PACKAGE_ip-full is not set
+          # CONFIG_PACKAGE_tc-tiny is not set
+          # CONFIG_PACKAGE_tc-bpf is not set
+          # CONFIG_PACKAGE_tc-full is not set
+          # CONFIG_PACKAGE_genl is not set
+          # CONFIG_PACKAGE_ss is not set
+          # CONFIG_PACKAGE_nstat is not set
           CONFIG
           make defconfig
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
-          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
-            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+          if grep -Eq '^CONFIG_PACKAGE_(ip-tiny|ip-full|tc-tiny|tc-bpf|tc-full|genl|ss|nstat|devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Unexpected optional iproute2 utilities enabled; only ip-bridge is required" >&2
             exit 1
           fi
           make -j2 package/network/utils/iproute2/compile V=s
