@@ -1,12 +1,12 @@
 # Installation and upgrade
 
-This guide covers local installation of the four Stealth Suite packages. Select the instructions for the package manager installed by the firmware.
+This guide covers the current Stealth Suite r139 package set. Select an artifact by **firmware release, firmware family, target and package manager**, not by CPU architecture alone. Do not mix APK/IPK formats or install official OpenWrt artifacts on X-WRT.
 
-> **Verified package baseline (2026-12-29):** branch head `8305d59a65627d34e68f1ed15fba453226e3ee97` passed host run `52430924415` and dual-SDK run `52430924401`. Host checks passed native nftables, full POSIX/Lua/feed, 14 Chromium tests, real dnsmasq/Unbound parsers, real SmartDNS startup/query, BusyBox ash/awk and offline source-bundle verification. Verified versions: DNS r25, core r100, LuCI r78, meta r12. OpenWrt 25.12.7 MT7620 APK artifact `18106288755`; OpenWrt 24.10.8 MT7620 IPK artifact `18107066986`; exact-head source bundle `18107248768`. Internal package/source manifests passed SHA-256 verification; IPK control records declare `Architecture: all`. X-WRT/MIR3 and other firmware targets remain unverified. OpenWrt 24.10 reached EOL in September 2026. Do not install OpenWrt SDK artifacts on X-WRT/MIR3 without its exact SDK/kernel/package ABI and device acceptance.
+> **Current verified build baseline (2027-01-02):** implementation commit `b102382db9e066f03acb2b637d3765691321962a`; DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. Host acceptance passed. Package builds passed for Imou HX21 / LC-HX3001 ImmortalWrt 24.10.6 Filogic AArch64 IPK, OpenWrt 24.10.8 MT7620 IPK, OpenWrt 25.12.7 MT7620 APK, and native X-WRT 6.18.55 MIR3 MIPS APK. See [compatibility](compatibility.md) for exact workflow/artifact IDs and hashes. These are build results, not physical-router installation or packet-path certification.
 
 ## 1. Identify firmware and package manager
 
-Run over SSH:
+Run on the router:
 
 ```sh
 cat /etc/openwrt_release
@@ -15,85 +15,107 @@ command -v apk
 command -v opkg
 ```
 
-Use APK instructions only when `apk` is installed and the firmware is OpenWrt 25.12 or later. Use OPKG instructions only when `opkg` is installed. Never mix package formats.
+Use APK instructions only when `apk` is installed. Use OPKG instructions only when `opkg` is installed. Keep the firmware's matching package feeds enabled for base dependencies such as UCI, LuCI and `ip-bridge` unless the target-specific bundle explicitly includes those dependencies.
 
 ## 2. Back up existing configuration
 
 Stealth Suite DNS settings and shared-core settings are backed up separately. From LuCI, use the DNS Backup / Restore page and the Core Backup / Restore page. Download both archives off the router.
 
-Do not assume that either archive includes the active resolver's external package configuration, the live nftables state, PBR/mwan runtime state or another vendor's service state. Keep a separate firmware backup and a way to recover locally.
+Do not assume either archive includes the active resolver's external package configuration, live nftables state, tunables runtime/original-value journal, PBR/mwan runtime state or another vendor's service state. Keep a separate firmware backup and an independent recovery path.
 
-## 3. OpenWrt 25.12.x and later — APK
+## 3. OpenWrt 25.12.7 MT7620 — APK
 
-The verified 25.12.7 `ramips/mt7620` APK set is DNS r25, core r100, LuCI r78 and meta r12 from commit `8305d59`, in artifact `18106288755`. The matching 24.10.8 IPKs are in artifact `18107066986`; the exact-head source bundle is `18107248768`. No GitHub Release/tag has been published yet.
+Target: `ramips/mt7620`, `mipsel_24kc`.
 
-Example verification and copy commands from a Linux workstation:
+Download [the four-package APK bundle, artifact 18416602172](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18416602172). Outer ZIP SHA-256:
 
-```sh
-sha256sum -c SHA256SUMS
-scp \
-    stealth-adblock-0.1.0-r25.apk \
-    stealth-suite-core-0.3.0-r100.apk \
-    luci-app-stealth-suite-0.1.0-r78.apk \
-    root@ROUTER_IP:/tmp/
-scp stealth-suite-0.3.0-r12.apk root@ROUTER_IP:/tmp/
+```text
+03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146
 ```
 
-On the router, install the three functional packages:
+Extract the bundle and verify `SHA256SUMS`. Transfer the four APKs to a matching OpenWrt 25.12.7 router, then install:
 
 ```sh
 apk add --allow-untrusted \
   /tmp/stealth-adblock-0.1.0-r25.apk \
-  /tmp/stealth-suite-core-0.3.0-r100.apk \
-  /tmp/luci-app-stealth-suite-0.1.0-r78.apk
+  /tmp/stealth-suite-core-0.3.0-r139.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r84.apk \
+  /tmp/stealth-suite-0.3.0-r12.apk
 ```
 
-The optional `stealth-suite` meta-package only provides a convenience dependency bundle:
+The core package depends on `ip-bridge`; make sure the correct OpenWrt 25.12.7 feed is available or that the target already has that package installed. The meta-package is optional when installing the three functional packages directly. These unsigned CI APKs require `--allow-untrusted`; use it only for artifacts obtained from the project workflow and checksum-verified.
 
-```sh
-apk add --allow-untrusted /tmp/stealth-suite-0.3.0-r12.apk
+## 4. OpenWrt 24.10.8 MT7620 — IPK
+
+Target: `ramips/mt7620`, `mipsel_24kc`.
+
+Download [the four-package IPK bundle, artifact 18415949925](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131/artifacts/18415949925). Outer ZIP SHA-256:
+
+```text
+7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52
 ```
 
-These candidate APKs are unsigned. `--allow-untrusted` is required for local installation; use it only for packages downloaded from the project's official release/artifact and verified against its published checksum. Do not add an untrusted package feed. The LuCI upload control may not pass this flag, so the SSH method is the supported approach for these assets.
-
-## 4. OpenWrt 24.10.x and older OPKG releases — IPK
-
-The verified OpenWrt 24.10.8 `ramips/mt7620` IPK set is DNS r25, core r100, LuCI r78 and meta r12 from commit `8305d59`, in artifact `18107066986`. All four packages declare `Architecture: all` and passed SHA-256 verification; the APK and source-bundle artifacts are `18106288755` and `18107248768`. Other releases/targets still require their exact matching SDK.
-
-Copy the IPKs to the device and install them:
+Verify `SHA256SUMS`, copy the four IPKs to a matching OpenWrt 24.10.8 router, and install:
 
 ```sh
 opkg update
 opkg install \
   /tmp/stealth-adblock_0.1.0-r25_all.ipk \
-  /tmp/stealth-suite-core_0.3.0-r100_all.ipk \
-  /tmp/luci-app-stealth-suite_0.1.0-r78_all.ipk
+  /tmp/stealth-suite-core_0.3.0-r139_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r84_all.ipk \
+  /tmp/stealth-suite_0.3.0-r12_all.ipk
 ```
 
-The optional aggregate package can be installed separately if the matching IPK was built:
+The core package depends on `ip-bridge`; OPKG must resolve it from the matching release feed or from a package already installed on the device. OpenWrt 24.10 reached end of life in September 2026; this build is retained for compatibility and is not the recommended new deployment target.
+
+## 5. Imou LC-HX3001 / HX21 — ImmortalWrt 24.10.6 AArch64 IPK
+
+Target: board `imou,lc-hx3001`, SoC `mediatek,mt7981`, target `mediatek/filogic`, architecture `aarch64_cortex-a53`, kernel 6.6.133.
+
+Download [the four-package IPK bundle, artifact 18415603334](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100/artifacts/18415603334). Outer ZIP SHA-256:
+
+```text
+5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af
+```
+
+Verify `SHA256SUMS`, copy the four IPKs to the matching ImmortalWrt 24.10.6 device, and install:
 
 ```sh
-opkg install /tmp/stealth-suite_0.3.0-r12_all.ipk
+opkg update
+opkg install \
+  /tmp/stealth-adblock_0.1.0-r25_all.ipk \
+  /tmp/stealth-suite-core_0.3.0-r139_all.ipk \
+  /tmp/luci-app-stealth-suite_0.1.0-r84_all.ipk \
+  /tmp/stealth-suite_0.3.0-r12_all.ipk
 ```
 
-Do not use these example file names unless they exactly match the package names produced by your SDK. Do not use an IPK built for 24.10 with a 25.12 APK firmware, or the reverse.
+The target firmware dump already exposed the `bridge` command, but keep the ImmortalWrt 24.10.6 package feed enabled for dependencies not included in this Suite package archive. Successful cross-build does not prove installation, service lifecycle, DHCP/RA or packet-path operation on the physical Imou router.
 
-## 5. Build from a matching OpenWrt/X-WRT tree
+## 6. Xiaomi Mi Router 3 / MIR3 — X-WRT 6.18.55 MIPS APK
 
-Copy the `packages/stealth-adblock`, `packages/stealth-suite-core`, `packages/luci-app-stealth-suite` and `packages/stealth-suite` directories into the firmware build tree's `package/` directory or a local feed. Select the packages in `make menuconfig`, then build:
+Target: board `xiaomi,miwifi-r3`, `ramips/mt7620`, `mipsel_24kc`, X-WRT kernel 6.18.55, APK.
+
+The native X-WRT build passed [workflow 53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180). It pins X-WRT source `d4ebb18563a339494615984509e9a149fb320090`, packages feed `9700179642946c2aa1a7bad5753a4586862b9a8d`, and LuCI feed `e12c6d6c4638b7fa4513205264aad1b202ea6ab2`.
+
+Download [the native X-WRT Suite APK bundle, artifact 18417929049](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180/artifacts/18417929049). Outer ZIP SHA-256:
+
+```text
+172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784
+```
+
+The currently published artifact contains the four Suite APKs. The native build also produced `ip-bridge-7.3.0-r1.apk`, which is required by the Suite core, and its runtime dependency `libnl-tiny1-2025.12.02~40493a65-r1.apk`; those two dependency APKs are not in that original artifact. Until the dependency-complete MIR3 bundle is published, keep the matching pinned X-WRT package feed enabled or make sure both dependency packages are already installed. Do not substitute generic OpenWrt MT7620 packages.
+
+For the original four-package artifact, verify `SHA256SUMS` and `SOURCE.txt`, then install the Suite packages from the local files:
 
 ```sh
-make package/stealth-adblock/compile V=s
-make package/stealth-suite-core/compile V=s
-make package/luci-app-stealth-suite/compile V=s
-make package/stealth-suite/compile V=s
+apk add --allow-untrusted \
+  /tmp/stealth-adblock-0.1.0-r25.apk \
+  /tmp/stealth-suite-core-0.3.0-r139.apk \
+  /tmp/luci-app-stealth-suite-0.1.0-r84.apk \
+  /tmp/stealth-suite-0.3.0-r12.apk
 ```
 
-Use the SDK/buildroot from the exact firmware branch. The current CI build uses official OpenWrt 25.12.7 ramips/mt7620, not X-WRT. X-WRT may have different package versions, ABI details, package format, LuCI/ucode versions and dependency recipes. Build and test those packages within the matching X-WRT tree before installing them.
-
-## 6. Optional Chromium browser companion
-
-The browser companion is separate from the router package set and is not installed on the OpenWrt device. Download `stealth-suite-browser-companion-0.1.0.zip` from the host-tests artifact for the latest successful commit containing the ZIP-layout correction, and verify it against the `SHA256SUMS` file in that artifact. The e7 baseline artifact predates this packaging correction and should not be used for extension installation. Extract the archive locally; it contains the `clients/stealth-suite-browser/` directory. Load that directory as an unpacked extension from `chrome://extensions` with Developer mode enabled. Open the extension's Details page and its Options page to import a local JSON policy. The supported browser baseline is Chromium 121+; Firefox, Safari, mobile browsers and enterprise policy environments are not certified. The extension starts disabled. It does not download feeds or synchronize automatically with the router. See `clients/stealth-suite-browser/README.md` for the policy schema and privacy/permission behavior.
+This is native X-WRT target package-build evidence, not a successful physical-router install or packet-path test.
 
 ## 7. First login and activation
 
@@ -101,15 +123,17 @@ After installation, sign in to LuCI and open **Services → Stealth Suite** (men
 
 Installation does not activate the DNS block policy or firewall module globally. The shipped core configuration defaults to safe mode and modules disabled. Configure only the modules you understand, validate the proposed policy, and use the timed confirmation/rollback workflow for firewall changes. Never make a disruptive change while connected through the only interface you are modifying.
 
+Before changes, create a coordinated recovery bundle with `stealth-suite recovery create`, validate it with `stealth-suite recovery validate ARCHIVE`, and store it off-router. Remember that this does not snapshot the active firewall table, tunables runtime/original-value state, active resolver fragments or external service configuration.
+
 ## 8. Upgrade and removal
 
-Before upgrading, record the installed package versions and download fresh DNS/core backups. Install the new package set built for the same firmware series/package manager. Do not use `apk upgrade` or `opkg upgrade` as a substitute for a firmware-aware upgrade plan.
+Before upgrading, record installed package versions and download fresh DNS/core backups. Install a set built for the same firmware family, release and package manager. Do not use generic `apk upgrade` or `opkg upgrade` as a substitute for a firmware-aware upgrade plan.
 
-Before removal, disable Stealth Suite-owned DNS and firewall policies through their own CLI/LuCI workflows and verify the external resolver/firewall remains healthy. Package removal is not a substitute for the module's ownership-aware disable procedure. Do not delete external PBR, mwan3/mwan4, resolver or fw4 configuration as part of Stealth Suite cleanup.
+Before removal, disable Suite-owned DNS and firewall policies through their own CLI/LuCI workflows and verify the external resolver/firewall remains healthy. Package removal is not a substitute for the module's ownership-aware disable procedure. Do not delete external PBR, mwan3/mwan4, resolver or fw4 configuration as part of Suite cleanup.
 
 ## 9. Verify installation
 
-Use:
+Use the command supported by the device:
 
 ```sh
 apk list --installed 2>/dev/null | grep -E 'stealth-(adblock|suite)' || true
@@ -118,4 +142,4 @@ stealth-adblock status
 stealth-suite status
 ```
 
-If `stealth-suite status` is unavailable on an older package revision, use the LuCI Status and capability pages. For diagnostics, remove router/client identifiers and private feed URLs before posting output publicly.
+If `stealth-suite status` is unavailable on an older package revision, use the LuCI Status and capability pages. Remove router/client identifiers and private feed URLs before sharing diagnostic output.
