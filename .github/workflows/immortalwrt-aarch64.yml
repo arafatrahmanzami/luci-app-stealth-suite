@@ -175,9 +175,19 @@ jobs:
           grep -F 'DEPENDS:=+libnl-tiny' "$destination"
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
+          # ip-bridge uses libnl-tiny. The optional devlink/rdma/dcb
+          # subpackages enable libmnl, which is absent from this binary SDK.
+          # Keep those unrelated optional iproute2 packages disabled.
+          # CONFIG_PACKAGE_devlink is not set
+          # CONFIG_PACKAGE_rdma is not set
+          # CONFIG_PACKAGE_dcb is not set
           CONFIG
           make defconfig
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+            exit 1
+          fi
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
           test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
