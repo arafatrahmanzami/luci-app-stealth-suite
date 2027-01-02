@@ -158,7 +158,7 @@ jobs:
             --output "$destination"
           test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
           grep -F 'PKG_VERSION:=6.11.0' "$destination"
-          grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd9133c33fa5953ca99daae83bb5c534611c3' "$destination"
+          grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
           grep -F 'define Package/ip-bridge' "$destination"
           grep -F 'DEPENDS:=+libnl-tiny' "$destination"
           cat >> .config <<'CONFIG'
@@ -316,7 +316,7 @@ jobs:
           done
           # Bundle the core's target-architecture bridge utility and its runtime library.
           ip_bridge=$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)
-          libnl_tiny=$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
+          libnl_tiny=$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
           test -n "$ip_bridge" || { echo "Missing aarch64 ip-bridge IPK" >&2; exit 1; }
           test -n "$libnl_tiny" || { echo "Missing aarch64 libnl-tiny1 IPK" >&2; exit 1; }
           cp "$ip_bridge" "$GITHUB_WORKSPACE/ipk-artifacts/"
