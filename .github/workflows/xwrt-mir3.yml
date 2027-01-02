@@ -152,6 +152,33 @@ jobs:
           mv "$iproute_recipe.trim" "$iproute_recipe"
           # Explicitly set a valid configure value when ip-bridge is the only variant.
           sed -i '1i LIBBPF_FORCE:=off' "$iproute_recipe"
+          patch_dir=package/network/utils/iproute2/patches
+          mkdir -p "$patch_dir"
+          patch_base=https://raw.githubusercontent.com/x-wrt/x-wrt/d4ebb18563a339494615984509e9a149fb320090/package/network/utils/iproute2/patches
+          while read -r patch expected_sha; do
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$patch_base/$patch" --output "$patch_dir/$patch"
+            actual="$(git hash-object "$patch_dir/$patch")"
+            if [ "$actual" != "$expected_sha" ]; then echo "Unexpected pinned iproute2 patch hash: $patch" >&2; exit 1; fi
+          done <<'PATCHES'
+          110-darwin_fixes.patch 06ae59f8b4db3a0ffc2dfad31984a4ed82f375de
+          115-add-config-xtlibdir.patch d9f3069a957cb986034ab149d8eec989435fccd7
+          120-no_arpd_ifstat_rtacct_lnstat.patch bb6a8d018073932950b74cdd065b09a7660ba87c
+          130-no_netem_tipc_man_vdpa.patch cc053410a70d4bf23338bd69aebe9aa90264b845
+          140-allow_pfifo_fast.patch 8f5a7d352e596007f5f144587a8ba1ebc63b8518
+          140-keep_libmnl_optional.patch fe67df88a8f692fc512aa8a9e10659cf6144da94
+          145-keep_libelf_optional.patch 99b9d326fe4f8bdf5535929c9fbe6e5a9590b9ae
+          150-keep_libcap_optional.patch 570e9c7038bc27000cf88f98e4da1a725d4079ed
+          155-keep_tirpc_optional.patch 9e5e4330cf8707eb358c771e7847263490b28832
+          160-libnetlink-pic.patch 145ec7a9ea76468560eb88bde5003fc5fc1b322d
+          170-ip_tiny.patch 37c5f41a9e0198928151f4db66878d8b2c80a617
+          180-drop_FAILED_POLICY.patch a7b56feabdc247de3e9d24e43627a2075a809464
+          190-fix-nls-rpath-link.patch 545075fd85748777878ef0228c51d4afbc869b86
+          195-build_variant_ip_tc.patch 46a53d23e60f2a72e5e60ee9fa3a16ff33126f25
+          200-drop_libbsd_dependency.patch 92bf5cb66d875d6402ee2954aeeb17e4dac72f5c
+          300-selinux-configurable.patch 9f07d31768fdf69cde59b1e11c66437622827b3a
+          500-ss-output-TCP-BBRv3-diag-information.patch 6e20dc451b4b262b342f0c64e14162db524bb610
+          PATCHES
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 17
           test "$(grep -c 'BuildPackage,ip-bridge)' "$iproute_recipe")" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' "$iproute_recipe")" -eq 1
           grep -Fq 'PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289' "$iproute_recipe"
