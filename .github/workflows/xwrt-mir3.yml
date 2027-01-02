@@ -78,6 +78,15 @@ jobs:
           # CONFIG_PACKAGE_devlink is not set
           # CONFIG_PACKAGE_rdma is not set
           # CONFIG_PACKAGE_dcb is not set
+          # Only the bridge utility is needed; avoid optional ip/tc tool variants.
+          # CONFIG_PACKAGE_ip-tiny is not set
+          # CONFIG_PACKAGE_ip-full is not set
+          # CONFIG_PACKAGE_tc-tiny is not set
+          # CONFIG_PACKAGE_tc-bpf is not set
+          # CONFIG_PACKAGE_tc-full is not set
+          # CONFIG_PACKAGE_genl is not set
+          # CONFIG_PACKAGE_ss is not set
+          # CONFIG_PACKAGE_nstat is not set
           CONFIG_PACKAGE_stealth-adblock=m
           CONFIG_PACKAGE_stealth-suite-core=m
           CONFIG_PACKAGE_luci-app-stealth-suite=m
@@ -90,8 +99,8 @@ jobs:
           grep -F 'CONFIG_TARGET_ARCH_PACKAGES="mipsel_24kc"' .config
           grep -F 'CONFIG_USE_APK=y' .config
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
-          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
-            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+          if grep -Eq '^CONFIG_PACKAGE_(ip-tiny|ip-full|tc-tiny|tc-bpf|tc-full|genl|ss|nstat|devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Unexpected optional iproute2 utilities enabled; only ip-bridge is required" >&2
             exit 1
           fi
           grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
