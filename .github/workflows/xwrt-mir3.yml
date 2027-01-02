@@ -122,6 +122,17 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP/xwrt"
+          iproute_recipe=package/network/utils/iproute2/Makefile
+          # Validate the exact pinned X-WRT recipe before a CI-local build-only
+          # adjustment: ip-bridge needs libnl-tiny, not the package-wide
+          # iptables build dependency used by optional tc/iptables variants.
+          test "$(git hash-object "$iproute_recipe")" = "b4eadc8dd8b3163dcd82c232a9c27aed62590fb0"
+          grep -Fq 'PKG_VERSION:=7.3.0' "$iproute_recipe"
+          grep -Fq 'PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289' "$iproute_recipe"
+          grep -Fq 'define Package/ip-bridge' "$iproute_recipe"
+          grep -Fq 'DEPENDS:=+libnl-tiny' "$iproute_recipe"
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$iproute_recipe"
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$iproute_recipe"
           make -j2 V=s \
             package/network/utils/iproute2/compile \
             package/stealth-adblock/compile \
@@ -159,6 +170,8 @@ jobs:
           packages feed: $XWRT_PACKAGES_REV
           luci feed: $XWRT_LUCI_REV
           feed scope: packages and luci only
+          Bridge utility recipe: pinned X-WRT iproute2 blob b4eadc8dd8b3163dcd82c232a9c27aed62590fb0 (PKG_VERSION 7.3.0, PKG_HASH 5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289)
+          Build-only adjustment: removed package-wide iptables build dependency; selected ip-bridge depends on libnl-tiny only
           Suite packages: 4
           Offline dependency packages: 2
           ip-bridge package: $ip_bridge
