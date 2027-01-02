@@ -284,7 +284,7 @@ jobs:
           fi
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)"
-          test -n "$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)
+          test -n "$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)"
           # rpcd-mod-luci, required by the LuCI feed, includes libubus.h. The
           # binary SDK omits the OpenWrt core libubox/ubus recipes, so restore
           # the pinned 25.12.7 upstream recipes and stage their dev interfaces.
