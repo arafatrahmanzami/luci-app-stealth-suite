@@ -168,7 +168,7 @@ jobs:
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
-          test -n "$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
+          test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
       - name: Restore pinned ImmortalWrt 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
@@ -318,7 +318,7 @@ jobs:
           ip_bridge=$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)
           libnl_tiny=$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
           test -n "$ip_bridge" || { echo "Missing aarch64 ip-bridge IPK" >&2; exit 1; }
-          test -n "$libnl_tiny" || { echo "Missing aarch64 libnl-tiny IPK" >&2; exit 1; }
+          test -n "$libnl_tiny" || { echo "Missing aarch64 libnl-tiny1 IPK" >&2; exit 1; }
           cp "$ip_bridge" "$GITHUB_WORKSPACE/ipk-artifacts/"
           cp "$libnl_tiny" "$GITHUB_WORKSPACE/ipk-artifacts/"
           test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 6
