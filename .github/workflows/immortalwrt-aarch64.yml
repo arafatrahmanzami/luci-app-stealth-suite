@@ -170,6 +170,13 @@ jobs:
             exit 1
           fi
           grep -F 'PKG_VERSION:=6.11.0' "$destination"
+          # Only publish/build the ip-bridge subpackage. ip-full and optional
+          # tc/devlink variants pull libbpf/libmnl/iptables which are not
+          # required by Stealth Suite and are absent in the binary SDK.
+          awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' "$destination" > "$destination.trim"
+          mv "$destination.trim" "$destination"
+          test "$(grep -c 'BuildPackage,ip-bridge)' "$destination")" -eq 1
+          test "$(grep -c '$(eval $(call BuildPackage,' "$destination")" -eq 1
           grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
           grep -F 'define Package/ip-bridge' "$destination"
           grep -F 'DEPENDS:=+libnl-tiny' "$destination"
