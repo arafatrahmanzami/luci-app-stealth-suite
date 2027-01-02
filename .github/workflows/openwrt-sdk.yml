@@ -679,6 +679,15 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
+          # The binary OpenWrt 24.10 SDK omits the full target kernel source
+          # tree referenced by LINUX_DIR/include/uapi. iproute2 6.11's custom
+          # configure script requires an existing include directory; use the
+          # matching SDK-staged target UAPI headers instead.
+          kernel_include=staging_dir/target-mipsel_24kc_musl/usr/include
+          test -f "$kernel_include/linux/netlink.h"
+          test -f "$kernel_include/linux/if_link.h"
+          sed -i 's|KERNEL_INCLUDE="$(LINUX_DIR)/include/uapi"|KERNEL_INCLUDE="$(STAGING_DIR)/usr/include"|' "$destination"
+          grep -Fq 'KERNEL_INCLUDE="$(STAGING_DIR)/usr/include"' "$destination"
           patch_dir=package/network/utils/iproute2/patches
           mkdir -p "$patch_dir"
           patch_base=https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches
