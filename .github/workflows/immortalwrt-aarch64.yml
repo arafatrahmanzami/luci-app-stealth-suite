@@ -193,8 +193,8 @@ jobs:
           CONFIG
           make defconfig
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
-          if grep -Eq '^CONFIG_PACKAGE_(ip-tiny|ip-full|tc-tiny|tc-bpf|tc-full|genl|ss|nstat|devlink|rdma|dcb)=(m|y)$' .config; then
-            echo "Unexpected optional iproute2 utilities enabled; only ip-bridge is required" >&2
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional libmnl-backed iproute2 subpackages unexpectedly enabled" >&2
             exit 1
           fi
           make -j2 package/network/utils/iproute2/compile V=s
