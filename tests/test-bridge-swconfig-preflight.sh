@@ -120,9 +120,10 @@ grep -F 'uci_switch_vlan ports=6t 0' "$TMP/report" >/dev/null
 grep -F 'uci_switch_vlan ports=6t 1' "$TMP/report" >/dev/null
 grep -F 'No CPU-port mapping is inferred.' "$TMP/report" >/dev/null
 [ ! -s "$TEST_MUTATIONS" ] || { cat "$TEST_MUTATIONS" >&2; exit 1; }
-# On MIR3's supplied X-WRT build swconfig is not installed even though UCI
-# contains board-specific switch/switch_vlan rows. Preserve UCI intent in the
-# read-only preflight, but never claim a live hardware match without runtime.
+# Generic fallback fixture: when swconfig is unavailable, preserve selected
+# UCI switch/switch_vlan intent but never claim a live hardware match. This
+# does not describe the supplied MIR3 snapshot, which has swconfig and matching
+# captured switch0 runtime/UCI VLAN rows.
 SS_BN_SWCONFIG_BIN="$TMP/bin/swconfig-not-installed"
 export SS_BN_SWCONFIG_BIN
 ss_bn_vlan_preflight > "$TMP/no-swconfig"
