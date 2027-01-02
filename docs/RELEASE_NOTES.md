@@ -1,19 +1,22 @@
 # Stealth Suite release notes
 
-## Current verified implementation checkpoint — 2027-01-02
+## Current validation checkpoint — 2027-01-02
 
-The implementation candidate is `b102382db9e066f03acb2b637d3765691321962a` on `work/resolve-outstanding-20261225`. Package versions: DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`.
+The current package implementation remains DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. The OpenWrt 24.10.8 build-workflow metadata correction is commit [`100ffe869e2290c5f3c5d5faaad3f4729afd1fa2`](https://github.com/arafatrahmanzami/luci-app-stealth-suite/commit/100ffe869e2290c5f3c5d5faaad3f4729afd1fa2); a subsequent test-comment-only correction is `4fc3d025df12dd91c61169e6b9bbb2b477ef4af9`.
 
-### Verification and package builds
+### Passed on the latest workflow head
 
-- Host workflow [53175969081](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081) passed native nftables, POSIX/Lua/feed, Chromium companion, real SmartDNS config/startup, real Unbound parser, BusyBox ash/awk and offline Git-bundle verification.
-- Imou HX21 / LC-HX3001 ImmortalWrt 24.10.6 Filogic AArch64 IPK: workflow [53175969100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100), artifact `18415603334`, ZIP SHA-256 `5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af`.
-- OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK: workflow [53175969131](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), artifacts `18415949925` (SHA-256 `7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52`) and `18416602172` (SHA-256 `03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146`).
-- Native Xiaomi Mi Router 3 / X-WRT 6.18.55 MIPS/APK: workflow [53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180), artifact `18417929049`, ZIP SHA-256 `172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784`. The build used pinned X-WRT source `d4ebb18563a339494615984509e9a149fb320090`, pinned package/LuCI feeds, the `xiaomi_miwifi-r3` profile and kernel 6.18.55. It built the four Suite APKs and `ip-bridge-7.3.0-r1.apk`; `ip-bridge` depends on `libnl-tiny1-2025.12.02~40493a65-r1.apk`.
-- The four published target archives and their package manifests were downloaded and verified. The two IPK bundles' control records declare `Architecture: all`. The native X-WRT artifact's `SOURCE.txt` records exact source/feed/target information.
-- A follow-up X-WRT packaging workflow is rebuilding the MIR3 archive with `ip-bridge` and `libnl-tiny1` included as an offline dependency closure. Until that new artifact passes checksum verification, keep the matching pinned X-WRT feed enabled or install those exact dependencies from the matching firmware package set.
+- **Imou LC-HX3001 / HX21:** ImmortalWrt 24.10.6 Filogic AArch64 IPK build [workflow 53287830579](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830579) passed all steps. Dependency-complete artifact [18462490299](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830579/artifacts/18462490299), ZIP SHA-256 `42b8798ddefb4cba053057c8d71d40d0a1aecf379ca1c513e939bb0aeeb4cf84`. It contains the four Suite IPKs, target `ip-bridge` and its `libnl-tiny1` runtime dependency; all embedded checksums pass.
+- **Previously passed native MIR3 target build:** package-source-identical commit `5432483` passed the X-WRT 6.18.55 MIR3 MIPS/APK workflow [53273299134](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53273299134). Dependency-complete artifact [18458225307](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53273299134/artifacts/18458225307), ZIP SHA-256 `cf942562d901649e06232975a7a60f4b299d747089e02f9fb32f02c9ad4a76ff`. It contains all four Suite APKs plus `ip-bridge` and `libnl-tiny1`.
 
-These are host and package-build results only. Neither physical router has been installed, modified or tested for DHCP/RA delivery, resolver lifecycle, packet paths, VLAN apply/read-back, rollback or resource consumption. No production tag or GitHub Release was published. Generic OpenWrt MT7620 packages are not substitutes for the native X-WRT MIR3 build.
+### Exact-head jobs still running when this checkpoint was recorded
+
+- Host suite [53287830512](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830512): native nftables, POSIX/Lua/feed, Chromium companion, SmartDNS parser/startup and Unbound parser stages passed; BusyBox ash/awk is still running.
+- X-WRT MIR3 rebuild [53287830590](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830590): still building host tools/toolchain/kernel config. It reruns the successful native package build on workflow head `100ffe8`.
+- OpenWrt MT7620 matrix [53287830535](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830535): OpenWrt 24.10.8/IPK and 25.12.7/APK jobs are still downloading their pinned SDK archives. The prior `5432483` 24.10.8 attempt failed because the restored `ip-bridge` recipe was missing from the SDK's generated package metadata. The new workflow invalidates the stale scan files, runs `make prepare-tmpinfo`, and asserts `Package: ip-bridge` exists before compilation. This correction is not considered passed until the exact-head job produces the expected six-package bundle.
+- Imou's exact-head package job [53287830579](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830579) is complete and successful.
+
+No physical router was modified or installed. These are cross-build, host-test and artifact-integrity checks, not runtime acceptance. Package install/upgrade/remove, service lifecycle, DHCP/RA, actual client traffic, firewall and PCC packet paths, VLAN apply/read-back/rollback, failover and resource use remain on-device gates. No production tag or GitHub Release exists.
 
 ### Implemented scope in r139
 
