@@ -158,7 +158,7 @@ jobs:
             --output "$destination"
           test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
           grep -F 'PKG_VERSION:=6.11.0' "$destination"
-          grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
+          grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd9133c33fa5953ca99daae83bb5c534611c3' "$destination"
           grep -F 'define Package/ip-bridge' "$destination"
           grep -F 'DEPENDS:=+libnl-tiny' "$destination"
           cat >> .config <<'CONFIG'
@@ -169,6 +169,7 @@ jobs:
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
           test -n "$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
+      - name: Restore pinned ImmortalWrt 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
           IMMORTALWRT_SOURCE_BASE="https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package"
@@ -305,6 +306,7 @@ jobs:
           make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
       - name: Verify IPK artifacts and checksums
         run: |
+          set -eu
           cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
           mkdir -p "$GITHUB_WORKSPACE/ipk-artifacts"
           for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
@@ -312,9 +314,7 @@ jobs:
             test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
             cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
           done
-          # Include the target-architecture ip-bridge required by the core
-          # package and its libnl-tiny runtime dependency. libc is supplied by
-          # the base firmware, so the Suite-owned runtime deps are bundled.
+          # Bundle the core's target-architecture bridge utility and its runtime library.
           ip_bridge=$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)
           libnl_tiny=$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
           test -n "$ip_bridge" || { echo "Missing aarch64 ip-bridge IPK" >&2; exit 1; }
