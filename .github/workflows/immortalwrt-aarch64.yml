@@ -145,6 +145,373 @@ jobs:
           grep -F 'PKG_SOURCE_VERSION:=c0df580adbd4d555ecc1962dbe88e91d75b67a4e' package/libs/libnl-tiny/Makefile
           make -j2 package/libs/libnl-tiny/compile V=s
           test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/libnl-tiny/netlink/msg.h
+      - name: Restore pinned ImmortalWrt 24.10 iproute2 recipe and build ip-bridge
+        env:
+          IMMORTALWRT_SOURCE_REV: cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          destination=package/network/utils/iproute2/Makefile
+          mkdir -p "$(dirname "$destination")"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            "https://raw.githubusercontent.com/immortalwrt/immortalwrt/$IMMORTALWRT_SOURCE_REV/$destination" \
+            --output "$destination"
+          test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
+          grep -F 'PKG_VERSION:=6.11.0' "$destination"
+          grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd9133c33fa5953ca99daae83bb5c534611c3' "$destination"
+          grep -F 'define Package/ip-bridge' "$destination"
+          grep -F 'DEPENDS:=+libnl-tiny' "$destination"
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_ip-bridge=m
+          CONFIG
+          make defconfig
+          grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          IMMORTALWRT_SOURCE_BASE="https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package"
+          fetch_24_recipe() {
+            relative="$1"
+            expected="$2"
+            destination="package/$relative"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$IMMORTALWRT_SOURCE_BASE/$relative" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected ImmortalWrt 24.10 recipe blob: $relative" >&2
+              exit 1
+            fi
+          }
+          apply_cmake_compat() {
+            relative="$1"
+            package="$2"
+            awk -v package="$package" '
+              index($0, "$(eval $(call BuildPackage," package "))") == 1 {
+                print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                inserted = 1
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' "$relative" > "$relative.policy"
+            mv "$relative.policy" "$relative"
+            grep -F 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+            grep -F 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+          }
+          # Disable only the stripped SDK's optional ucode extension packages;
+          # the LuCI feed's own modules remain separately selectable as needed.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected optional ucode module enabled in the 24.10 SDK profile" >&2
+            exit 1
+          fi
+          fetch_24_recipe libs/libjson-c/Makefile 9c32ca500f07027fa6ea0107bd85ab94847a0918
+          apply_cmake_compat package/libs/libjson-c/Makefile libjson-c
+          grep -F 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
+          make -j1 V=s package/libs/libjson-c/host/compile
+          test -f staging_dir/host/lib/pkgconfig/json-c.pc
+          make -j2 package/libs/libjson-c/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/pkgconfig/json-c.pc
+          fetch_24_recipe libs/libmd/Makefile 06e516cef93f1c9a538ca67ade99ad7973d6f0ca
+          grep -F 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
+          make -j2 package/libs/libmd/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/md5.h
+          fetch_24_recipe libs/libubox/Makefile 48ec2e05bb2900144f895b12b16e30b2e582f238
+          apply_cmake_compat package/libs/libubox/Makefile libubox
+          grep -F 'PKG_SOURCE_VERSION:=49056d178f42da98048a5d4c23f83a6f6bc6dd80' package/libs/libubox/Makefile
+          make -j2 package/libs/libubox/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/libubox/blobmsg.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libubox.so
+          fetch_24_recipe system/ubus/Makefile 8e0a3a9e3056137bf5ec77a8353ab150f1bf54cc
+          apply_cmake_compat package/system/ubus/Makefile libubus
+          grep -F 'PKG_SOURCE_VERSION:=60e04048a0e2f3e33651c19e62861b41be4c290f' package/system/ubus/Makefile
+          make -j2 package/system/ubus/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/libubus.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libubus.so
+          fetch_24_recipe system/uci/Makefile 6e4d8da97c755e9508053c49057f0718560ad090
+          fetch_24_recipe system/uci/files/lib/config/uci.sh 6ebfb73ae440195a61f22b0f1e861231d87bffaf
+          apply_cmake_compat package/system/uci/Makefile libuci
+          grep -F 'PKG_SOURCE_VERSION:=16ff0badbde7e17ec3bd1f827ffe45922956cf86' package/system/uci/Makefile
+          make -j1 V=s package/system/uci/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/uci.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libuci.so
+          # rpcd-mod-luci also compiles against libiwinfo's public development header.
+          fetch_24_recipe network/utils/iwinfo/Makefile d81ed62620afd68da6b50101beb81a9b8d9653b7
+          grep -F 'PKG_SOURCE_VERSION:=b94f066e3f5839b8509483cdd8f4f582a45fa233' package/network/utils/iwinfo/Makefile
+          make -j2 package/network/utils/iwinfo/compile V=s
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/iwinfo.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libiwinfo.so
+          fetch_24_recipe utils/ucode/Makefile 8ae1b91c1f213a2dfbde970ac5e98590ba1d34b9
+          grep -F 'PKG_SOURCE_VERSION:=3f64c8089bf3ea4847c96b91df09fbfcaec19e1d' package/utils/ucode/Makefile
+          grep -F 'PKG_MIRROR_HASH:=55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c' package/utils/ucode/Makefile
+          apply_cmake_compat package/utils/ucode/Makefile libucode
+          make -j2 package/utils/ucode/compile V=s
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/ucode/module.h
+
+          # rpcd-mod-luci also includes rpcd/plugin.h; restore the pinned core
+          # RPC backend recipe and the runtime files omitted from the binary SDK.
+          fetch_24_recipe system/rpcd/Makefile dd2d57f6e7af2696a97dce5ac333b8512bb545ff
+          apply_cmake_compat package/system/rpcd/Makefile rpcd
+          grep -F 'PKG_SOURCE_VERSION:=bba95191ff2f22c9118a1ba1355b83afaa277ae3' package/system/rpcd/Makefile
+          fetch_24_recipe system/rpcd/files/50-migrate-rpcd-ubus-sock.sh 609b0f98353de541860c6f5589b66d134583b28e
+          fetch_24_recipe system/rpcd/files/rpcd.config 176c643f17284e34652897dd4cdd62d0103f1ca4
+          fetch_24_recipe system/rpcd/files/rpcd.init f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/rpcd/plugin.h
+      - name: Verify architecture-independent package definitions
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+      - name: Compile four IPK packages
+        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
+      - name: Verify IPK artifacts and checksums
+        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          mkdir -p "$GITHUB_WORKSPACE/ipk-artifacts"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "${package}_[0-9]*_all.ipk" -print -quit)
+            test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          done
+          # Include the target-architecture ip-bridge required by the core
+          # package and its libnl-tiny runtime dependency. libc is supplied by
+          # the base firmware, so this closes the Suite-owned runtime deps.
+          ip_bridge=$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)
+          libnl_tiny=$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)
+          test -n "$ip_bridge" || { echo "Missing aarch64 ip-bridge IPK" >&2; exit 1; }
+          test -n "$libnl_tiny" || { echo "Missing aarch64 libnl-tiny IPK" >&2; exit 1; }
+          cp "$ip_bridge" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          cp "$libnl_tiny" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 6
+          core_artifact=$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name 'stealth-suite-core_*_all.ipk' -print -quit)
+          core_control=$(tar -xzOf "$core_artifact" ./control.tar.gz | tar -xzOf - ./control)
+          printf '%s\n' "$core_control" | grep -E '^Depends:.*ip-bridge' >/dev/null
+          ip_bridge_control=$(tar -xzOf "$ip_bridge" ./control.tar.gz | tar -xzOf - ./control)
+          printf '%s\n' "$ip_bridge_control" | grep -E '^Depends:.*libnl-tiny' >/dev/null
+          for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
+            control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
+            case "$(basename "$artifact")" in
+              stealth-adblock_*|stealth-suite-core_*|luci-app-stealth-suite_*|stealth-suite_*)
+                printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null ;;
+              *)
+                printf '%s\n' "$control" | grep -E '^Architecture: aarch64_cortex-a53      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-immortalwrt-24.10.6-mediatek-filogic-aarch64-ipk-with-deps
+          path: ipk-artifacts/*
+          if-no-files-found: error
+ .config
+          make -j2 package/network/utils/iproute2/compile V=s
+          test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
+          test -n "$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)"
+      - name: Restore pinned ImmortalWrt 24.10 core development recipes for ucode and LuCI
+        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          IMMORTALWRT_SOURCE_BASE="https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package"
+          fetch_24_recipe() {
+            relative="$1"
+            expected="$2"
+            destination="package/$relative"
+            mkdir -p "$(dirname "$destination")"
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$IMMORTALWRT_SOURCE_BASE/$relative" --output "$destination"
+            actual="$(git hash-object "$destination")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Unexpected ImmortalWrt 24.10 recipe blob: $relative" >&2
+              exit 1
+            fi
+          }
+          apply_cmake_compat() {
+            relative="$1"
+            package="$2"
+            awk -v package="$package" '
+              index($0, "$(eval $(call BuildPackage," package "))") == 1 {
+                print "CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                print "CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+                inserted = 1
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' "$relative" > "$relative.policy"
+            mv "$relative.policy" "$relative"
+            grep -F 'CMAKE_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+            grep -F 'CMAKE_HOST_OPTIONS += -DCMAKE_POLICY_VERSION_MINIMUM=3.5' "$relative"
+          }
+          # Disable only the stripped SDK's optional ucode extension packages;
+          # the LuCI feed's own modules remain separately selectable as needed.
+          sed -i '/^CONFIG_PACKAGE_ucode-mod-.*=/d' .config
+          cat >> .config <<'CONFIG'
+          # CONFIG_PACKAGE_ucode-mod-debug is not set
+          # CONFIG_PACKAGE_ucode-mod-fs is not set
+          # CONFIG_PACKAGE_ucode-mod-log is not set
+          # CONFIG_PACKAGE_ucode-mod-math is not set
+          # CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+          # CONFIG_PACKAGE_ucode-mod-resolv is not set
+          # CONFIG_PACKAGE_ucode-mod-rtnl is not set
+          # CONFIG_PACKAGE_ucode-mod-socket is not set
+          # CONFIG_PACKAGE_ucode-mod-struct is not set
+          # CONFIG_PACKAGE_ucode-mod-ubus is not set
+          # CONFIG_PACKAGE_ucode-mod-uci is not set
+          # CONFIG_PACKAGE_ucode-mod-uloop is not set
+          # CONFIG_PACKAGE_ucode-mod-digest is not set
+          # CONFIG_PACKAGE_ucode-mod-io is not set
+          # CONFIG_PACKAGE_ucode-mod-zlib is not set
+          CONFIG
+          if grep -Eq '^CONFIG_PACKAGE_ucode-mod-[^=]+=' .config; then
+            echo "Unexpected optional ucode module enabled in the 24.10 SDK profile" >&2
+            exit 1
+          fi
+          fetch_24_recipe libs/libjson-c/Makefile 9c32ca500f07027fa6ea0107bd85ab94847a0918
+          apply_cmake_compat package/libs/libjson-c/Makefile libjson-c
+          grep -F 'PKG_VERSION:=0.18' package/libs/libjson-c/Makefile
+          make -j1 V=s package/libs/libjson-c/host/compile
+          test -f staging_dir/host/lib/pkgconfig/json-c.pc
+          make -j2 package/libs/libjson-c/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/pkgconfig/json-c.pc
+          fetch_24_recipe libs/libmd/Makefile 06e516cef93f1c9a538ca67ade99ad7973d6f0ca
+          grep -F 'PKG_VERSION:=1.1.0' package/libs/libmd/Makefile
+          make -j2 package/libs/libmd/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/md5.h
+          fetch_24_recipe libs/libubox/Makefile 48ec2e05bb2900144f895b12b16e30b2e582f238
+          apply_cmake_compat package/libs/libubox/Makefile libubox
+          grep -F 'PKG_SOURCE_VERSION:=49056d178f42da98048a5d4c23f83a6f6bc6dd80' package/libs/libubox/Makefile
+          make -j2 package/libs/libubox/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/libubox/blobmsg.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libubox.so
+          fetch_24_recipe system/ubus/Makefile 8e0a3a9e3056137bf5ec77a8353ab150f1bf54cc
+          apply_cmake_compat package/system/ubus/Makefile libubus
+          grep -F 'PKG_SOURCE_VERSION:=60e04048a0e2f3e33651c19e62861b41be4c290f' package/system/ubus/Makefile
+          make -j2 package/system/ubus/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/libubus.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libubus.so
+          fetch_24_recipe system/uci/Makefile 6e4d8da97c755e9508053c49057f0718560ad090
+          fetch_24_recipe system/uci/files/lib/config/uci.sh 6ebfb73ae440195a61f22b0f1e861231d87bffaf
+          apply_cmake_compat package/system/uci/Makefile libuci
+          grep -F 'PKG_SOURCE_VERSION:=16ff0badbde7e17ec3bd1f827ffe45922956cf86' package/system/uci/Makefile
+          make -j1 V=s package/system/uci/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/uci.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libuci.so
+          # rpcd-mod-luci also compiles against libiwinfo's public development header.
+          fetch_24_recipe network/utils/iwinfo/Makefile d81ed62620afd68da6b50101beb81a9b8d9653b7
+          grep -F 'PKG_SOURCE_VERSION:=b94f066e3f5839b8509483cdd8f4f582a45fa233' package/network/utils/iwinfo/Makefile
+          make -j2 package/network/utils/iwinfo/compile V=s
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/iwinfo.h
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/lib/libiwinfo.so
+          fetch_24_recipe utils/ucode/Makefile 8ae1b91c1f213a2dfbde970ac5e98590ba1d34b9
+          grep -F 'PKG_SOURCE_VERSION:=3f64c8089bf3ea4847c96b91df09fbfcaec19e1d' package/utils/ucode/Makefile
+          grep -F 'PKG_MIRROR_HASH:=55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c' package/utils/ucode/Makefile
+          apply_cmake_compat package/utils/ucode/Makefile libucode
+          make -j2 package/utils/ucode/compile V=s
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/ucode/module.h
+
+          # rpcd-mod-luci also includes rpcd/plugin.h; restore the pinned core
+          # RPC backend recipe and the runtime files omitted from the binary SDK.
+          fetch_24_recipe system/rpcd/Makefile dd2d57f6e7af2696a97dce5ac333b8512bb545ff
+          apply_cmake_compat package/system/rpcd/Makefile rpcd
+          grep -F 'PKG_SOURCE_VERSION:=bba95191ff2f22c9118a1ba1355b83afaa277ae3' package/system/rpcd/Makefile
+          fetch_24_recipe system/rpcd/files/50-migrate-rpcd-ubus-sock.sh 609b0f98353de541860c6f5589b66d134583b28e
+          fetch_24_recipe system/rpcd/files/rpcd.config 176c643f17284e34652897dd4cdd62d0103f1ca4
+          fetch_24_recipe system/rpcd/files/rpcd.init f75d0e0f0eea4cace93e9f6f0d01ebff5e45167f
+          make -j1 V=s \
+            CONFIG_PACKAGE_ucode-mod-debug= \
+            CONFIG_PACKAGE_ucode-mod-fs= \
+            CONFIG_PACKAGE_ucode-mod-log= \
+            CONFIG_PACKAGE_ucode-mod-math= \
+            CONFIG_PACKAGE_ucode-mod-nl80211= \
+            CONFIG_PACKAGE_ucode-mod-resolv= \
+            CONFIG_PACKAGE_ucode-mod-rtnl= \
+            CONFIG_PACKAGE_ucode-mod-socket= \
+            CONFIG_PACKAGE_ucode-mod-struct= \
+            CONFIG_PACKAGE_ucode-mod-ubus= \
+            CONFIG_PACKAGE_ucode-mod-uci= \
+            CONFIG_PACKAGE_ucode-mod-uloop= \
+            CONFIG_PACKAGE_ucode-mod-digest= \
+            CONFIG_PACKAGE_ucode-mod-io= \
+            CONFIG_PACKAGE_ucode-mod-zlib= \
+            package/system/rpcd/compile
+          test -f staging_dir/target-aarch64_cortex-a53_musl/usr/include/rpcd/plugin.h
+      - name: Verify architecture-independent package definitions
+        run: |
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
+          grep -Eq '^[[:space:]]*LUCI_PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
+          grep -Eq '^[[:space:]]*PKGARCH[[:space:]]*:=[[:space:]]*all[[:space:]]*$' "$GITHUB_WORKSPACE/packages/stealth-suite/Makefile"
+      - name: Compile four IPK packages
+        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          make -j2 package/stealth-adblock/compile package/stealth-suite-core/compile package/luci-app-stealth-suite/compile package/stealth-suite/compile V=s
+      - name: Verify IPK artifacts and checksums
+        run: |
+          cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
+          mkdir -p "$GITHUB_WORKSPACE/ipk-artifacts"
+          for package in stealth-adblock stealth-suite-core luci-app-stealth-suite stealth-suite; do
+            artifact=$(find bin -type f -name "${package}_[0-9]*_all.ipk" -print -quit)
+            test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
+            cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          done
+          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          core_artifact=$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name 'stealth-suite-core_*_all.ipk' -print -quit)
+          core_control=$(tar -xzOf "$core_artifact" ./control.tar.gz | tar -xzOf - ./control)
+          printf '%s\n' "$core_control" | grep -E '^Depends:.*ip-bridge' >/dev/null
+          for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
+            control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
+            printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+          done
+          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
+          ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-immortalwrt-24.10.6-mediatek-filogic-aarch64-ipk
+          path: ipk-artifacts/*
+          if-no-files-found: error
+ >/dev/null ;;
+            esac
+          done
+          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
+          test "$(wc -l < "$GITHUB_WORKSPACE/ipk-artifacts/SHA256SUMS")" -eq 6
+          ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stealth-suite-immortalwrt-24.10.6-mediatek-filogic-aarch64-ipk
+          path: ipk-artifacts/*
+          if-no-files-found: error
+ .config
+          make -j2 package/network/utils/iproute2/compile V=s
+          test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
+          test -n "$(find bin -type f -name 'libnl-tiny_*.ipk' -print -quit)"
       - name: Restore pinned ImmortalWrt 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
