@@ -175,6 +175,8 @@ jobs:
           # required by Stealth Suite and are absent in the binary SDK.
           awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' "$destination" > "$destination.trim"
           mv "$destination.trim" "$destination"
+          # The bridge-only build has no ip-full variant to set this default.
+          sed -i '1i LIBBPF_FORCE:=off' "$destination"
           test "$(grep -c 'BuildPackage,ip-bridge)' "$destination")" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' "$destination")" -eq 1
           grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
