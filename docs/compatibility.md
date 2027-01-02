@@ -15,19 +15,24 @@ The package payloads are shell, Lua, UCI, ACL, init-script and data files. They 
 
 **Architecture-independent does not mean firmware-independent.** OpenWrt 24.10 uses OPKG/IPK; OpenWrt 25.12 uses APK. OpenWrt 24.10 reached end of life in September 2026 and no longer receives security fixes; the 24.10.8 build is retained as a backward-compatibility matrix only. OpenWrt 25.12.7 is the current recommended stable release. The LuCI, ucode, rpcd, UCI, resolver, libc and package-manager versions still need to match the target firmware. X-WRT is a separate build system and must be validated from its own matching source/SDK. See the [OpenWrt security-support policy](https://lists.openwrt.org/pipermail/openwrt-announce/2026-December/000091.html) and [current downloads](https://downloads.openwrt.org/).
 
-**Current verified package set:** DNS `0.1.0-r19`, core `0.3.0-r82`, LuCI `0.1.0-r71`, meta `0.3.0-r12`. Exact head `64f97bd` passed host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) and SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907); the host run includes CAKE validation.
+**Current verified package set (2027-01-02):** DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. Implementation commit `b102382db9e066f03acb2b637d3765691321962a` passed host workflow [53175969081](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081) and all four target package-build workflows below. These are build/manifest checks, not live-device certification.
 
 ## Current verification matrix
 
-| Firmware / target | Format | Evidence | Status |
-|---|---|---|---|
-| OpenWrt 25.12.7 ramips/mt7620 | APK | DNS `r19`, core `r82`, LuCI `r71`, meta `r12`; exact `64f97bd` build in SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907), artifact `18020576330` (ZIP SHA-256 `2dece6df5a90e485eff98f90809fbc9082cdf174281221cf5f5e4d4461e61678`) | Verified build; not live-router certification |
-| OpenWrt 24.10.8 ramips/mt7620 | IPK | DNS `r19`, core `r82`, LuCI `r71`, meta `r12`; exact `64f97bd` build in SDK run [52220697907](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697907), artifact `18018774872` (ZIP SHA-256 `2e122011a94f2663e4625c2d3773c1b63777dba1619b18cbbe25c6b35a897bc4`) | Verified compatibility build only; 24.10 reached EOL in September 2026 |
-| Other OpenWrt 24.10 releases/targets | IPK | No per-release/per-target SDK matrix | Not individually certified |
-| X-WRT | APK or IPK depending on exact release | No matching X-WRT SDK build/ABI check in this repository | Not certified |
-| Other OpenWrt targets | APK or IPK according to release | Package metadata is `all`; no SDK matrix or device matrix for every target | Not individually certified |
+| Firmware / device | Target / architecture | Format | Evidence | Status |
+|---|---|---|---|---|
+| ImmortalWrt 24.10.6, Imou LC-HX3001 / HX21 | `mediatek/filogic`, `aarch64_cortex-a53` | IPK | [Workflow 53175969100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100), artifact `18415603334`, ZIP SHA-256 `5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af` | Verified native-target SDK package build; not live-router certification |
+| OpenWrt 24.10.8 MT7620 | `ramips/mt7620`, `mipsel_24kc` | IPK | [Workflow 53175969131](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), artifact `18415949925`, ZIP SHA-256 `7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52` | Verified SDK package build; 24.10 is EOL |
+| OpenWrt 25.12.7 MT7620 | `ramips/mt7620`, `mipsel_24kc` | APK | [Workflow 53175969131](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), artifact `18416602172`, ZIP SHA-256 `03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146` | Verified SDK package build; not live-router certification |
+| X-WRT 6.18.55, Xiaomi Mi Router 3 / MIR3 | `xiaomi_miwifi-r3`, `ramips/mt7620`, `mipsel_24kc` | APK | [Workflow 53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180), artifact `18417929049`, ZIP SHA-256 `172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784` | Native X-WRT build passed; not live-router certification |
 
-Exact `64f97bd` host run [52220697905](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/52220697905) passed the complete host suite, including native nftables, POSIX/Lua/feed with CAKE validation, browser tests, SmartDNS, Unbound, BusyBox ash/awk and source-bundle verification. Package versions are DNS r19, core r82, LuCI r71 and meta r12. The exact-head source bundle is independently verified. This representative MT7620 matrix does not certify every CPU family/firmware or live hardware behavior.
+All four verified builds contain DNS r25, core r139, LuCI r84 and meta r12. The Imou and both OpenWrt bundle manifests were verified; the X-WRT archive's four Suite APK hashes and `SOURCE.txt` target/source/feed pins were verified. The X-WRT workflow also built `ip-bridge-7.3.0-r1.apk` and its runtime dependency `libnl-tiny1-2025.12.02~40493a65-r1.apk`; the original X-WRT artifact contains the four Suite APKs only, so use the matching pinned firmware feeds for those two dependency packages until the dependency-complete bundle build is published. Both IPK sets declare `Architecture: all`; X-WRT's `ip-bridge` and `libnl-tiny1` are target-architecture packages.
+
+Host workflow [53175969081](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081) passed native nftables, POSIX/Lua/feed tests, Chromium companion, real SmartDNS config/startup, real Unbound parser, BusyBox ash/awk and offline Git-bundle verification. Its source bundle artifact `18416572426` has ZIP SHA-256 `11647ef9f6dc7bc0a27230db769e3c9bfb177d14abef4120dc6e6afbf86563d8` and exact implementation HEAD `b102382db9e066f03acb2b637d3765691321962a`.
+
+Build results demonstrate that the package set compiles for these four firmware/package-manager combinations. They do not demonstrate install/upgrade/removal on the device, init/service lifecycle, DNS DHCP/RA handoff, kernel packet paths, rollback, resource use or hardware VLAN behavior. No physical router was changed; no production tag or GitHub Release exists.
+
+Other OpenWrt releases/targets and other X-WRT releases still require their own exact firmware SDK/source matrix. Do not substitute the generic OpenWrt MT7620 artifacts for the native X-WRT MIR3 APK.
 
 ## Package-manager selection
 
