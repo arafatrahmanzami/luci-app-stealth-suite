@@ -150,6 +150,8 @@ jobs:
           # tc, devlink, rdma, dcb or other optional iproute2 variants.
           awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' "$iproute_recipe" > "$iproute_recipe.trim"
           mv "$iproute_recipe.trim" "$iproute_recipe"
+          # Explicitly set a valid configure value when ip-bridge is the only variant.
+          sed -i '1i LIBBPF_FORCE:=off' "$iproute_recipe"
           test "$(grep -c 'BuildPackage,ip-bridge)' "$iproute_recipe")" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' "$iproute_recipe")" -eq 1
           grep -Fq 'PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289' "$iproute_recipe"
