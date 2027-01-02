@@ -260,13 +260,19 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' package/network/utils/iproute2/Makefile
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' package/network/utils/iproute2/Makefile
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' package/network/utils/iproute2/Makefile
-          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' package/network/utils/iproute2/Makefile
-          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' package/network/utils/iproute2/Makefile
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
+          # Keep optional libmnl-backed iproute2 subpackages disabled.
+          # CONFIG_PACKAGE_devlink is not set
+          # CONFIG_PACKAGE_rdma is not set
+          # CONFIG_PACKAGE_dcb is not set
           CONFIG
           make defconfig
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+            exit 1
+          fi
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)"
           test -n "$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)
@@ -625,13 +631,19 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
-          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
-          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
+          # Keep optional libmnl-backed iproute2 subpackages disabled.
+          # CONFIG_PACKAGE_devlink is not set
+          # CONFIG_PACKAGE_rdma is not set
+          # CONFIG_PACKAGE_dcb is not set
           CONFIG
           make defconfig
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+            exit 1
+          fi
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
           test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
