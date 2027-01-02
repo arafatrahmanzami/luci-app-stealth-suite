@@ -257,6 +257,8 @@ jobs:
           grep -Fq 'PKG_VERSION:=6.18.0' package/network/utils/iproute2/Makefile
           awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' package/network/utils/iproute2/Makefile > package/network/utils/iproute2/Makefile.trim
           mv package/network/utils/iproute2/Makefile.trim package/network/utils/iproute2/Makefile
+          # ip-bridge-only profile has no ip-full variant to assign this.
+          sed -i '1i LIBBPF_FORCE:=off' package/network/utils/iproute2/Makefile
           test "$(grep -c 'BuildPackage,ip-bridge)' package/network/utils/iproute2/Makefile)" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' package/network/utils/iproute2/Makefile)" -eq 1
           grep -Fq 'PKG_HASH:=6ba520e1975e4c50dc931eeae91ea37c198b8a173744885f8895b84325f9d456' package/network/utils/iproute2/Makefile
