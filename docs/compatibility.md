@@ -74,4 +74,4 @@ The following are required before declaring a firmware/device combination produc
 6. Measure RAM, CPU, flash writes and DNS/firewall behavior on the intended router.
 7. Test recovery over a local console or another independent management path.
 
-The Xiaomi Mi Router 3 / X-WRT environment has not passed these gates in this repository. Do not install the official OpenWrt SDK artifact on that router as if it were an X-WRT package.
+The native Xiaomi Mi Router 3 / X-WRT 6.18.55 MIPS APK build has passed (see the matrix above), but the MIR3 has **not** passed these live installation, service, packet-path, rollback and hardware-acceptance gates. Do not install the official OpenWrt SDK artifact on that router as if it were an X-WRT package.
