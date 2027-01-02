@@ -140,7 +140,15 @@ jobs:
             cp "$artifact" "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/"
           done
           ip_bridge=$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)
+          libnl_tiny=$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)
           test -n "$ip_bridge" || { echo "Missing ip-bridge dependency APK" >&2; exit 1; }
+          test -n "$libnl_tiny" || { echo "Missing libnl-tiny1 dependency APK" >&2; exit 1; }
+          # Include the minimal target dependency closure of the core package's
+          # ip-bridge dependency. libnl-tiny1 depends only on libc, supplied by
+          # the target firmware. This makes the MIR3 bundle installable offline
+          # without taking dependency resolution from a mutable remote feed.
+          cp "$ip_bridge" "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/"
+          cp "$libnl_tiny" "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/"
           cat > "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/SOURCE.txt" <<EOF_SOURCE
           X-WRT source revision: $XWRT_SOURCE_REV
           Target profile: xiaomi_miwifi-r3
@@ -151,14 +159,18 @@ jobs:
           packages feed: $XWRT_PACKAGES_REV
           luci feed: $XWRT_LUCI_REV
           feed scope: packages and luci only
-          Dependency build: $ip_bridge
+          Suite packages: 4
+          Offline dependency packages: 2
+          ip-bridge package: $ip_bridge
+          ip-bridge runtime dependency: $libnl_tiny
           EOF_SOURCE
           (cd "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" && sha256sum ./*.apk > SHA256SUMS)
-          test "$(find "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          test "$(find "$GITHUB_WORKSPACE/xwrt-mir3-artifacts" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 6
+          test "$(wc -l < "$GITHUB_WORKSPACE/xwrt-mir3-artifacts/SHA256SUMS")" -eq 6
           ls -lh "$GITHUB_WORKSPACE/xwrt-mir3-artifacts"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: stealth-suite-xwrt-r0-d4ebb18-mir3-mipsel-apk
+          name: stealth-suite-xwrt-r0-d4ebb18-mir3-mipsel-apk-with-deps
           path: xwrt-mir3-artifacts/*
           if-no-files-found: error
