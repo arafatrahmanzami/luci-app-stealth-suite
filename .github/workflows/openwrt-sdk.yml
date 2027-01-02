@@ -260,6 +260,8 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' package/network/utils/iproute2/Makefile
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' package/network/utils/iproute2/Makefile
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' package/network/utils/iproute2/Makefile
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' package/network/utils/iproute2/Makefile
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' package/network/utils/iproute2/Makefile
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
           CONFIG
@@ -623,6 +625,8 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
           CONFIG
@@ -798,7 +802,6 @@ jobs:
           done
           (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
           test "$(wc -l < "$GITHUB_WORKSPACE/ipk-artifacts/SHA256SUMS")" -eq 6
-          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
           ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
       - uses: actions/upload-artifact@v4
         with:
