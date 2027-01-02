@@ -259,6 +259,18 @@ jobs:
           mv package/network/utils/iproute2/Makefile.trim package/network/utils/iproute2/Makefile
           # ip-bridge-only profile has no ip-full variant to assign this.
           sed -i '1i LIBBPF_FORCE:=off' package/network/utils/iproute2/Makefile
+          patch_dir=package/network/utils/iproute2/patches
+          mkdir -p "$patch_dir"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/010-bridge-mst-fix-a-musl-build-issue.patch --output "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch"
+          test "$(git hash-object "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch")" = "1630415eb51e24dc2ca4e8393055284ce06353e2"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/011-bridge-mst-fix-a-further-musl-build-issue.patch --output "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch"
+          test "$(git hash-object "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch")" = "1bdab398f73740c48cff2aea4c048d13f8ea0818"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/012-libnetlink-fix-build-with-musl-and-gcc-14.patch --output "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch"
+          test "$(git hash-object "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch")" = "749176a8dee0afd6a48a3f313823d3f28e61b9b7"
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 3
           test "$(grep -c 'BuildPackage,ip-bridge)' package/network/utils/iproute2/Makefile)" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' package/network/utils/iproute2/Makefile)" -eq 1
           grep -Fq 'PKG_HASH:=6ba520e1975e4c50dc931eeae91ea37c198b8a173744885f8895b84325f9d456' package/network/utils/iproute2/Makefile
