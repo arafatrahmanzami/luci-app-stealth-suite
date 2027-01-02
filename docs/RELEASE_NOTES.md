@@ -1,3 +1,17 @@
+## Current verified implementation checkpoint — 2027-01-02
+
+The implementation candidate is `b102382db9e066f03acb2b637d3765691321962a` on `work/resolve-outstanding-20261225`. Package versions: DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`.
+
+- Host workflow [53175969081](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969081) passed native nftables, POSIX/Lua/feed, Chromium companion, real SmartDNS configuration/startup, real Unbound parser, BusyBox ash/awk and offline Git-bundle verification.
+- Imou HX21 / LC-HX3001 ImmortalWrt 24.10.6 Filogic AArch64 IPK: workflow [53175969100](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100), artifact `18415603334`, ZIP SHA-256 `5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af`.
+- OpenWrt 24.10.8 MT7620 IPK and OpenWrt 25.12.7 MT7620 APK: workflow [53175969131](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969131), artifacts `18415949925` (SHA-256 `7082aff14827d71481876b761256eea7aa871f2f4904f38099726a1fbba0df52`) and `18416602172` (SHA-256 `03bed76896fb97e905666e9b64d653ca81b950890e3313a9ab73264f5b68d146`).
+- Native Xiaomi Mi Router 3 / X-WRT 6.18.55 MIPS/APK: workflow [53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180), artifact `18417929049`, ZIP SHA-256 `172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784`. The package build used pinned X-WRT source `d4ebb18563a339494615984509e9a149fb320090`, pinned package/LuCI feeds, the `xiaomi_miwifi-r3` profile and kernel 6.18.55. It built the four Suite APKs plus `ip-bridge-7.3.0-r1.apk`; `ip-bridge` depends on `libnl-tiny1-2025.12.02~40493a65-r1.apk`. The original downloadable Suite artifact did not include these two dependency APKs; keep the matching pinned X-WRT feed enabled or install the matching dependency packages already supplied by the firmware.
+- The four package archives and included manifests were downloaded and verified. The two IPK bundles' control records declare `Architecture: all`. The native X-WRT bundle records exact source/feed/target information in `SOURCE.txt`.
+- A follow-up X-WRT packaging workflow is rebuilding the MIR3 archive with `ip-bridge` and `libnl-tiny1` included as an offline dependency closure; until it passes checksum and artifact verification, use the feed/dependency guidance above.
+
+This is host and package-build evidence only. Neither physical router has been installed, modified or tested for DHCP/RA delivery, resolver lifecycle, packet paths, VLAN apply/read-back, rollback or resource consumption. No production tag or GitHub Release was published. Generic OpenWrt MT7620 packages are not substitutes for the native X-WRT MIR3 build.
+
+---
 ## Current verified implementation checkpoint — 2026-12-29
 
 The verified implementation commit is `8305d59a65627d34e68f1ed15fba453226e3ee97` on `work/resolve-outstanding-20261225`.
