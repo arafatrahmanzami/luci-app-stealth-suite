@@ -261,16 +261,33 @@ jobs:
           sed -i '1i LIBBPF_FORCE:=off' package/network/utils/iproute2/Makefile
           patch_dir=package/network/utils/iproute2/patches
           mkdir -p "$patch_dir"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/010-bridge-mst-fix-a-musl-build-issue.patch --output "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch"
-          test "$(git hash-object "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch")" = "1630415eb51e24dc2ca4e8393055284ce06353e2"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/011-bridge-mst-fix-a-further-musl-build-issue.patch --output "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch"
-          test "$(git hash-object "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch")" = "1bdab398f73740c48cff2aea4c048d13f8ea0818"
-          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
-            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches/012-libnetlink-fix-build-with-musl-and-gcc-14.patch --output "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch"
-          test "$(git hash-object "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch")" = "749176a8dee0afd6a48a3f313823d3f28e61b9b7"
-          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 3
+          patch_base=https://raw.githubusercontent.com/openwrt/openwrt/9b2171e9c4934faed2e074f9075c26686b55b505/package/network/utils/iproute2/patches
+          while read -r patch expected_sha; do
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$patch_base/$patch" --output "$patch_dir/$patch"
+            actual="$(git hash-object "$patch_dir/$patch")"
+            if [ "$actual" != "$expected_sha" ]; then echo "Unexpected pinned iproute2 patch hash: $patch" >&2; exit 1; fi
+          done <<'PATCHES'
+          001-0-Update-kernel-headers.patch 17e6613664243d6fbe5f9ce9f103c656ca05409c
+          001-1-tc-cake-add-cake_mq-support.patch 97e2cc919710423723f264c719575f0d38247074
+          110-darwin_fixes.patch 06ae59f8b4db3a0ffc2dfad31984a4ed82f375de
+          115-add-config-xtlibdir.patch d9f3069a957cb986034ab149d8eec989435fccd7
+          120-no_arpd_ifstat_rtacct_lnstat.patch bb6a8d018073932950b74cdd065b09a7660ba87c
+          130-no_netem_tipc_man_vdpa.patch 16cc1380e26cead96433112e24644837af79d420
+          140-allow_pfifo_fast.patch 8f5a7d352e596007f5f144587a8ba1ebc63b8518
+          140-keep_libmnl_optional.patch 48a4ae75196fe141802c931973531adf8ada1dd4
+          145-keep_libelf_optional.patch 99b9d326fe4f8bdf5535929c9fbe6e5a9590b9ae
+          150-keep_libcap_optional.patch 49873f87b16e883c20b62c5148cec28ebec5fdea
+          155-keep_tirpc_optional.patch 9e5e4330cf8707eb358c771e7847263490b28832
+          160-libnetlink-pic.patch 145ec7a9ea76468560eb88bde5003fc5fc1b322d
+          170-ip_tiny.patch 37c5f41a9e0198928151f4db66878d8b2c80a617
+          180-drop_FAILED_POLICY.patch a7b56feabdc247de3e9d24e43627a2075a809464
+          190-fix-nls-rpath-link.patch 545075fd85748777878ef0228c51d4afbc869b86
+          195-build_variant_ip_tc.patch 46a53d23e60f2a72e5e60ee9fa3a16ff33126f25
+          200-drop_libbsd_dependency.patch 38193be156bd0223d32166b217f92a7748d2ea61
+          300-selinux-configurable.patch 9f07d31768fdf69cde59b1e11c66437622827b3a
+          301-fix-UINT_MAX-undeclared-with-build-with-musl-libc.patch 18a5dd07632b8e430f6590cf7e3dbd75d707c91b
+          PATCHES
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 19
           test "$(grep -c 'BuildPackage,ip-bridge)' package/network/utils/iproute2/Makefile)" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' package/network/utils/iproute2/Makefile)" -eq 1
           grep -Fq 'PKG_HASH:=6ba520e1975e4c50dc931eeae91ea37c198b8a173744885f8895b84325f9d456' package/network/utils/iproute2/Makefile
@@ -662,6 +679,36 @@ jobs:
           grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
           grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
           sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
+          patch_dir=package/network/utils/iproute2/patches
+          mkdir -p "$patch_dir"
+          patch_base=https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches
+          while read -r patch expected_sha; do
+            curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 "$patch_base/$patch" --output "$patch_dir/$patch"
+            actual="$(git hash-object "$patch_dir/$patch")"
+            if [ "$actual" != "$expected_sha" ]; then echo "Unexpected pinned iproute2 patch hash: $patch" >&2; exit 1; fi
+          done <<'PATCHES'
+          010-bridge-mst-fix-a-musl-build-issue.patch 1630415eb51e24dc2ca4e8393055284ce06353e2
+          011-bridge-mst-fix-a-further-musl-build-issue.patch 1bdab398f73740c48cff2aea4c048d13f8ea0818
+          012-libnetlink-fix-build-with-musl-and-gcc-14.patch 749176a8dee0afd6a48a3f313823d3f28e61b9b7
+          110-darwin_fixes.patch 06ae59f8b4db3a0ffc2dfad31984a4ed82f375de
+          115-add-config-xtlibdir.patch 38448e6cd6f920041bc0d264b31ea668238d4bc2
+          120-no_arpd_ifstat_rtacct_lnstat.patch bb6a8d018073932950b74cdd065b09a7660ba87c
+          130-no_netem_tipc_dcb_man_vdpa.patch 7f946070f9091de6db37cd2e99ad91df18cc58d4
+          140-allow_pfifo_fast.patch 8f5a7d352e596007f5f144587a8ba1ebc63b8518
+          140-keep_libmnl_optional.patch 48a4ae75196fe141802c931973531adf8ada1dd4
+          145-keep_libelf_optional.patch 99b9d326fe4f8bdf5535929c9fbe6e5a9590b9ae
+          150-keep_libcap_optional.patch 49873f87b16e883c20b62c5148cec28ebec5fdea
+          155-keep_tirpc_optional.patch 9e5e4330cf8707eb358c771e7847263490b28832
+          160-libnetlink-pic.patch 145ec7a9ea76468560eb88bde5003fc5fc1b322d
+          170-ip_tiny.patch 149bcd2afcbb6cba0e4ce0c2616a6a4cda2eccce
+          180-drop_FAILED_POLICY.patch 9ce7dd9a13e3644af93043c53e772f34d1459629
+          190-fix-nls-rpath-link.patch 545075fd85748777878ef0228c51d4afbc869b86
+          195-build_variant_ip_tc.patch 6ecf5568be37db78b3c2c23cd96a130c3c6aa8ba
+          200-drop_libbsd_dependency.patch 38193be156bd0223d32166b217f92a7748d2ea61
+          300-selinux-configurable.patch 9f07d31768fdf69cde59b1e11c66437622827b3a
+          400-rdma-include-libgen.h-for-basename.patch 530d2bcffc993c8ac63df425d020c0e8f77ac2ec
+          PATCHES
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 20
           cat >> .config <<'CONFIG'
           CONFIG_PACKAGE_ip-bridge=m
           # Keep optional libmnl-backed iproute2 subpackages disabled.
