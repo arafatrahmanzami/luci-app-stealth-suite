@@ -688,6 +688,13 @@ jobs:
           test -f "$kernel_include/linux/if_link.h"
           sed -i 's|KERNEL_INCLUDE="$(LINUX_DIR)/include/uapi"|KERNEL_INCLUDE="$(STAGING_DIR)/usr/include"|' "$destination"
           grep -Fq 'KERNEL_INCLUDE="$(STAGING_DIR)/usr/include"' "$destination"
+          # iproute2 is restored after the SDK's first package scan. Rebuild
+          # OpenWrt's package metadata so ip-bridge is visible to Kconfig and
+          # its compile target (otherwise make warns "No feed for package").
+          rm -f tmp/info/.files-package-* tmp/.packageinfo tmp/.packagedeps \
+            tmp/.packageauxvars tmp/.packageusergroup tmp/.config-package.in
+          make prepare-tmpinfo
+          grep -F 'Package: ip-bridge' tmp/.packageinfo
           patch_dir=package/network/utils/iproute2/patches
           mkdir -p "$patch_dir"
           patch_base=https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/patches
