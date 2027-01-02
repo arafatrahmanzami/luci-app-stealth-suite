@@ -199,7 +199,7 @@ jobs:
           fi
           make -j2 package/network/utils/iproute2/compile V=s
           test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
-          test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
+          test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)"
       - name: Restore pinned ImmortalWrt 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-immortalwrt-24.10"
