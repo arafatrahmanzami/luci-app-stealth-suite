@@ -146,6 +146,12 @@ jobs:
           # iptables build dependency used by optional tc/iptables variants.
           test "$(git hash-object "$iproute_recipe")" = "b4eadc8dd8b3163dcd82c232a9c27aed62590fb0"
           grep -Fq 'PKG_VERSION:=7.3.0' "$iproute_recipe"
+          # Compile the exact bridge utility subpackage only, not ip-full,
+          # tc, devlink, rdma, dcb or other optional iproute2 variants.
+          awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' "$iproute_recipe" > "$iproute_recipe.trim"
+          mv "$iproute_recipe.trim" "$iproute_recipe"
+          test "$(grep -c 'BuildPackage,ip-bridge)' "$iproute_recipe")" -eq 1
+          test "$(grep -c '$(eval $(call BuildPackage,' "$iproute_recipe")" -eq 1
           grep -Fq 'PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289' "$iproute_recipe"
           grep -Fq 'define Package/ip-bridge' "$iproute_recipe"
           grep -Fq 'DEPENDS:=+libnl-tiny' "$iproute_recipe"
