@@ -255,6 +255,10 @@ jobs:
             --output package/network/utils/iproute2/Makefile
           test "$(git hash-object package/network/utils/iproute2/Makefile)" = "1c58d9864227b3806bbc1aba7907fad8be219523"
           grep -Fq 'PKG_VERSION:=6.18.0' package/network/utils/iproute2/Makefile
+          awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' package/network/utils/iproute2/Makefile > package/network/utils/iproute2/Makefile.trim
+          mv package/network/utils/iproute2/Makefile.trim package/network/utils/iproute2/Makefile
+          test "$(grep -c 'BuildPackage,ip-bridge)' package/network/utils/iproute2/Makefile)" -eq 1
+          test "$(grep -c '$(eval $(call BuildPackage,' package/network/utils/iproute2/Makefile)" -eq 1
           grep -Fq 'PKG_HASH:=6ba520e1975e4c50dc931eeae91ea37c198b8a173744885f8895b84325f9d456' package/network/utils/iproute2/Makefile
           grep -Fq 'define Package/ip-bridge' package/network/utils/iproute2/Makefile
           grep -Fq 'DEPENDS:=+libnl-tiny' package/network/utils/iproute2/Makefile
@@ -635,6 +639,10 @@ jobs:
             --output "$destination"
           test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
           grep -Fq 'PKG_VERSION:=6.11.0' "$destination"
+          awk 'index($0, "$(eval $(call BuildPackage,") == 1 { if (index($0, "BuildPackage,ip-bridge)") == 0) next } { print }' "$destination" > "$destination.trim"
+          mv "$destination.trim" "$destination"
+          test "$(grep -c 'BuildPackage,ip-bridge)' "$destination")" -eq 1
+          test "$(grep -c '$(eval $(call BuildPackage,' "$destination")" -eq 1
           grep -Fq 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
           grep -Fq 'define Package/ip-bridge' "$destination"
           grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
