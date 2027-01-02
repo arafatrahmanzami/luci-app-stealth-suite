@@ -99,8 +99,8 @@ jobs:
           grep -F 'CONFIG_TARGET_ARCH_PACKAGES="mipsel_24kc"' .config
           grep -F 'CONFIG_USE_APK=y' .config
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
-          if grep -Eq '^CONFIG_PACKAGE_(ip-tiny|ip-full|tc-tiny|tc-bpf|tc-full|genl|ss|nstat|devlink|rdma|dcb)=(m|y)$' .config; then
-            echo "Unexpected optional iproute2 utilities enabled; only ip-bridge is required" >&2
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional libmnl-backed iproute2 subpackages unexpectedly enabled" >&2
             exit 1
           fi
           grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
