@@ -157,6 +157,18 @@ jobs:
             "https://raw.githubusercontent.com/immortalwrt/immortalwrt/$IMMORTALWRT_SOURCE_REV/$destination" \
             --output "$destination"
           test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
+          # The upstream iproute2 recipe builds many optional packages (tc,
+          # devlink, rdma); its global iptables build dependency is only for
+          # optional tc/iptables integration. The selected ip-bridge package
+          # uses libnl-tiny only. Remove that package-wide build dependency
+          # from this CI-local recipe copy so the minimal bridge utility does
+          # not trigger unrelated iptables/kernel-module builds.
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
+          if grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"; then
+            echo "Unexpected retained iproute2 iptables build dependency" >&2
+            exit 1
+          fi
           grep -F 'PKG_VERSION:=6.11.0' "$destination"
           grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
           grep -F 'define Package/ip-bridge' "$destination"
