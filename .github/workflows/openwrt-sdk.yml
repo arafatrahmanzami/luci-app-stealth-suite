@@ -244,6 +244,30 @@ jobs:
           # Stage the target development headers needed by LuCI feed C modules.
           make -j2 package/libs/libnl-tiny/compile
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
+          # Bundle ip-bridge, a declared Suite-core runtime dependency. The
+          # pinned full iproute2 recipe also declares an unrelated iptables
+          # build dependency for optional tc/iptables support; remove only
+          # that build dependency from this CI-local recipe copy because
+          # the selected ip-bridge subpackage uses libnl-tiny alone.
+          mkdir -p package/network/utils/iproute2
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/openwrt/openwrt/9b2171e9c4934faed2e074f9075c26686b55b505/package/network/utils/iproute2/Makefile \
+            --output package/network/utils/iproute2/Makefile
+          test "$(git hash-object package/network/utils/iproute2/Makefile)" = "1c58d9864227b3806bbc1aba7907fad8be219523"
+          grep -Fq 'PKG_VERSION:=6.18.0' package/network/utils/iproute2/Makefile
+          grep -Fq 'PKG_HASH:=6ba520e1975e4c50dc931eeae91ea37c198b8a173744885f8895b84325f9d456' package/network/utils/iproute2/Makefile
+          grep -Fq 'define Package/ip-bridge' package/network/utils/iproute2/Makefile
+          grep -Fq 'DEPENDS:=+libnl-tiny' package/network/utils/iproute2/Makefile
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' package/network/utils/iproute2/Makefile
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' package/network/utils/iproute2/Makefile
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_ip-bridge=m
+          CONFIG
+          make defconfig
+          grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          make -j2 package/network/utils/iproute2/compile V=s
+          test -n "$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)"
+          test -n "$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)
           # rpcd-mod-luci, required by the LuCI feed, includes libubus.h. The
           # binary SDK omits the OpenWrt core libubox/ubus recipes, so restore
           # the pinned 25.12.7 upstream recipes and stage their dev interfaces.
@@ -424,13 +448,20 @@ jobs:
             test -n "$artifact" || { echo "Missing package artifact: $package" >&2; exit 1; }
             cp "$artifact" "$GITHUB_WORKSPACE/package-artifacts/"
           done
-          artifact_count=$(find "$GITHUB_WORKSPACE/package-artifacts" -maxdepth 1 -type f | wc -l)
-          test "$artifact_count" -eq 4 || { echo "Expected four distinct package artifacts, found $artifact_count" >&2; exit 1; }
+          ip_bridge=$(find bin -type f -name 'ip-bridge-*.apk' -print -quit)
+          libnl_tiny=$(find bin -type f -name 'libnl-tiny1-*.apk' -print -quit)
+          test -n "$ip_bridge" || { echo "Missing ip-bridge APK" >&2; exit 1; }
+          test -n "$libnl_tiny" || { echo "Missing libnl-tiny1 APK" >&2; exit 1; }
+          cp "$ip_bridge" "$GITHUB_WORKSPACE/package-artifacts/"
+          cp "$libnl_tiny" "$GITHUB_WORKSPACE/package-artifacts/"
+          artifact_count=$(find "$GITHUB_WORKSPACE/package-artifacts" -maxdepth 1 -type f -name '*.apk' | wc -l)
+          test "$artifact_count" -eq 6 || { echo "Expected six APKs including dependency closure, found $artifact_count" >&2; exit 1; }
           (cd "$GITHUB_WORKSPACE/package-artifacts" && sha256sum ./*.apk > SHA256SUMS)
+          test "$(wc -l < "$GITHUB_WORKSPACE/package-artifacts/SHA256SUMS")" -eq 6
           ls -lh "$GITHUB_WORKSPACE/package-artifacts"
       - uses: actions/upload-artifact@v4
         with:
-          name: stealth-suite-openwrt-25.12.7-ramips-mt7620
+          name: stealth-suite-openwrt-25.12.7-ramips-mt7620-with-deps
           path: package-artifacts/*
           if-no-files-found: error
 
@@ -576,6 +607,30 @@ jobs:
           grep -F 'PKG_SOURCE_VERSION:=c0df580adbd4d555ecc1962dbe88e91d75b67a4e' package/libs/libnl-tiny/Makefile
           make -j2 package/libs/libnl-tiny/compile V=s
           test -f staging_dir/target-mipsel_24kc_musl/usr/include/libnl-tiny/netlink/msg.h
+      - name: Restore pinned OpenWrt 24.10 iproute2 recipe and build ip-bridge
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/sdk-24.10"
+          destination=package/network/utils/iproute2/Makefile
+          mkdir -p "$(dirname "$destination")"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d/package/network/utils/iproute2/Makefile \
+            --output "$destination"
+          test "$(git hash-object "$destination")" = "04a4df24c9904576813741c2946ca783da569209"
+          grep -Fq 'PKG_VERSION:=6.11.0' "$destination"
+          grep -Fq 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
+          grep -Fq 'define Package/ip-bridge' "$destination"
+          grep -Fq 'DEPENDS:=+libnl-tiny' "$destination"
+          grep -Fq 'PKG_BUILD_DEPENDS:=iptables' "$destination"
+          sed -i '/^PKG_BUILD_DEPENDS:=iptables$/d' "$destination"
+          cat >> .config <<'CONFIG'
+          CONFIG_PACKAGE_ip-bridge=m
+          CONFIG
+          make defconfig
+          grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          make -j2 package/network/utils/iproute2/compile V=s
+          test -n "$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)"
+          test -n "$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
       - name: Restore pinned 24.10 core development recipes for ucode and LuCI
         run: |
           cd "$RUNNER_TEMP/sdk-24.10"
@@ -720,16 +775,34 @@ jobs:
             test -n "$artifact" || { echo "Missing IPK artifact: $package" >&2; exit 1; }
             cp "$artifact" "$GITHUB_WORKSPACE/ipk-artifacts/"
           done
-          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          ip_bridge=$(find bin -type f -name 'ip-bridge_*.ipk' -print -quit)
+          libnl_tiny=$(find bin -type f -name 'libnl-tiny1_*.ipk' -print -quit)
+          test -n "$ip_bridge" || { echo "Missing ip-bridge IPK" >&2; exit 1; }
+          test -n "$libnl_tiny" || { echo "Missing libnl-tiny1 IPK" >&2; exit 1; }
+          cp "$ip_bridge" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          cp "$libnl_tiny" "$GITHUB_WORKSPACE/ipk-artifacts/"
+          test "$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 6
+          core_artifact=$(find "$GITHUB_WORKSPACE/ipk-artifacts" -maxdepth 1 -type f -name 'stealth-suite-core_*_all.ipk' -print -quit)
+          core_control=$(tar -xzOf "$core_artifact" ./control.tar.gz | tar -xzOf - ./control)
+          printf '%s\n' "$core_control" | grep -E '^Depends:.*ip-bridge' >/dev/null
+          ip_bridge_control=$(tar -xzOf "$ip_bridge" ./control.tar.gz | tar -xzOf - ./control)
+          printf '%s\n' "$ip_bridge_control" | grep -E '^Depends:.*libnl-tiny1?' >/dev/null
           for artifact in "$GITHUB_WORKSPACE"/ipk-artifacts/*.ipk; do
             control=$(tar -xzOf "$artifact" ./control.tar.gz | tar -xzOf - ./control)
-            printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null
+            case "$(basename "$artifact")" in
+              stealth-adblock_*|stealth-suite-core_*|luci-app-stealth-suite_*|stealth-suite_*)
+                printf '%s\n' "$control" | grep -Fx 'Architecture: all' >/dev/null ;;
+              *)
+                printf '%s\n' "$control" | grep -Fx 'Architecture: mipsel_24kc' >/dev/null ;;
+            esac
           done
+          (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
+          test "$(wc -l < "$GITHUB_WORKSPACE/ipk-artifacts/SHA256SUMS")" -eq 6
           (cd "$GITHUB_WORKSPACE/ipk-artifacts" && sha256sum ./*.ipk > SHA256SUMS)
           ls -lh "$GITHUB_WORKSPACE/ipk-artifacts"
       - uses: actions/upload-artifact@v4
         with:
-          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk-with-deps
           path: ipk-artifacts/*
           if-no-files-found: error
 
@@ -773,22 +846,22 @@ jobs:
       - name: Download verified package artifacts
         uses: actions/download-artifact@v4
         with:
-          name: stealth-suite-openwrt-25.12.7-ramips-mt7620
+          name: stealth-suite-openwrt-25.12.7-ramips-mt7620-with-deps
           path: release-assets
       - name: Download verified 24.10.8 IPK artifacts
         uses: actions/download-artifact@v4
         with:
-          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk
+          name: stealth-suite-openwrt-24.10.8-ramips-mt7620-ipk-with-deps
           path: release-assets/ipk
       - name: Verify package checksums
         working-directory: release-assets
         run: |
           set -eu
-          test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 6
           sha256sum -c SHA256SUMS
           cp SHA256SUMS SHA256SUMS-25.12.7-APK
           cd ipk
-          test "$(find . -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -type f -name '*.ipk' | wc -l)" -eq 6
           sha256sum -c SHA256SUMS
           cp SHA256SUMS ../SHA256SUMS-24.10.8-IPK
       - name: Publish GitHub Release
