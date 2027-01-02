@@ -2,7 +2,7 @@
 
 This guide covers the current Stealth Suite r139 package set. Select an artifact by **firmware release, firmware family, target and package manager**, not by CPU architecture alone. Do not mix APK/IPK formats or install official OpenWrt artifacts on X-WRT.
 
-> **Current verified build baseline (2027-01-02):** implementation commit `b102382db9e066f03acb2b637d3765691321962a`; DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. Host acceptance passed. Package builds passed for Imou HX21 / LC-HX3001 ImmortalWrt 24.10.6 Filogic AArch64 IPK, OpenWrt 24.10.8 MT7620 IPK, OpenWrt 25.12.7 MT7620 APK, and native X-WRT 6.18.55 MIR3 MIPS APK. See [compatibility](compatibility.md) for exact workflow/artifact IDs and hashes. These are build results, not physical-router installation or packet-path certification.
+> **Current checkpoint (2027-01-02):** workflow head `100ffe869e2290c5f3c5d5faaad3f4729afd1fa2`; package versions DNS `0.1.0-r25`, core `0.3.0-r139`, LuCI `0.1.0-r84`, meta `0.3.0-r12`. The exact-head Imou HX21 AArch64/IPK build passed (workflow `53287830579`, dependency-complete artifact `18462490299`). The native MIR3 dependency-complete build passed on package-source-identical commit `5432483` (artifact `18458225307`); an exact-head X-WRT rerun is active. Host tests and both generic MT7620 SDK builds are also active. The 24.10.8 workflow now refreshes package metadata after restoring `ip-bridge`; that fix remains pending its new build result. See [compatibility](compatibility.md) for the exact status. Build results are not physical-router installation or packet-path certification.
 
 ## 1. Identify firmware and package manager
 
@@ -72,50 +72,52 @@ The core package depends on `ip-bridge`; OPKG must resolve it from the matching 
 
 Target: board `imou,lc-hx3001`, SoC `mediatek,mt7981`, target `mediatek/filogic`, architecture `aarch64_cortex-a53`, kernel 6.6.133.
 
-Download [the four-package IPK bundle, artifact 18415603334](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969100/artifacts/18415603334). Outer ZIP SHA-256:
+Download the [six-package, dependency-complete IPK bundle, artifact 18462490299](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830579/artifacts/18462490299). Outer ZIP SHA-256:
 
 ```text
-5db892f27e805ad2faffba738fdd072a2b419e63657e698b443e9950e99fc5af
+42b8798ddefb4cba053057c8d71d40d0a1aecf379ca1c513e939bb0aeeb4cf84
 ```
 
-Verify `SHA256SUMS`, copy the four IPKs to the matching ImmortalWrt 24.10.6 device, and install:
+Verify the outer archive and its embedded `SHA256SUMS`, then copy all six IPKs to the matching ImmortalWrt 24.10.6 device:
 
 ```sh
 opkg update
 opkg install \
+  /tmp/libnl-tiny1_2025.03.19~c0df580a-r1_aarch64_cortex-a53.ipk \
+  /tmp/ip-bridge_6.11.0-r1_aarch64_cortex-a53.ipk \
   /tmp/stealth-adblock_0.1.0-r25_all.ipk \
   /tmp/stealth-suite-core_0.3.0-r139_all.ipk \
   /tmp/luci-app-stealth-suite_0.1.0-r84_all.ipk \
   /tmp/stealth-suite_0.3.0-r12_all.ipk
 ```
 
-The target firmware dump already exposed the `bridge` command, but keep the ImmortalWrt 24.10.6 package feed enabled for dependencies not included in this Suite package archive. Successful cross-build does not prove installation, service lifecycle, DHCP/RA or packet-path operation on the physical Imou router.
+This exact-head AArch64 build bundles the core's `ip-bridge` dependency and its `libnl-tiny1` runtime library. Keep the matching ImmortalWrt 24.10.6 feed enabled for other firmware dependencies. Successful cross-build does not prove installation, service lifecycle, DHCP/RA or packet-path operation on the physical Imou router.
 
 ## 6. Xiaomi Mi Router 3 / MIR3 — X-WRT 6.18.55 MIPS APK
 
 Target: board `xiaomi,miwifi-r3`, `ramips/mt7620`, `mipsel_24kc`, X-WRT kernel 6.18.55, APK.
 
-The native X-WRT build passed [workflow 53175969180](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180). It pins X-WRT source `d4ebb18563a339494615984509e9a149fb320090`, packages feed `9700179642946c2aa1a7bad5753a4586862b9a8d`, and LuCI feed `e12c6d6c4638b7fa4513205264aad1b202ea6ab2`.
+A native X-WRT build passed on package-source-identical commit `5432483`: [workflow 53273299134](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53273299134). It pins X-WRT source `d4ebb18563a339494615984509e9a149fb320090`, packages feed `9700179642946c2aa1a7bad5753a4586862b9a8d`, and LuCI feed `e12c6d6c4638b7fa4513205264aad1b202ea6ab2`. The exact-head rerun on workflow revision `100ffe8` is in progress at [workflow 53287830590](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53287830590); package sources are unchanged since the successful build.
 
-Download [the native X-WRT Suite APK bundle, artifact 18417929049](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53175969180/artifacts/18417929049). Outer ZIP SHA-256:
+Download the [six-package native X-WRT bundle, artifact 18458225307](https://github.com/arafatrahmanzami/luci-app-stealth-suite/actions/runs/53273299134/artifacts/18458225307). Outer ZIP SHA-256:
 
 ```text
-172a5a0f63e69b6ada3e7b3dce1414212a73a95745813ef5bf7898b211d47784
+cf942562d901649e06232975a7a60f4b299d747089e02f9fb32f02c9ad4a76ff
 ```
 
-The currently published artifact contains the four Suite APKs. The native build also produced `ip-bridge-7.3.0-r1.apk`, which is required by the Suite core, and its runtime dependency `libnl-tiny1-2025.12.02~40493a65-r1.apk`; those two dependency APKs are not in that original artifact. Until the dependency-complete MIR3 bundle is published, keep the matching pinned X-WRT package feed enabled or make sure both dependency packages are already installed. Do not substitute generic OpenWrt MT7620 packages.
-
-For the original four-package artifact, verify `SHA256SUMS` and `SOURCE.txt`, then install the Suite packages from the local files:
+This dependency-complete bundle contains four Suite APKs, `ip-bridge-7.3.0-r1.apk`, and `libnl-tiny1-2025.12.02~40493a65-r1.apk`. Verify `SHA256SUMS` and `SOURCE.txt`, then transfer all six packages to the MIR3 and install:
 
 ```sh
 apk add --allow-untrusted \
+  /tmp/libnl-tiny1-2025.12.02~40493a65-r1.apk \
+  /tmp/ip-bridge-7.3.0-r1.apk \
   /tmp/stealth-adblock-0.1.0-r25.apk \
   /tmp/stealth-suite-core-0.3.0-r139.apk \
   /tmp/luci-app-stealth-suite-0.1.0-r84.apk \
   /tmp/stealth-suite-0.3.0-r12.apk
 ```
 
-This is native X-WRT target package-build evidence, not a successful physical-router install or packet-path test.
+Do not substitute generic OpenWrt MT7620 packages. This is native X-WRT package-build evidence, not a successful physical-router installation, service startup or packet-path test. Do not make VLAN changes from the supplied switch dump alone: the captured MIR3 switch0/UCI VLAN rows match, but physical connector and CPU-port mapping are not certified.
 
 ## 7. First login and activation
 
