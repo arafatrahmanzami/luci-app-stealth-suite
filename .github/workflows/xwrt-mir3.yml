@@ -73,6 +73,11 @@ jobs:
           CONFIG_USE_APK=y
           CONFIG_SIGN_EACH_PACKAGE=n
           CONFIG_PACKAGE_ip-bridge=m
+          # ip-bridge needs libnl-tiny only. Keep optional libmnl-backed
+          # devlink/rdma/dcb subpackages disabled in this lightweight target.
+          # CONFIG_PACKAGE_devlink is not set
+          # CONFIG_PACKAGE_rdma is not set
+          # CONFIG_PACKAGE_dcb is not set
           CONFIG_PACKAGE_stealth-adblock=m
           CONFIG_PACKAGE_stealth-suite-core=m
           CONFIG_PACKAGE_luci-app-stealth-suite=m
@@ -85,6 +90,10 @@ jobs:
           grep -F 'CONFIG_TARGET_ARCH_PACKAGES="mipsel_24kc"' .config
           grep -F 'CONFIG_USE_APK=y' .config
           grep -Eq '^CONFIG_PACKAGE_ip-bridge=(m|y)$' .config
+          if grep -Eq '^CONFIG_PACKAGE_(devlink|rdma|dcb)=(m|y)$' .config; then
+            echo "Optional iproute2 libmnl subpackages unexpectedly enabled" >&2
+            exit 1
+          fi
           grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-adblock/Makefile"
           grep -F 'PKGARCH:=all' "$GITHUB_WORKSPACE/packages/stealth-suite-core/Makefile"
           grep -F 'LUCI_PKGARCH:=all' "$GITHUB_WORKSPACE/packages/luci-app-stealth-suite/Makefile"
