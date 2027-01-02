@@ -177,6 +177,18 @@ jobs:
           mv "$destination.trim" "$destination"
           # The bridge-only build has no ip-full variant to set this default.
           sed -i '1i LIBBPF_FORCE:=off' "$destination"
+          patch_dir=package/network/utils/iproute2/patches
+          mkdir -p "$patch_dir"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/010-bridge-mst-fix-a-musl-build-issue.patch --output "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch"
+          test "$(git hash-object "$patch_dir/010-bridge-mst-fix-a-musl-build-issue.patch")" = "1630415eb51e24dc2ca4e8393055284ce06353e2"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/011-bridge-mst-fix-a-further-musl-build-issue.patch --output "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch"
+          test "$(git hash-object "$patch_dir/011-bridge-mst-fix-a-further-musl-build-issue.patch")" = "1bdab398f73740c48cff2aea4c048d13f8ea0818"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 300 \
+            https://raw.githubusercontent.com/immortalwrt/immortalwrt/cf234f8de6d5a7a3fa38fa0f7a936a0d8b15856c/package/network/utils/iproute2/patches/012-libnetlink-fix-build-with-musl-and-gcc-14.patch --output "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch"
+          test "$(git hash-object "$patch_dir/012-libnetlink-fix-build-with-musl-and-gcc-14.patch")" = "749176a8dee0afd6a48a3f313823d3f28e61b9b7"
+          test "$(find "$patch_dir" -maxdepth 1 -type f -name '*.patch' | wc -l)" -eq 3
           test "$(grep -c 'BuildPackage,ip-bridge)' "$destination")" -eq 1
           test "$(grep -c '$(eval $(call BuildPackage,' "$destination")" -eq 1
           grep -F 'PKG_HASH:=1f795398a04aeaacd06a8f6ace2cfd913c33fa5953ca99daae83bb5c534611c3' "$destination"
